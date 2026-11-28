@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import ca.jasette.android.premierEmoji
 import kotlinx.coroutines.delay
 
@@ -118,21 +119,37 @@ fun AvatarMoiAvecNote(taille: Dp) {
         if (note != null) {
             val forme = if (P.carre || P.retro) RectangleShape else CircleShape
             Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(18.dp)
+                Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).size(20.dp)
                     // Le liseré de la couleur du fond ; en EGA, un trait plein gris clair.
                     .background(if (P.ega) P.textePale else P.fond, forme)
                     .padding(1.5.dp)
-                    .background(if (P.ega) Color.Black else if (P.clair) Color.White else Color(0xFFE5E5EA), forme),
+                    // Un dégradé de la couleur d'accent, du pâle au profond : un émoji
+                    // pâle (☀️, 💡, 🤍) ressort sur la moitié foncée, un émoji foncé
+                    // (🖤, 🎱) sur la moitié claire. En EGA, le noir plein.
+                    .then(
+                        if (P.ega) Modifier.background(Color.Black, forme)
+                        else Modifier.background(degradeAccent(P.accent), forme)
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     premierEmoji(note.text) ?: "!",
-                    fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold,
-                    color = if (P.ega) P.accent else Color(0xFF1C1C1E),
+                    fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, fontWeight = FontWeight.Bold,
+                    color = if (P.ega) P.accent else Color.White,
                 )
             }
         }
     }
+}
+
+/** Le dégradé en diagonale d'une couleur : de sa version pâle à sa version profonde. */
+private fun degradeAccent(accent: Color): androidx.compose.ui.graphics.Brush {
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(accent.toArgb(), hsl)
+    fun ton(l: Float) = Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1], l)))
+    return androidx.compose.ui.graphics.Brush.linearGradient(
+        listOf(ton((hsl[2] + 0.25f).coerceAtMost(0.85f)), ton((hsl[2] - 0.25f).coerceAtLeast(0.12f))),
+    )
 }
 
 /** Mon avatar, qui ouvre le menu des choix d'avatar. */
