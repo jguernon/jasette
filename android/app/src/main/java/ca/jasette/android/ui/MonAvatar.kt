@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import ca.jasette.android.premierEmoji
 import kotlinx.coroutines.delay
@@ -123,33 +124,33 @@ fun AvatarMoiAvecNote(taille: Dp) {
                     // Le liseré de la couleur du fond ; en EGA, un trait plein gris clair.
                     .background(if (P.ega) P.textePale else P.fond, forme)
                     .padding(1.5.dp)
-                    // Un dégradé de la couleur d'accent, du pâle au profond : un émoji
-                    // pâle (☀️, 💡, 🤍) ressort sur la moitié foncée, un émoji foncé
-                    // (🖤, 🎱) sur la moitié claire. En EGA, le noir plein.
-                    .then(
-                        if (P.ega) Modifier.background(Color.Black, forme)
-                        else Modifier.background(degradeAccent(P.accent), forme)
-                    ),
+                    // Un fond plat de la couleur d'accent : les émojis pâles comme
+                    // foncés y restent lisibles. Accent noir → gris foncé, blanc →
+                    // gris pâle ; en EGA, le gris foncé de la palette.
+                    .background(fondPastilleNote(), forme),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     premierEmoji(note.text) ?: "!",
                     fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, fontWeight = FontWeight.Bold,
-                    color = if (P.ega) P.accent else Color.White,
+                    color = if (P.ega) P.accent else if (fondPastilleNote().luminance() > 0.5f) Color(0xFF1C1C1E) else Color.White,
                 )
             }
         }
     }
 }
 
-/** Le dégradé en diagonale d'une couleur : de sa version pâle à sa version profonde. */
-private fun degradeAccent(accent: Color): androidx.compose.ui.graphics.Brush {
+/** Le fond de la pastille d'émoji de ma note : l'accent du thème, sauf un accent
+ *  presque noir (gris foncé) ou presque blanc (gris pâle). */
+private fun fondPastilleNote(): Color {
+    if (P.ega) return Color(0xFF555555)
     val hsl = FloatArray(3)
-    androidx.core.graphics.ColorUtils.colorToHSL(accent.toArgb(), hsl)
-    fun ton(l: Float) = Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1], l)))
-    return androidx.compose.ui.graphics.Brush.linearGradient(
-        listOf(ton((hsl[2] + 0.25f).coerceAtMost(0.85f)), ton((hsl[2] - 0.25f).coerceAtLeast(0.12f))),
-    )
+    androidx.core.graphics.ColorUtils.colorToHSL(P.accent.toArgb(), hsl)
+    return when {
+        hsl[2] < 0.18f -> Color(0xFF48484A)
+        hsl[2] > 0.88f -> Color(0xFFC7C7CC)
+        else -> P.accent.copy(alpha = 1f)
+    }
 }
 
 /** Mon avatar, qui ouvre le menu des choix d'avatar. */
