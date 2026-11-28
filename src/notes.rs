@@ -472,15 +472,25 @@ impl Jasette {
             div()
                 .id("note-avatar")
                 .absolute()
-                .top(px(-3.))
-                .right(px(-3.))
-                .size(px(18.))
+                .top(px(-4.))
+                .right(px(-4.))
+                .size(px(20.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .when(!carre, |d| d.rounded(px(9.)))
                 .overflow_hidden()
-                .bg(if th().ega { c(0x000000) } else { ton(blanc(1.), c(0xe5e5ea)) })
+                // Un dégradé de la couleur d'accent du thème (le bleu du « + »
+                // en sombre…), du pâle au profond : un émoji pâle (☀️, 💡, ☁️,
+                // 🤍) ressort sur la moitié foncée, un émoji foncé (🖤, 🎱, 🕶️)
+                // sur la moitié claire. En EGA, le noir plein.
+                .when(th().ega, |d| d.bg(c(0x000000)))
+                .when(!th().ega, |d| {
+                    let a = th().accent;
+                    let pale = hsla(a.h, a.s, (a.l + 0.25).min(0.85), 1.);
+                    let profond = hsla(a.h, a.s, (a.l - 0.25).max(0.12), 1.);
+                    d.bg(linear_gradient(135., linear_color_stop(pale, 0.), linear_color_stop(profond, 1.)))
+                })
                 // Le liseré de la couleur du fond détache la bulle de l'avatar ;
                 // en EGA, un trait plein gris clair.
                 .border_2()
@@ -492,15 +502,13 @@ impl Jasette {
                     c(FOND)
                 })
                 .when(!carre, |d| d.shadow(ombre_flottante()))
-                .text_size(px(10.))
-                .line_height(px(12.))
+                .text_size(px(12.))
+                .line_height(px(14.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(if th().ega {
                     th().accent
-                } else if th().sombre {
-                    c(0x1c1c1e)
                 } else {
-                    th().texte_fort
+                    blanc(1.)
                 })
                 .child(signe)
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(infobulle.clone()).build(w, cx)),
