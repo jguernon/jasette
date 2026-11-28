@@ -480,17 +480,12 @@ impl Jasette {
                 .justify_center()
                 .when(!carre, |d| d.rounded(px(9.)))
                 .overflow_hidden()
-                // Un dégradé de la couleur d'accent du thème (le bleu du « + »
-                // en sombre…), du pâle au profond : un émoji pâle (☀️, 💡, ☁️,
-                // 🤍) ressort sur la moitié foncée, un émoji foncé (🖤, 🎱, 🕶️)
-                // sur la moitié claire. En EGA, le noir plein.
-                .when(th().ega, |d| d.bg(c(0x000000)))
-                .when(!th().ega, |d| {
-                    let a = th().accent;
-                    let pale = hsla(a.h, a.s, (a.l + 0.25).min(0.85), 1.);
-                    let profond = hsla(a.h, a.s, (a.l - 0.25).max(0.12), 1.);
-                    d.bg(linear_gradient(135., linear_color_stop(pale, 0.), linear_color_stop(profond, 1.)))
-                })
+                // Un fond plat de la couleur d'accent du thème (le bleu du « + »
+                // en sombre…), à mi-chemin du pâle et du foncé : les émojis
+                // pâles comme foncés y restent lisibles. Un accent noir devient
+                // gris foncé, un accent blanc gris pâle ; en EGA, le gris foncé
+                // de la palette au lieu du noir.
+                .bg(fond_pastille_note())
                 // Le liseré de la couleur du fond détache la bulle de l'avatar ;
                 // en EGA, un trait plein gris clair.
                 .border_2()
@@ -507,6 +502,8 @@ impl Jasette {
                 .font_weight(FontWeight::BOLD)
                 .text_color(if th().ega {
                     th().accent
+                } else if fond_pastille_note().l > 0.7 {
+                    c(0x1c1c1e)
                 } else {
                     blanc(1.)
                 })
@@ -966,6 +963,22 @@ impl Jasette {
             .child(div().h(px(14.)))
             .child(self.selecteur_services(true, cx))
             .into_any_element()
+    }
+}
+
+/// Le fond de la pastille d'émoji de ma note : l'accent du thème, sauf un
+/// accent presque noir (gris foncé) ou presque blanc (gris pâle).
+fn fond_pastille_note() -> Hsla {
+    if th().ega {
+        return c(0x555555);
+    }
+    let a = th().accent;
+    if a.l < 0.18 {
+        c(0x48484a)
+    } else if a.l > 0.88 {
+        c(0xc7c7cc)
+    } else {
+        hsla(a.h, a.s, a.l, 1.)
     }
 }
 
