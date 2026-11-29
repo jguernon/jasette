@@ -183,11 +183,12 @@ pub fn reconnaitre(texte: &str) -> Option<Sorte> {
     None
 }
 
-/// A text that is only an address (no space).
+/// A text that is only an address (no space). Never slices inside a
+/// multi-byte character (« Méthode… » used to panic here).
 fn est_adresse(t: &str) -> bool {
     !t.is_empty()
         && !t.contains(char::is_whitespace)
-        && ["https://", "http://", "www."].iter().any(|p| t.len() > p.len() && t[..p.len()].eq_ignore_ascii_case(p))
+        && ["https://", "http://", "www."].iter().any(|p| t.len() > p.len() && t.get(..p.len()).is_some_and(|d| d.eq_ignore_ascii_case(p)))
 }
 
 /// An address's host (lower case, without « www. ») and path (lower case).
@@ -540,5 +541,17 @@ mod essais {
             let ligne = format!("(\"{x}\", \"{e}\", \"{n}\")");
             assert!(swift.contains(&ligne), "Resume.swift n'a pas {ligne}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_accents {
+    #[test]
+    fn texte_accentue_court_ne_panique_pas() {
+        for t in ["Méthodes", "é", "wwé", "htté", "https:/é", "Écris une histoire"] {
+            let _ = super::est_adresse(t);
+        }
+        assert!(!super::est_adresse("Méthodes"));
+        assert!(super::est_adresse("https://exemple.com"));
     }
 }
