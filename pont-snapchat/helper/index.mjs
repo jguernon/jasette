@@ -252,6 +252,30 @@ function str(v, what) {
   return v;
 }
 
+// Names of participants who are not friends (Team Snapchat, group members,
+// ourselves): one getUsers call for the missing ones, at most once per id.
+const asked = new Set();
+let selfSent = false;
+async function resolveNames(c, list) {
+  const ids = new Set(list.flatMap((x) => x.participants || []));
+  if (selfId) ids.add(selfId);
+  const missing = [...ids].filter((id) => id && !names.get(id) && !asked.has(id));
+  if (missing.length && c.friends?.getUsers) {
+    missing.forEach((id) => asked.add(id));
+    try {
+      for (const u of await c.friends.getUsers(missing)) {
+        if (u && !u.notFound) names.set(u.userId, u.displayName || u.username || "");
+        if (u && u.userId === selfId && !selfSent && (u.username || u.displayName)) {
+          selfSent = true;
+          event("self", { item: { id: selfId, name: u.displayName || u.username, username: u.username || "" } });
+        }
+      }
+    } catch (e) {
+      log("friends.getUsers:", classify(e).message);
+    }
+  }
+}
+
 const handlers = {
   hello: async () => versionInfo(),
 
@@ -265,6 +289,7 @@ const handlers = {
     // The order of SyncConversations (the web client's left panel): most
     // recent first. No history crawl: ids, types and members only.
     selfId ??= req.self || guessSelf(list);
+    await resolveNames(c, list.slice(0, limit));
     const items = list.slice(0, limit).map((x) => normaliseConversation(x, { self: selfId, names }));
     for (const item of items) event("conversation", { item });
     return { items };
