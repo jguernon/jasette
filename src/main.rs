@@ -45,6 +45,8 @@ mod boite_groupes;
 mod ponts_langue;
 mod sourdine;
 mod spam;
+#[cfg(target_os = "linux")]
+mod portail;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "macos")]
@@ -2920,6 +2922,33 @@ fn regler_demarrage_auto(actif: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     return macos::regler_demarrage_auto(actif);
     let fichier = fichier_demarrage().ok_or("Dossier de configuration introuvable")?;
+    // Flatpak: the sandbox's ~/.config/autostart is read by nobody; the
+    // Background portal writes the host's launcher. The sandboxed file stays
+    // as the remembered choice (written now, undone if the portal refuses).
+    #[cfg(target_os = "linux")]
+    if dans_flatpak() {
+        if actif {
+            if let Some(d) = fichier.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&fichier, "# Jasette (Flatpak) : démarrage demandé au portail Background.\n").map_err(|e| e.to_string())?;
+        } else {
+            let _ = std::fs::remove_file(&fichier);
+        }
+        std::thread::spawn(move || match portail::demander_demarrage(actif) {
+            Ok(true) => {}
+            r => {
+                eprintln!("Démarrage avec l'ordinateur (portail) : {r:?}");
+                // Back to the previous state.
+                if actif {
+                    let _ = std::fs::remove_file(&fichier);
+                } else {
+                    let _ = std::fs::write(&fichier, "# Jasette (Flatpak) : démarrage demandé au portail Background.\n");
+                }
+            }
+        });
+        return Ok(());
+    }
     if !actif {
         return match std::fs::remove_file(&fichier) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -3052,6 +3081,14 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
 /// The desktop id (Wayland app_id, X11 WM_CLASS, notifications'
 /// desktop-entry): « jasette » (jasette.desktop), or the Flatpak app id
 /// inside the sandbox (net.jasette.Jasette.desktop).
+/// Running inside the Flatpak sandbox? (Linux only.)
+fn dans_flatpak() -> bool {
+    #[cfg(target_os = "linux")]
+    return maj::dans_flatpak();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
 fn id_bureau() -> String {
     std::env::var("FLATPAK_ID").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "jasette".into())
 }
@@ -10863,7 +10900,8 @@ impl Jasette {
                                 }),
                         ),
                     )
-                    .child(
+                    // Flatpak: the icon comes from the package (no switch).
+                    .when(!dans_flatpak(), |d| d.child(
                         div()
                             .pt(px(22.))
                             .pb(px(12.))
@@ -10905,7 +10943,7 @@ impl Jasette {
                             .p(px(14.))
                             .child(tuile("icone-sombre", "Sombre", !blanche, icone_variante(false, 128), "sombre"))
                             .child(tuile("icone-blanche", "Blanche", blanche, icone_variante(true, 128), "blanche"))
-                    }))
+                    })))
                     .into_any_element()
             }
             Section::Langue => {
@@ -11667,6 +11705,7 @@ impl Jasette {
     fn serveur_vue(&self, cx: &mut Context<Self>) -> AnyElement {
         let mode = self.reglages.mode_serveur.as_str();
         let occupe = self.serveur_occupe;
+        let flatpak = dans_flatpak();
         // GPUI does not clip children to corners: hovering the
         // first row takes the group's top corners, the last one the bottom ones.
         let r = mesure(17., 12.);
@@ -11717,8 +11756,9 @@ impl Jasette {
                         }))
                     }),
                 )
-                .child(separateur())
-                .child(
+                // Flatpak: no server mode (a sandbox can't install the
+                // systemd service); a note below points to the .deb.
+                .when(!flatpak, |g| g.child(separateur()).child(
                     choix(
                         "srv-serveur",
                         "server",
@@ -11733,7 +11773,7 @@ impl Jasette {
                             cx.notify();
                         }))
                     }),
-                )
+                ))
                 .child(separateur())
                 .child(
                     choix(
@@ -11752,6 +11792,33 @@ impl Jasette {
                     }),
                 ),
         );
+        if flatpak {
+            carte = carte.child(
+                div()
+                    .pt(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(div().text_size(px(13.)).text_color(th().texte_pale).child(t(
+                        "Pour faire de cette machine le serveur Jasette, il faut la version .deb (ou .tar.gz) : un Flatpak ne peut pas installer le service. Cette version-ci peut se brancher à votre serveur.",
+                    )))
+                    .child(
+                        div()
+                            .id("srv-deb")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(4.))
+                            .text_size(px(13.))
+                            .text_color(th().accent)
+                            .cursor_pointer()
+                            .hover(|s| s.opacity(0.7))
+                            .child(icone("external-link", 14., th().accent))
+                            .child(t("Télécharger le .deb : jasette.net/#telecharger"))
+                            .on_click(|_, _, _| ouvrir_adresse("https://jasette.net/#telecharger")),
+                    ),
+            );
+        }
         if occupe {
             carte = carte.child(div().pt(px(12.)).text_color(th().texte_pale).child(t("Un instant…")));
         }
@@ -13097,7 +13164,7 @@ impl EtatMaj {
         let _ = maj::chemin_exe();
         let memoire = maj::Memoire::charger(&dossier_maj());
         let installation = maj::detecter();
-        // Flatpak: Flathub delivers updates, nothing is ever offered here.
+        // Flatpak: the Flatpak repo delivers updates, nothing is ever offered here.
         let disponible = maj::lire(&memoire.json, maj::local_permis())
             .filter(|v| installation != maj::Installation::Flatpak && maj::plus_recente(Some(v), maj::code_installe()));
         // Downloads already installed (or abandoned) don't stay.
@@ -13124,7 +13191,7 @@ impl EtatMaj {
         self.installation == maj::Installation::Dev
     }
 
-    /// Inside Flatpak: the updater stays off (Flathub updates the app).
+    /// Inside Flatpak: the updater stays off (Flatpak updates the app).
     fn flatpak(&self) -> bool {
         self.installation == maj::Installation::Flatpak
     }
@@ -13464,7 +13531,7 @@ impl Jasette {
             maj::Installation::Archive(d) => format!("{} · {}", t("archive .tar.gz"), d.display()),
             maj::Installation::Dev => t("cargo (développement)").to_string(),
             maj::Installation::Autre => t("autre").to_string(),
-            maj::Installation::Flatpak => "Flathub".to_string(),
+            maj::Installation::Flatpak => "Flatpak".to_string(),
         };
         let mut corps = div().flex().flex_col().gap(px(10.)).px(px(16.)).py(px(14.));
         if m.dev() {
@@ -13475,7 +13542,7 @@ impl Jasette {
         let petit = |texte: String, couleur: Hsla| div().text_size(px(13.)).text_color(couleur).child(texte);
         match (&m.disponible, &m.phase) {
             // Flatpak: a short note instead of the updater.
-            _ if m.flatpak() => corps = corps.child(petit(t("Mises à jour par Flathub.").into(), th().texte)),
+            _ if m.flatpak() => corps = corps.child(petit(t("Mises à jour par Flatpak (GNOME Logiciels, Discover ou flatpak update).").into(), th().texte)),
             (Some(d), _) if m.dev() => {
                 corps = corps.child(petit(
                     t("La version %s est publiée sur jonathanguernon.net/jasette.").replace("%s", &d.nom),
@@ -14073,6 +14140,10 @@ fn t(fr: &'static str) -> &'static str {
         "Sur cet appareil" => "On this device",
         "Jasette se connecte elle-même à chaque service." => "Jasette connects to each service by itself.",
         "Je suis le serveur Jasette" => "I am the Jasette server",
+        "Pour faire de cette machine le serveur Jasette, il faut la version .deb (ou .tar.gz) : un Flatpak ne peut pas installer le service. Cette version-ci peut se brancher à votre serveur." => {
+            "To make this machine the Jasette server, you need the .deb (or .tar.gz) version: a Flatpak can't install the service. This version can connect to your server."
+        }
+        "Télécharger le .deb : jasette.net/#telecharger" => "Download the .deb: jasette.net/#telecharger",
         "Utiliser mon serveur Jasette" => "Use my Jasette server",
         "Tous les services passent par votre serveur : rien à connecter ici." => "All services go through your server: nothing to sign in to here.",
         "Un instant…" => "One moment…",
@@ -14428,7 +14499,7 @@ fn t(fr: &'static str) -> &'static str {
             "Jasette can't update itself here: download the new version from the website."
         }
         "Version de développement : mise à jour par git et cargo." => "Development build: update with git and cargo.",
-        "Mises à jour par Flathub." => "Updates come from Flathub.",
+        "Mises à jour par Flatpak (GNOME Logiciels, Discover ou flatpak update)." => "Updates come through Flatpak (GNOME Software, Discover or flatpak update).",
         "La version %s est publiée sur jonathanguernon.net/jasette." => {
             "Version %s is published on jonathanguernon.net/jasette."
         }
@@ -14541,7 +14612,8 @@ fn main() {
         });
         let reglages = Reglages::charger();
         ANGLAIS.store(reglages.langue == "en", std::sync::atomic::Ordering::Relaxed);
-        ICONE_EST_BLANCHE.store(reglages.icone == "blanche", Ordering::Relaxed);
+        // Flatpak: the icon comes from the package, the switch is hidden.
+        ICONE_EST_BLANCHE.store(reglages.icone == "blanche" && !dans_flatpak(), Ordering::Relaxed);
         appliquer_theme(Theme::depuis(&reglages.theme), &reglages.teinte, cx);
 
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);

@@ -240,7 +240,7 @@ pub enum Installation {
     Dev,
     /// Elsewhere (read-only folder, /usr outside a package): the site only.
     Autre,
-    /// Inside a Flatpak sandbox: Flathub delivers updates, Jasette never
+    /// Inside a Flatpak sandbox: the Flatpak repo delivers updates, Jasette never
     /// checks, downloads or installs one itself.
     Flatpak,
 }
@@ -353,7 +353,7 @@ fn agent() -> ureq::Agent {
 
 /// Reads version-linux.json: the version and its text (kept in etat.json).
 pub fn chercher() -> Result<(VersionDispo, String), String> {
-    // Flatpak: updates come from Flathub only (never even a check).
+    // Flatpak: updates come from the Flatpak repo only (never even a check).
     if dans_flatpak() {
         return Err("Flatpak".into());
     }
