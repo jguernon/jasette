@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -650,6 +651,7 @@ fun MenuConversation(
     var classer by remember { mutableStateOf(false) }
     var sourdine by remember { mutableStateOf(false) }
     var spam by remember { mutableStateOf(false) }
+    var quitter by remember { mutableStateOf(false) }
     // An absent conversation (shown from the marks cache): only its
     // marks change; archiving or deleting waits for its service to load it.
     val chargee = Depot.conv(c.id) != null
@@ -733,6 +735,10 @@ fun MenuConversation(
         }
         // « Marquer comme spam » / « Ce n'est pas du spam » (Spam.kt, SpamUi.kt), right under « Classer… ».
         Item(texteSpam(c.id), iconeSpam(c.id)) { basculerSpam(c.id) { spam = true } }
+        // A joined channel (IRC, Matrix, XMPP, Zulip topic): « Quitter le salon » (`quitter_salon`).
+        if (c.large && c.service.annuaire && chargee) {
+            Item(t("Quitter le salon"), Icons.AutoMirrored.Filled.ExitToApp, couleur = P.danger) { quitter = true }
+        }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
         Item(t("Supprimer"), Icons.Filled.Delete, couleur = P.danger, actif = supprimable) { confirmer = true }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
@@ -743,6 +749,12 @@ fun MenuConversation(
     if (classer) FenetreClasser(c) { classer = false }
     if (sourdine) FenetreSourdine(listOf(c.id), nomAffiche(c)) { sourdine = false }
     if (spam) FenetreSpam(c, fermer = { spam = false }, marquee = { retiree(c.id) })
+
+    if (quitter) ConfirmerQuitter(c.name.ifEmpty { nomAffiche(c) }, fermer = { quitter = false }) {
+        quitter = false
+        ca.jasette.android.Annuaire.quitter(c.id)
+        retiree(c.id)
+    }
 
     if (confirmer) {
         AlertDialog(
@@ -765,4 +777,23 @@ fun MenuConversation(
             dismissButton = { TextButton(shape = formeBouton, onClick = { confirmer = false }) { Text(t("Annuler"), color = P.texte) } },
         )
     }
+}
+
+/** « Quitter le salon ? » (a channel, or a Zulip stream: its topics all go). */
+@Composable
+fun ConfirmerQuitter(nom: String, flux: Boolean = false, fermer: () -> Unit, confirmer: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = fermer,
+        containerColor = P.menu,
+        title = { Text(t("Quitter le salon ?"), color = P.texteFort) },
+        text = {
+            Text(
+                (if (flux) t("Tu te désabonnes de %s : tous ses sujets disparaissent de Jasette.") else t("Tu quittes %s. Tu pourras le rejoindre de nouveau avec « Découvrir »."))
+                    .replace("%s", nom),
+                color = P.texte,
+            )
+        },
+        confirmButton = { TextButton(shape = formeBouton, onClick = confirmer) { Text(t("Quitter"), color = P.danger) } },
+        dismissButton = { TextButton(shape = formeBouton, onClick = fermer) { Text(t("Annuler"), color = P.texte) } },
+    )
 }

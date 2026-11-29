@@ -36,6 +36,14 @@ object Sorte {
     const val CHAINE = "newsletter"
     const val DISCUSSION_COMMUNAUTE = "community_chat"
     const val DIFFUSION = "broadcast"
+    /** The open-protocol channels (pont-irc/SALONS.md §1): IRC channel, Matrix room, XMPP MUC, Zulip topic. */
+    const val SALON_IRC = "irc_channel"
+    const val SALON_MATRIX = "room"
+    const val SALON_XMPP = "muc"
+    const val SUJET = "topic"
+
+    /** A chat channel shown with « # » (Discord room, IRC channel, Matrix room, XMPP room, Zulip topic). */
+    fun diese(kind: String) = kind == SALON_IRC || kind == SALON_MATRIX || kind == SALON_XMPP || kind == SUJET
 }
 
 /**
@@ -58,7 +66,11 @@ data class EspaceParent(
     /** The parent and its rooms, each once. */
     val tous: List<Conv> get() = listOfNotNull(tete) + salons
     /** The name to show when [nom] is empty (French text, translated at display time). */
-    val generique get() = if (tous.any { it.kind == Sorte.SERVEUR }) "Serveur" else "Communauté"
+    val generique get() = when {
+        tous.any { it.kind == Sorte.SERVEUR } -> "Serveur"
+        tous.any { Sorte.diese(it.kind) } -> "Salons"
+        else -> "Communauté"
+    }
     /** The unread rooms. */
     val nonLus get() = tous.count { it.unread }
     /** Unread mentions, counted once per room. */

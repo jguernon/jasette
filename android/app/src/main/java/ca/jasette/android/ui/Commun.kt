@@ -57,6 +57,13 @@ fun iconeService(s: Service) = when (s) {
     Service.REDDIT -> R.drawable.service_reddit
     Service.LINKEDIN -> R.drawable.service_linkedin
     Service.IMESSAGE -> R.drawable.service_imessage
+    Service.SLACK -> R.drawable.service_slack
+    Service.GROUPME -> R.drawable.service_groupme
+    Service.IRC -> R.drawable.service_irc
+    Service.MATRIX -> R.drawable.service_matrix
+    Service.MASTODON -> R.drawable.service_mastodon
+    Service.XMPP -> R.drawable.service_xmpp
+    Service.ZULIP -> R.drawable.service_zulip
 }
 
 /** The shape of service logos: a rounded square (30% of the size, like the desktop's `logo()`). */

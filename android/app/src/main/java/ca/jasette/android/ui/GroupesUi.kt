@@ -112,6 +112,8 @@ fun Groupes(
     val ouvert = espace?.let { parentDe(it, tous) }
     // « Tout marquer comme lu »: the selection to confirm (section or parent name, spaces).
     var aConfirmer by remember { mutableStateOf<Pair<String, List<Conv>>?>(null) }
+    // « Découvrir » (pont-irc/SALONS.md): the channel directory of one service.
+    var decouvrir by remember { mutableStateOf(false) }
     BackHandler(enabled = espace != null) { ouvrirEspace(null) }
     Scaffold(
         containerColor = P.ecran,
@@ -186,8 +188,11 @@ fun Groupes(
                     items(liste, key = { it.id }) { c -> RangeeSalon(c, c.id == choisie, retiree) { ouvrir(c.id) } }
                 }
             } else {
-                // Services in the app's order; those without a large space have no section.
-                val services = (Depot.services + tous.map { it.service }).distinct().filter { s -> tous.any { it.service == s } }
+                // Services in the app's order; those without a large space have no section,
+                // except a connected one with a channel directory (its « Découvrir »).
+                val services = (Depot.services + tous.map { it.service }).distinct().filter { s ->
+                    tous.any { it.service == s } || (s.annuaire && Depot.etat(s).associe)
+                }
                 if (services.isEmpty()) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(32.dp)) {
@@ -207,10 +212,22 @@ fun Groupes(
                         EnteteService(
                             s, espacesNonLus(s, tous), replie,
                             marquerLus = if (lus.isEmpty()) null else ({ aConfirmer = s.titre to lus }),
+                            decouvrir = if (s.annuaire && Depot.pret(s)) ({
+                                ca.jasette.android.Annuaire.ouvrir(s)
+                                decouvrir = true
+                            }) else null,
                         ) { GroupesReplies.basculer(ctx, s) }
                     }
                     if (replie) continue
                     val lignes = lignesService(s, tous)
+                    if (lignes.isEmpty()) {
+                        item(key = "vide:${s.cle}") {
+                            Text(
+                                t("Aucun salon rejoint : touche « Découvrir » pour en trouver."),
+                                color = P.textePale, fontSize = 14.sp, modifier = Modifier.padding(start = 20.dp, end = 16.dp, bottom = 8.dp),
+                            )
+                        }
+                    }
                     items(lignes, key = { l -> cleLigne(s, l) }) { l ->
                         when (l) {
                             is LigneGroupes.Espace -> RangeeEspace(l.c, l.c.id == choisie, false, retiree) { ouvrir(l.c.id) }
@@ -222,6 +239,16 @@ fun Groupes(
             // Room under the last row.
             item { Spacer(Modifier.size(24.dp)) }
         }
+    }
+    if (decouvrir) {
+        Decouvrir(
+            fermer = {
+                decouvrir = false
+                ca.jasette.android.Annuaire.fermer()
+            },
+            ouvrir = ouvrir,
+            ouvrirEspace = { ouvrirEspace(it) },
+        )
     }
     aConfirmer?.let { (nom, lus) ->
         ConfirmerToutLu(nom, lus.size, fermer = { aConfirmer = null }) {
@@ -265,7 +292,14 @@ private fun cleLigne(s: Service, l: LigneGroupes): String = when (l) {
  * « Tout marquer comme lu » ([marquerLus], absent without unread), the arrow.
  */
 @Composable
-private fun EnteteService(s: Service, nonLus: Int, replie: Boolean, marquerLus: (() -> Unit)?, basculer: () -> Unit) {
+private fun EnteteService(
+    s: Service,
+    nonLus: Int,
+    replie: Boolean,
+    marquerLus: (() -> Unit)?,
+    decouvrir: (() -> Unit)? = null,
+    basculer: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = basculer).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -279,6 +313,9 @@ private fun EnteteService(s: Service, nonLus: Int, replie: Boolean, marquerLus: 
         if (nonLus > 0) {
             Pastille(if (nonLus > 99) "99+" else "$nonLus")
             Spacer(Modifier.width(4.dp))
+        }
+        if (decouvrir != null) {
+            TextButton(onClick = decouvrir, shape = formeBouton) { Text(t("Découvrir"), color = P.accent, fontSize = 14.sp) }
         }
         if (marquerLus != null) {
             IconButton(onClick = marquerLus, modifier = Modifier.size(36.dp)) {
@@ -306,6 +343,7 @@ private fun TitreSection(texte: String) {
 /** The icon for a kind of space: speaker (broadcast), people (supergroup, community), # (room). */
 private fun iconeSorte(c: Conv): ImageVector = when {
     c.kind == Sorte.SERVEUR -> if (c.announce) Icones.diffusion else Icones.diese
+    Sorte.diese(c.kind) -> if (c.announce) Icones.diffusion else Icones.diese
     c.kind == Sorte.CANAL || c.kind == Sorte.CHAINE || c.kind == Sorte.DIFFUSION || c.announce -> Icones.diffusion
     else -> Icones.groupes
 }
@@ -385,10 +423,20 @@ private fun RangeeEspace(c: Conv, choisie: Boolean, retrait: Boolean, retiree: (
 }
 
 /** A parent (server, community…): its icon (or initials), its name, its unread rooms and its mentions. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RangeeParent(e: EspaceParent, onClick: () -> Unit) {
+    // A Zulip stream (`s12`): long press « Quitter le salon » unsubscribes (pont-irc/SALONS.md §5).
+    var quitter by remember { mutableStateOf(false) }
+    val flux = e.service == Service.ZULIP && e.parent.startsWith("s")
+    if (quitter) ConfirmerQuitter(nomParent(e), flux = true, fermer = { quitter = false }) {
+        quitter = false
+        ca.jasette.android.Annuaire.quitter(e.id)
+    }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = if (flux) ({ quitter = true }) else null)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TuileParent(e, 46.dp)

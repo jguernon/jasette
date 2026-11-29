@@ -628,6 +628,13 @@ object Depot {
         Service.DISCORD -> executable("libjasette-discord.so")
         Service.REDDIT -> executable("libjasette-reddit.so")
         Service.LINKEDIN -> executable("libjasette-linkedin.so")
+        Service.SLACK -> executable("libjasette-slack.so")
+        Service.GROUPME -> executable("libjasette-groupme.so")
+        Service.IRC -> executable("libjasette-irc.so")
+        Service.MATRIX -> executable("libjasette-matrix.so")
+        Service.MASTODON -> executable("libjasette-mastodon.so")
+        Service.XMPP -> executable("libjasette-xmpp.so")
+        Service.ZULIP -> executable("libjasette-zulip.so")
         else -> null
     }
 
@@ -907,6 +914,7 @@ object Depot {
         codeAssociation.remove(service)
         // The service is disconnected: its cache (lists and messages) is erased.
         oublier(service)
+        Ouverts.oublier(service)
         for (k in messages.keys.filter { Service.de(it) == service }) {
             messages.remove(k)
             plusAnciens.remove(k)
@@ -1031,6 +1039,8 @@ object Depot {
     // ---- The news ----
 
     private fun nouvelleMeta(v: JSONObject, service: Service) {
+        // Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip: their own events (Ouverts.kt, Annuaire.kt).
+        if (service >= Service.SLACK && Ouverts.recevoir(v, service)) return
         when (v.chaine("ev")) {
             "state" -> {
                 val avant = etat(service)
@@ -1047,6 +1057,8 @@ object Depot {
                     Stories.oublier(service)
                 }
                 if (apres == Etat.PRET && avant != Etat.PRET && service == Service.INSTAGRAM) Notes.demanderListe(force = true)
+                // IRC: its networks (each one's state) for Settings.
+                if (apres == Etat.PRET && avant != Etat.PRET && service == Service.IRC) Ouverts.demanderReseaux()
                 // The bridge no longer listens: its presence is worthless.
                 if (apres != Etat.PRET) presences.keys.filter { Service.de(it) == service }.forEach { presences.remove(it) }
                 // Outside pairing, the QR and the code no longer make sense.
@@ -1117,6 +1129,8 @@ object Depot {
                     chargement = null
                     demandesFil.removeAll { Service.de(it) == service }
                 }
+                // An edit refused: the thread is reloaded (the optimistic text goes back).
+                if (v.chaine("where") == "edit" && v.chaine("conv").isNotEmpty()) demanderFil(v.chaine("conv"))
                 if (texte.isNotEmpty()) erreur = "${service.court} : ${t(texte)}"
                 // Telegram: code or password refused, can try again.
                 if (service == Service.TELEGRAM && etapeTelegram == "attente") etapeTelegram = null
@@ -1751,6 +1765,23 @@ object Depot {
         val apres = m.reactions.filter { !it.fromMe } + if (choix.isEmpty()) emptyList() else listOf(Reaction(choix, "", true))
         messages[conv] = liste.map { if (it.id == msg) it.copy(reactions = apres) else it }
         commande(JSONObject().put("cmd", "react").put("conv", conv).put("id", msg).put("emoji", choix))
+    }
+
+    /** « Modifier » one of my messages (`edit`, pont-irc/SALONS.md §7): the bridge answers with the edited `message`. */
+    fun modifierMessage(conv: String, msg: String, texte: String) {
+        val t = texte.trim()
+        if (t.isEmpty()) return
+        val m = messages[conv]?.firstOrNull { it.id == msg } ?: return
+        if (!m.fromMe || m.local || m.text == t) return
+        messages[conv] = messages[conv].orEmpty().map { if (it.id == msg) it.copy(text = t, edited = true) else it }
+        commande(JSONObject().put("cmd", "edit").put("conv", conv).put("id", msg).put("text", t))
+    }
+
+    /** « Retirer » one of my messages (`retirer`): the bridge answers with « 🚫 Message retiré » (system "deleted"). */
+    fun retirerMessage(conv: String, msg: String) {
+        val m = messages[conv]?.firstOrNull { it.id == msg } ?: return
+        if (!m.fromMe || m.local) return
+        commande(JSONObject().put("cmd", "retirer").put("conv", conv).put("id", msg))
     }
 
     /** A bridge refused a reaction: the optimistic reactions roll back. */
