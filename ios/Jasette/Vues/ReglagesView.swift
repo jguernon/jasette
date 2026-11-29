@@ -199,7 +199,18 @@ struct ReglagesView: View {
             Image(s.logo).resizable().frame(width: 26, height: 26)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.titre)
+                HStack(spacing: 6) {
+                    Text(s.titre)
+                    if s.experimental { BadgeExperimental() }
+                }
+                if s == .snapchat {
+                    // Server-only: it logs in from Jasette on the computer.
+                    if let b = depot.blocageSnap {
+                        Text(b.ligne).font(.caption).foregroundStyle(Theme.danger)
+                    }
+                    Text(t("Se connecte dans Jasette sur l'ordinateur (avertissement, puis web.snapchat.com) ; ce téléphone passe par le serveur."))
+                        .font(.caption).foregroundStyle(Theme.textePale)
+                }
                 if let c = depot.comptes[s.cle] {
                     Text(c).font(.caption).foregroundStyle(Theme.textePale)
                 }

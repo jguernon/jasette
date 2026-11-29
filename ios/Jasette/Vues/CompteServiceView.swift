@@ -373,6 +373,10 @@ func texteEtatService(_ e: String?) -> String {
     case "pairing": return t("association")
     case "reconnecting": return t("reconnexion")
     case "phone_offline": return t("téléphone hors ligne")
+    // Snapchat (experimental): stopped, never retried.
+    case "locked": return t("bloqué")
+    case "relogin_required": return t("à reconnecter")
+    case "unavailable": return t("indisponible")
     case nil: return "…"
     default: return t("connexion")
     }
