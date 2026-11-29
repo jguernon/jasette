@@ -52,7 +52,8 @@ func fakeHelper(scenario string) {
 		}})
 	}
 	old := time.Now().Add(-48 * time.Hour).UnixMilli()
-	accepte := false // "amis": the friend request was accepted
+	accepte := false     // "amis": the friend request was accepted
+	sansDemande := false // the next friends reads lack the request (partial state)
 	nouvelleVue := false // "nouvelle": c9 is in the list once its first message came
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
@@ -150,12 +151,13 @@ func fakeHelper(scenario string) {
 			}
 			ok(map[string]any{"items": items})
 		case "friends":
-			if scenario != "amis" {
+			if scenario != "amis" && scenario != "amis_colle" {
 				fail("unsupported", cmd)
 				continue
 			}
 			reqs := []map[string]any{}
-			if !accepte {
+			// amis_colle: Snap's state still lists the accepted request.
+			if (!accepte || scenario == "amis_colle") && !sansDemande {
 				reqs = append(reqs, map[string]any{"id": "u-dem", "name": "Inconnue", "username": "inconnue", "time": 1780000500000,
 					"avatar_url": "https://images.bitmoji.com/3d/avatar/1-2-v1.webp?ua=2"})
 			}
@@ -166,6 +168,9 @@ func fakeHelper(scenario string) {
 				{"id": "u-c1", "name": "Amie", "username": "amie"},
 				{"id": "u-new", "name": "Zoé Nouvelle", "username": "zoe.n"},
 			}, "requests": reqs})
+		case "sans_demande":
+			sansDemande = true
+			ok(map[string]any{})
 		case "accept_friend":
 			if u, _ := req["user"].(string); u != "u-dem" {
 				fail("bad_request", "user")
@@ -1067,4 +1072,99 @@ func TestModuleMortAuDemarrageAttendLUtilisateur(t *testing.T) {
 	b.rec.wait(t, "ready", isState("ready"))
 	_, _ = b.p.appel("test", "die", nil)
 	b.rec.wait(t, "stop", isState("relogin_required"))
+}
+
+func demandesEmises(b *banc, id string) int {
+	n := 0
+	for _, e := range b.rec.all() {
+		if it, _ := e["item"].(map[string]any); e["ev"] == "conversation" && it != nil && it["id"] == id {
+			n++
+		}
+	}
+	return n
+}
+
+// The owner's bug: an accepted request came back at every reconnection.
+func TestDemandeAccepteeNeRevientPas(t *testing.T) {
+	t.Setenv("JASETTE_MEDIA", filepath.Join(t.TempDir(), "media"))
+	b := nouveauBanc(t, "amis_colle")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "demande", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "conversation" && it != nil && it["id"] == "ami:u-dem"
+	})
+	b.p.dispatch(Cmd{Cmd: "accept", Conv: "ami:u-dem"})
+	b.rec.wait(t, "deleted", func(e map[string]any) bool { return e["ev"] == "deleted" && e["conv"] == "ami:u-dem" })
+	time.Sleep(100 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(b.dir, "demandes.json")); err != nil {
+		t.Fatal("demandes.json")
+	}
+	// Restart: Snap's state still lists the incoming request, and the
+	// friend is not in the list (fake): never shown again.
+	b.p.shutdown()
+	n0 := demandesEmises(b, "ami:u-dem")
+	b.p = b.pont("amis_colle")
+	go b.p.start()
+	b.rec.wait(t, "ready 2", func(e map[string]any) bool { return isState("ready")(e) && b.nbLances() == 2 })
+	time.Sleep(200 * time.Millisecond)
+	b.p.mu.Lock()
+	b.p.derListe = time.Time{}
+	b.p.mu.Unlock()
+	b.p.rafraichirListe(false) // full SyncFriends
+	b.p.demandeRecue(demande{ID: "u-dem", Name: "Inconnue"})
+	b.p.emitListe(100)
+	time.Sleep(100 * time.Millisecond)
+	if n := demandesEmises(b, "ami:u-dem"); n != n0 {
+		t.Fatalf("the accepted request came back (%d)", n-n0)
+	}
+	for _, e := range b.rec.all() {
+		if items, _ := e["items"].([]any); e["ev"] == "conversations" {
+			for _, x := range items {
+				if x.(map[string]any)["id"] == "ami:u-dem" {
+					t.Fatal("in the list")
+				}
+			}
+		}
+	}
+	b.p.mu.Lock()
+	doute := b.p.douteLogge["u-dem"]
+	b.p.mu.Unlock()
+	if !doute {
+		t.Fatal("not confirmed by Snap: logged once")
+	}
+}
+
+// A partial start-up snapshot never deletes a request; a full sync does.
+// Its time stays the same across restarts.
+func TestDemandeStableAuDemarrage(t *testing.T) {
+	t.Setenv("JASETTE_MEDIA", filepath.Join(t.TempDir(), "media"))
+	b := nouveauBanc(t, "amis")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "demande", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "conversation" && it != nil && it["id"] == "ami:u-dem"
+	})
+	_, _ = b.p.appel("test", "sans_demande", nil)
+	b.p.lireAmis(false)
+	time.Sleep(50 * time.Millisecond)
+	if b.rec.find(func(e map[string]any) bool { return e["ev"] == "deleted" }) != nil {
+		t.Fatal("deleted on a start-up snapshot")
+	}
+	b.p.lireAmis(true)
+	b.rec.wait(t, "deleted", func(e map[string]any) bool { return e["ev"] == "deleted" && e["conv"] == "ami:u-dem" })
+
+	dir := t.TempDir()
+	p1 := newPont(context.Background(), dir)
+	p1.chargerSuivi()
+	p1.demandeRecue(demande{ID: "u-z", Name: "Z"})
+	t1 := p1.demandes["u-z"].Time
+	time.Sleep(5 * time.Millisecond)
+	p2 := newPont(context.Background(), dir)
+	p2.chargerSuivi()
+	p2.demandeRecue(demande{ID: "u-z", Name: "Z"})
+	if p2.demandes["u-z"].Time != t1 {
+		t.Fatal("time not stable across restarts")
+	}
 }

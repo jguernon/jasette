@@ -87,30 +87,32 @@ type Pont struct {
 	ctx context.Context
 	dir string
 
-	mu       sync.Mutex
-	nom      string // our Snap display name and username (from the helper)
-	pseudo   string
-	sf       *sessionFile
-	h        helperConn
-	gen      int
-	pret     bool
-	debut    time.Time // when the current session became ready
-	convs    map[string]*conv
-	msgs     map[string][]Message
-	vus      *dedupe
-	envois   map[string][]envoi
-	backfill map[string]bool // the conversations whose history is kept
-	derListe time.Time
-	derTyp   map[string]time.Time
-	derNom   map[string]time.Time // last name lookup per conversation
-	nomTimer *time.Timer          // pending name lookup (debounced)
-	amis     map[string]ami       // friends by user id (amis.go)
-	dmDe     map[string]string    // friend user id → 1:1 conversation
-	demandes map[string]*demande  // received friend requests by user id
-	attente  map[string][]Message // history held back until the burst ends
-	minuteur *time.Timer
-	sale     bool
-	verrou   func() // releases the one-instance lock
+	mu         sync.Mutex
+	nom        string // our Snap display name and username (from the helper)
+	pseudo     string
+	sf         *sessionFile
+	h          helperConn
+	gen        int
+	pret       bool
+	debut      time.Time // when the current session became ready
+	convs      map[string]*conv
+	msgs       map[string][]Message
+	vus        *dedupe
+	envois     map[string][]envoi
+	backfill   map[string]bool // the conversations whose history is kept
+	derListe   time.Time
+	derTyp     map[string]time.Time
+	derNom     map[string]time.Time // last name lookup per conversation
+	nomTimer   *time.Timer          // pending name lookup (debounced)
+	amis       map[string]ami       // friends by user id (amis.go)
+	dmDe       map[string]string    // friend user id → 1:1 conversation
+	demandes   map[string]*demande  // received friend requests by user id
+	suivi      suiviDemandes        // demandes.json: accepted, first seen
+	douteLogge map[string]bool      // accepted but not a friend: logged once
+	attente    map[string][]Message // history held back until the burst ends
+	minuteur   *time.Timer
+	sale       bool
+	verrou     func() // releases the one-instance lock
 
 	api throttle
 
@@ -136,6 +138,8 @@ func newPont(ctx context.Context, dir string) *Pont {
 		amis:          map[string]ami{},
 		dmDe:          map[string]string{},
 		demandes:      map[string]*demande{},
+		suivi:         suiviDemandes{Traitees: map[string]demandeTraitee{}, Vues: map[string]int64{}},
+		douteLogge:    map[string]bool{},
 		attente:       map[string][]Message{},
 		lancer:        launchProcess,
 		prendreVerrou: lockFile,
@@ -158,6 +162,7 @@ func (p *Pont) start() {
 		return
 	}
 	p.chargerCache()
+	p.chargerSuivi()
 	var a arret
 	if readJSON(p.path("arret.json"), &a) == nil && a.Etat != "" {
 		// Stopped after a lock or a refused session: wait for the user.
@@ -540,7 +545,7 @@ func (p *Pont) unpair() {
 
 // forget: everything of this session on this machine (Snap is not told).
 func (p *Pont) forget() {
-	for _, f := range []string{"session.json", "snapcap.json", "cache.json", "arret.json"} {
+	for _, f := range []string{"session.json", "snapcap.json", "cache.json", "arret.json", "demandes.json"} {
 		_ = os.Remove(p.path(f))
 	}
 	p.mu.Lock()
@@ -549,6 +554,8 @@ func (p *Pont) forget() {
 	p.msgs = map[string][]Message{}
 	p.vus = newDedupe()
 	p.backfill = map[string]bool{}
+	p.suivi = suiviDemandes{Traitees: map[string]demandeTraitee{}, Vues: map[string]int64{}}
+	p.demandes = map[string]*demande{}
 	p.mu.Unlock()
 }
 
