@@ -21,6 +21,7 @@
 // that follows unreachable on Mac (see src/macos.rs).
 #![cfg_attr(target_os = "macos", allow(unreachable_code))]
 mod apercu;
+mod resume;
 mod cache;
 mod pont;
 mod prive;
@@ -1608,6 +1609,13 @@ impl Msg {
     /// The text shown: translated (src/ponts_langue.rs) if it comes from a bridge.
     fn texte_affiche(&self) -> Cow<'_, str> {
         ponts_langue::affiche(self.texte_fr(), self.kind == "admin")
+    }
+
+    /// The preview text for this message, in French like the bridges'
+    /// (src/resume.rs): its text, otherwise what its attachments are.
+    fn apercu_canonique(&self) -> String {
+        let pieces: Vec<(&str, &str)> = self.attachments.iter().map(|p| (p.mime.as_str(), p.name.as_str())).collect();
+        resume::canonique(self.texte_fr(), &pieces, &self.media, service_de(&self.conv) == Service::Snapchat)
     }
 
     /// A copy with the text shown, if it differs.
@@ -5056,6 +5064,22 @@ impl Jasette {
     }
 
     /// A desktop notification; a click opens the conversation.
+    /// A conversation's preview line (src/resume.rs): a photo without text,
+    /// a bare address or a bridge placeholder become a friendly line. An
+    /// empty preview: the last message in memory says what it was, if any.
+    pub(crate) fn apercu_conv(&self, conv: &Conv) -> String {
+        let snap = service_de(&conv.id) == Service::Snapchat;
+        if conv.preview.trim().is_empty()
+            && let Some(m) = self.messages.get(&conv.id).and_then(|l| l.last()).filter(|m| m.time >= conv.time)
+        {
+            let c = m.apercu_canonique();
+            if !c.is_empty() {
+                return resume::texte(&c, m.from_me, m.kind == "admin", anglais());
+            }
+        }
+        resume::conversation(&conv.preview, conv.from_me, snap, anglais())
+    }
+
     fn notifier(&self, m: &Msg) {
         // A private conversation never notifies (not even a neutral bubble).
         if !self.reglages.notifications || self.privee(&m.conv) {
@@ -5084,12 +5108,10 @@ impl Jasette {
         };
         let corps = if !self.reglages.apercu {
             t("Nouveau message").into()
-        } else if !m.texte_fr().is_empty() {
-            m.texte_affiche().into_owned()
-        } else if m.attachments.iter().any(Piece::est_image) {
-            "📷 Photo".into()
         } else {
-            t("📎 Pièce jointe").into()
+            // A photo without text, a bare address…: a friendly line (src/resume.rs).
+            let c = m.apercu_canonique();
+            resume::texte(&c, m.from_me, m.kind == "admin", anglais())
         };
         // The person's avatar (contact photo if there is one), as the
         // notification image: GNOME and KDE show it through the image-path hint
@@ -5416,15 +5438,8 @@ impl Jasette {
                     let actif = self.active;
                     if let Some(conv) = self.convs.iter_mut().find(|c| c.id == m.conv) {
                         if nouveau || conv.time <= m.time {
-                            conv.preview = if !m.texte_fr().is_empty() {
-                                m.texte_fr().to_string()
-                            } else if m.attachments.iter().any(Piece::est_image) {
-                                "📷 Photo".into()
-                            } else if m.attachments.iter().any(Piece::est_audio) {
-                                t("🎤 Message vocal").into()
-                            } else {
-                                t("📎 Pièce jointe").into()
-                            };
+                            // French, like the bridges' (« 📷 Photo »): shown through src/resume.rs.
+                            conv.preview = m.apercu_canonique();
                             conv.from_me = m.from_me;
                         }
                         conv.time = conv.time.max(m.time);
@@ -7825,11 +7840,7 @@ impl Jasette {
                                             .truncate()
                                             .text_size(px(13. + self.plus_liste()))
                                             .child(texte_emoji(
-                                                if conv.preview.trim().is_empty() {
-                                                    t("📎 Pièce jointe").to_string()
-                                                } else {
-                                                    une_ligne(&ponts_langue::affiche(&conv.preview, false))
-                                                },
+                                                une_ligne(&self.apercu_conv(&conv)),
                                                 if conv.unread { th().texte_fort } else { th().apercu },
 
                                                 None,

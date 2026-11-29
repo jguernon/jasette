@@ -267,7 +267,7 @@ impl Jasette {
             non_lus: membres.iter().filter(|c| c.unread).count(),
             time: dernier.map_or(0, |c| c.time),
             dernier_nom: dernier.map(|c| self.nom_affiche(c)).unwrap_or_default(),
-            dernier_apercu: dernier.map(|c| une_ligne(&ponts_langue::affiche(&c.preview, false))).unwrap_or_default(),
+            dernier_apercu: dernier.map(|c| une_ligne(&self.apercu_conv(c))).unwrap_or_default(),
             code,
             noms: tries.iter().map(|c| self.nom_affiche(c)).collect(),
         }

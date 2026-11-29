@@ -256,7 +256,7 @@ struct LigneConv: View {
                         .foregroundStyle(conv.unread ? Theme.accent : Theme.textePale)
                 }
                 HStack(alignment: .center) {
-                    Text((conv.fromMe ? "\(t("Moi")) : " : "") + conv.preview)
+                    Text(ligneApercu(conv))
                         .font(.subheadline.weight(conv.unread ? .semibold : .regular))
                         .foregroundStyle(conv.unread ? Theme.texte : Theme.apercu)
                         .lineLimit(2)

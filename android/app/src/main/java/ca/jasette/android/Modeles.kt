@@ -408,14 +408,8 @@ data class Msg(
         return o
     }
 
-    /** The preview in the list or a notification. */
-    fun apercu(): String = when {
-        text.isNotEmpty() -> text
-        attachments.any { it.estImage } -> t("📷 Photo")
-        attachments.any { it.estAudio } -> t("🎤 Message vocal")
-        attachments.isNotEmpty() || media.isNotEmpty() -> t("📎 Pièce jointe")
-        else -> ""
-    }
+    /** The preview stored in the list, French like the bridges' (« 📷 Photo »): shown through Resume.kt. */
+    fun apercu(): String = apercuCanonique()
 
     companion object {
         fun de(o: JSONObject): Msg {

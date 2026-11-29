@@ -1,5 +1,6 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.ligneApercu
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -410,7 +411,7 @@ private fun RangeeEspace(c: Conv, choisie: Boolean, retrait: Boolean, retiree: (
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        (if (c.fromMe && c.preview.isNotEmpty()) t("Vous : ") else "") + ca.jasette.android.traduirePont(c.preview).replace('\n', ' '),
+                        c.ligneApercu(vide = true),
                         color = if (blanc) P.surSelection else if (c.unread) P.texteFort else P.apercu, fontSize = Taille.liste(14f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
