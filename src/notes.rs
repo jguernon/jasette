@@ -379,8 +379,10 @@ impl Jasette {
     }
 
     /// Does this device post the music?
+    /// Never inside a snap: reading Spotify's MPRIS name there would need a
+    /// D-Bus plug the Snap Store grants only on request (the row is hidden).
     pub(crate) fn musique_ici(&self) -> bool {
-        !self.reglages.notes_musique.is_empty() && self.reglages.notes_musique == nom_machine()
+        !dans_snap() && !self.reglages.notes_musique.is_empty() && self.reglages.notes_musique == nom_machine()
     }
 
     fn musique_tic(&mut self) -> bool {
@@ -874,34 +876,54 @@ impl Jasette {
             )
             .into(),
         };
-        let mut g = groupe()
-            .child(ligne_interrupteur(
-                "qdn-contacts",
-                tr("Afficher les notes de mes contacts", "Show my contacts' notes"),
-                tr(
-                    "Les notes Instagram en petite bulle au-dessus des avatars du Head (lues au plus toutes les 15 min).",
-                    "Instagram notes in a small bubble above Head avatars (read at most every 15 min).",
-                ),
-                self.reglages.notes_contacts,
-                cx.listener(|this, _, _, cx| {
-                    this.reglages.notes_contacts = !this.reglages.notes_contacts;
-                    this.marques_changees();
-                    this.notes_reglees();
-                    cx.notify();
-                }),
-            ))
-            .child(separateur())
-            .child(ligne_interrupteur(
-                "qdn-musique",
-                tr("Partager ce que j'écoute sur Spotify", "Share what I'm listening to on Spotify"),
-                detail_musique,
-                ici,
-                cx.listener(move |this, _, _, cx| {
-                    this.reglages.notes_musique = if this.musique_ici() { String::new() } else { nom_machine() };
-                    this.marques_changees();
-                    cx.notify();
-                }),
-            ));
+        let g = groupe().child(ligne_interrupteur(
+            "qdn-contacts",
+            tr("Afficher les notes de mes contacts", "Show my contacts' notes"),
+            tr(
+                "Les notes Instagram en petite bulle au-dessus des avatars du Head (lues au plus toutes les 15 min).",
+                "Instagram notes in a small bubble above Head avatars (read at most every 15 min).",
+            ),
+            self.reglages.notes_contacts,
+            cx.listener(|this, _, _, cx| {
+                this.reglages.notes_contacts = !this.reglages.notes_contacts;
+                this.marques_changees();
+                this.notes_reglees();
+                cx.notify();
+            }),
+        ));
+        // Snap: no « Share what I'm listening to » (see musique_ici).
+        let g = if dans_snap() { g } else { self.reglages_musique(g, ici, detail_musique, cx) };
+        carte_section(tr("Quoi de neuf", "What's up"))
+            .child(
+                div()
+                    .px(px(4.))
+                    .pb(px(8.))
+                    .text_size(px(13.))
+                    .text_color(th().texte_pale)
+                    .child(tr(
+                        "Une note courte publiée d'un geste sur vos services, depuis l'écran « Moi ».",
+                        "A short note posted in one go to your services, from the “Me” screen.",
+                    )),
+            )
+            .child(g)
+            .child(div().h(px(14.)))
+            .child(self.selecteur_services(true, cx))
+            .into_any_element()
+    }
+
+    /// « Share what I'm listening to on Spotify » and its formats.
+    fn reglages_musique(&self, g: Div, ici: bool, detail_musique: String, cx: &mut Context<Self>) -> Div {
+        let mut g = g.child(separateur()).child(ligne_interrupteur(
+            "qdn-musique",
+            tr("Partager ce que j'écoute sur Spotify", "Share what I'm listening to on Spotify"),
+            detail_musique,
+            ici,
+            cx.listener(move |this, _, _, cx| {
+                this.reglages.notes_musique = if this.musique_ici() { String::new() } else { nom_machine() };
+                this.marques_changees();
+                cx.notify();
+            }),
+        ));
         if ici {
             let format = self.reglages.notes_musique_format.clone();
             for (cle, titre, detail) in [
@@ -947,22 +969,7 @@ impl Jasette {
             }
             g = g.child(div().h(px(6.)));
         }
-        carte_section(tr("Quoi de neuf", "What's up"))
-            .child(
-                div()
-                    .px(px(4.))
-                    .pb(px(8.))
-                    .text_size(px(13.))
-                    .text_color(th().texte_pale)
-                    .child(tr(
-                        "Une note courte publiée d'un geste sur vos services, depuis l'écran « Moi ».",
-                        "A short note posted in one go to your services, from the “Me” screen.",
-                    )),
-            )
-            .child(g)
-            .child(div().h(px(14.)))
-            .child(self.selecteur_services(true, cx))
-            .into_any_element()
+        g
     }
 }
 

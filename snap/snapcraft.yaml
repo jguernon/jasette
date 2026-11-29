@@ -1,0 +1,218 @@
+# Jasette as a strictly confined snap (Snap Store name: jasette).
+#
+# Nothing is compiled here: snap/publier-snap.sh first runs (or reuses)
+# paquets/empaqueter.sh, which builds the release binaries on Ubuntu 26.04,
+# lays them out in .cache/snap/projet/racine/ next to a copy of this file, and
+# packs from there (so parts/, stage/ and prime/ stay in .cache). core26 is
+# Ubuntu 26.04: the prebuilt binaries (glibc 2.43) match the base.
+#
+# GNOME stack: this is the `gnome` extension (core26) written out by hand
+# (`snapcraft expand-extensions`), minus its gnome-core26-sdk build snap:
+# nothing is compiled, and installing that build snap needs root. Same runtime
+# (gnome-core26 content snap), same launchers (desktop-launch, gpu-2604).
+# See snap/README.md.
+name: jasette
+title: Jasette
+summary: All your messengers in one app
+description: |
+  Jasette brings Google Messages (SMS and RCS), Messenger, Instagram, WhatsApp,
+  Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn together in a single
+  fast window, with one inbox, favorites, archives, groups and search across every
+  service.
+
+  Jasette talks to each service directly from your computer: no third-party relay,
+  no Jasette account. It can also connect to your own always-on Jasette server
+  (the server itself is installed from the .deb or .tar.gz at jasette.net).
+
+  Features:
+
+  - One unified inbox, with favorites, pinned and archived conversations
+  - Photos, link previews, reactions and voice messages
+  - Search across every service
+  - Light, dark, glass and retro EGA themes, in English or French
+
+  Recording voice messages needs the microphone: snap connect jasette:audio-record
+
+  Jasette is an independent project. It is not affiliated with, endorsed by or
+  sponsored by Google, Meta, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit,
+  LinkedIn or any other service it connects to; their names belong to their owners.
+  Some services are reached through unofficial protocols (the same ones their web
+  or mobile apps use), which those services may change or restrict at any time;
+  use them at your own risk and within each service's terms.
+license: AGPL-3.0-or-later
+website: https://jasette.net/
+source-code: https://github.com/jguernon/jasette
+issues: https://github.com/jguernon/jasette/issues
+contact: https://github.com/jguernon/jasette/issues
+icon: snap/gui/jasette.svg
+
+base: core26
+grade: stable
+confinement: strict
+adopt-info: jasette
+platforms:
+  amd64:
+assumes:
+  - snapd2.43
+
+apps:
+  jasette:
+    command: usr/lib/jasette/jasette
+    desktop: usr/share/applications/jasette.desktop
+    # « Ouvrir avec l'ordinateur »: Jasette writes
+    # $SNAP_USER_DATA/.config/autostart/jasette.desktop and snapd's user
+    # session agent starts the app at login.
+    autostart: jasette.desktop
+    command-chain:
+      - snap/command-chain/gpu-2604-wrapper
+      - snap/command-chain/desktop-launch
+    environment:
+      # ffmpeg, ffplay, notify-send and their libraries (stage-packages).
+      LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    plugs:
+      # The services Jasette connects to (and an optional Jasette server).
+      - network
+      # GPUI window: Wayland, or X11.
+      - wayland
+      - x11
+      # GPUI renders with Vulkan (the gpu-2604 content plug brings Mesa).
+      - opengl
+      # File chooser and xdg-open (portals), notifications, fonts, themes.
+      - desktop
+      - desktop-legacy
+      # Conversation sounds, voice-message playback (ffplay).
+      - audio-playback
+      # Voice-message recording (pw-record). Not auto-connected.
+      - audio-record
+
+plugs:
+  gnome-core26:
+    interface: content
+    target: $SNAP/gnome-platform
+    default-provider: gnome-core26
+  gpu-2604:
+    interface: content
+    target: $SNAP/gpu-2604
+    default-provider: mesa-2604
+  desktop:
+    mount-host-font-cache: false
+  gtk-3-themes:
+    interface: content
+    target: $SNAP/data-dir/themes
+    default-provider: gtk-common-themes
+  icon-themes:
+    interface: content
+    target: $SNAP/data-dir/icons
+    default-provider: gtk-common-themes
+  sound-themes:
+    interface: content
+    target: $SNAP/data-dir/sounds
+    default-provider: gtk-common-themes
+
+environment:
+  SNAP_DESKTOP_RUNTIME: $SNAP/gnome-platform
+  GTK_USE_PORTAL: '1'
+
+hooks:
+  configure:
+    command-chain:
+      - snap/command-chain/hooks-configure-fonts
+    plugs:
+      - desktop
+
+layout:
+  # The login windows (connexion/*.py): Python, PyGObject, GTK 4 and
+  # WebKitGTK 6.0 all come from gnome-core26.
+  /usr/lib/x86_64-linux-gnu/webkitgtk-6.0:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkitgtk-6.0
+  /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+  /usr/lib/x86_64-linux-gnu/libproxy:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/libproxy
+  /usr/share/xml/iso-codes:
+    bind: $SNAP/gnome-platform/usr/share/xml/iso-codes
+  /usr/libexec/glycin-loaders:
+    bind: $SNAP/gnome-platform/usr/libexec/glycin-loaders
+
+parts:
+  jasette:
+    plugin: dump
+    source: racine
+    override-build: |
+      craftctl default
+      # « jasette 1.0.1 (333) 10333 » → 1.0.1+333
+      ligne="$("$CRAFT_PART_INSTALL/usr/lib/jasette/jasette" --version)"
+      nom="$(echo "$ligne" | sed -n 's/^jasette \([^ ]*\) (\([0-9]*\)).*/\1+\2/p')"
+      [ -n "$nom" ] || { echo "jasette --version illisible : $ligne" >&2; exit 1; }
+      craftctl set version="$nom"
+    stage-packages:
+      # Voice messages: ffmpeg (waveforms), ffplay (playback).
+      - ffmpeg
+      # New-message notifications with an « Open » action (notify-send -A).
+      - libnotify-bin
+      # GPUI on X11 (not in gnome-core26 nor mesa-2604).
+      - libxkbcommon-x11-0
+    prime:
+      - usr/lib/jasette
+      - usr/share/applications/jasette.desktop
+      - usr/bin/ffmpeg
+      - usr/bin/ffplay
+      - usr/bin/notify-send
+      - usr/lib/x86_64-linux-gnu
+      - -usr/lib/x86_64-linux-gnu/dri
+      - -usr/lib/x86_64-linux-gnu/gconv
+      - -usr/share/doc
+      - -usr/share/man
+
+  # The launchers of the gnome extension (desktop-launch, hooks-configure-fonts),
+  # installed like its Makefile does (the make plugin breaks on a project path
+  # with spaces).
+  desktop-launch:
+    source: /snap/snapcraft/current/share/snapcraft/extensions/desktop/command-chain
+    plugin: nil
+    override-build: |
+      for f in hooks-configure-fonts desktop-launch run; do
+        install -D -m755 "$f" "$CRAFT_PART_INSTALL/snap/command-chain/$f"
+      done
+
+  # The gpu-2604 launcher (Mesa from the mesa-2604 content snap).
+  gpu-wrapper:
+    source: /snap/snapcraft/current/share/snapcraft/extensions/gpu/command-chain
+    plugin: nil
+    override-build: |
+      install -D -m755 gpu-wrapper "$CRAFT_PART_INSTALL/snap/command-chain/gpu-2604-wrapper"
+      sed -i 's/%GPU_INTERFACE%/gpu-2604/g' "$CRAFT_PART_INSTALL/snap/command-chain/gpu-2604-wrapper"
+
+  # Drops the libraries mesa-2604 already provides.
+  gpu-cleanup:
+    after: [jasette]
+    source: https://github.com/canonical/gpu-snap.git
+    plugin: nil
+    override-prime: |
+      craftctl default
+      ${CRAFT_PART_SRC}/bin/gpu-2604-cleanup mesa-2604
+
+  # Drops the libraries gnome-core26 and gtk-common-themes already provide
+  # (what the extension's cleanup does, against the runtime snap), then any
+  # staged library whose SONAME the runtime or mesa-2604 already has (same
+  # library, another build: the runtime's copy is found first anyway).
+  gnome-cleanup:
+    after: [jasette, gpu-cleanup]
+    plugin: nil
+    override-prime: |
+      set -eu
+      for snap in gnome-core26 gtk-common-themes; do
+        [ -d "/snap/$snap/current" ] || { echo "/snap/$snap absent" >&2; exit 1; }
+        (cd "/snap/$snap/current" && find . -type f,l \( -name "*.so.*" -o -name "*.so" \) -print0) |
+          while IFS= read -r -d '' f; do rm -f "$CRAFT_PRIME/$f"; done
+      done
+      fournis="/snap/gnome-core26/current/usr/lib/x86_64-linux-gnu /snap/mesa-2604/current/mesa-2604/usr/lib/x86_64-linux-gnu"
+      find "$CRAFT_PRIME/usr/lib/x86_64-linux-gnu" -maxdepth 1 -type f -name 'lib*.so*' -print0 |
+        while IFS= read -r -d '' f; do
+          so="$(objdump -p "$f" 2>/dev/null | sed -n 's/^ *SONAME *//p')"
+          [ -n "$so" ] || continue
+          for d in $fournis; do
+            if [ -e "$d/$so" ]; then rm -f "$f" "$(dirname "$f")/$so"; break; fi
+          done
+        done
+      find "$CRAFT_PRIME/usr/lib" -xtype l -delete

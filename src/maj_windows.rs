@@ -204,6 +204,8 @@ pub enum Installation {
     Autre,
     /// Never on Windows (kept for the shared interface).
     Flatpak,
+    /// Never on Windows (kept for the shared interface).
+    Snap,
 }
 
 pub fn chemin_exe() -> Option<PathBuf> {
