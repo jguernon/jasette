@@ -444,9 +444,26 @@ func (p *Pont) crash(gen int) {
 		p.mu.Unlock()
 		return
 	}
+	vecu := p.pret && time.Since(p.debut) >= vieVivante
+	// Claimed here, once: appel and ecouter may both see the helper gone.
+	h := p.h
+	p.h = nil
+	p.pret = false
+	p.gen++
 	p.mu.Unlock()
+	_ = h.Close()
 	logf("le module Snapchat s'est arrêté")
-	p.arreter()
+	if vecu {
+		// It had been running a while: not a start-up failure. The bridge
+		// exits (code 3) and the Jasette server restarts it with its backoff;
+		// the session (cookies) is kept and the restart is a normal start
+		// (fresh token). Never after a stop state (those are emitted, not
+		// exits) and never a new login.
+		logf("relance par le serveur Jasette (session gardée) / restart by the Jasette server (session kept)")
+		p.shutdown()
+		sortir(3)
+		return
+	}
 	emitStop("relogin_required", "helper_exit", texteCrash)
 }
 

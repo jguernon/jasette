@@ -11620,6 +11620,18 @@ impl Jasette {
                     .child(icone("circle-plus", 17., th().accent))
                     .child(t("Ajouter un compte")),
             )
+            // Without a Jasette server: Snapchat is not offered (src/snapchat.rs).
+            .when(self.reglages.mode_serveur.is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt(px(10.))
+                        .px(px(12.))
+                        .text_center()
+                        .text_size(px(12.))
+                        .text_color(th().texte_pale)
+                        .child(t(snapchat::SERVEUR_SEULEMENT)),
+                )
+            })
             .child(self.boite_services(cx))
             .child(self.regrouper_reglages(cx))
                 .child(self.stories_reglages(cx))
@@ -14581,6 +14593,7 @@ fn t(fr: &'static str) -> &'static str {
         "jumelé le" => "paired on",
         "Révoquer" => "Revoke",
         "Cette interface passe par le serveur local" => "This window goes through the local server",
+        snapchat::SERVEUR_SEULEMENT => snapchat::SERVEUR_SEULEMENT_EN,
         "Connectez les services dans Comptes." => "Connect services in Accounts.",
         "Tous vos services sont en ligne." => "All your services are online.",
         "Votre %s ne semble pas connecté." => "Your %s doesn't seem connected.",
