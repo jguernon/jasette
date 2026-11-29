@@ -109,3 +109,15 @@ test("fake: a pushed friend request becomes an event", async (t) => {
   const ev = await h.wait((o) => o.ev === "friend_request");
   assert.equal(ev.item.name, "Inconnue Live");
 });
+
+test("fake: Snap's user search and a friend request, on demand", async (t) => {
+  const h = runHelper(t, "ok");
+  await h.wait((o) => o.ev === "hello");
+  await h.call("login", { cookies: COOKIES, user_agent: UA });
+  assert.equal((await h.call("search_users", { text: "ab" })).error.code, "bad_request");
+  const r = await h.call("search_users", { text: "trouv" });
+  assert.deepEqual(r.result.users.map((u) => u.username), ["trouvee", "nouvel"]);
+  assert.equal((await h.call("add_friend", { user: "x" })).error.code, "bad_request");
+  assert.equal((await h.call("add_friend", { user: "77777777-7777-4777-8777-777777777777" })).ok, true);
+  assert.deepEqual((await h.call("friends", {})).result.sent, ["88888888-8888-4888-8888-888888888888"]);
+});

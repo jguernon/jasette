@@ -109,10 +109,16 @@ type Pont struct {
 	demandes   map[string]*demande  // received friend requests by user id
 	suivi      suiviDemandes        // demandes.json: accepted, first seen
 	douteLogge map[string]bool      // accepted but not a friend: logged once
-	attente    map[string][]Message // history held back until the burst ends
-	minuteur   *time.Timer
-	sale       bool
-	verrou     func() // releases the one-instance lock
+	// Snap's user search (amis.go): users found this session, requests
+	// sent, the rationing.
+	trouves          map[string]ami
+	demandesEnvoyees map[string]bool
+	ajouts           []time.Time
+	derRecherche     time.Time
+	attente          map[string][]Message // history held back until the burst ends
+	minuteur         *time.Timer
+	sale             bool
+	verrou           func() // releases the one-instance lock
 
 	api throttle
 
@@ -126,23 +132,25 @@ type Pont struct {
 
 func newPont(ctx context.Context, dir string) *Pont {
 	p := &Pont{
-		ctx:           ctx,
-		dir:           dir,
-		convs:         map[string]*conv{},
-		msgs:          map[string][]Message{},
-		vus:           newDedupe(),
-		envois:        map[string][]envoi{},
-		backfill:      map[string]bool{},
-		derTyp:        map[string]time.Time{},
-		derNom:        map[string]time.Time{},
-		amis:          map[string]ami{},
-		dmDe:          map[string]string{},
-		demandes:      map[string]*demande{},
-		suivi:         suiviDemandes{Traitees: map[string]demandeTraitee{}, Vues: map[string]int64{}},
-		douteLogge:    map[string]bool{},
-		attente:       map[string][]Message{},
-		lancer:        launchProcess,
-		prendreVerrou: lockFile,
+		ctx:              ctx,
+		dir:              dir,
+		convs:            map[string]*conv{},
+		msgs:             map[string][]Message{},
+		vus:              newDedupe(),
+		envois:           map[string][]envoi{},
+		backfill:         map[string]bool{},
+		derTyp:           map[string]time.Time{},
+		derNom:           map[string]time.Time{},
+		amis:             map[string]ami{},
+		dmDe:             map[string]string{},
+		demandes:         map[string]*demande{},
+		suivi:            suiviDemandes{Traitees: map[string]demandeTraitee{}, Vues: map[string]int64{}},
+		douteLogge:       map[string]bool{},
+		trouves:          map[string]ami{},
+		demandesEnvoyees: map[string]bool{},
+		attente:          map[string][]Message{},
+		lancer:           launchProcess,
+		prendreVerrou:    lockFile,
 	}
 	p.bundle = func(ctx context.Context, ua string, cookies []map[string]any) (string, error) {
 		if os.Getenv("JASETTE_SNAPCHAT_FAKE") == "1" {
@@ -276,6 +284,9 @@ func (p *Pont) login(cmd Cmd) {
 	p.arreter()
 	_ = os.Remove(p.path("arret.json"))
 	_ = os.Remove(p.path("snapcap.json"))
+	// Maybe another account: the old one's handled requests go.
+	_ = os.Remove(p.path("demandes.json"))
+	p.chargerSuivi()
 	sf := &sessionFile{UserAgent: ua, AccepteRisque: true, AccepteLe: time.Now().UnixMilli()}
 	if err := writeJSON(p.path("session.json"), sf); err != nil {
 		emitErr("login", err)

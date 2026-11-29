@@ -470,12 +470,22 @@ final class Depot {
             convs[service]?.removeAll { $0.id == id }
             messages[id] = nil
         case "sent":
+            let tmp = v.chaine("tmp_id")
             if !v.booleen("ok") {
-                let tmp = v.chaine("tmp_id")
                 for (conv, liste) in messages where liste.contains(where: { $0.tmpId == tmp }) {
                     messages[conv] = liste.map { m in
                         var m = m
                         if m.tmpId == tmp && m.local { m.status = "ÉCHEC" }
+                        return m
+                    }
+                }
+            } else if !tmp.isEmpty {
+                // Snapchat: Snap gives our own message back (the echo that replaces
+                // the local bubble) only with its next sync: « Envoi… » stayed.
+                for (conv, liste) in messages where conv.hasPrefix("p:") && liste.contains(where: { $0.tmpId == tmp && $0.local }) {
+                    messages[conv] = liste.map { m in
+                        var m = m
+                        if m.tmpId == tmp && m.local { m.status = "OUTGOING_COMPLETE" }
                         return m
                     }
                 }

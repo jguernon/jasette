@@ -17,11 +17,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // prefixeDemande: the conversation id of a friend request.
@@ -112,6 +114,7 @@ func (p *Pont) lireAmis(refresh bool) {
 	var r struct {
 		Friends  []ami     `json:"friends"`
 		Requests []demande `json:"requests"`
+		Sent     []string  `json:"sent"`
 	}
 	if json.Unmarshal(res, &r) != nil {
 		return
@@ -123,6 +126,9 @@ func (p *Pont) lireAmis(refresh bool) {
 		if f.ID != "" {
 			p.amis[f.ID] = f
 		}
+	}
+	for _, id := range r.Sent {
+		p.demandesEnvoyees[id] = true
 	}
 	sale := false
 	// Accepted from Jasette but still not a friend after a full sync: Snap
@@ -384,4 +390,124 @@ func firstOf64(v ...int64) int64 {
 		}
 	}
 	return 0
+}
+
+// ---- Snap's user search (« Trouver de nouveaux amis ») ----
+//
+// `search_users` {text}: Snap's own user search, only on the user's tap
+// (refused with `auto`), 3 to 40 characters, at most one every 3 seconds →
+// `users` {query, items: [{id, name, username, friend, requested}]}.
+// `add_friend` {number: a user id from that search}: a friend request, on
+// the user's tap, at most one every 5 seconds and 20 a day →
+// `friend_added` {user, name, username, ok}. Only users that came back from
+// a search of this session can be added: never an id from nowhere.
+
+const (
+	rechercheEspace = 3 * time.Second
+	ajoutEspace     = 5 * time.Second
+	ajoutsParJour   = 20
+)
+
+func (p *Pont) chercherUtilisateurs(cmd Cmd) {
+	query := strings.TrimSpace(cmd.Text)
+	echec := func(err error) {
+		emitErr("search_users", err)
+		emit("users", map[string]any{"query": query, "items": []any{}, "ok": false})
+	}
+	if cmd.Auto {
+		echec(errors.New("Snapchat : recherche automatique refusée / automatic search refused"))
+		return
+	}
+	if n := utf8.RuneCountInString(query); n < 3 || n > 40 {
+		echec(errors.New("3 à 40 caractères / 3 to 40 characters"))
+		return
+	}
+	p.mu.Lock()
+	trop := time.Since(p.derRecherche) < rechercheEspace
+	if !trop {
+		p.derRecherche = time.Now()
+	}
+	p.mu.Unlock()
+	if trop {
+		echec(errors.New("une recherche à la fois, attendez quelques secondes / one search at a time, wait a few seconds"))
+		return
+	}
+	res, err := p.appel("search_users", "search_users", map[string]any{"text": query})
+	if err != nil {
+		echec(err)
+		return
+	}
+	var r struct {
+		Users []ami `json:"users"`
+	}
+	_ = json.Unmarshal(res, &r)
+	items := []map[string]any{}
+	p.mu.Lock()
+	for _, u := range r.Users {
+		if u.ID == "" {
+			continue
+		}
+		p.trouves[u.ID] = u
+		// A friend: in Snap's friend list, or someone we already talk with.
+		_, estAmi := p.amis[u.ID]
+		estAmi = estAmi || p.dmDe[u.ID] != ""
+		items = append(items, map[string]any{
+			"id": u.ID, "name": firstOf(u.Name, u.Username), "username": u.Username,
+			"friend": estAmi, "requested": p.demandesEnvoyees[u.ID],
+		})
+	}
+	p.mu.Unlock()
+	emit("users", map[string]any{"query": query, "items": items, "ok": true})
+}
+
+func (p *Pont) ajouterAmi(cmd Cmd) {
+	user := strings.TrimSpace(cmd.Number)
+	p.mu.Lock()
+	u, connu := p.trouves[user]
+	_, estAmi := p.amis[user]
+	estAmi = estAmi || p.dmDe[user] != ""
+	maintenant := time.Now()
+	var garde []time.Time
+	for _, t := range p.ajouts {
+		if maintenant.Sub(t) < 24*time.Hour {
+			garde = append(garde, t)
+		}
+	}
+	p.ajouts = garde
+	var refus error
+	switch {
+	case cmd.Auto:
+		refus = errors.New("Snapchat : ajout automatique refusé / automatic add refused")
+	case !connu:
+		refus = errors.New("personne inconnue : cherchez-la d'abord / unknown person: search for them first")
+	case estAmi:
+		refus = errors.New("déjà dans vos amis / already a friend")
+	case p.demandesEnvoyees[user]:
+		refus = errors.New("demande déjà envoyée / request already sent")
+	case len(p.ajouts) >= ajoutsParJour:
+		refus = fmt.Errorf("%d demandes d'ami par jour au plus / at most %d friend requests a day", ajoutsParJour, ajoutsParJour)
+	case len(p.ajouts) > 0 && maintenant.Sub(p.ajouts[len(p.ajouts)-1]) < ajoutEspace:
+		refus = errors.New("une demande à la fois, attendez quelques secondes / one request at a time, wait a few seconds")
+	}
+	if refus == nil {
+		p.ajouts = append(p.ajouts, maintenant)
+	}
+	p.mu.Unlock()
+	fini := func(ok bool) {
+		emit("friend_added", map[string]any{"user": user, "name": firstOf(u.Name, u.Username), "username": u.Username, "ok": ok})
+	}
+	if refus != nil {
+		emitErr("add_friend", refus)
+		fini(false)
+		return
+	}
+	if _, err := p.appel("add_friend", "add_friend", map[string]any{"user": user}); err != nil {
+		emitErr("add_friend", err)
+		fini(false)
+		return
+	}
+	p.mu.Lock()
+	p.demandesEnvoyees[user] = true
+	p.mu.Unlock()
+	fini(true)
 }

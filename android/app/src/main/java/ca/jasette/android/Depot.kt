@@ -1122,6 +1122,9 @@ object Depot {
                 v.chaine("text").isNotEmpty() -> erreurNip = v.chaine("text")
             }
             "search" -> recevoirRecherche(v, service)
+            // Snapchat: Snap's own user search and the friend requests sent from it.
+            "users" -> recevoirUtilisateurs(v)
+            "friend_added" -> recevoirAmiAjoute(v)
             "presence" -> recevoirPresence(v)
             // « Quoi de neuf ? » (§5.12): my note, a post's result, the contacts' notes.
             "note_moi", "note_result", "notes" -> Notes.recevoir(v, service)
@@ -1297,11 +1300,20 @@ object Depot {
                 Marques.oublier(id)
             }
             "sent" -> {
+                val tmp = v.chaine("tmp_id")
                 if (!v.optBoolean("ok")) {
-                    val tmp = v.chaine("tmp_id")
                     for ((conv, liste) in messages.toMap()) {
                         if (liste.any { it.tmpId == tmp }) {
                             messages[conv] = liste.map { if (it.tmpId == tmp) it.copy(status = "ÉCHEC") else it }
+                        }
+                    }
+                } else if (tmp.isNotEmpty()) {
+                    // Snapchat: Snap gives our own message back (the echo that
+                    // replaces the local bubble) only with its next sync, sometimes
+                    // not before the next message: « Envoi… » stayed until then.
+                    for ((conv, liste) in messages.toMap()) {
+                        if (Service.de(conv) == Service.SNAPCHAT && liste.any { it.tmpId == tmp && it.id == tmp }) {
+                            messages[conv] = liste.map { if (it.tmpId == tmp && it.id == tmp) it.copy(status = "OUTGOING_COMPLETE") else it }
                         }
                     }
                 }
@@ -1656,6 +1668,77 @@ object Depot {
         val autres = resultatsMeta.filter { Service.de(it.first) != service }
         resultatsMeta.clear()
         resultatsMeta.addAll(autres + trouves.distinctBy { it.first })
+    }
+
+    // ---- Snapchat: find new friends (Snap's own user search) ----
+
+    /** A Snapchat user found by « Trouver de nouveaux amis ». */
+    data class Trouve(val id: String, val nom: String, val pseudo: String, val ami: Boolean, val demande: Boolean)
+
+    /** The users Snap's own search gave back for [rechercheAmis]. */
+    val utilisateurs = mutableStateListOf<Trouve>()
+
+    /** The query asked to Snapchat (« » : none), and whether it was answered. */
+    var rechercheAmis by mutableStateOf("")
+        private set
+    var rechercheAmisFinie by mutableStateOf(false)
+        private set
+
+    /** The friend requests being sent (user ids). */
+    val ajoutsEnCours = mutableStateListOf<String>()
+
+    /**
+     * Searches Snapchat's users (`search_users`): only on a tap, never while
+     * typing; the bridge rations it (3 to 40 characters, one every 3 s).
+     */
+    fun chercherUtilisateurs(texte: String) {
+        val q = texte.trim()
+        if (q.length < 3 || !pret(Service.SNAPCHAT)) return
+        utilisateurs.clear()
+        rechercheAmis = q
+        rechercheAmisFinie = false
+        commande(Service.SNAPCHAT, JSONObject().put("cmd", "search_users").put("text", q))
+        // Never « Recherche… » forever: no answer after 25 s ends it with a word.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (rechercheAmis == q && !rechercheAmisFinie) {
+                rechercheAmisFinie = true
+                erreur = t("Snapchat n'a pas répondu. Réessayez dans un instant.")
+            }
+        }, 25_000)
+    }
+
+    fun oublierUtilisateurs() {
+        utilisateurs.clear()
+        rechercheAmis = ""
+        rechercheAmisFinie = false
+    }
+
+    private fun recevoirUtilisateurs(v: JSONObject) {
+        if (v.chaine("query") != rechercheAmis) return
+        val items = v.optJSONArray("items")
+        utilisateurs.clear()
+        for (i in 0 until (items?.length() ?: 0)) {
+            val o = items!!.optJSONObject(i) ?: continue
+            val id = o.chaine("id")
+            if (id.isEmpty()) continue
+            utilisateurs.add(Trouve(id, o.chaine("name"), o.chaine("username"), o.optBoolean("friend"), o.optBoolean("requested")))
+        }
+        rechercheAmisFinie = true
+    }
+
+    /** Sends a friend request to a user of the last search (`add_friend`), on a tap. */
+    fun ajouterAmi(id: String) {
+        if (id in ajoutsEnCours) return
+        ajoutsEnCours.add(id)
+        commande(Service.SNAPCHAT, JSONObject().put("cmd", "add_friend").put("number", id))
+    }
+
+    private fun recevoirAmiAjoute(v: JSONObject) {
+        val id = v.chaine("user")
+        ajoutsEnCours.remove(id)
+        if (!v.optBoolean("ok")) return
+        val i = utilisateurs.indexOfFirst { it.id == id }
+        if (i >= 0) utilisateurs[i] = utilisateurs[i].copy(demande = true)
     }
 
     /**

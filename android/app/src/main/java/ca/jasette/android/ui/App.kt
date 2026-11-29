@@ -991,6 +991,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         }
                     }
                 }
+                // Snapchat: « Trouver de nouveaux amis », Snap's own user search, on a tap only.
+                if (!groupe && Depot.pret(Service.SNAPCHAT) && choix.montre(Service.SNAPCHAT)) nouveauxAmisSnapchat(texte)
                 // A number: an SMS via Google Messages (in group mode: a member).
                 val sms = numero && Depot.etat(Service.GOOGLE).associe && choix.montre(Service.GOOGLE)
                 if (sms) {
