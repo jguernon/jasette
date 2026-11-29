@@ -157,10 +157,14 @@ Responses:
 
 `services`: those this server runs (`--services`), in the order
 `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`,
-`bluesky`, `discord`, `reddit`, `linkedin`. The last eight are **optional**: the server only launches them if their
+`bluesky`, `discord`, `reddit`, `linkedin`, `imessage`. The last nine are **optional**: the server only launches them if their
 binary is present (`jasette-wa`, `jasette-signal`, `jasette-x`,
-`jasette-telegram`, `jasette-bluesky`, `jasette-discord`, `jasette-reddit`, `jasette-linkedin`, see §5.4); otherwise
-they are simply absent from the list. The client only shows the
+`jasette-telegram`, `jasette-bluesky`, `jasette-discord`, `jasette-reddit`, `jasette-linkedin`,
+`jasette-imessage`, see §5.4); otherwise
+they are simply absent from the list. `imessage` is **macOS only** and
+**never served by default**: only when named in `--services` (for example
+`--services imessage` on a Mac that serves iMessage alone); elsewhere the
+server omits it with a log line. The client only shows the
 services in this list. After `ok`, the connection switches to the §5 regime,
 with no time limit.
 
@@ -176,11 +180,11 @@ Revocation: `jasette-serveur --appareils` lists the devices,
 {"svc":"google","cmd":{"cmd":"messages","conv":"123","count":30}}
 ```
 
-`svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit` or `linkedin`.
+`svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit`, `linkedin` or `imessage`.
 `cmd`: exactly the command one would write on the bridge's standard input
 (see the header of `pont/main.go`, `pont-meta/main.go`, `pont-wa/main.go`,
 `pont-signal/main.go`, `pont-x/main.go`, `pont-telegram/main.go`,
-`pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go` and `pont-linkedin/main.go`). Particulars:
+`pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go`, `pont-linkedin/main.go` and `pont-imessage/main.go`). Particulars:
 
 - `{"cmd":"quit"}` is **ignored**: the bridge belongs to the server.
 - `{"cmd":"delete","conv":"<id>"}`: deletes the conversation (§5.6).
@@ -246,7 +250,7 @@ then sends `hello` then its state. The client never sees `pont_ferme`.
   client must do the same (no line for 90 s → connection lost).
 - A client that is too slow (8192 pending events) is disconnected; it
   reconnects and receives the replay.
-### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn
+### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn; iMessage
 
 These eight bridges speak the same protocol as the others (same commands
 `conversations`, `messages`, `send`, `send_media`, `react`, `read`,
@@ -266,6 +270,7 @@ the linking differs. States: `connecting`, `pairing`, `ready`,
 | `discord` | `jasette-discord` (or `JASETTE_DISCORD`) | `<data>/discord/` | QR (Discord app), or token |
 | `reddit` | `jasette-reddit` (or `JASETTE_REDDIT`) | `<data>/reddit/` | reddit.com cookies (login window) |
 | `linkedin` | `jasette-linkedin` (or `JASETTE_LINKEDIN`) | `<data>/linkedin/` | linkedin.com cookies (login window) |
+| `imessage` | `jasette-imessage` (or `JASETTE_IMESSAGE`), macOS only | `<data>/imessage/` | none: the Mac's Messages account; two macOS permissions |
 
 The binaries are looked up like the others: environment variable,
 `--bin`, next to `jasette-serveur`, then the `PATH`. The server creates the
@@ -600,6 +605,71 @@ linkedingo, the mautrix-linkedin library; pure Go, no CGO):
   from Giphy and Tenor). `JASETTE_LINKEDIN_LECTURE_SEULE=1`: `send`,
   `send_media`, `react` and `read` are not sent (`error` / ignored). No
   Sales Navigator, no InMail sent, no company pages.
+
+**iMessage** (macOS server only; reads what Messages keeps on the Mac):
+
+- Service id `imessage`, conversation prefix **`a:`** (client side, as
+  for the others: the bridge's ids have no prefix and it accepts both).
+  Display name « iMessage ». Only served when named in `--services`
+  (§4); a Linux server never offers it.
+- No login. The bridge reads `~/Library/Messages/chat.db` **read-only**
+  (SQLite `mode=ro`, `query_only`; never written, WAL followed), names
+  people from the macOS address book (`~/Library/Application
+  Support/AddressBook/…/AddressBook-v22.abcddb`, read-only; unknown: the
+  handle, phone or email), and sends through Messages with AppleScript
+  (`osascript`).
+- **macOS permissions**, granted by the owner in System Settings ›
+  Privacy & Security: **Full Disk Access** for `jasette-serveur` (the
+  bridge is its child; adding `jasette-imessage` too does no harm), to
+  read chat.db and the attachments; **Automation › Messages** for
+  `jasette-serveur`, to send. Without Full Disk Access the bridge sends a
+  new state, replayed like the others, and tries again every 10 s (it
+  becomes `ready` by itself once access is granted):
+
+  ```json
+  {"ev":"state","state":"permission","need":"full_disk_access","text":"Jasette doit pouvoir lire les messages de ce Mac : …","text_en":"Jasette needs to read this Mac's messages: …"}
+  ```
+
+  `need`: `full_disk_access`, or `messages` (no chat.db: Messages never
+  set up on this Mac). `text` is French, `text_en` English; a client
+  that does not know `permission` keeps its previous state. Without
+  Automation, `send` fails with an `error` (`where`: `send`) whose text
+  says where to allow it (French, then English in parentheses).
+- Ids: conversation = the chat guid (`iMessage;-;+15145551234`,
+  `SMS;-;…`, `any;-;…`, groups `…;+;chat…`); message = message guid;
+  `media_id` = attachment guid. Conversations carry `group`, `members`
+  (names), `number` (E.164, one-to-one), `sms: true` for SMS relayed by
+  the iPhone. A group without a name is named after its members.
+- Commands: `conversations` (300 most recent; `folder: "archive"` →
+  empty list), `messages` (`count` ≤ 200, `before` = message id or
+  `before_time`), `send` (text), `send_media` (a file, then the text
+  if any), `download` (attachment copied to `<media>/pieces/`; HEIC/TIFF
+  converted to JPEG, announced as `image/jpeg`; an attachment still in
+  iCloud fails with a clear text), `new` (`number` = phone or email:
+  the existing one-to-one conversation, otherwise a provisional
+  `iMessage;-;<handle>` created by the first message), `search` (address
+  book and known handles; `id` = handle), `search_messages` (all of
+  chat.db, folded, text and `attributedBody`).
+- Messages: text (on recent macOS, decoded from `attributedBody` when
+  `text` is empty), `attachments`, `reactions` (tapbacks ❤️ 👍 👎 😂 ‼️ ❓
+  and emoji tapbacks; **shown only**), status `OUTGOING_COMPLETE` /
+  `OUTGOING_DELIVERED` / `OUTGOING_READ` / `OUTGOING_FAILED`, `edited`,
+  `sms`, retracted → `system: "deleted"`, group events as `kind`
+  `admin` (« {a} a ajouté {b} », « {a} a renommé le groupe « {b} » »,
+  « {a} a quitté le groupe »…). A Messages extension (Apple Pay, game…)
+  → « (message non pris en charge : ouvre Messages) ».
+- Live: chat.db polled every 1.5 s: new messages, tapbacks (the target
+  message is sent again), and every 6 s the last 300 messages for
+  changes (delivered, read, edited, retracted) and unread counts (a
+  conversation read on the iPhone or the Mac updates).
+- **Reading changes nothing**: `read` is ignored (Messages offers no way
+  to mark as read from outside), `messages` marks nothing.
+- Refused (`error`): `react` (tapbacks are sent from Messages only),
+  `delete`, `archive`, `create_group`, `login`/`pair`, `unpair`,
+  notes. `typing` and `presence` are ignored. No avatars.
+- Sending a file goes through a copy in `<data>/imessage/envoi/` (erased
+  after a day); Messages may refuse files from some folders: best
+  effort.
 ### 5.5 Marks (Head, favorites, pinned, archives, private, moods, quick emojis, people, custom contacts, garder_archives, cacher_apres_jours, presence_en_ligne, sons_conversation, notes_*, ordre_services, groupes_auto, stories, stories_ouvertes, sourdine, spam)
 
 The user's marks are kept by the server and shared between
@@ -2052,8 +2122,11 @@ The server only serves regular files:
 `<data>` = `JASETTE_DATA`, otherwise `$XDG_DATA_HOME/jasette`, otherwise
 `~/.local/share/jasette` (the same folder as the bridges).
 Each bridge has its folder, as 0700: `<data>/whatsapp/`,
-`<data>/signal/`, `<data>/x/`, `<data>/telegram/`, `<data>/bluesky/`, `<data>/discord/`, `<data>/reddit/`, `<data>/linkedin/` (SQLite databases and session: never
-served by `get`, §6.1).
+`<data>/signal/`, `<data>/x/`, `<data>/telegram/`, `<data>/bluesky/`, `<data>/discord/`, `<data>/reddit/`, `<data>/linkedin/`, `<data>/imessage/` (SQLite databases and session: never
+served by `get`, §6.1). On a Mac, `<data>` follows the same rule
+(`JASETTE_DATA`, otherwise `~/.local/share/jasette`); a LaunchAgent should
+set `JASETTE_DATA` explicitly, and the command-line commands
+(`--jumeler`…) must see the same value.
 `<data>/serveur/` (0700) contains `cert.pem`, `cle.pem`,
 `appareils.json` (names, SHA-256 of tokens, dates), `jumelage.json` (current
 code), `marques.json` (§5.5, with `archives_depuis` in addition; written through a temporary file then rename,

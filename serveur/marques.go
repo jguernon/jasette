@@ -30,8 +30,8 @@ const (
 
 // Marques: five ordered lists of conversation ids (prefixed « m: »
 // for Messenger, « i: » for Instagram, « w: », « s: », « x: », « t: »,
-// « b: », « d: », « r: », « l: » for WhatsApp, Signal, X, Telegram, Bluesky, Discord,
-// Reddit and LinkedIn,
+// « b: », « d: », « r: », « l: », « a: » for WhatsApp, Signal, X, Telegram, Bluesky, Discord,
+// Reddit, LinkedIn and iMessage,
 // no prefix for Google).
 // Version 0: the server hasn't received anything yet.
 //
@@ -698,7 +698,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 
 // The id prefix of a service, as clients see them.
 var prefixeService = map[string]string{
-	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:",
+	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:", "imessage": "a:",
 }
 
 // desarchiverSiRecu: a `message` event from a bridge. A received message (not
