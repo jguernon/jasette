@@ -157,9 +157,12 @@ Responses:
 
 `services`: those this server runs (`--services`), in the order
 `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`,
-`bluesky`, `discord`, `reddit`, `linkedin`, `imessage`. The last nine are **optional**: the server only launches them if their
+`bluesky`, `discord`, `reddit`, `linkedin`, `slack`, `groupme`, `irc`,
+`matrix`, `mastodon`, `xmpp`, `zulip`, `imessage`. The last sixteen are **optional**: the server only launches them if their
 binary is present (`jasette-wa`, `jasette-signal`, `jasette-x`,
 `jasette-telegram`, `jasette-bluesky`, `jasette-discord`, `jasette-reddit`, `jasette-linkedin`,
+`jasette-slack`, `jasette-groupme`, `jasette-irc`, `jasette-matrix`,
+`jasette-mastodon`, `jasette-xmpp`, `jasette-zulip`,
 `jasette-imessage`, see §5.4); otherwise
 they are simply absent from the list. `imessage` is **macOS only** and
 **never served by default**: only when named in `--services` (for example
@@ -180,11 +183,21 @@ Revocation: `jasette-serveur --appareils` lists the devices,
 {"svc":"google","cmd":{"cmd":"messages","conv":"123","count":30}}
 ```
 
-`svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit`, `linkedin` or `imessage`.
+`svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit`, `linkedin`,
+`slack`, `groupme`, `irc`, `matrix`, `mastodon`, `xmpp`, `zulip` or `imessage`.
 `cmd`: exactly the command one would write on the bridge's standard input
 (see the header of `pont/main.go`, `pont-meta/main.go`, `pont-wa/main.go`,
 `pont-signal/main.go`, `pont-x/main.go`, `pont-telegram/main.go`,
-`pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go`, `pont-linkedin/main.go` and `pont-imessage/main.go`). Particulars:
+`pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go`, `pont-linkedin/main.go`,
+`pont-slack/main.go`, `pont-groupme/main.go`, `pont-irc/main.go`, `pont-matrix/main.go`,
+`pont-mastodon/main.go`, `pont-xmpp/main.go`, `pont-zulip/main.go` and `pont-imessage/main.go`).
+The server relays **any** command as is, known to it or not (the
+channel directory of §5.13 bis, `edit`, `retirer`, `reseaux`,
+`ajouter_reseau`, `retirer_reseau`, `membres`, `cle_recuperation`,
+`contacts`, `login_code`…): there is no list of allowed commands. It never
+logs a command's contents (passwords, API keys, tokens, recovery keys,
+cookies), and masks such fields if a bridge prints them on its error
+output. Particulars:
 
 - `{"cmd":"quit"}` is **ignored**: the bridge belongs to the server.
 - `{"cmd":"delete","conv":"<id>"}`: deletes the conversation (§5.6).
@@ -222,8 +235,12 @@ known state, in this order and if they exist: `hello`,
 `state`, `account`, `avatar_moi`, `note_moi` (§5.12), `api` (Telegram: application set or
 not), `qr` (only while linking),
 `pair_code` (WhatsApp, only while linking by code),
-`login_step` (Telegram, only while waiting for the code or the password),
-`history_pin` (only if it is waiting for a PIN: `{"needed":true}`), then the
+`login_step` (Telegram, only while waiting for the code or the password;
+Mastodon, only while waiting for the OAuth code),
+`history_pin` (only if it is waiting for a PIN: `{"needed":true}`),
+`reseaux` (IRC: the networks and their state, the latest list),
+`chiffrement` (Matrix: whether the recovery key is needed; forgotten when
+the bridge stops or the account is unlinked), then the
 last kept `conversations` lists (inbox, then archives:
 §5.8), then online presence (§5.10) and contacts' notes
 (`notes`, §5.12), and contacts' stories (`stories`, §5.15). The kept `qr` and
@@ -250,9 +267,9 @@ then sends `hello` then its state. The client never sees `pont_ferme`.
   client must do the same (no line for 90 s → connection lost).
 - A client that is too slow (8192 pending events) is disconnected; it
   reconnects and receives the replay.
-### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn; iMessage
+### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP and Zulip; iMessage
 
-These eight bridges speak the same protocol as the others (same commands
+These bridges speak the same protocol as the others (same commands
 `conversations`, `messages`, `send`, `send_media`, `react`, `read`,
 `download`, `new`, `search`, `search_messages`, `unpair`…, same
 events `hello`, `state`, `account`, `avatar`, `avatar_moi`,
@@ -270,7 +287,20 @@ the linking differs. States: `connecting`, `pairing`, `ready`,
 | `discord` | `jasette-discord` (or `JASETTE_DISCORD`) | `<data>/discord/` | QR (Discord app), or token |
 | `reddit` | `jasette-reddit` (or `JASETTE_REDDIT`) | `<data>/reddit/` | reddit.com cookies (login window) |
 | `linkedin` | `jasette-linkedin` (or `JASETTE_LINKEDIN`) | `<data>/linkedin/` | linkedin.com cookies (login window) |
+| `slack` | `jasette-slack` (or `JASETTE_SLACK`) | `<data>/slack/` | app.slack.com window: `d` cookie + one `xoxc-` token per workspace |
+| `groupme` | `jasette-groupme` (or `JASETTE_GROUPME`) | `<data>/groupme/` | web.groupme.com window (access token), or token pasted from dev.groupme.com |
+| `irc` | `jasette-irc` (or `JASETTE_IRC`) | `<data>/irc/` | networks: preset or host/port/TLS + nick (+ alt nick, SASL PLAIN, server password) |
+| `matrix` | `jasette-matrix` (or `JASETTE_MATRIX`) | `<data>/matrix/` | homeserver + user + password, or SSO (login window); recovery key |
+| `mastodon` | `jasette-mastodon` (or `JASETTE_MASTODON`) | `<data>/mastodon/` | instance → OAuth window (out-of-band code) |
+| `xmpp` | `jasette-xmpp` (or `JASETTE_XMPP`) | `<data>/xmpp/` | JID + password (+ optional server:port) |
+| `zulip` | `jasette-zulip` (or `JASETTE_ZULIP`) | `<data>/zulip/` | server URL + email + API key (or password → API key) |
 | `imessage` | `jasette-imessage` (or `JASETTE_IMESSAGE`), macOS only | `<data>/imessage/` | none: the Mac's Messages account; two macOS permissions |
+
+Conversation prefixes on the client side: `k:` Slack, `g:` GroupMe, `c:` IRC,
+`e:` Matrix, `f:` Mastodon, `j:` XMPP, `z:` Zulip, `a:` iMessage. The part
+after the prefix is **opaque**: IRC, Zulip and Slack ids contain `/` or
+`:`, Matrix and XMPP ids `!`, `@`, `:`; never split it after the first
+`:`.
 
 The binaries are looked up like the others: environment variable,
 `--bin`, next to `jasette-serveur`, then the `PATH`. The server creates the
@@ -670,19 +700,249 @@ linkedingo, the mautrix-linkedin library; pure Go, no CGO):
 - Sending a file goes through a copy in `<data>/imessage/envoi/` (erased
   after a day); Messages may refuse files from some folders: best
   effort.
+**Slack** (direct messages, group DMs and channels of one or more
+workspaces; a user session like app.slack.com, not a Slack app; pure Go):
+
+```json
+{"svc":"slack","cmd":{"cmd":"login","cookies":{"d":"xoxd-…","d-s":"…","jasette_equipes":"[{\"id\":\"T…\",\"token\":\"xoxc-…\",\"name\":\"…\",\"domain\":\"…\",\"url\":\"https://….slack.com/\"}]","jasette_user_agent":"Mozilla/5.0 …"},"platform":"slack"}}
+```
+
+- `login`: the `d` cookie (and `d-s`) of slack.com and, per workspace, the
+  `xoxc-…` token the web client keeps in `localStorage.localConfig_v2`,
+  captured by the login window (`connexion/jasette-connexion-slack.py`)
+  where the user signed in themselves. `jasette_equipes` is not a cookie:
+  the workspaces, as a JSON **string** (the window's output is a map of
+  strings). → `paired`, `account` (the first workspace's user), `state:
+  ready`; or `error` (`where: login`) and `state: unpaired`. Adding a
+  workspace = a new `login` with all of them (the window collects them all).
+- Web API (`https://<domain>.slack.com/api/…`), live events from one RTM
+  websocket per workspace. At least 350 ms between two requests; one
+  history page when a conversation is opened (plus the replies of its 3
+  most recent threads). Never sends typing or presence.
+- Ids: `<team>:<channel>` (`T0123:D0456`, so `k:T0123:D0456`); a message is
+  its `ts` (`1700000000.123456`, also what `before` takes). Attachments:
+  `media_id` `<team>:<file id>`.
+- Channels (public and private) are large spaces (§5.13): `kind:
+  "server"`, `parent` = the team id, `parent_name` the workspace's name
+  (its icon via `avatar`). Direct messages and group DMs stay in the inbox.
+  `mentions` from `client.counts`.
+- Threads: a reply carries `reply_to` (the thread's root) and the quoted
+  root; `send` with `reply_to` answers in that thread.
+- `read` = `conversations.mark`, only on this command. `edit`
+  (`chat.update`), `retirer` (`chat.delete`); received edits carry
+  `edited: true`. Reactions: Jasette's one-per-user (the bridge removes my
+  others when I react); custom emojis shown as `:name:`.
+- No archives at Slack (Jasette's own), no notes, no presence, no
+  `create_group`; `new` only opens a known conversation.
+
+**GroupMe** (groups and direct messages; public API v3; pure Go):
+
+```json
+{"svc":"groupme","cmd":{"cmd":"login","cookies":{"token":"…"},"platform":"groupme"}}
+{"svc":"groupme","cmd":{"cmd":"login","token":"…"}}
+```
+
+- `login`: the access token web.groupme.com keeps (login window
+  `connexion/jasette-connexion-groupme.py`), or the token pasted from
+  dev.groupme.com (« Access Token »). → `paired`, `account`, `state: ready`;
+  or `error` (`where: login`) and `state: unpaired`.
+- Requests to `https://api.groupme.com/v3`, live events from GroupMe's Faye
+  push service, images through GroupMe's image service (20 MB). At least
+  400 ms between two requests.
+- Ids: a group's numeric id; a direct conversation `u<the other person's
+  id>` (`g:123`, `g:u456`). `media_id` = the i.groupme.com address.
+- Reactions: GroupMe's « like », shown as ❤️ (👍 and hearts are sent as a
+  like, other emojis refused; newer `reactions` are read, not sent).
+  Replies: GroupMe's `reply` attachment (`reply_to`). Only images can be sent.
+- Unread: GroupMe gives no read mark for groups; the bridge keeps its own
+  (`etat.json`), moved only by `read` and my own messages (GroupMe is told
+  nothing). `retirer` = DELETE; no `edit`.
+- No archives (Jasette's own), no presence, no notes.
+
+**IRC** (networks, channels and private messages; ergochat/irc-go; pure Go):
+
+```json
+{"svc":"irc","cmd":{"cmd":"login","reseau":{"id":"libera","preset":"libera","nick":"jo","alt_nick":"jo_","sasl_user":"jo","sasl_password":"…"}}}
+{"svc":"irc","cmd":{"cmd":"ajouter_reseau","reseau":{"id":"maison","name":"Maison","host":"irc.example.org","port":6697,"tls":true,"nick":"jo","server_password":"…"}}}
+{"svc":"irc","cmd":{"cmd":"retirer_reseau","id":"oftc"}}
+{"svc":"irc","cmd":{"cmd":"reseaux"}}
+```
+
+- The « account » is a list of networks (presets `libera`,
+  irc.libera.chat:6697 TLS, and `oftc`, irc.oftc.net:6697 TLS, or any
+  host), each with its nick, alternate nick, optional SASL PLAIN and server
+  password. `login` and `ajouter_reseau` are the same command (same `id` =
+  modify). The first network that connects: `paired`, `account`, `state:
+  ready`. Failure: `error` (`where: login`), and a new network is not kept.
+  `retirer_reseau`: QUIT, the network and its conversations are forgotten
+  (`deleted`); the last one: `state: unpaired`.
+- `{"ev":"reseaux","items":[{"id","name","host","port","tls","nick","current_nick","alt_nick","sasl","state","error"}],"presets":[…]}`
+  (never a password), sent on `reseaux` and on every change of a network's
+  state (`connexion`, `connecte`, `deconnecte`, `erreur`); the server keeps
+  the latest and replays it (§5.2).
+- IRCv3 when offered: server-time, message-tags, echo-message, batch,
+  labeled-response, `draft/chathistory`, `draft/message-redaction`,
+  `draft/read-marker`. ACTION is shown as « * nick fait… ».
+- Ids: `<network>/<#channel>` and `<network>/<nick>` (lowercase per the
+  network's CASEMAPPING). Channels are large (`kind: "irc_channel"`, parent
+  `n:<network>`, optional `topic`). A message: its IRCv3 `msgid`, or a
+  local id.
+- Channel directory (§5.13 bis); joined channels are rejoined at each
+  connection. `{"cmd":"membres","conv":"libera/#go"}` →
+  `{"ev":"membres","conv","items":["nick",…]}`.
+- `new`: `{"cmd":"new","number":"<network>/<nick>"}` (or `<nick>` on the
+  first connected network); `<network>/#channel` joins that channel.
+- History: `draft/chathistory` when the server has it; otherwise only what
+  the bridge saw (bounded local log, 2000 messages per conversation).
+- No files (`send_media`, `download`: error), no `edit`; `retirer` sends
+  REDACT when offered; `react` sends a `+draft/react` TAGMSG when message
+  tags are accepted. `read`: local, plus MARKREAD when offered.
+  Mentions: my nickname as a word → `mentions_me` and the channel's
+  `mentions` counter until `read`.
+- SASL and server passwords are kept in `<data>/irc/reseaux.json` (0600):
+  IRC has no tokens.
+
+**Matrix** (any homeserver; mautrix-go, end-to-end encryption in pure Go —
+built with the tag **`goolm`**):
+
+```json
+{"svc":"matrix","cmd":{"cmd":"login","server":"matrix.org","user":"@jo:matrix.org","password":"…"}}
+{"svc":"matrix","cmd":{"cmd":"login","server":"matrix.org","login_token":"…"}}
+{"svc":"matrix","cmd":{"cmd":"cle_recuperation","key":"EsT…"}}
+```
+
+- `login` with user and password (`number` accepted for `user`; `server`
+  may be left out with a full Matrix id; `.well-known` is followed), or
+  single sign-on: `connexion/jasette-connexion-matrix.py <homeserver>`
+  gives the `login_token`. → `paired`, `account`, `state: ready`; or
+  `error` (`where: login`) and `state: unpaired`. The bridge is one more
+  device of the account (« Jasette »).
+- Encryption: `{"ev":"chiffrement","needs_key":bool,"verified":bool}` (at
+  ready; kept and replayed by the server). `cle_recuperation`: the
+  account's recovery key; the bridge checks it against secret storage,
+  cross-signs this device and restores the key backup, then
+  `{"ev":"cle_recuperation","ok":true}` or `{"ok":false,"error":"…"}`. An
+  undecryptable event: « 🔒 Message chiffré pas encore lisible », then
+  « 🔒 Message chiffré illisible (clé manquante) » (`system:
+  "undecryptable"`).
+- Ids: the room id (`!abc:matrix.org`); a message: its event id (`$…`).
+  Attachments: `media_id` = the `mxc://` URI, `key` = the EncryptedFileInfo
+  JSON for an encrypted file.
+- Direct chats and small private rooms stay in the inbox; rooms in a space,
+  public rooms and rooms of more than 50 people are large (`kind: "room"`,
+  parent = the top-level space, `section` = the sub-space, or
+  `hs:<server>`). Spaces are not conversations.
+- Invitations: `request: true`; `accept` joins, `ignore` declines.
+- Channel directory (§5.13 bis): `/publicRooms`, at most one request per
+  second; `rejoindre_salon` takes a room id or `#alias:server`.
+- `edit` (`m.replace`), `retirer` (redaction); `edited: true`. Read receipts
+  only on `read`; typing and presence never sent. No archives (Jasette's own).
+
+**Mastodon** (direct messages only; GoToSocial, Akkoma… too; plain REST +
+Server-Sent Events):
+
+```json
+{"svc":"mastodon","cmd":{"cmd":"login","server":"mastodon.social"}}
+{"svc":"mastodon","ev":{"ev":"login_step","step":"oauth","url":"https://mastodon.social/oauth/authorize?…","server":"mastodon.social"}}
+{"svc":"mastodon","cmd":{"cmd":"login_code","code":"…"}}
+```
+
+- `login` (OAuth 2, authorization code, out-of-band, PKCE): the bridge
+  registers the « Jasette » application on the instance (once, kept in
+  `apps.json`), `state: pairing`, then `login_step` with the authorize
+  address (kept and replayed by the server until `ready`; `"retry":true`
+  when it is given again). The client opens it
+  (`connexion/jasette-connexion-mastodon.py <url>` on desktop, a WebView on
+  Android); the instance shows the code on `/oauth/authorize/native?code=…`,
+  which the window reads. `login_code` (the code, or the whole native page
+  address) → `paired`, `account`, `state: ready`. Failure: `error`
+  (`where: login` or `login_code`) and `state: unpaired`.
+- A conversation is Mastodon's conversation (direct statuses only, one per
+  thread); a message is the status id. A conversation started from Jasette
+  (`new`, `create_group`) is `nouveau:<account id>[,<id>…]` until its first
+  message: then `deleted` for it and `conversation` (`open: true`) for the
+  real one.
+- History: the thread of the last status, in one go (no paging).
+- Reactions: a favourite is shown as ❤️; `react` with any emoji favourites,
+  with an empty one unfavourites. `edit` (PUT) and `retirer` (DELETE) of my
+  statuses; `delete` removes the conversation at Mastodon. `read` = POST
+  `/api/v1/conversations/:id/read`, only on this command. Content warnings
+  are prefixed « ⚠ ».
+- No channels: the §5.13 bis commands answer `error` with `code:
+  "non_pris_en_charge"`. No archives (Jasette's own).
+
+**XMPP** (Jabber: one-to-one chats and group chats; mellium.im/xmpp; pure Go):
+
+```json
+{"svc":"xmpp","cmd":{"cmd":"login","jid":"jo@example.org","password":"…","server":"host:port"}}
+{"svc":"xmpp","cmd":{"cmd":"contacts"}}
+```
+
+- `login` (`number` accepted for `jid`; `server` optional, otherwise DNS
+  SRV, then the domain on 5222/5223; SCRAM with channel binding when
+  offered) → `paired`, `account`, `state: ready`; or `error` (`where:
+  login`) and `state: unpaired`. XMPP has no session token: the password is
+  kept in `<data>/xmpp/session.json` (0600), like any desktop client.
+- Ids: a contact's bare JID; a group chat (MUC) is the room's bare JID,
+  large, `kind: "muc"`, parent `muc:<MUC service domain>`; a private message
+  from a room occupant is its full JID. A message: its `id` (one-to-one) or
+  the room's stanza-id (XEP-0359).
+- `contacts` → `{"ev":"contacts","items":[{"id","name","path"}]}` (the
+  roster).
+- Channel directory (§5.13 bis); joined rooms are bookmarks (XEP-0402, or
+  XEP-0048) with autojoin.
+- History: MAM (XEP-0313), one page per `messages`; carbons (XEP-0280).
+- `edit` (XEP-0308, last message only), `retirer` (XEP-0424), `react`
+  (XEP-0444), `reply_to` (XEP-0461), `send_media` (XEP-0363 HTTP upload).
+  `read`: the only command sending a read marker (XEP-0333, XEP-0184),
+  one-to-one only. `typing`: XEP-0085, one-to-one, only on the command.
+- OMEMO is not supported yet: « 🔒 message chiffré (OMEMO non pris en
+  charge) » (`system: "omemo_unsupported"`); `aesgcm://` files cannot be
+  downloaded. No archives, no deletion, no notes, no group creation.
+
+**Zulip** (streams, topics, direct messages; REST + event queue; pure Go):
+
+```json
+{"svc":"zulip","cmd":{"cmd":"login","server":"https://chat.example.org","email":"jo@example.org","api_key":"…"}}
+{"svc":"zulip","cmd":{"cmd":"login","server":"https://chat.example.org","email":"jo@example.org","password":"…"}}
+```
+
+- `login` with the API key (Zulip: Paramètres personnels > Compte et
+  confidentialité > Clé API), or a password the bridge exchanges once
+  (`/api/v1/fetch_api_key`) and never keeps. https only. → `paired`,
+  `account`, `state: ready`; or `error` (`where: login`) and `state:
+  unpaired`.
+- A stream is a **parent** (`s<stream_id>`, `#<stream>`); each **topic** is
+  one conversation `t<stream_id>:<topic>`, large, `kind: "topic"` (the 15
+  most recent topics per stream, 400 in all). Direct messages:
+  `d<user ids of the others, ascending, comma-joined>` (`d42`, `d42,57`),
+  in the inbox. A message: its Zulip id.
+- `new`: `{"cmd":"new","number":"<user id or email>[,…]"}` opens the
+  direct conversation; `{"cmd":"new","conv":"s12","text":"topic"}` opens
+  (locally) the topic `t12:topic`. `create_group` `{"members":["42","57"]}`
+  opens the group DM (created with the first message).
+- Channel directory (§5.13 bis: the organisation's streams; joining =
+  subscribing; `quitter_salon` on a topic hides it, on the stream
+  unsubscribes). `edit`, `retirer`; `edited: true`.
+- `read`: POST `/messages/flags`, only on this command. No notes, no
+  archives, no conversation deletion; typing and presence never sent.
+
 ### 5.5 Marks (Head, favorites, pinned, archives, private, moods, quick emojis, people, custom contacts, garder_archives, cacher_apres_jours, presence_en_ligne, sons_conversation, notes_*, ordre_services, groupes_auto, stories, stories_ouvertes, sourdine, spam)
 
 The user's marks are kept by the server and shared between
 all their devices. They are five **ordered** lists of conversation
 ids, as the interface sees them (« m: » for Messenger,
 « i: » for Instagram, « w: » for WhatsApp, « s: » for Signal, « x: »
-for X, « t: » for Telegram, « b: » for Bluesky, « d: » for Discord, « r: » for Reddit, « l: » for LinkedIn, no prefix for Google):
+for X, « t: » for Telegram, « b: » for Bluesky, « d: » for Discord, « r: » for Reddit, « l: » for LinkedIn,
+« k: » for Slack, « g: » for GroupMe, « c: » for IRC, « e: » for Matrix, « f: » for Mastodon,
+« j: » for XMPP, « z: » for Zulip, « a: » for iMessage, no prefix for Google):
 
 - `head`: the grid at the top of the inbox;
 - `favoris`: the star view (`etoiles` in the desktop settings);
 - `epingles`: the conversations pinned at the top of the list;
 - `archives`: **Jasette's own archiving**, for the services that cannot
-  archive (Messenger, Instagram, Signal, X, Bluesky, Discord, Reddit, LinkedIn). Google, WhatsApp and
+  archive (Messenger, Instagram, Signal, X, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe,
+  IRC, Matrix, Mastodon, XMPP, Zulip). Google, WhatsApp and
   Telegram archive for real (their bridge's `archive` command) and do not
   go there;
 - `privees`: the **Private list** (see « Private rule » below).
@@ -764,7 +1024,8 @@ And settings (optional):
   boîte de réception », shared between devices like the order of
   favorites. These are the service keys (`google`, `messenger`,
   `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`,
-  `reddit`, `linkedin`). The client orders its services this way everywhere they
+  `reddit`, `linkedin`, `slack`, `groupme`, `irc`, `matrix`, `mastodon`,
+  `xmpp`, `zulip`, `imessage`). The client orders its services this way everywhere they
   are listed (rail, filters, New, settings…): those in the list
   first, then those not in it (a service added later) in its
   default order; an unknown key is ignored. `[]`: the default order.
@@ -1315,7 +1576,12 @@ lacks the last message announced by the list (`time`). Never a
 (marked ones included), 4 s pause. **Reddit**: the same measure (8 conversations, 30 messages,
 15 at most, 4 s pause), never a subreddit chat. **LinkedIn**, which
 watches for automation: 5 conversations, 20 messages, 10 at most, 6 s
-pause. These responses (and
+pause. **Slack**: 8 conversations, 30 messages, 15 at most, 4 s pause (a
+user session, Web API tier limits). **GroupMe**: 8, 30, 15, 2 s. **IRC**: 8,
+40, 15, 1 s (most networks keep no history: the bridge answers with what it
+saw; channels are `large` and never preloaded). **Matrix**, **XMPP**,
+**Zulip**: 8, 30, 15, 2 s. **Mastodon** (instance rate limits): 5, 20, 10,
+3 s. These responses (and
 their `where: "messages"` errors) go **only to the cache**: no client
 receives them. No bridge marks a conversation as read on `messages`
 (only on `read`, which the server never sends on its own).
@@ -1433,7 +1699,8 @@ same safeguards. Nothing waits: the card appears when the preview arrives.
 ### 5.10 Online presence
 
 The Messenger, Instagram, WhatsApp, Telegram and Discord bridges announce who
-is online, for the **one-to-one** conversations they know:
+is online, for the **one-to-one** conversations they know (Slack, GroupMe,
+IRC, Matrix, Mastodon, XMPP and Zulip send none):
 
 ```json
 {"ev":"presence","item":{"conv":"4155551234@s.whatsapp.net","user":"4155551234@s.whatsapp.net","online":true,"last_active":1764160000000}}
@@ -1741,7 +2008,17 @@ everything stays as before):
   - `"community_chat"`: a community chat of a Facebook Group
     (Messenger);
   - `"broadcast"`: a **broadcast channel** (Instagram, Messenger);
-  - `"subreddit"`: a **subreddit chat** (Reddit; parent `sr:<name>`).
+  - `"subreddit"`: a **subreddit chat** (Reddit; parent `sr:<name>`);
+  - `"server"` is also a **Slack channel** (public or private; parent = the
+    team id `T…`, `parent_name` the workspace's name);
+  - `"irc_channel"`: an **IRC channel** (parent `n:<network>`); optional
+    conversation field `topic` (the channel's topic, to show under its name);
+  - `"room"`: a **Matrix room** in a space, public, or of more than 50
+    people (parent = the top-level space's room id, `section` = the
+    sub-space's name, or `hs:<server>` outside any space);
+  - `"muc"`: an **XMPP group chat** (MUC; parent `muc:<MUC service domain>`);
+  - `"topic"`: a **Zulip topic** (id `t<stream_id>:<topic>`; parent
+    `s<stream_id>`, the stream, `parent_name` `#<stream>`).
   A client ignores a value it does not know (generic icon).
 - `announce` (boolean): only administrators write there (WhatsApp announcement
   group, Discord announcement channel).
@@ -1761,8 +2038,12 @@ everything stays as before):
 
 - `mentions_me` (boolean): the message mentions me (Discord: `@me`,
   `@everyone`, `@here`, one of my roles; Telegram: mention or
-  `@me`; WhatsApp: mention of my number or my LID);
-- `reply_to_me` (boolean): it replies to one of my messages.
+  `@me`; WhatsApp: mention of my number or my LID; Slack: `<@me>`, `@here`,
+  `@channel`, `@everyone`; IRC: my nickname as a word in a channel);
+- `reply_to_me` (boolean): it replies to one of my messages (Slack: also a
+  reply in a thread I started).
+- `edited` (boolean): the message was edited (Slack, Matrix, XMPP, Zulip,
+  Mastodon); the client shows « (modifié) ». See the annex in §5.13 bis.
 - `sender_id` (string): the author's id at the service, without prefix
   (Discord: channels and private groups; Messenger, Instagram: FBID;
   WhatsApp: JID; Signal: ACI; Telegram: `u<id>`), on other people's
@@ -1918,6 +2199,222 @@ its chats grouped by subreddit.
 - Google Messages, Signal, X, Bluesky: only groups of
   people; nothing new.
 
+### 5.13 bis Channel directory, join and leave (`chercher_salons`, `rejoindre_salon`, `quitter_salon`)
+
+Shared by the IRC, Matrix, XMPP and Zulip bridges (`pont-irc`, `pont-matrix`,
+`pont-xmpp`, `pont-zulip`). Mastodon has no public channels: its bridge answers
+these commands with `error` (`code`: `non_pris_en_charge`). This section (the
+source is `pont-irc/SALONS.md`)
+follows that document's conventions: one JSON line per command or event, ids
+**without** the service prefix on the bridge side, unknown fields ignored,
+texts in French.
+
+Through the server, the frames are the usual ones:
+`{"svc":"irc","cmd":{…}}` and `{"svc":"irc","ev":{…}}`. The server relays
+them as is; it does not cache `salons` / `serveurs_salons` answers (they are
+answers to one client, but go to every client like any event: a client
+ignores a `req` it did not send).
+
+#### 5.13 bis.1 Where the channels live
+
+A joined channel is an ordinary conversation of the `conversations` list,
+**large** (§5.13): `large: true`, a `kind`, and a `parent` that groups it
+under its server, network or space in the Channels tab (« Groupes »).
+Private conversations (IRC and XMPP 1:1, Matrix DMs and small private rooms,
+Zulip DMs and group DMs) are **not** large: they stay in the inbox.
+
+| Service | Channel conversation id | `kind` | `parent` (no prefix) | `parent_name` | `section` |
+|---|---|---|---|---|---|
+| `irc` | `<network>/<#channel>` (`libera/#go-nuts`; channel name lowercased per the network's CASEMAPPING) | `irc_channel` | `n:<network>` | network name (`Libera.Chat`) | — |
+| `matrix` | the room id (`!abc:matrix.org`) | `room` | the top-level space's room id (`!space:matrix.org`), or `hs:<server>` for a public room outside any space | space name, or the server name | sub-space name (nested spaces) |
+| `xmpp` | the room's bare JID (`go@conference.example.org`) | `muc` | `muc:<MUC service domain>` | the service domain | — |
+| `zulip` | `t<stream_id>:<topic>` (one conversation per stream + topic) | `topic` | `s<stream_id>` | `#<stream name>` | — |
+
+New `kind` values (`irc_channel`, `room`, `muc`, `topic`): an older client
+shows them with the generic icon (§5.13 already says so).
+
+The parent also gets its icon through the existing
+`{"ev":"avatar","conv":"<parent>","path":…}` event when the service has one
+(Matrix space avatar, Zulip has none: the initial).
+
+#### 5.13 bis.2 Listing the places one can search: `serveurs_salons`
+
+Optional, for the « Découvrir » sheet's server picker.
+
+```json
+{"cmd":"serveurs_salons","req":"r0"}
+```
+
+```json
+{"ev":"serveurs_salons","req":"r0","items":[
+  {"id":"libera","name":"Libera.Chat","default":true,"connected":true},
+  {"id":"oftc","name":"OFTC","connected":false}
+]}
+```
+
+- IRC: the account's networks (§ IRC login in `pont-irc/main.go`).
+- Matrix: the user's homeserver (`default`), then the servers already seen in
+  joined rooms' ids (other servers' `/publicRooms` go **through** the user's
+  homeserver, `?server=`; a server may refuse).
+- XMPP: the MUC services found by disco#items + disco#info on the account's
+  server (`identity category="conference"`), and the services of joined rooms.
+- Zulip: a single item, the organisation (realm).
+
+#### 5.13 bis.3 Searching: `chercher_salons`
+
+```json
+{"cmd":"chercher_salons","text":"golang","server":"libera","limit":50,"cursor":"","req":"r1"}
+```
+
+| Field | Meaning |
+|---|---|
+| `text` | the query; empty = the most populated channels. Matched case- and accent-insensitively against the name, and the topic when the service allows it |
+| `server` | optional: an `id` from `serveurs_salons` (IRC network, Matrix server, XMPP MUC service). Absent: the default one |
+| `limit` | page size; default 50, at most 200 |
+| `cursor` | absent or empty for the first page; otherwise the `next` of the previous answer (opaque) |
+| `req` | optional; echoed in the answer and in errors |
+
+Answer (one per command, even when nothing is found):
+
+```json
+{"ev":"salons","req":"r1","query":"golang","server":"libera","items":[
+  {"id":"libera/#go-nuts","name":"#go-nuts","topic":"The Go programming language","members":1234,
+   "joined":false,"kind":"irc_channel","parent":"n:libera","parent_name":"Libera.Chat"}
+],"next":"50","total":87,"partial":false}
+```
+
+| Item field | Meaning |
+|---|---|
+| `id` | what `rejoindre_salon` takes; equals the future conversation id when the service allows it (IRC, XMPP, Zulip stream: `s<stream_id>`; Matrix: the room id, with `alias` beside it) |
+| `name` | display name (`#go-nuts`, room name, stream name) |
+| `alias` | optional: Matrix canonical alias (`#go:matrix.org`); XMPP: the JID |
+| `topic` | optional, plain text, at most 300 characters |
+| `members` | member count when the service gives it (`-1`: unknown) |
+| `joined` | already joined (then the client offers « Ouvrir » / « Quitter » instead of « Rejoindre ») |
+| `needs_key` | optional: a password / key is required (XMPP `muc_passwordprotected`, IRC `+k` when known) |
+| `invite_only` | optional: joining needs an invitation (Matrix `join_rule: invite/knock`, Zulip invite-only stream, XMPP `muc_membersonly`) |
+| `avatar` | optional: an `mxc://`/https address (never downloaded by the search) |
+| `kind`, `parent`, `parent_name` | as in §1, so the client can show where it will land |
+
+Envelope fields: `next` (empty: no more pages), `total` (optional, `-1`
+unknown), `partial` (`true` when the service truncated the list, e.g. an
+IRC server that stopped `LIST` early, or a Matrix server whose directory
+answered only part).
+
+Caution and limits (each bridge):
+
+- **IRC**: one `LIST` per network at most every **10 minutes**; its result is
+  cached in memory and filtered locally (so paging and new queries cost
+  nothing). If the server advertises `ELIST` with `M` (masks) and the query is
+  not empty, the bridge sends `LIST *<query>*` instead (not cached for other
+  queries), and with `U` it adds `>2` to skip near-empty channels. A running
+  `LIST` is never started twice: a second search waits for it. 60 s at most;
+  after that the answer is what arrived, `partial: true`. Items sorted by
+  members, descending.
+- **Matrix**: `POST /_matrix/client/v3/publicRooms` (`filter.generic_search_term`,
+  `limit`, `since` = cursor, `server` = the chosen server). At most one request
+  per second. `next` = `next_batch`. `total` = `total_room_count_estimate`.
+- **XMPP**: disco#items on the MUC service (XEP-0030, with RSM paging, XEP-0059,
+  when the service supports it), filtered locally; disco#info for the
+  page's rooms only (name, description, occupants, `muc_passwordprotected`,
+  `muc_membersonly`), at most 10 at a time. The list of items is cached
+  10 minutes per service.
+- **Zulip**: `GET /api/v1/streams` (public streams, plus mine) once, cached
+  5 minutes, filtered and paged locally. `members` = subscriber count when the
+  server sends it (`subscriber_count`, Zulip 10+), otherwise `-1`.
+
+#### 5.13 bis.4 Joining: `rejoindre_salon`
+
+```json
+{"cmd":"rejoindre_salon","id":"libera/#go-nuts","req":"r2"}
+{"cmd":"rejoindre_salon","name":"#go-nuts","server":"libera","password":"clé","req":"r3"}
+```
+
+- `id`: an item id from `salons`; or `name` (+ `server`): what the user typed
+  (IRC `#chan` — a missing `#` is added; Matrix `#alias:server` or
+  `!roomid:server`, optionally `via` servers in `server`; XMPP
+  `room@service` or `room` + `server`; Zulip stream name).
+- `password`: optional (IRC channel key, XMPP room password).
+- Success, in this order:
+  1. `{"ev":"conversation","item":{…large conversation…},"open":true}` (the
+     client opens it, as after `new`);
+  2. `{"ev":"salon_rejoint","req":"r2","conv":"<conversation id>","id":"<id asked>"}`.
+  Joining an already joined channel succeeds the same way (no request).
+- Zulip: joining a stream = subscribing to it; it adds one conversation per
+  recent topic (§1), each through `conversation` (without `open`), then
+  `salon_rejoint` with `conv` = `s<stream_id>` (the parent).
+- Failure:
+
+```json
+{"ev":"error","where":"rejoindre_salon","req":"r2","id":"libera/#go-nuts","code":"banni","text":"Vous êtes banni de #go-nuts."}
+```
+
+| `code` | When | Example (IRC numeric / Matrix errcode / XMPP condition / Zulip) |
+|---|---|---|
+| `introuvable` | no such channel/room/stream | 403 `ERR_NOSUCHCHANNEL`, `M_NOT_FOUND`, `<item-not-found/>`, stream unknown |
+| `sur_invitation` | invitation required | 473 `ERR_INVITEONLYCHAN`, `M_FORBIDDEN` on an invite-only room, `<registration-required/>` (members-only), invite-only stream |
+| `banni` | banned | 474 `ERR_BANNEDFROMCHAN`, `M_FORBIDDEN` « banned », `<forbidden/>` |
+| `inscription_requise` | the network requires a registered/identified nick | 477 `ERR_NEEDREGGEDNICK` (also 489/520 on some ircds) |
+| `cle_requise` | wrong or missing key/password | 475 `ERR_BADCHANNELKEY`, `<not-authorized/>` |
+| `complet` | channel full | 471 `ERR_CHANNELISFULL`, `<service-unavailable/>` (max users) |
+| `limite` | too many channels joined / rate limited | 405 `ERR_TOOMANYCHANNELS`, `M_LIMIT_EXCEEDED`, HTTP 429 |
+| `non_connecte` | the network/server is not connected | |
+| `refuse` | any other refusal (the server's text is in `text`) | |
+| `non_pris_en_charge` | the service has no channels (Mastodon) | |
+
+#### 5.13 bis.5 Leaving: `quitter_salon`
+
+```json
+{"cmd":"quitter_salon","conv":"libera/#go-nuts","req":"r4"}
+```
+
+- Success: `{"ev":"deleted","conv":"libera/#go-nuts"}` (the existing event:
+  the client and the server's cache forget it), then
+  `{"ev":"salon_quitte","req":"r4","conv":"libera/#go-nuts"}`.
+- Zulip: `conv` may be a topic (`t12:hello`: only that conversation is
+  hidden, locally, until a new message arrives) or the stream (`s12`:
+  unsubscribe; every `t12:*` conversation gets `deleted`).
+- Matrix: `/leave`, then `/forget` (it no longer comes back with `/sync`).
+- IRC: `PART` with no message; the channel is removed from the auto-rejoin
+  list and its local log is erased.
+- Failure: `error`, `where: "quitter_salon"`, same `code`s.
+
+#### 5.13 bis.6 Messages in channels
+
+Ordinary `message` / `messages` events. In channels, the bridges set
+`sender_id` (IRC nick, Matrix user id, XMPP occupant nick, Zulip user id),
+`mentions_me` (my nick / display name / `@**me**` / `@all`…), `reply_to_me`
+when the service has replies, and `mentions` on the conversation (unread
+messages that mention me, counted by the bridge itself when the service does
+not count them).
+
+#### 5.13 bis.7 Annex: editing and removing my messages (`edit`, `retirer`)
+
+Not specific to channels, but new in these bridges (the existing bridges
+answer `edit` with an error, and have no `retirer`):
+
+```json
+{"cmd":"edit","conv":"<id>","id":"<message id>","text":"nouveau texte"}
+{"cmd":"retirer","conv":"<id>","id":"<message id>"}
+```
+
+- `edit` success: a `message` event with the same `id`, the new `text` and
+  `"edited":true` (also on received edits). Matrix (`m.replace`), XMPP
+  (XEP-0308, last message only), Zulip (`PATCH /messages/{id}`), Mastodon
+  (`PUT /api/v1/statuses/{id}`). IRC: `error` (`where: "edit"`).
+- `retirer` success: a `message` event with the same `id`, `system: "deleted"`
+  and the text « 🚫 Message retiré » (§5.14). Matrix (redaction), XMPP
+  (XEP-0424 retraction, when the server advertises it), Zulip
+  (`DELETE /messages/{id}`, when the realm allows it), Mastodon
+  (`DELETE /api/v1/statuses/{id}`). IRC: `error`.
+- Failure: `{"ev":"error","where":"edit"|"retirer","conv","id","text"}`.
+
+Slack also implements `edit` (`chat.update`) and `retirer` (`chat.delete`);
+GroupMe only `retirer` (`DELETE`); IRC sends `retirer` as IRCv3 `REDACT` when
+the server offers `draft/message-redaction` (otherwise `error`). The other
+bridges answer `edit` with an error and `retirer` with « commande inconnue »:
+clients offer these actions per service only.
+
 ### 5.14 Bridge texts and language: `system`
 
 The bridges write some texts themselves, **in French**: removed
@@ -1953,6 +2450,16 @@ client). `text` stays filled in, in French, for old clients.
 | `history_cleared` | Historique effacé | Telegram |
 | `safety_number_changed` | 🔐 Le numéro de sécurité de cette personne a changé | Signal |
 | `decrypt_failed` | ⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone | Signal |
+| `undecryptable` | 🔒 Message chiffré illisible (clé manquante) | Matrix |
+| `omemo_unsupported` | 🔒 message chiffré (OMEMO non pris en charge) | XMPP |
+
+New shapes (`kind` `admin`): IRC « {a} a changé le sujet : {b} », « {a} vous a
+expulsé de {b} » / « … ({c}) »; Slack reuses « {a} a rejoint le groupe » /
+« {a} a quitté le groupe » (its other channel events keep Slack's English text).
+Fixed strings: « Fil de discussion » (Slack, thread root not in memory),
+« Message » (GroupMe, quoted message not in memory), « 📍 Position »,
+« Slackbot ». IRC `ACTION` is rendered « * nick texte »; Mastodon content
+warnings are prefixed « ⚠ ».
 
 Only final states: a provisional text (« ⏳ Message en
 attente », « 🔒 Message chiffré pas encore lisible ») is replaced later
@@ -2122,7 +2629,12 @@ The server only serves regular files:
 `<data>` = `JASETTE_DATA`, otherwise `$XDG_DATA_HOME/jasette`, otherwise
 `~/.local/share/jasette` (the same folder as the bridges).
 Each bridge has its folder, as 0700: `<data>/whatsapp/`,
-`<data>/signal/`, `<data>/x/`, `<data>/telegram/`, `<data>/bluesky/`, `<data>/discord/`, `<data>/reddit/`, `<data>/linkedin/`, `<data>/imessage/` (SQLite databases and session: never
+`<data>/signal/`, `<data>/x/`, `<data>/telegram/`, `<data>/bluesky/`, `<data>/discord/`, `<data>/reddit/`, `<data>/linkedin/`, `<data>/imessage/`, `<data>/slack/` (`session.json`, `gens.json`),
+`<data>/groupme/` (`session.json`, `etat.json`), `<data>/irc/` (`reseaux.json`,
+`journal/`), `<data>/matrix/` (`session.json`, `matrix.db`, `salons.json`),
+`<data>/mastodon/` (`apps.json`, `session.json`, `statuts.json`),
+`<data>/xmpp/` (`session.json`, `etat.json`), `<data>/zulip/` (`session.json`,
+`masques.json`) (SQLite databases and session: never
 served by `get`, §6.1). On a Mac, `<data>` follows the same rule
 (`JASETTE_DATA`, otherwise `~/.local/share/jasette`); a LaunchAgent should
 set `JASETTE_DATA` explicitly, and the command-line commands
@@ -2161,6 +2673,17 @@ contain a token, a code or a cookie.
 | S→C | `{"svc":"instagram","ev":{"ev":"notes","items":[…],"time"}}` | contacts' notes (§5.12), also at replay |
 | C→S | `{"svc":"instagram"|"messenger","cmd":{"cmd":"stories","on"}}` | read stories or not (local bridges, §5.15) |
 | S→C | `{"svc":"instagram"|"messenger","ev":{"ev":"stories","items":[…],"time"[,"indispo"]}}` | contacts' stories (§5.15), also at replay |
+| C→S | `{"svc":…,"cmd":{"cmd":"serveurs_salons"[,"req"]}}` | places to search (§5.13 bis) |
+| S→C | `{"svc":…,"ev":{"ev":"serveurs_salons","items":[…][,"req"]}}` | answer (not cached) |
+| C→S | `{"svc":…,"cmd":{"cmd":"chercher_salons","text"[,"server","limit","cursor","req"]}}` | channel directory search (§5.13 bis) |
+| S→C | `{"svc":…,"ev":{"ev":"salons","query","items":[…][,"server","next","req"]}}` | search results (not cached) |
+| C→S | `{"svc":…,"cmd":{"cmd":"rejoindre_salon","id"|"name"[,"server","password","req"]}}` | join a channel (§5.13 bis) |
+| S→C | `{"svc":…,"ev":{"ev":"salon_rejoint","conv","id"[,"req"]}}` | joined (after `conversation` with `open:true`) |
+| C→S | `{"svc":…,"cmd":{"cmd":"quitter_salon","conv"[,"req"]}}` | leave a channel (§5.13 bis) |
+| S→C | `{"svc":…,"ev":{"ev":"salon_quitte","conv"[,"req"]}}` | left (after `deleted`) |
+| C→S | `{"svc":…,"cmd":{"cmd":"edit","conv","id","text"}}` / `{"cmd":"retirer","conv","id"}` | edit / remove my message (§5.13 bis annex) |
+| S→C | `{"svc":"irc","ev":{"ev":"reseaux","items":[…],"presets":[…]}}` | IRC networks, also at replay |
+| S→C | `{"svc":"matrix","ev":{"ev":"chiffrement","needs_key","verified"}}` | Matrix encryption state, also at replay |
 | C→S | `{"get":{"id","chemin","sha256"}}` | download |
 | S→C | `{"fichier":{"id",…}}` | chunks or error |
 | C→S | `{"put":{"id","nom","donnees","fin"}}` | upload |

@@ -79,7 +79,7 @@ func TestServiceLinkedIn(t *testing.T) {
 	if f, ok := pontsFacultatifs["linkedin"]; !ok || f.bin != "jasette-linkedin" || f.variable != "JASETTE_LINKEDIN" || f.dossier != "linkedin" {
 		t.Fatalf("pont facultatif : %+v", f)
 	}
-	if ordreServices[len(ordreServices)-2] != "linkedin" {
+	if i := slices.Index(ordreServices, "linkedin"); i < 0 || ordreServices[i+1] != "slack" {
 		t.Fatalf("ordre : %v", ordreServices)
 	}
 	nombre, compte, total, pause := reglagesPrecharge("linkedin")

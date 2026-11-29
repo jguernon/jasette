@@ -9,7 +9,7 @@
 //
 // Usage:
 //
-//	jasette-serveur [--port 47800] [--ecoute ADRESSE] [--services google,messenger,instagram,whatsapp,signal,x,telegram,bluesky,discord,reddit,linkedin] [--bin DOSSIER]
+//	jasette-serveur [--port 47800] [--ecoute ADRESSE] [--services google,messenger,instagram,whatsapp,signal,x,telegram,bluesky,discord,reddit,linkedin,slack,groupme,irc,matrix,mastodon,xmpp,zulip] [--bin DOSSIER]
 //	jasette-serveur --services imessage   macOS: iMessage only (never served unless named)
 //	jasette-serveur --jumeler         shows a pairing code (10 minutes)
 //	jasette-serveur --appareils       lists the paired devices
@@ -48,7 +48,7 @@ func main() {
 	port := flag.Int("port", portDefaut(), "port TCP d'écoute (TLS)")
 	ecoute := flag.String("ecoute", "", "adresse d'écoute (défaut : toutes)")
 	services := flag.String("services", servicesParDefaut(),
-		"services à servir, séparés par des virgules (whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin : omis sans leur binaire ; imessage : macOS seulement, jamais par défaut)")
+		"services à servir, séparés par des virgules (whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip : omis sans leur binaire ; imessage : macOS seulement, jamais par défaut)")
 	binDir := flag.String("bin", "", "dossier des ponts (défaut : à côté de jasette-serveur)")
 	jumeler := flag.Bool("jumeler", false, "afficher un code de jumelage valable 10 minutes")
 	appareils := flag.Bool("appareils", false, "lister les appareils jumelés")

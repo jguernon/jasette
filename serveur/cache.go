@@ -51,6 +51,18 @@ var prechargeParService = map[string]struct {
 	// LinkedIn: watches for automation; few conversations, small
 	// pages, long pauses.
 	"linkedin": {nombre: 5, compte: 20, total: 10, pause: 6 * time.Second},
+	// Slack: a user session (like app.slack.com), Web API tier limits.
+	"slack": {nombre: 8, compte: 30, total: 15, pause: 4 * time.Second},
+	// GroupMe: public API, generous.
+	"groupme": {nombre: 8, compte: 30, total: 15, pause: 2 * time.Second},
+	// IRC: cheap, but most networks keep no history (the bridge only has
+	// what it saw); private conversations only, as always (never large).
+	"irc":    {nombre: 8, compte: 40, total: 15, pause: 1 * time.Second},
+	"matrix": {nombre: 8, compte: 30, total: 15, pause: 2 * time.Second},
+	// Mastodon: instance rate limits (300 requests / 5 min).
+	"mastodon": {nombre: 5, compte: 20, total: 10, pause: 3 * time.Second},
+	"xmpp":     {nombre: 8, compte: 30, total: 15, pause: 2 * time.Second},
+	"zulip":    {nombre: 8, compte: 30, total: 15, pause: 2 * time.Second},
 }
 
 // reglagesPrecharge: number of recent conversations, messages per
