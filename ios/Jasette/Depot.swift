@@ -75,6 +75,26 @@ final class Depot {
     private(set) var premierPlan = false
     @ObservationIgnored private var envoiSeq = 0
 
+    // MARK: Service accounts and channels (open-protocol services)
+
+    /// A login error to show in the service's form (`error` where login, login_code…).
+    private(set) var erreursConnexion: [String: String] = [:]
+    /// A login sent, waiting for its answer.
+    private(set) var connexionsEnCours: Set<String> = []
+    /// Mastodon: the authorization page to open (`login_step` oauth).
+    private(set) var urlsOAuth: [String: String] = [:]
+    /// IRC: the account's networks (`reseaux`).
+    private(set) var reseauxIRC: [ReseauIRC] = []
+    /// Matrix: the recovery key is needed (`chiffrement` needs_key).
+    private(set) var cleManquante = false
+    /// Matrix: the answer to `cle_recuperation` (nil: none yet; "" success).
+    private(set) var resultatCle: String?
+    /// The open « Découvrir » sheet.
+    private(set) var decouverte: Decouverte?
+    @ObservationIgnored private var reqSeq = 0
+    /// `quitter_salon` sent from the list (not from the sheet): req → conv.
+    @ObservationIgnored private var quittesListe: [String: String] = [:]
+
     init() {
         config = Trousseau.lire()
         for m in CarnetServeurs.lire() {
@@ -127,6 +147,13 @@ final class Depot {
         spam = []
         marquesRecues = false
         ouverte = nil
+        erreursConnexion = [:]
+        connexionsEnCours = []
+        urlsOAuth = [:]
+        reseauxIRC = []
+        cleManquante = false
+        resultatCle = nil
+        decouverte = nil
     }
 
     /// The app comes to the foreground (connect) or leaves it (disconnect).
@@ -261,6 +288,11 @@ final class Depot {
         echecsMedias = echecsMedias.filter { !du($0) }
         demandesMedias = demandesMedias.filter { !du($0) }
         if let c = chargement, du(c) { chargement = nil }
+        erreursConnexion[cle] = nil
+        connexionsEnCours.remove(cle)
+        urlsOAuth[cle] = nil
+        if s == .irc { reseauxIRC = [] }
+        if s == .matrix { cleManquante = false; resultatCle = nil }
     }
 
     // MARK: - Events from the server
@@ -345,7 +377,45 @@ final class Depot {
             if apres == "unpaired" {
                 convs[service] = nil
                 comptes[svc] = nil
+                if service == .matrix { cleManquante = false }
             }
+            if apres == "ready" || apres == "unpaired" {
+                connexionsEnCours.remove(svc)
+                urlsOAuth[svc] = nil
+            }
+        case "paired":
+            connexionsEnCours.remove(svc)
+            erreursConnexion[svc] = nil
+            urlsOAuth[svc] = nil
+        case "login_step":
+            connexionsEnCours.remove(svc)
+            if v.chaine("step") == "oauth" {
+                let url = v.chaine("url")
+                if !url.isEmpty { urlsOAuth[svc] = url }
+            }
+        case "reseaux":
+            if service == .irc { reseauxIRC = v.objets("items").map(ReseauIRC.init) }
+        case "chiffrement":
+            if service == .matrix { cleManquante = v.booleen("needs_key") }
+        case "cle_recuperation":
+            if service == .matrix {
+                connexionsEnCours.remove(svc)
+                if v.booleen("ok") {
+                    resultatCle = ""
+                    cleManquante = false
+                } else {
+                    resultatCle = v.chaine("error").isEmpty ? t("Clé refusée.") : v.chaine("error")
+                }
+            }
+        case "serveurs_salons":
+            if let d = decouverte, d.service == service { d.recevoirServeurs(v) }
+        case "salons":
+            if let d = decouverte, d.service == service { d.recevoirSalons(v) }
+        case "salon_rejoint":
+            if let d = decouverte, d.service == service { d.rejoint(v.chaine("req"), conv: v.chaine("conv")) }
+        case "salon_quitte":
+            quittesListe[v.chaine("req")] = nil
+            if let d = decouverte, d.service == service { d.quitte(v.chaine("req"), conv: v.chaine("conv")) }
         case "account":
             let nom = v.chaine("name").isEmpty ? v.chaine("email") : v.chaine("name")
             if !nom.isEmpty { comptes[svc] = nom }
@@ -397,7 +467,27 @@ final class Depot {
             }
         case "error":
             let texte = v.chaine("text")
-            if v.chaine("where") == "messages" { chargement = nil }
+            let ou = v.chaine("where")
+            switch ou {
+            case "login", "login_code", "pair", "reseau", "ajouter_reseau", "retirer_reseau":
+                connexionsEnCours.remove(svc)
+                erreursConnexion[svc] = texte.isEmpty ? t("Connexion refusée.") : texte
+                return
+            case "cle_recuperation", "chiffrement":
+                connexionsEnCours.remove(svc)
+                if ou == "cle_recuperation" { resultatCle = texte.isEmpty ? t("Clé refusée.") : texte }
+                return
+            case "serveurs_salons", "chercher_salons", "rejoindre_salon", "quitter_salon":
+                // Only the answers to our own requests (`req`).
+                if let d = decouverte, d.service == service, d.echec(v) { return }
+                if ou == "quitter_salon", quittesListe.removeValue(forKey: v.chaine("req")) != nil {
+                    erreur = "\(service.titre) : \(texteErreurSalon(v.chaine("code"), texte))"
+                }
+                return
+            default:
+                break
+            }
+            if ou == "messages" { chargement = nil }
             if !texte.isEmpty && v.chaine("where") != "search" { erreur = "\(service.titre) : \(texte)" }
         default:
             break
@@ -586,6 +676,114 @@ final class Depot {
         let local = Msg(id: tmp, conv: conv, text: t, fromMe: true, time: maintenant, status: "ENVOI", tmpId: tmp)
         messages[conv, default: []].append(local)
         commande(["cmd": "send", "conv": conv, "text": t, "tmp_id": tmp])
+    }
+
+    // MARK: - Editing and removing my messages, reactions
+
+    /// « Modifier » (`edit`): the bridge answers with the message, `edited: true`.
+    func modifier(_ m: Msg, _ texte: String) {
+        let t = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t != m.text, !m.local else { return }
+        commande(["cmd": "edit", "conv": m.conv, "id": m.id, "text": t])
+    }
+
+    /// « Retirer » (`retirer`): the bridge answers with the message, `system: deleted`.
+    func retirer(_ m: Msg) {
+        guard !m.local else { return }
+        commande(["cmd": "retirer", "conv": m.conv, "id": m.id])
+    }
+
+    /// A reaction from the service's short list; again: removed (empty emoji).
+    func reagir(_ m: Msg, _ emoji: String) {
+        guard !m.local else { return }
+        let deja = m.reactions.contains { $0.fromMe && $0.emoji == emoji }
+        commande(["cmd": "react", "conv": m.conv, "id": m.id, "emoji": deja ? "" : emoji])
+    }
+
+    // MARK: - Connecting a service (only those whose login is plain protocol commands)
+
+    private func prochainReq() -> String {
+        reqSeq += 1
+        return "ios\(reqSeq)"
+    }
+
+    /**
+     * Sends a login command ([cmd]: `login`, `ajouter_reseau`, `login_code`,
+     * `cle_recuperation`) to [s]'s bridge through its server. Passwords
+     * and keys only travel in the command: nothing is kept on the device.
+     */
+    func connecterService(_ s: Service, _ cmd: [String: Any]) {
+        erreursConnexion[s.cle] = nil
+        if cmd["cmd"] as? String == "cle_recuperation" { resultatCle = nil }
+        connexionsEnCours.insert(s.cle)
+        commande(s, cmd)
+    }
+
+    func oublierErreurConnexion(_ s: Service) { erreursConnexion[s.cle] = nil }
+
+    /// IRC: asks for the networks list (`reseaux`, also replayed by the server).
+    func demanderReseaux() { commande(.irc, ["cmd": "reseaux"]) }
+
+    /// IRC: « Retirer » a network (QUIT, its conversations are forgotten).
+    func retirerReseau(_ id: String) { commande(.irc, ["cmd": "retirer_reseau", "id": id]) }
+
+    // MARK: - Channel directory (« Découvrir »)
+
+    func ouvrirDecouverte(_ s: Service) -> Decouverte {
+        let d = Decouverte(s)
+        decouverte = d
+        d.reqServeurs = prochainReq()
+        commande(s, ["cmd": "serveurs_salons", "req": d.reqServeurs])
+        return d
+    }
+
+    func fermerDecouverte() { decouverte = nil }
+
+    /// `chercher_salons` (limit 50); [suite]: the next page (« Plus »).
+    func chercherSalons(suite: Bool = false) {
+        guard let d = decouverte else { return }
+        if suite && d.suivant.isEmpty { return }
+        let req = prochainReq()
+        d.commencerRecherche(req, suite: suite)
+        var cmd: [String: Any] = ["cmd": "chercher_salons", "text": d.requete.trimmingCharacters(in: .whitespaces),
+                                  "limit": 50, "cursor": suite ? d.suivant : "", "req": req]
+        if !d.serveur.isEmpty { cmd["server"] = d.serveur }
+        commande(d.service, cmd)
+    }
+
+    /// `rejoindre_salon` with a result's id (with prefix), or a typed name (+ the chosen server).
+    func rejoindreSalon(id: String? = nil, nom: String? = nil, cle: String = "") {
+        guard let d = decouverte else { return }
+        let req = prochainReq()
+        var cmd: [String: Any] = ["cmd": "rejoindre_salon", "req": req]
+        if let id {
+            cmd["id"] = id
+            d.reqRejoindre[req] = id
+            d.commencer(id)
+        } else if let nom = nom?.trimmingCharacters(in: .whitespaces), !nom.isEmpty {
+            cmd["name"] = nom
+            if !d.serveur.isEmpty { cmd["server"] = d.serveur }
+            d.reqRejoindre[req] = "nom:" + nom
+        } else {
+            return
+        }
+        if !cle.isEmpty { cmd["password"] = cle }
+        d.erreur = nil
+        commande(d.service, cmd)
+    }
+
+    /// « Quitter le salon » (`quitter_salon`): the bridge answers `deleted`, then `salon_quitte`.
+    func quitterSalon(_ conv: String) {
+        let s = Service.de(conv)
+        guard s.aUnAnnuaire else { return }
+        let req = prochainReq()
+        if let d = decouverte, d.service == s {
+            d.reqQuitter[req] = conv
+            d.commencer(conv)
+        } else {
+            quittesListe[req] = conv
+        }
+        commande(s, ["cmd": "quitter_salon", "conv": conv, "req": req])
     }
 
     /// Requests an image from the bridge, when it appears on screen (§6).

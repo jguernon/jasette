@@ -10,7 +10,8 @@ import Foundation
  * bridge (and which server, see Routage) to send a command to.
  */
 enum Service: String, CaseIterable, Identifiable {
-    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, imessage
+    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
+         slack, groupme, imessage, irc, matrix, mastodon, xmpp, zulip
 
     var id: String { rawValue }
     var cle: String { rawValue }
@@ -28,7 +29,14 @@ enum Service: String, CaseIterable, Identifiable {
         case .discord: return "Discord"
         case .reddit: return "Reddit"
         case .linkedin: return "LinkedIn"
+        case .slack: return "Slack"
+        case .groupme: return "GroupMe"
         case .imessage: return "iMessage"
+        case .irc: return "IRC"
+        case .matrix: return "Matrix"
+        case .mastodon: return "Mastodon"
+        case .xmpp: return "XMPP"
+        case .zulip: return "Zulip"
         }
     }
 
@@ -45,7 +53,39 @@ enum Service: String, CaseIterable, Identifiable {
         case .discord: return "d:"
         case .reddit: return "r:"
         case .linkedin: return "l:"
+        case .slack: return "k:"
+        case .groupme: return "g:"
         case .imessage: return "a:"
+        case .irc: return "c:"
+        case .matrix: return "e:"
+        case .mastodon: return "f:"
+        case .xmpp: return "j:"
+        case .zulip: return "z:"
+        }
+    }
+
+    /// The brand colour (as on desktop and Android).
+    var couleur: UInt32 {
+        switch self {
+        case .google: return 0x1A73E8
+        case .messenger: return 0x0084FF
+        case .instagram: return 0xE1306C
+        case .whatsapp: return 0x25D366
+        case .signal: return 0x3A76F0
+        case .x: return 0x000000
+        case .telegram: return 0x229ED9
+        case .bluesky: return 0x1185FE
+        case .discord: return 0x5865F2
+        case .reddit: return 0xFF4500
+        case .linkedin: return 0x0A66C2
+        case .slack: return 0x4A154B
+        case .groupme: return 0x00AFF0
+        case .imessage: return 0x34C759
+        case .irc: return 0x4E6E58
+        case .matrix: return 0x0DBD8B
+        case .mastodon: return 0x6364FF
+        case .xmpp: return 0x1D63ED
+        case .zulip: return 0x6492FE
         }
     }
 
@@ -57,12 +97,53 @@ enum Service: String, CaseIterable, Identifiable {
     var commandesRefusees: Set<String> {
         switch self {
         case .imessage: return ["typing", "read", "react", "edit", "unsend", "delete", "create_group"]
+        case .slack: return ["create_group"]
+        case .groupme: return ["create_group"]
+        case .irc: return ["send_media", "download"]
+        case .xmpp: return ["create_group", "delete"]
         default: return []
         }
     }
 
+    /**
+     * Editing (`edit`) and removing (`retirer`) my own messages
+     * (pont-irc/SALONS.md §7): only the bridges that do it. IRC and GroupMe:
+     * removing only (IRC: REDACT, when the network offers it); the older
+     * bridges answer `edit` with an error.
+     */
+    var peutModifier: Bool { [.slack, .matrix, .xmpp, .zulip, .mastodon].contains(self) }
+    var peutRetirer: Bool { [.slack, .groupme, .irc, .matrix, .xmpp, .zulip, .mastodon].contains(self) }
+
+    /// The reactions offered in the message menu (iOS has no emoji picker
+    /// yet): GroupMe's « like » and Mastodon's favourite, both ❤️.
+    var reactions: [String] {
+        switch self {
+        case .groupme, .mastodon: return ["❤️"]
+        default: return []
+        }
+    }
+
+    /// A channel directory (« Découvrir », pont-irc/SALONS.md).
+    var aUnAnnuaire: Bool { [.irc, .matrix, .xmpp, .zulip].contains(self) }
+
+    /// Commands of the channel directory, refused by the services without one.
+    private static let commandesAnnuaire: Set<String> = ["serveurs_salons", "chercher_salons", "rejoindre_salon", "quitter_salon"]
+
     /// Does this service's bridge take the command [cmd]?
-    func accepte(_ cmd: String) -> Bool { !commandesRefusees.contains(cmd) }
+    func accepte(_ cmd: String) -> Bool {
+        if commandesRefusees.contains(cmd) { return false }
+        switch cmd {
+        case "edit": return peutModifier
+        case "retirer": return peutRetirer
+        default: return !Service.commandesAnnuaire.contains(cmd) || aUnAnnuaire
+        }
+    }
+
+    /// Removes this service's prefix from an id given by its events (never splits further:
+    /// ids contain « : », « / », « ! », « @ »).
+    func sansPrefixe(_ id: String) -> String {
+        !prefixe.isEmpty && id.hasPrefix(prefixe) ? String(id.dropFirst(prefixe.count)) : id
+    }
 
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }
@@ -131,6 +212,14 @@ struct Conv: Identifiable, Equatable {
     /// A large space (§5.13): room, channel, community… (not in the inbox).
     var large: Bool
     var mentions: Int
+    /// The kind of space (§5.13): channel, server, room, irc_channel, muc, topic…
+    var kind: String
+    /// The parent (server, network, workspace, space, stream) and its name, for grouping.
+    var parent: String
+    var parentName: String
+    var section: String
+    /// IRC: the channel's topic.
+    var topic: String
 
     var service: Service { Service.de(id) }
 
@@ -147,6 +236,11 @@ struct Conv: Identifiable, Equatable {
         archived = o.booleen("archived")
         large = o.booleen("large")
         mentions = max(0, Int(o.entier("mentions")))
+        kind = o.chaine("kind")
+        parent = o.chaine("parent")
+        parentName = o.chaine("parent_name")
+        section = o.chaine("section")
+        topic = o.chaine("topic")
     }
 }
 
@@ -187,6 +281,10 @@ struct Msg: Identifiable, Equatable {
     var tmpId: String
     var attachments: [Piece]
     var reactions: [Reaction]
+    /// Edited (`edited: true`): « (modifié) ».
+    var edited: Bool
+    /// The service message code (§5.14), e.g. « deleted ».
+    var systeme: String
 
     /// A local send not yet confirmed by the bridge.
     var local: Bool { id == tmpId }
@@ -202,6 +300,8 @@ struct Msg: Identifiable, Equatable {
         self.tmpId = tmpId
         attachments = []
         reactions = []
+        edited = false
+        systeme = ""
     }
 
     init(_ o: [String: Any]) {
@@ -217,6 +317,8 @@ struct Msg: Identifiable, Equatable {
         attachments = o.objets("attachments").map(Piece.init)
         reactions = o.objets("reactions").map { Reaction(emoji: $0.chaine("emoji"), fromMe: $0.booleen("from_me")) }
             .filter { !$0.emoji.isEmpty }
+        edited = o.booleen("edited")
+        systeme = o.chaine("system")
     }
 
     /**
@@ -238,6 +340,8 @@ func texteSysteme(_ code: String) -> String? {
     case "history_cleared": return t("Historique effacé")
     case "safety_number_changed": return t("🔐 Le numéro de sécurité de cette personne a changé")
     case "decrypt_failed": return t("⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone")
+    case "undecryptable": return t("🔒 Message chiffré illisible (clé manquante)")
+    case "omemo_unsupported": return t("🔒 message chiffré (OMEMO non pris en charge)")
     default: return nil
     }
 }
