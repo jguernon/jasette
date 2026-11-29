@@ -1,0 +1,317 @@
+# Snapchat bridge (EXPERIMENTAL) — integration notes
+
+Status: **phase 1, offline only**. The bridge, the helper and the login
+window exist and are tested against fakes; **nothing has ever talked to
+Snapchat**. Phase 2 (below) is a live test by the owner with a throwaway
+account. Until phase 2 passes, ship it hidden or behind an "experimental"
+toggle.
+
+| | |
+|---|---|
+| Service id | `snapchat` |
+| Display name | Snapchat |
+| Colour | `#FFFC00` (black text/icon on it) |
+| Conversation prefix (clients) | `p:` (unused so far; the part after it is a UUID) |
+| Binary | `jasette-snapchat` (or `JASETTE_SNAPCHAT`) |
+| Helper | folder `snapchat-helper/` next to the binary (or `JASETTE_SNAPCHAT_HELPER`), run with `node` ≥ 22 from the `PATH` (or `JASETTE_NODE`) |
+| Data | `<data>/snapchat/` (0700) |
+| Login | web.snapchat.com window: `__Host-sc-a-auth-session` cookie + the window's user agent |
+| Licences | Jasette AGPL-3.0; snapcap-native MIT (`helper/LICENSE-snapcap-native`, shipped as is in `snapchat-helper/` and `vendor/snapcap-native/LICENSE`); Snap's web bundle is **Snap's code** (see "Shipping") |
+
+## 1. How it works
+
+```
+client ──JSON lines──> jasette-snapchat (Go) ──JSON lines──> node snapchat-helper/index.mjs
+                         guards, cache,                       snapcap-native (pinned commit
+                         states, pace                         39b907cc…, built from source)
+                                                              + Snap's web bundle/WASM
+```
+
+- `pont-snapchat/*.go`: the bridge. All the safety rules are **enforced
+  here** (and again in the helper): see `main.go`'s header.
+- `pont-snapchat/helper/`: the Node helper (`index.mjs`, `protocole.mjs`,
+  `normaliser.mjs`, `faux.mjs` = offline fake). Its protocol is described
+  at the top of `protocole.mjs`.
+- `pont-snapchat/helper/preparer.sh`: assembles the shippable
+  `snapchat-helper/` folder in `.cache/snapchat/snapchat-helper`
+  (`npm ci` from the committed `package-lock.json`, snapcap-native cloned
+  at the pinned commit and compiled with the pinned TypeScript, dev
+  dependencies pruned). `--bundle` also fetches Snap's web bundle snapshot
+  from snapcap-native's GitHub release (sha256-pinned in `package.json`).
+  `--out DIR` to put it elsewhere. Network: github.com and
+  registry.npmjs.org only.
+- `connexion/jasette-connexion-snapchat.py`: the WebKitGTK login window.
+
+Why build snapcap-native from source: it is **not published on npm** (the
+README's `@snapcap/native` 404s). Its source is TypeScript with `.ts`
+imports; `preparer.sh` compiles it (`noCheck`, `rewriteRelativeImportExtensions`).
+
+Bridge commands (beyond the usual): see §3. Dev run without Snap:
+`JASETTE_SNAPCHAT_FAKE=1 JASETTE_SNAPCHAT_HELPER=$PWD/pont-snapchat/helper jasette-snapchat`
+(the helper's offline fake: three conversations, a few messages).
+
+## 2. What the server must add (`serveur/`, PROTOCOLE.md)
+
+- Service `snapchat` → binary `jasette-snapchat` / `JASETTE_SNAPCHAT`,
+  looked up like the others; data folder `<data>/snapchat/` created 0700.
+  Also pass `JASETTE_SNAPCHAT_HELPER` if the helper is not next to the
+  binary, and make sure `node` is in the bridge's `PATH` (systemd user
+  units often have a minimal `PATH`: document `Environment=JASETTE_NODE=…`).
+- Prefix `p:` ↔ `snapchat`.
+- Forward `accepte_risque` in `login` untouched. The server must **not**
+  add it by itself: it comes from the client after the user ticked the
+  warning.
+- New states to relay and **keep** (replay to clients that connect later,
+  like `unpaired`): `locked`, `relogin_required`, `unavailable`. Each has
+  `reason` and a bilingual `text` (show it as is):
+  - `locked` (`reason: locked`): Snap said "access temporarily disabled",
+    rate limit, lock or ban. Everything stopped; `arret.json` blocks even
+    the next launch until a new explicit `login`.
+  - `relogin_required` (`reason: auth` | `helper_exit`): cookie refused or
+    expired, SSO/attestation failure, or the helper died. Never retried
+    automatically.
+  - `unavailable` (`reason: node_missing` | `helper` | `bundle_missing` |
+    `instance`): Node.js missing/too old, helper folder missing, Snap's
+    bundle missing, or another bridge already holds this account's lock.
+- Preloading (§5.8) and MCP tools must send `"auto": true`: the bridge
+  **ignores** `read` and `typing` with `auto`, refuses `send`/`send_media`
+  with `auto`, and does not refresh the list for an `auto` `conversations`.
+  Recommendation: keep `snapchat` out of the MCP "send" tool entirely.
+- Don't restart the bridge in a loop when it emits one of the three states
+  above (that would be an automatic retry). Restart only on user action.
+- PROTOCOLE.md §5.4: add the row and a **Snapchat** paragraph (copy §3 here).
+
+## 3. Bridge protocol (for PROTOCOLE.md)
+
+```json
+{"svc":"snapchat","cmd":{"cmd":"login","accepte_risque":true,"cookies":{"__Host-sc-a-auth-session":"…","…":"…","jasette_user_agent":"Mozilla/5.0 …","jasette_cookie_hosts":"{\"__Host-sc-a-auth-session\":\"accounts.snapchat.com\"}"},"platform":"snapchat"}}
+```
+
+- `login` without `"accepte_risque": true` → `error` (`where: login`) and
+  `state: unpaired`; nothing is launched, nothing written. Without the
+  session cookie or a `Mozilla/` user agent: same. Success: `paired`,
+  `account` (`id: "snapchat"`, `experimental: true`), `state: ready`.
+  A new `login` replaces the running session (one per account) and lifts a
+  previous stop.
+- `hello` carries `experimental: true`.
+- `conversations`: from the cache; the list is reread from Snap at most
+  every 15 min (20 most recent). Group: Snap type 13. `e2ee: true`.
+  `archive` folder: always empty.
+- `messages`: **cache only** (what the helper decrypted at start-up: at most
+  30 per conversation for the 20 backfill conversations, plus live ones);
+  `more` is always `false`: older messages stay in the Snapchat app.
+- `send` (4,000 characters), `send_media` (JPEG/PNG/WebP photo only, the
+  text as a caption sent right after), `sent` with `tmp_id`; the echo
+  `message` carries the same `tmp_id`.
+- `read`: only on the user's gesture, only if unread; marks the last
+  received message. `typing`: only `on: true` without `auto`, at most every
+  5 s per conversation (Jasette's interface does not send it today: keep it
+  that way unless the owner decides otherwise).
+- `download`: `media` with an error — received photos/videos are **not
+  supported** (snapcap does not expose media decryption); such messages
+  show « 📷 Média Snapchat — ouvrez Snapchat pour le voir / Snapchat media —
+  open Snapchat to see it ».
+- Refused (`error`): `react`, `edit`, `retirer`, `delete`, `archive`,
+  `create_group`, `accept`, `ignore`, `stories`, `send_snap`, password or
+  code logins, channel commands. `presence` ignored; notes → failed
+  `note_result`. `new` only opens a known conversation. `search` and
+  `search_messages` are local.
+- `unpair`: forgets `<data>/snapchat/` (session, snapcap store, cache, stop
+  marker) without telling Snap.
+- Not received (snapcap limits): typing and read events from others,
+  reactions, edits, deletions.
+
+Files (0600): `session.json` (user agent, risk accepted + when, backfill
+done; **never a cookie**), `snapcap.json` (snapcap's DataStore: the cookie
+jar and Snap's web storage — the only place the cookie lives), `cache.json`,
+`arret.json`, `.verrou`.
+
+## 4. Clients (`src/`, `android/app/src/`, `ios/`)
+
+- Service entry: id `snapchat`, name Snapchat, colour `#FFFC00`, prefix
+  `p:`, marked « Expérimental / Experimental ». Hidden unless the user turns
+  on experimental services.
+- Before opening the login window, show the warning below with an
+  **unticked** checkbox; the « Continuer / Continue » button stays disabled
+  until it is ticked. Then send `login` with `"accepte_risque": true`.
+  Show it again at every new login.
+- Desktop: `jasette-connexion-snapchat.py` (`--snapchat` like the others).
+  Android/iOS: a WebView on `https://web.snapchat.com/` doing the same
+  (wait for `__Host-sc-a-auth-session` on `accounts.snapchat.com` and a page
+  back on `web.snapchat.com` or `www.snapchat.com/web`; send the cookies,
+  their hosts and the WebView's user agent). Never a password field.
+- States `locked`, `relogin_required`, `unavailable`: show `text` in the
+  account row and in a banner over Snapchat conversations; offer only
+  « Se reconnecter / Log in again » (which shows the warning again).
+- Never send `read` or `typing` without a user gesture; mark `read` only
+  when the user opens the conversation.
+
+### In-app warning text
+
+> **Snapchat (expérimental)**
+> Jasette n'est pas une application officielle de Snapchat. Les conditions
+> d'utilisation de Snap interdisent les clients tiers : votre compte peut
+> être limité, verrouillé temporairement ou banni. Utilisez de préférence
+> un compte de test. Jasette ne voit jamais votre mot de passe : vous vous
+> connectez vous-même sur web.snapchat.com. Les médias reçus, les snaps et
+> les stories ne sont pas pris en charge. Si Snapchat refuse l'accès,
+> Jasette s'arrête et ne réessaie jamais tout seul.
+> ☐ J'ai compris les risques et je veux continuer.
+
+> **Snapchat (experimental)**
+> Jasette is not an official Snapchat app. Snap's terms of service forbid
+> third-party clients: your account can be limited, temporarily locked or
+> banned. Preferably use a test account. Jasette never sees your password:
+> you log in yourself on web.snapchat.com. Received media, snaps and
+> stories are not supported. If Snapchat refuses access, Jasette stops and
+> never retries on its own.
+> ☐ I understand the risks and want to continue.
+
+## 5. Packaging (`paquets/`, `flatpak/`, `snap/`, Android, Windows, macOS)
+
+The binary is pure Go (no CGO, no dependency outside the standard library):
+`cd pont-snapchat && go build -o ../.cache/bin/jasette-snapchat .`
+It needs, next to it, `snapchat-helper/` from
+`pont-snapchat/helper/preparer.sh --out <dest>/snapchat-helper`, and Node ≥ 22.
+
+**Shipping Snap's bundle.** snapcap needs Snap's web JS + WASM
+(`vendor/snapcap-native/vendor/snap-bundle/`, ~15 MB). That is Snap's
+proprietary code, not MIT. Recommendation: do **not** put it inside
+Jasette's packages; instead fetch it on the user's machine the first time
+they enable Snapchat (after the warning), from the sha256-pinned snapcap
+release (what `preparer.sh --bundle` does), into `<data>/snapchat/` — this
+needs a small change: an env var for the bundle path in the helper
+(snapcap reads `vendor/snap-bundle` relative to its `dist/`; a symlink or
+copy works). Until then, packages ship without it and the bridge reports
+`unavailable` / `bundle_missing`. Never let snapcap download the bundle
+from Snap's CDN implicitly (the helper refuses to start without it for
+that reason).
+
+- **.deb**: `jasette-snapchat` in `/usr/lib/jasette/`, the helper in
+  `/usr/lib/jasette/snapchat-helper/`, `Recommends: nodejs (>= 22)`
+  (Debian/Ubuntu's `nodejs` may be older: then the state says
+  « Node.js manquant / missing »; document NodeSource). Add
+  `jasette-connexion-snapchat.py` to `SCRIPTS`.
+- **.tar.gz**: same layout under `~/.local/lib/jasette/`; the in-app updater
+  must replace the `snapchat-helper/` folder as a whole (rename the old one
+  to `snapchat-helper.ancien`), not file by file.
+- **Flatpak**: add `org.freedesktop.Sdk.Extension.node22` (or `node24`) to
+  `sdk-extensions`, and copy its runtime into the app
+  (`/usr/lib/sdk/node22/bin/node` → `/app/bin/node`, as the extension's
+  docs describe for runtime use; or `install-sdk.sh`) so `node` is in the
+  `PATH`. Offline build: generate npm sources with
+  `flatpak-node-generator npm pont-snapchat/helper/package-lock.json`; the
+  snapcap source as a `git` source pinned to commit
+  `39b907cc282cc019a544b4d513ada4fcf658366e`; run `tsc` from the npm
+  sources (replicate `preparer.sh` without network). The Go part has no
+  module dependency (no `go/pont-snapchat/sources.json` needed).
+- **Snap (snapcraft)**: a `node` part (`plugin: npm` with
+  `npm-node-version: "22.x"`, or `stage-packages`) plus a `dump` of the
+  prepared `snapchat-helper/`; `node` must be in the snap's `PATH`.
+- **Android**: **server-only service**. Do not embed it in the APK (no
+  Node on Android; nodejs-mobile would be a big, fragile addition). The
+  Android client shows Snapchat only in Client mode, through the user's
+  Jasette server; in Standalone mode, the service is hidden (or greyed out
+  with « Nécessite un serveur Jasette / Requires a Jasette server »).
+  Nothing to add to `android/build-ponts.sh`. The login WebView (§4) can
+  still run on the phone and send the cookies to the server.
+- **Windows** (`paquets/empaqueter-windows.sh`): `GOOS=windows` build works;
+  ship `snapchat-helper\` next to `jasette-snapchat.exe` and either require
+  Node from nodejs.org or bundle `node.exe` (≈ 80 MB) and point
+  `JASETTE_NODE` at it. The one-instance lock is an exclusive file there
+  (removed on exit; a stale one from a crash is taken over).
+- **macOS** (`paquets/empaqueter-macos.sh`): `GOOS=darwin` builds; put
+  `snapchat-helper/` in `Contents/MacOS/` next to the binary; Homebrew's
+  `node` is not in a GUI app's `PATH`: look in `/opt/homebrew/bin` and
+  `/usr/local/bin` (set `JASETTE_NODE`), or bundle `node`. Code-sign `node`
+  if bundled (hardened runtime needs `com.apple.security.cs.allow-jit`).
+- iOS: nothing (client of the server, like Android).
+- Licences: add snapcap-native (MIT, © 2026 codingbutter) and the npm
+  dependencies (happy-dom MIT, tough-cookie BSD-3-Clause, tldts MIT, ws
+  MIT, entities BSD-2-Clause, webidl-conversions BSD-2-Clause,
+  whatwg-mimetype MIT) to the about/credits screen and packages' copyright.
+
+## 6. Known limits and risks (be honest in the UI)
+
+- snapcap brings up Snap's messaging session by entering **every**
+  conversation and pumping their history (that is how Snap's own web client
+  works and how decryption keys load). The bridge keeps only 20
+  conversations × 30 messages from it and never asks for more, but the
+  pump itself is snapcap's, not ours.
+- Order of the "20 most recent": the order of Snap's `SyncConversations`
+  (the web client's left panel); not re-sorted by snapcap.
+- Message ids come from the bundle's delegate record (`raw.messageId`);
+  when absent, a content hash is used so dedupe still works.
+- Own user id: learned from our own messages, or guessed as the participant
+  common to all conversations; a DM may show "Snapchat" as its name until a
+  friend name is known.
+- `typing` relies on snapcap's presence path, marked "planned/partial"
+  upstream. The helper keeps presence "Away" except during an explicit
+  typing pulse.
+- Send image is "experimental, not wire-tested" upstream; snaps and
+  stories are not exposed at all.
+- Snap re-minifies its bundle often: snapcap's module ids break; then the
+  helper fails at login with an internal error, and the bridge stops with
+  `relogin_required` (fail closed). Updating = bump the pinned commit and
+  bundle in `helper/package.json`, re-run `preparer.sh`, redo phase 2.
+
+## 7. PHASE 2 — live test checklist (owner, throwaway account)
+
+Prerequisites: a **new throwaway Snapchat account** created on a phone
+(not your main one; never linked to your main phone number if avoidable),
+added as a friend by a second test account you control; a machine with
+Node ≥ 22; `preparer.sh --bundle` done. Use a residential connection you
+normally use, not a VPN or datacenter IP.
+
+1. `cd pont-snapchat && go vet ./... && go test ./...`;
+   `cd helper && npm run check && npm test` — all green.
+2. `helper/preparer.sh --bundle` → `.cache/snapchat/snapchat-helper` with
+   `vendor/snapcap-native/vendor/snap-bundle/`; `node index.mjs --store
+   /dev/null` in it then `{"id":1,"cmd":"hello"}` → `bundle: true`.
+3. Login window: `python3 connexion/jasette-connexion-snapchat.py`. Check:
+   the yellow banner is visible; Snapchat for Web loads in WebKitGTK (if
+   it says the browser is unsupported, retry with
+   `JASETTE_SNAPCHAT_AGENT=safari`, then `chrome`, and note which one
+   works); you log in yourself (2FA/captcha); the window prints one JSON
+   line with `__Host-sc-a-auth-session`, `jasette_user_agent`,
+   `jasette_cookie_hosts`, then closes. Save the line to a 0600 file in
+   `.cache/` only; delete it at the end.
+4. Run the bridge by hand with `JASETTE_DATA=.cache/snapchat/live`,
+   `JASETTE_SNAPCHAT_HELPER=.cache/snapchat/snapchat-helper`; send `login`
+   **without** `accepte_risque` → refused, nothing launched. Then with it →
+   `paired`, `ready` within ~30 s (cold bring-up ~5 s + throttled calls).
+5. Watch stderr: no cookie or bearer ever printed; snapchat.com calls
+   spaced ≥ 1.5 s (`SNAP_NETLOG=1` in the helper's environment shows
+   sizes only).
+6. `conversations` → ≤ 20 items, names right for the friend; DMs not
+   marked as groups; a group (type 13) shows as a group.
+7. `messages` on the friend's DM → ≤ 30 recent, texts correct
+   (accents, emoji), `from_me` right, no duplicates; `more: false`.
+8. From the second account, send a text → a live `message` arrives once.
+   Send a photo → the media placeholder text, `download` → error.
+9. `send` « test Jasette » → `sent ok` and the echo with `tmp_id`; check on
+   the phone that it arrived, once. `send_media` a JPEG → arrives on the
+   phone (upstream: not wire-tested).
+10. `read` on the DM after a new incoming message → the phone shows "Opened"
+    for it; with `"auto":true` → nothing on the phone.
+11. `typing` `on:true` → phone shows typing (may not work: note it).
+12. Quit (`quit`), relaunch the bridge → `start` from the saved store,
+    `ready` without the window, no second backfill (`backfill_fait`), no
+    duplicate messages.
+13. Launch a second bridge on the same `JASETTE_DATA` → `unavailable`
+    (`instance`).
+14. Lock drill (no real lock needed): in the Snapchat app, log out "all
+    devices" (or change the password) → within the next call the bridge
+    must emit `relogin_required`, write `arret.json`, delete
+    `snapcap.json`, and relaunching the bridge must **not** reconnect.
+15. Leave it running 24–48 h with light use (a few messages a day). Any
+    `locked` or a warning e-mail/in-app notice from Snap = stop the
+    experiment; note the time and what was being done.
+16. `unpair` → `<data>/snapchat/` emptied. In the Snapchat app, check
+    Settings > Devices / login history; remove the session.
+17. Clean up: delete the saved login line, `.cache/snapchat/live`, and the
+    window's profile `~/.local/share/jasette/connexion-snapchat` if wanted.
+
+Write down per step: OK / KO / notes, the snapcap commit, the bundle tag,
+the user agent used. Only after a clean run (and ideally a second account,
+a week later) consider showing Snapchat to anyone else.
