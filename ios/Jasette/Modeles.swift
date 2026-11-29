@@ -11,7 +11,7 @@ import Foundation
  */
 enum Service: String, CaseIterable, Identifiable {
     case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
-         slack, groupme, imessage, irc, matrix, mastodon, xmpp, zulip
+         imessage, slack, groupme, irc, matrix, mastodon, xmpp, zulip
 
     var id: String { rawValue }
     var cle: String { rawValue }

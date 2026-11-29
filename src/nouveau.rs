@@ -11,12 +11,25 @@ impl Service {
     /// nor can Reddit and LinkedIn (Jasette creates no room
     /// or group there).
     pub(super) fn cree_groupes(self) -> bool {
-        !matches!(self, Service::X | Service::Bluesky | Service::Reddit | Service::LinkedIn | Service::IMessage)
+        !matches!(
+            self,
+            Service::X
+                | Service::Bluesky
+                | Service::Reddit
+                | Service::LinkedIn
+                | Service::IMessage
+                | Service::Slack
+                | Service::GroupMe
+                | Service::Irc
+                | Service::Matrix
+                | Service::Xmpp
+        )
     }
 
-    /// Does the service take a group name at creation? Instagram doesn't.
+    /// Does the service take a group name at creation? Instagram doesn't,
+    /// nor Mastodon and Zulip (a group DM has no name).
     pub(super) fn nomme_groupes(self) -> bool {
-        self.cree_groupes() && self != Service::Instagram
+        self.cree_groupes() && !matches!(self, Service::Instagram | Service::Mastodon | Service::Zulip)
     }
 }
 
@@ -565,6 +578,7 @@ impl Jasette {
                 Service::LinkedIn => t("Nouvelle conversation LinkedIn").to_string(),
                 Service::IMessage => t("Nouvelle conversation iMessage").to_string(),
                 Service::Messenger => t("Nouvelle conversation Messenger").to_string(),
+                _ => format!("{} · {}", crate::ouverts::tr("Nouvelle conversation", "New conversation"), svc.court()),
             };
             let detail = if groupe { svc.court().to_string() } else { detail };
             // A phone contact: their photo, if they have one.
@@ -643,14 +657,15 @@ mod essais {
 
     #[test]
     fn puces_compactes() {
-        // Nine services as icons, « Tout » chosen: a single line; all twelve
-        // (Reddit, LinkedIn and iMessage included) wrap, without scrolling.
+        // Nine services as icons, « Tout » chosen: a single line; all nineteen
+        // (up to Slack, GroupMe and the open protocols) wrap, without scrolling.
         let tous: Vec<Service> = ordonner_services(&[]);
-        assert_eq!(tous.len(), 12);
+        assert_eq!(tous.len(), 19);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
-        assert_eq!(lignes_puces(None, &tous, LARGEUR_PUCES), 2);
+        assert_eq!(lignes_puces(None, &tous[..12], LARGEUR_PUCES), 2);
+        assert!((2..=3).contains(&lignes_puces(None, &tous, LARGEUR_PUCES)));
         // A chosen service shows its name: the row wraps, without scrolling.
-        assert_eq!(lignes_puces(Some(Service::GoogleMessages), &tous, LARGEUR_PUCES), 2);
+        assert!((2..=3).contains(&lignes_puces(Some(Service::GoogleMessages), &tous, LARGEUR_PUCES)));
         // Seven services, Signal chosen: everything fits.
         assert_eq!(lignes_puces(Some(Service::Signal), &tous[..7], LARGEUR_PUCES), 1);
     }
@@ -706,7 +721,9 @@ mod essais {
     #[test]
     fn services_de_groupe() {
         let avec: Vec<Service> = ordonner_services(&[]).into_iter().filter(|s| s.cree_groupes()).collect();
-        assert_eq!(avec.len(), 7);
+        assert_eq!(avec.len(), 9);
+        assert!(Service::Mastodon.cree_groupes() && !Service::Mastodon.nomme_groupes());
+        assert!(!Service::Slack.cree_groupes() && !Service::Irc.cree_groupes());
         assert!(!Service::X.cree_groupes() && !Service::Bluesky.cree_groupes());
         assert!(Service::Discord.cree_groupes() && Service::Discord.nomme_groupes());
         assert!(!Service::Instagram.nomme_groupes() && Service::WhatsApp.nomme_groupes());

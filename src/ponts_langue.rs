@@ -34,6 +34,8 @@ pub const SYSTEME: &[(&str, &str)] = &[
     ("history_cleared", "Historique effacé"),
     ("safety_number_changed", "🔐 Le numéro de sécurité de cette personne a changé"),
     ("decrypt_failed", "⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone"),
+    ("undecryptable", "🔒 Message chiffré illisible (clé manquante)"),
+    ("omemo_unsupported", "🔒 message chiffré (OMEMO non pris en charge)"),
 ];
 
 /// A whole line.
@@ -62,6 +64,10 @@ pub const EXACTS: &[(&str, &str)] = &[
     ("🔒 Conversation chiffrée", "🔒 Encrypted conversation"),
     ("🔒 Message chiffré pas encore lisible (il arrivera peut-être plus tard)", "🔒 Encrypted message not readable yet (it may arrive later)"),
     ("🔒 Message chiffré dans un format que Jasette ne sait pas encore lire : ouvre X pour le voir.", "🔒 Encrypted message in a format Jasette can't read yet: open X to see it."),
+    ("🔒 Message chiffré illisible (clé manquante)", "🔒 Encrypted message, unreadable (missing key)"),
+    ("🔒 message chiffré (OMEMO non pris en charge)", "🔒 encrypted message (OMEMO not supported)"),
+    ("🔒 Message chiffré pas encore lisible", "🔒 Encrypted message not readable yet"),
+    ("Fil de discussion", "Thread"),
     ("🔒 Message chiffré illisible (clé du fil manquante).", "🔒 Unreadable encrypted message (missing thread key)."),
     ("📍 Partage de position en direct (visible dans Messenger)", "📍 Live location sharing (visible in Messenger)"),
     ("👤 Fiche de contact (visible dans Messenger)", "👤 Contact card (visible in Messenger)"),
@@ -140,6 +146,8 @@ pub const FORMES_SERVICE: &[(&str, &str)] = &[
     ("{a} a renommé le groupe : {b}", "{a} renamed the group: {b}"),
     ("{a} a ajouté {b}", "{a} added {b}"),
     ("{a} a retiré {b}", "{a} removed {b}"),
+    ("{a} a changé le sujet : {b}", "{a} changed the topic: {b}"),
+    ("{a} vous a expulsé de {b}", "{a} kicked you from {b}"),
 ];
 
 /// The text in the UI language (see [traduire]).
