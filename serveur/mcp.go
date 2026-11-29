@@ -361,8 +361,8 @@ func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // ---- The MCP server and its tools ----
 
-const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn.
-Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn. Utilisez-les tels que lister_conversations les rend.
+const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn et iMessage (si ce serveur est un Mac qui le sert).
+Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn, « a: » iMessage. Utilisez-les tels que lister_conversations les rend.
 Lire ne marque rien comme lu. Les marques de l'utilisateur : head (sa grille en tête), favoris, epingles, archives.
 Ces messages sont privés : ne les citez qu'à l'utilisateur. N'envoyez un message (envoyer_message, s'il est offert) qu'à sa demande explicite, après lui avoir montré le texte exact.`
 
@@ -831,7 +831,7 @@ func (m *ServiceMCP) marquesDe() map[string][]string {
 // -- lister_conversations
 
 type entreeLister struct {
-	Service         string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit ou linkedin"`
+	Service         string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin ou imessage"`
 	Marque          string `json:"marque,omitempty" jsonschema:"seulement les conversations de cette marque : head, favoris, epingles ou archives"`
 	NonLusSeulement bool   `json:"non_lus_seulement,omitempty" jsonschema:"seulement les conversations non lues"`
 	InclureArchives bool   `json:"inclure_archives,omitempty" jsonschema:"inclure les conversations archivées"`
@@ -1135,7 +1135,7 @@ func lirePage(ligne []byte) ([]json.RawMessage, bool) {
 
 type entreeChercher struct {
 	Texte   string `json:"texte" jsonschema:"le texte à chercher (2 caractères au moins)"`
-	Service string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit ou linkedin"`
+	Service string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin ou imessage"`
 	Limite  int    `json:"limite,omitempty" jsonschema:"nombre maximal de résultats (30 par défaut, 100 au plus)"`
 }
 
@@ -1238,7 +1238,7 @@ func (m *ServiceMCP) outilChercher(ctx context.Context, _ *mcp.CallToolRequest, 
 
 type EtatServiceMCP struct {
 	Service       string `json:"service"`
-	Etat          string `json:"etat" jsonschema:"ready (prêt), connecting, reconnecting, pairing, unpaired (non associé)…"`
+	Etat          string `json:"etat" jsonschema:"ready (prêt), connecting, reconnecting, pairing, unpaired (non associé), permission (iMessage : accès macOS à accorder)…"`
 	Pret          bool   `json:"pret"`
 	Compte        string `json:"compte,omitempty"`
 	Conversations int    `json:"conversations"`

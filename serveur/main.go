@@ -10,6 +10,7 @@
 // Usage:
 //
 //	jasette-serveur [--port 47800] [--ecoute ADRESSE] [--services google,messenger,instagram,whatsapp,signal,x,telegram,bluesky,discord,reddit,linkedin] [--bin DOSSIER]
+//	jasette-serveur --services imessage   macOS: iMessage only (never served unless named)
 //	jasette-serveur --jumeler         shows a pairing code (10 minutes)
 //	jasette-serveur --appareils       lists the paired devices
 //	jasette-serveur --revoquer NOM    removes a device (disconnected at once)
@@ -46,8 +47,8 @@ func logf(format string, args ...any) { journal.Printf(format, args...) }
 func main() {
 	port := flag.Int("port", portDefaut(), "port TCP d'écoute (TLS)")
 	ecoute := flag.String("ecoute", "", "adresse d'écoute (défaut : toutes)")
-	services := flag.String("services", strings.Join(ordreServices, ","),
-		"services à servir, séparés par des virgules (whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin : omis sans leur binaire)")
+	services := flag.String("services", servicesParDefaut(),
+		"services à servir, séparés par des virgules (whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin : omis sans leur binaire ; imessage : macOS seulement, jamais par défaut)")
 	binDir := flag.String("bin", "", "dossier des ponts (défaut : à côté de jasette-serveur)")
 	jumeler := flag.Bool("jumeler", false, "afficher un code de jumelage valable 10 minutes")
 	appareils := flag.Bool("appareils", false, "lister les appareils jumelés")
@@ -131,6 +132,10 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 		p, err := nouveauPont(srv, svc, binDir)
 		if errors.Is(err, errAbsent) {
 			logf("[%s] binaire absent : service omis", svc)
+			continue
+		}
+		if errors.Is(err, errPlateforme) {
+			logf("[%s] %v : service omis", svc, err)
 			continue
 		}
 		if err != nil {

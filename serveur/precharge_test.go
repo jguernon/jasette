@@ -2,7 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -75,11 +79,38 @@ func TestServiceLinkedIn(t *testing.T) {
 	if f, ok := pontsFacultatifs["linkedin"]; !ok || f.bin != "jasette-linkedin" || f.variable != "JASETTE_LINKEDIN" || f.dossier != "linkedin" {
 		t.Fatalf("pont facultatif : %+v", f)
 	}
-	if ordreServices[len(ordreServices)-1] != "linkedin" {
+	if ordreServices[len(ordreServices)-2] != "linkedin" {
 		t.Fatalf("ordre : %v", ordreServices)
 	}
 	nombre, compte, total, pause := reglagesPrecharge("linkedin")
 	if nombre > 5 || compte > 20 || total > 10 || pause < 5e9 {
 		t.Fatalf("préchargement de LinkedIn : %d, %d, %d, %v", nombre, compte, total, pause)
+	}
+}
+
+// iMessage: optional service, prefix « a: », macOS only, never served by
+// default (only when named in --services).
+func TestServiceIMessage(t *testing.T) {
+	if prefixeService["imessage"] != "a:" {
+		t.Fatalf("préfixe d'iMessage : %q", prefixeService["imessage"])
+	}
+	if svc, id := svcDeId("a:iMessage;-;+15145550000"); svc != "imessage" || id != "iMessage;-;+15145550000" {
+		t.Fatalf("svcDeId : %s %s", svc, id)
+	}
+	if f, ok := pontsFacultatifs["imessage"]; !ok || f.bin != "jasette-imessage" || f.variable != "JASETTE_IMESSAGE" || f.dossier != "imessage" {
+		t.Fatalf("pont facultatif : %+v", f)
+	}
+	if ordreServices[len(ordreServices)-1] != "imessage" {
+		t.Fatalf("ordre : %v", ordreServices)
+	}
+	defaut := strings.Split(servicesParDefaut(), ",")
+	if slices.Contains(defaut, "imessage") || !slices.Contains(defaut, "linkedin") || len(defaut) != len(ordreServices)-1 {
+		t.Fatalf("services par défaut : %v", defaut)
+	}
+	if runtime.GOOS != "darwin" {
+		t.Setenv("JASETTE_DATA", t.TempDir())
+		if _, err := nouveauPont(&Serveur{}, "imessage", ""); !errors.Is(err, errPlateforme) {
+			t.Fatalf("hors macOS : %v", err)
+		}
 	}
 }

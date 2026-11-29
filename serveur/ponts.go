@@ -9,6 +9,8 @@
 // The google, messenger and instagram services are the core services:
 // without their bridge, the server reports it. The whatsapp, signal and x services
 // (and telegram, bluesky, discord, reddit, linkedin) are optional: without their binary, they are simply omitted.
+// imessage is macOS only (it reads the Mac's Messages database) and is never
+// served by default: only when named in --services.
 package main
 
 import (
@@ -20,6 +22,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -82,7 +86,25 @@ type demande struct {
 var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin"}
 
 // All known services, in the order they are presented to clients.
-var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin"}
+var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage"}
+
+// servicesSurDemande: services only served when named in --services
+// (iMessage reads the owner's Messages on this Mac: an explicit choice).
+var servicesSurDemande = map[string]bool{"imessage": true}
+
+// servicesParDefaut: the --services default, every service but those on demand.
+func servicesParDefaut() string {
+	var l []string
+	for _, svc := range ordreServices {
+		if !servicesSurDemande[svc] {
+			l = append(l, svc)
+		}
+	}
+	return strings.Join(l, ",")
+}
+
+// errPlateforme: a service this system cannot offer (iMessage off macOS).
+var errPlateforme = errors.New("service offert seulement sur macOS")
 
 // Optional services: binary, environment variable that may
 // point to it, and data directory (under <data>) the bridge uses.
@@ -95,6 +117,7 @@ var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
 	"discord":  {"jasette-discord", "JASETTE_DISCORD", "discord"},
 	"reddit":   {"jasette-reddit", "JASETTE_REDDIT", "reddit"},
 	"linkedin": {"jasette-linkedin", "JASETTE_LINKEDIN", "linkedin"},
+	"imessage": {"jasette-imessage", "JASETTE_IMESSAGE", "imessage"},
 }
 
 // errAbsent: an optional service's binary is not there; this is not
@@ -145,7 +168,10 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 			p.bin = trouverPont("jasette-meta", "JASETTE_META", binDir)
 		}
 		p.env = append(p.env, "JASETTE_META_SERVICE=instagram")
-	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin":
+	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage":
+		if svc == "imessage" && runtime.GOOS != "darwin" {
+			return nil, errPlateforme
+		}
 		f := pontsFacultatifs[svc]
 		p.bin = trouverPont(f.bin, f.variable, binDir)
 		if p.bin == "" {
