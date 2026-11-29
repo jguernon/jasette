@@ -3,12 +3,18 @@
 // conversation marks it read (`read`), like the other clients.
 
 import SwiftUI
+import UIKit
 
 struct FilView: View {
     @Environment(Depot.self) private var depot
     let convId: String
     @State private var texte = ""
     @FocusState private var focus: Bool
+    /// « Modifier »: the message being edited and its new text.
+    @State private var aModifier: Msg?
+    @State private var texteModif = ""
+    /// « Retirer »: the message to remove (after confirmation).
+    @State private var aRetirer: Msg?
 
     private var conv: Conv? { depot.conv(convId) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
@@ -37,7 +43,9 @@ struct FilView: View {
                             }
                             Bulle(m: m,
                                   nom: (conv?.group ?? false) && !m.fromMe && (i == 0 || messages[i - 1].sender != m.sender)
-                                      ? m.sender : nil)
+                                      ? m.sender : nil,
+                                  modifier: { aModifier = $0; texteModif = $0.text },
+                                  retirer: { aRetirer = $0 })
                                 .id(m.id)
                         }
                         Color.clear.frame(height: 4).id("fin")
@@ -68,11 +76,23 @@ struct FilView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(conv?.name ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
                         if let c = conv {
-                            Text(c.service.titre).font(.caption2).foregroundStyle(Theme.textePale)
+                            Text(c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
+                                .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
                         }
                     }
                 }
             }
+        }
+        .alert(t("Modifier le message"), isPresented: Binding(get: { aModifier != nil }, set: { if !$0 { aModifier = nil } }),
+               presenting: aModifier) { m in
+            TextField(t("Message"), text: $texteModif, axis: .vertical)
+            Button(t("Enregistrer")) { depot.modifier(m, texteModif) }
+            Button(t("Annuler"), role: .cancel) {}
+        }
+        .confirmationDialog(t("Retirer ce message ?"), isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
+                            titleVisibility: .visible, presenting: aRetirer) { m in
+            Button(t("Retirer pour tout le monde"), role: .destructive) { depot.retirer(m) }
+            Button(t("Annuler"), role: .cancel) {}
         }
         .onAppear { depot.ouvrir(convId) }
         .onDisappear { depot.fermer(convId) }
@@ -127,6 +147,12 @@ struct Bulle: View {
     @Environment(Depot.self) private var depot
     let m: Msg
     let nom: String?
+    var modifier: (Msg) -> Void = { _ in }
+    var retirer: (Msg) -> Void = { _ in }
+
+    private var service: Service { Service.de(m.conv) }
+    /// My own message, confirmed and not already removed.
+    private var aMoi: Bool { m.fromMe && !m.local && m.systeme != "deleted" }
 
     var body: some View {
         HStack {
@@ -151,7 +177,6 @@ struct Bulle: View {
                         Text(m.text.isEmpty ? "…" : m.text)
                             .font(.body)
                             .foregroundStyle(m.fromMe ? Color.white : Theme.texteFort)
-                            .textSelection(.enabled)
                         pied
                     }
                     .padding(.horizontal, 12)
@@ -167,12 +192,47 @@ struct Bulle: View {
                         .background(Theme.choisi, in: Capsule())
                 }
             }
+            .contentShape(Rectangle())
+            .contextMenu { menu }
             if !m.fromMe { Spacer(minLength: 50) }
+        }
+    }
+
+    /// The message menu: only what this service's bridge does (Service.peutModifier, peutRetirer, reactions).
+    @ViewBuilder private var menu: some View {
+        if !m.text.isEmpty {
+            Button {
+                UIPasteboard.general.string = m.text
+            } label: {
+                Label(t("Copier"), systemImage: "doc.on.doc")
+            }
+        }
+        if !m.local && m.systeme != "deleted" && service.accepte("react") {
+            ForEach(service.reactions, id: \.self) { e in
+                Button("\(t("Réagir")) \(e)") { depot.reagir(m, e) }
+            }
+        }
+        if aMoi && service.peutModifier && !m.text.isEmpty {
+            Button {
+                modifier(m)
+            } label: {
+                Label(t("Modifier"), systemImage: "pencil")
+            }
+        }
+        if aMoi && service.peutRetirer {
+            Button(role: .destructive) {
+                retirer(m)
+            } label: {
+                Label(t("Retirer"), systemImage: "trash")
+            }
         }
     }
 
     private var pied: some View {
         HStack(spacing: 4) {
+            if m.edited && m.systeme != "deleted" {
+                Text(t("(modifié)"))
+            }
             if m.status == "ÉCHEC" {
                 Text(t("Échec")).foregroundStyle(Theme.echecSurBulle)
             } else if m.local {

@@ -9,6 +9,8 @@ struct ListeView: View {
     @State private var chemin: [String] = []
     @State private var filtre: Depot.Filtre = .tout
     @State private var reglages = false
+    /// The service whose « Découvrir » sheet is open.
+    @State private var decouvrir: Service?
 
     var body: some View {
         NavigationStack(path: $chemin) {
@@ -23,6 +25,19 @@ struct ListeView: View {
             .toolbarBackground(Theme.fond, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    let annuaires = depot.servicesMontres.filter { $0.aUnAnnuaire && depot.etats[$0.cle] == "ready" }
+                    if !annuaires.isEmpty {
+                        Menu {
+                            ForEach(annuaires) { s in
+                                Button { decouvrir = s } label: { Text(s.titre) }
+                            }
+                        } label: {
+                            Image(systemName: "number.square")
+                        }
+                        .accessibilityLabel(t("Découvrir des salons"))
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { reglages = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel(t("Réglages"))
@@ -34,6 +49,12 @@ struct ListeView: View {
         }
         .sheet(isPresented: $reglages) {
             ReglagesView()
+        }
+        .sheet(item: $decouvrir) { s in
+            DecouvrirView(service: s) { id in
+                filtre = .groupes
+                chemin = [id]
+            }
         }
         .alert(depot.erreur ?? "", isPresented: Binding(get: { depot.erreur != nil }, set: { if !$0 { depot.erreur = nil } })) {
             Button(t("OK"), role: .cancel) {}
@@ -118,18 +139,79 @@ struct ListeView: View {
             .multilineTextAlignment(.center)
             .padding(30)
             .frame(maxWidth: .infinity)
-        } else {
-            List(l) { c in
-                NavigationLink(value: c.id) {
-                    LigneConv(conv: c, epinglee: depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+        } else if filtre == .groupes {
+            // Grouped by parent (workspace, network, space, stream…), like the other clients' Groupes tab.
+            List {
+                ForEach(groupesParParent(l)) { g in
+                    Section {
+                        ForEach(g.convs) { c in ligne(c) }
+                    } header: {
+                        HStack(spacing: 6) {
+                            Image(g.service.logo).resizable().frame(width: 16, height: 16)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            Text(g.titre).lineLimit(1)
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.texte)
+                    }
                 }
-                .listRowBackground(Theme.liste)
-                .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
-                .listRowSeparatorTint(Theme.traitFin)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+        } else {
+            List(l) { c in ligne(c) }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
         }
+    }
+
+    private func ligne(_ c: Conv) -> some View {
+        NavigationLink(value: c.id) {
+            LigneConv(conv: c, epinglee: depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+        }
+        .listRowBackground(Theme.liste)
+        .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+        .listRowSeparatorTint(Theme.traitFin)
+        .contextMenu {
+            if c.large && c.service.aUnAnnuaire {
+                Button(role: .destructive) {
+                    depot.quitterSalon(c.id)
+                } label: {
+                    Label(t("Quitter le salon"), systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+        }
+    }
+
+    /// A Groupes section: a service's parent (or the service itself for spaces without a parent).
+    struct GroupeParent: Identifiable {
+        let id: String
+        let service: Service
+        let titre: String
+        var convs: [Conv]
+    }
+
+    /// The large spaces grouped by service then parent, in the services' order; inside, the list's order.
+    private func groupesParParent(_ l: [Conv]) -> [GroupeParent] {
+        var groupes: [GroupeParent] = []
+        var index: [String: Int] = [:]
+        for c in l {
+            let cle = c.service.cle + "\u{1}" + c.parent
+            if let i = index[cle] {
+                groupes[i].convs.append(c)
+            } else {
+                let titre = c.parent.isEmpty ? c.service.titre
+                    : "\(c.service.titre) · \(c.parentName.isEmpty ? c.parent : c.parentName)"
+                index[cle] = groupes.count
+                groupes.append(GroupeParent(id: cle, service: c.service, titre: titre, convs: [c]))
+            }
+        }
+        let ordre = depot.servicesMontres
+        return groupes.enumerated().sorted { a, b in
+            let ia = ordre.firstIndex(of: a.element.service) ?? Int.max
+            let ib = ordre.firstIndex(of: b.element.service) ?? Int.max
+            return ia != ib ? ia < ib : a.offset < b.offset
+        }.map(\.element)
     }
 
     #if DEBUG

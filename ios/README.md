@@ -44,6 +44,28 @@ in client mode. Protocol: `serveur/PROTOCOLE.md`.
 - Android's dark theme (`ui/Theme.kt`, `sombre()` palette), icon taken from
   `assets/jasette.svg` (`outils/icone-ios.svg`: full tile, iOS rounds it).
 
+- **Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip** (`k:` `g:` `c:` `e:`
+  `f:` `j:` `z:`), when a server offers them. Settings › Services › the service
+  (`CompteServiceView.swift`): the logins that are plain protocol commands,
+  sent through the server — IRC networks (Libera.Chat / OFTC / other host,
+  nick, alternate nick, SASL; `login` / `ajouter_reseau`, list from `reseaux`,
+  « Retirer » → `retirer_reseau`), Matrix (homeserver + user + password;
+  recovery key `cle_recuperation` when `chiffrement` says `needs_key`), XMPP,
+  Zulip (API key or password), Mastodon (`login`, then the `login_step` OAuth
+  page opened in Safari and the code pasted → `login_code`), GroupMe (pasted
+  token). Slack (and GroupMe's login window): from Jasette on a computer.
+  Nothing secret is kept on the device.
+- **Channels**: « Groupes » is grouped by parent (workspace, network, space,
+  stream…). « Découvrir » (top-left button, `DecouvrirView.swift`,
+  `Salons.swift`) for IRC, Matrix, XMPP and Zulip: server picker
+  (`serveurs_salons`), debounced search (`chercher_salons`, 50 per page,
+  « Plus »), « Rejoindre » (key prompt on `cle_requise`), « Ouvrir »,
+  « Quitter le salon » (also on a channel's row). Answers carry a `req`;
+  those this device did not send are ignored.
+- **Messages**: « (modifié) » (`edited`), and in the message menu « Modifier »
+  (`edit`) / « Retirer » (`retirer`) on my messages where the bridge does it
+  (`Service.peutModifier`, `peutRetirer`), ❤️ for GroupMe and Mastodon.
+
 Not yet: push notifications, stories, voice messages, sending files,
 reactions, search, service login (done on desktop or on Android).
 

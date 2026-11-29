@@ -32,26 +32,20 @@ struct ReglagesView: View {
                 if !depot.services.isEmpty {
                     Section {
                         ForEach(depot.servicesMontres) { s in
-                            HStack(spacing: 10) {
-                                Image(s.logo).resizable().frame(width: 26, height: 26)
-                                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(s.titre)
-                                    if let c = depot.comptes[s.cle] {
-                                        Text(c).font(.caption).foregroundStyle(Theme.textePale)
-                                    }
-                                    if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {
-                                        Text("\(t("via")) \(m.nom)").font(.caption).foregroundStyle(Theme.textePale)
-                                    }
+                            if s.aUnePageCompte {
+                                NavigationLink {
+                                    CompteServiceView(service: s)
+                                } label: {
+                                    ligneService(s)
                                 }
-                                Spacer()
-                                Text(etatService(depot.etats[s.cle])).font(.footnote).foregroundStyle(Theme.textePale)
+                            } else {
+                                ligneService(s)
                             }
                         }
                     } header: {
                         Text(t("Services"))
                     } footer: {
-                        Text(t("Les services se connectent et se déconnectent sur le serveur."))
+                        Text(t("Les services se connectent et se déconnectent sur le serveur. IRC, Matrix, Mastodon, XMPP, Zulip et GroupMe peuvent aussi se connecter d'ici."))
                     }
                 }
 
@@ -199,15 +193,26 @@ struct ReglagesView: View {
         }
     }
 
-    private func etatService(_ e: String?) -> String {
-        switch e {
-        case "ready": return t("prêt")
-        case "unpaired": return t("non connecté")
-        case "pairing": return t("association")
-        case "reconnecting": return t("reconnexion")
-        case "phone_offline": return t("téléphone hors ligne")
-        case nil: return "…"
-        default: return t("connexion")
+    /// A service row: logo, name, account, server, state (and Matrix's missing key).
+    private func ligneService(_ s: Service) -> some View {
+        HStack(spacing: 10) {
+            Image(s.logo).resizable().frame(width: 26, height: 26)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(s.titre)
+                if let c = depot.comptes[s.cle] {
+                    Text(c).font(.caption).foregroundStyle(Theme.textePale)
+                }
+                if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {
+                    Text("\(t("via")) \(m.nom)").font(.caption).foregroundStyle(Theme.textePale)
+                }
+                if s == .matrix && depot.cleManquante {
+                    Text(t("Saisir la clé de récupération")).font(.caption).foregroundStyle(Theme.averti)
+                }
+            }
+            Spacer()
+            Text(texteEtatService(depot.etats[s.cle])).font(.footnote).foregroundStyle(Theme.textePale)
         }
     }
 }
+
