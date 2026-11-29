@@ -1041,6 +1041,12 @@ object Depot {
     private fun nouvelleMeta(v: JSONObject, service: Service) {
         // Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip: their own events (Ouverts.kt, Annuaire.kt).
         if (service >= Service.SLACK && Ouverts.recevoir(v, service)) return
+        // Snapchat (experimental): a stop state keeps its conversations, never retried (Snapchat.kt).
+        if (service == Service.SNAPCHAT && Snapchat.recevoir(v)) {
+            poserEtat(service, Etat.NON_ASSOCIE)
+            presences.keys.filter { Service.de(it) == service }.forEach { presences.remove(it) }
+            return
+        }
         when (v.chaine("ev")) {
             "state" -> {
                 val avant = etat(service)
@@ -1360,7 +1366,10 @@ object Depot {
         if (nouveau && !m.fromMe) Marques.desarchiverSiRecu(m.conv, m.time)
         if (nouveau && !m.fromMe) {
             if (ouverteIci) {
-                commande(JSONObject().put("cmd", "read").put("conv", m.conv).put("msg", m.id))
+                val lu = JSONObject().put("cmd", "read").put("conv", m.conv).put("msg", m.id)
+                // Not a gesture: Snapchat must not show « Opened » for it.
+                if (Service.de(m.conv) == Service.SNAPCHAT) lu.put("auto", true)
+                commande(lu)
             } else if (!Marques.estPrivee(m.conv) && notifierMessage(conv, m) && !RegroupementAuto.promo(conv) && notificationPermise(m.conv)) {
                 // Private list: no notification at all, not even neutral (nothing gives the conversation away).
                 // Muted (Sourdine.kt) or spam (Spam.kt): no notification, no sound, no vibration, no car.
