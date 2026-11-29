@@ -188,7 +188,9 @@ pub fn nettoyer(dossier: &Path) {
     {
         for e in l.flatten() {
             if e.file_name().to_string_lossy().contains(".ancien") {
-                let _ = std::fs::remove_file(e.path());
+                let p = e.path();
+                // snapchat-helper.ancien\ is a folder.
+                let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
             }
         }
     }
@@ -534,7 +536,65 @@ pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
         }
         faits.push((n.clone(), ancien));
     }
-    Ok(noms)
+    // The folders replaced as a whole (snapchat-helper\), like maj.rs.
+    match remplacer_dossiers(source, install) {
+        Ok(d) => Ok(noms.into_iter().chain(d).collect()),
+        Err(e) => {
+            defaire(&faits);
+            Err(e)
+        }
+    }
+}
+
+/// The folders an update replaces as a whole, never file by file: Snapchat's
+/// Node helper (pont-snapchat/INTEGRATION.md §5).
+pub const DOSSIERS_ENTIERS: [&str; 1] = ["snapchat-helper"];
+
+/// Replaces each folder of [DOSSIERS_ENTIERS] present in `source`: the old
+/// one renamed aside (`<nom>.ancien…`, removed at the next launch), the new
+/// one renamed in. On failure, the folders already done go back.
+pub fn remplacer_dossiers(source: &Path, install: &Path) -> Result<Vec<String>, String> {
+    let mut faits: Vec<(&str, Option<PathBuf>)> = Vec::new();
+    let defaire = |faits: &[(&str, Option<PathBuf>)]| {
+        for (n, ancien) in faits.iter().rev() {
+            let _ = std::fs::remove_dir_all(install.join(n));
+            if let Some(a) = ancien {
+                let _ = std::fs::rename(a, install.join(n));
+            }
+        }
+    };
+    for n in DOSSIERS_ENTIERS {
+        let neuf = source.join(n);
+        if !neuf.is_dir() {
+            continue;
+        }
+        let cible = install.join(n);
+        let ancien = if cible.is_dir() {
+            let a = (0..20)
+                .map(|k| install.join(if k == 0 { format!("{n}.ancien") } else { format!("{n}.ancien{k}") }))
+                .find(|p| {
+                    let _ = std::fs::remove_dir_all(p);
+                    !p.exists()
+                })
+                .unwrap_or_else(|| install.join(format!("{n}.ancien-{}", std::process::id())));
+            if let Err(e) = std::fs::rename(&cible, &a) {
+                defaire(&faits);
+                return Err(format!("{n} : {e}"));
+            }
+            Some(a)
+        } else {
+            None
+        };
+        if let Err(e) = std::fs::rename(&neuf, &cible) {
+            if let Some(a) = &ancien {
+                let _ = std::fs::rename(a, &cible);
+            }
+            defaire(&faits);
+            return Err(format!("{n} : {e}"));
+        }
+        faits.push((n, ancien));
+    }
+    Ok(faits.iter().map(|(n, _)| format!("{n}/")).collect())
 }
 
 pub fn dossier_extraction(install: &Path, code: u64) -> PathBuf {

@@ -205,7 +205,7 @@ impl Jasette {
 
     /// « Continuer » on the warning (ticked): the web.snapchat.com window.
     fn snap_continuer(&mut self) {
-        if !self.snap.coche {
+        if !self.snap.coche || !fenetre_disponible() {
             return;
         }
         self.snap.avertissement = false;
@@ -294,6 +294,19 @@ impl Jasette {
                 "Connexion à Snapchat… (la première fois, Jasette télécharge Snapchat Web : quelques minutes)",
                 "Connecting to Snapchat… (the first time, Jasette downloads Snapchat Web: a few minutes)",
             )));
+        }
+        // The login window (WebKitGTK) exists on Linux only: elsewhere, a note.
+        if !fenetre_disponible() {
+            if let Some(d) = self.snap_detail() {
+                carte = carte.child(div().text_center().text_size(px(13.)).text_color(c(DANGER)).child(d));
+            }
+            return carte.child(texte(
+                tr(
+                    "Connectez Snapchat depuis le serveur Jasette (Linux) : la fenêtre de connexion n'existe que là.",
+                    "Connect Snapchat from the Jasette server (Linux): the login window only exists there.",
+                )
+                .into(),
+            ));
         }
         if self.snap.avertissement {
             return carte.child(self.snap_avertissement(cx));
@@ -413,6 +426,12 @@ impl Jasette {
     }
 }
 
+/// Is there a Snapchat login window here? (connexion/jasette-connexion-snapchat.py,
+/// WebKitGTK: Linux only; the Windows and macOS helpers have no Snapchat mode.)
+pub(crate) fn fenetre_disponible() -> bool {
+    cfg!(target_os = "linux")
+}
+
 /// « Expérimental », next to Snapchat's name: black on yellow, in every theme.
 pub(crate) fn badge_experimental() -> Div {
     div()
@@ -454,10 +473,9 @@ mod essais {
         assert_eq!(Service::Snapchat.cle(), "snapchat");
         assert!(service_de("p:0f8e-uuid") == Service::Snapchat);
         assert!(Service::Snapchat.facultatif());
-        // Right after Instagram in the default order.
+        // Last in the default order, after Zulip (as the server's ordreServices).
         let o = ordonner_services(&[]);
-        let i = o.iter().position(|s| *s == Service::Instagram).unwrap();
-        assert!(o[i + 1] == Service::Snapchat);
+        assert!(*o.last().unwrap() == Service::Snapchat);
     }
 
     #[test]
