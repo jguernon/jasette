@@ -100,7 +100,7 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
 	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
 	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
-	pont-zulip:jasette-zulip; do
+	pont-zulip:jasette-zulip pont-snapchat:jasette-snapchat; do
 	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
 	IFS=: read -r dossier nom tags <<<"$paire"
 	morceaux=()
@@ -153,6 +153,18 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@BUILD@/$BUILD/g" "$ICI/Info.plist" > "$AP
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cp "$SRC/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
+# Snapchat (experimental): its Node helper, prepared on the PC
+# (paquets/empaqueter-macos.sh → $BASE/snapchat-helper; pure JavaScript, never
+# Snap's web bundle). In Resources: only code belongs in Contents/MacOS; the
+# bridge looks in ../Resources/snapchat-helper. Node.js is not shipped: the
+# bridge finds nodejs.org's /usr/local/bin/node or Homebrew's.
+if [[ -f "$BASE/snapchat-helper/index.mjs" ]]; then
+	rm -rf "$APP/Contents/Resources/snapchat-helper"
+	cp -R "$BASE/snapchat-helper" "$APP/Contents/Resources/snapchat-helper"
+else
+	echo "!! snapchat-helper absent ($BASE/snapchat-helper) : Jasette.app sans Snapchat" >&2
+	rm -f "$BIN/jasette-snapchat" "$APP/Contents/MacOS/jasette-snapchat"
+fi
 
 # The icon: an .iconset from the PNGs in assets/png, then iconutil.
 ICONES="$TRAVAIL/jasette.iconset"

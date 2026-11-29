@@ -152,12 +152,17 @@ parts:
       - libnotify-bin
       # GPUI on X11 (not in gnome-core26 nor mesa-2604).
       - libxkbcommon-x11-0
+      # Snapchat (experimental): its bridge runs a Node helper
+      # (usr/lib/jasette/snapchat-helper); core26's nodejs is 22.x.
+      - nodejs
     prime:
       - usr/lib/jasette
       - usr/share/applications/jasette.desktop
       - usr/bin/ffmpeg
       - usr/bin/ffplay
       - usr/bin/notify-send
+      - usr/bin/node
+      - usr/bin/nodejs
       - usr/lib/x86_64-linux-gnu
       - -usr/lib/x86_64-linux-gnu/dri
       - -usr/lib/x86_64-linux-gnu/gconv

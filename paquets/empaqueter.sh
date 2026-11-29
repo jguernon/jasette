@@ -61,7 +61,7 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord pont-reddit:jasette-reddit \
 	pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
 	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon \
-	pont-xmpp:jasette-xmpp pont-zulip:jasette-zulip serveur:jasette-serveur; do
+	pont-xmpp:jasette-xmpp pont-zulip:jasette-zulip pont-snapchat:jasette-snapchat serveur:jasette-serveur; do
 	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
 	IFS=: read -r dossier nom tags <<<"$paire"
 	echo "== $nom"
@@ -80,10 +80,29 @@ ln -sf "$(g++ -print-file-name=libstdc++.a)" "$C/staticlibs/libstdc++.a"
 	CGO_LDFLAGS="'-L$C/staticlibs'" \
 	go build -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$BIN/jasette-signal" .)
 
+# Snapchat (experimental): its Node helper, from pont-snapchat/helper/preparer.sh
+# (npm ci from the lock file + snapcap-native built at the pinned commit; never
+# Snap's web bundle, which the bridge downloads from Snap on the user's machine).
+# Pure JavaScript: the same folder for every platform. Node itself is not
+# shipped: Ubuntu 26.04 / Debian 14 have nodejs >= 22 (Recommends below).
+echo "== snapchat-helper"
+"$PROJET/pont-snapchat/helper/preparer.sh" --out "$TRAVAIL/snapchat-helper" > "$TRAVAIL/snapchat-helper.log" 2>&1 \
+	|| { cat "$TRAVAIL/snapchat-helper.log" >&2; exit 1; }
+[[ -f "$TRAVAIL/snapchat-helper/index.mjs" && ! -e "$TRAVAIL/snapchat-helper/vendor/snapcap-native/vendor" ]] \
+	|| { echo "snapchat-helper incomplet, ou avec le bundle de Snap" >&2; exit 1; }
+# helper DEST: copies the helper folder (files 644, folders 755).
+helper() {
+	rm -rf "$1"
+	cp -R "$TRAVAIL/snapchat-helper" "$1"
+	find "$1" -type d -exec chmod 755 {} +
+	find "$1" -type f -exec chmod 644 {} +
+}
+
 EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin \
-	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip)
+	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
 SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py \
-	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py)
+	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py \
+	jasette-connexion-snapchat.py)
 
 # The most recent glibc version required by any of the binaries.
 GLIBC="$(for f in "${EXECUTABLES[@]}"; do objdump -T "$BIN/$f"; done | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -1)"
@@ -122,6 +141,7 @@ mkdir -p "$RACINE/DEBIAN" "$RACINE/usr/lib/jasette" "$RACINE/usr/bin" \
 	"$RACINE/usr/share/applications" "$RACINE/usr/lib/systemd/user" "$RACINE/usr/share/doc/jasette"
 for f in "${EXECUTABLES[@]}"; do install -m755 "$BIN/$f" "$RACINE/usr/lib/jasette/$f"; done
 for f in "${SCRIPTS[@]}"; do install -m755 "connexion/$f" "$RACINE/usr/lib/jasette/$f"; done
+helper "$RACINE/usr/lib/jasette/snapchat-helper"
 ln -s ../lib/jasette/jasette "$RACINE/usr/bin/jasette"
 ln -s ../lib/jasette/jasette-serveur "$RACINE/usr/bin/jasette-serveur"
 install -m644 "$ICI/jasette.desktop" "$RACINE/usr/share/applications/jasette.desktop"
@@ -139,6 +159,19 @@ Copyright: 2026 Jonathan Guernon
 License: AGPL-3.0-or-later
  Le texte complet de la licence : https://www.gnu.org/licenses/agpl-3.0.txt
  (et le fichier LICENSE des sources).
+
+Files: usr/lib/jasette/snapchat-helper/vendor/snapcap-native/*
+Copyright: 2026 codingbutter
+License: MIT
+ https://github.com/codingbutter/snapcap-native (texte complet :
+ usr/lib/jasette/snapchat-helper/vendor/snapcap-native/LICENSE).
+
+Files: usr/lib/jasette/snapchat-helper/node_modules/*
+Copyright: their authors (see each package.json and LICENSE file)
+License: MIT and BSD-3-Clause and BSD-2-Clause
+ happy-dom, tldts, ws, whatwg-mimetype : MIT ; tough-cookie : BSD-3-Clause ;
+ entities, webidl-conversions : BSD-2-Clause. Textes complets dans chaque
+ dossier de usr/lib/jasette/snapchat-helper/node_modules/.
 EOF
 printf 'jasette (%s) unstable; urgency=medium\n\n  * Version %s.\n\n -- Jonathan Guernon <https://jonathanguernon.net/jasette/>  %s\n' \
 	"$VERSION" "$VERSION" "$(date -R)" | gzip -9n > "$RACINE/usr/share/doc/jasette/changelog.gz"
@@ -151,13 +184,15 @@ Architecture: amd64
 Maintainer: Jonathan Guernon <https://jonathanguernon.net/jasette/>
 Installed-Size: $TAILLE
 Depends: libc6 (>= $GLIBC), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libvulkan1, libwayland-client0, libasound2t64 | libasound2, python3, python3-gi, gir1.2-webkit-6.0, gir1.2-gtk-4.0
-Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, ffmpeg, pipewire-bin, libnotify-bin, xdg-utils
+Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, ffmpeg, pipewire-bin, libnotify-bin, xdg-utils, nodejs (>= 22)
 Section: net
 Priority: optional
 Homepage: https://jonathanguernon.net/jasette/
 Description: toutes tes messageries dans une seule app
  Jasette rassemble Google Messages (SMS/RCS), Messenger, Instagram,
- WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn dans une seule fenêtre. Il fonctionne seul, comme
+ WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack,
+ GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip et Snapchat (expérimental, avec
+ Node.js 22 ou plus) dans une seule fenêtre. Il fonctionne seul, comme
  serveur toujours allumé (jasette-serveur, service systemd de
  l'utilisateur) ou comme client d'un serveur Jasette, par un lien TLS
  épinglé. Aucun service tiers : tout passe par tes appareils.
@@ -174,6 +209,7 @@ rm -rf "$TRAVAIL/tar"
 mkdir -p "$ARBRE"
 for f in "${EXECUTABLES[@]}"; do install -m755 "$BIN/$f" "$ARBRE/$f"; done
 for f in "${SCRIPTS[@]}"; do install -m755 "connexion/$f" "$ARBRE/$f"; done
+helper "$ARBRE/snapchat-helper"
 install -m755 "$ICI/installer.sh" "$ARBRE/installer.sh"
 install -m644 "$ICI/jasette.desktop" "$ARBRE/jasette.desktop"
 icones "$ARBRE/icons"
@@ -192,7 +228,8 @@ jasette-meta…) et ses fenêtres de connexion (*.py) à côté de lui.
 
 Il faut : glibc $GLIBC ou plus récente (Ubuntu 26.04, Debian 14…), Vulkan,
 et pour les fenêtres de connexion : python3-gi, gir1.2-webkit-6.0 et
-gir1.2-gtk-4.0.
+gir1.2-gtk-4.0. Snapchat (expérimental) : Node.js 22 ou plus
+(sudo apt install nodejs ; sinon https://nodejs.org/, ou JASETTE_NODE=/chemin/node).
 
 Serveur (facultatif), après ./installer.sh :
   systemctl --user enable --now jasette-serveur

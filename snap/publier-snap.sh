@@ -39,12 +39,16 @@ done
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$PROJET/Cargo.toml" | head -1)"
 [[ -n "$VERSION" ]] || { echo "version introuvable dans Cargo.toml" >&2; exit 1; }
 
-# The 18 bridges (no jasette-serveur: the server role needs a systemd user
+# The 19 bridges (no jasette-serveur: the server role needs a systemd user
 # service, which a snap can't install; the app hides it and points to the .deb).
 PONTS=(jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin
-	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip)
+	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
 SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py
-	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py)
+	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py
+	jasette-connexion-snapchat.py)
+# Snapchat's Node helper, prepared by paquets/empaqueter.sh (Node: the nodejs
+# stage-package, see snapcraft.yaml).
+HELPER="$C/paquets-build/snapchat-helper"
 
 # ---- 1. The release binaries ----
 binaires_a_jour() {
@@ -53,6 +57,7 @@ binaires_a_jour() {
 	ligne="$("$BIN/jasette" --version 2>/dev/null)" || return 1
 	[[ "$ligne" == "jasette $VERSION "* ]] || return 1
 	for f in "${PONTS[@]}"; do [[ -x "$BIN/$f" ]] || return 1; done
+	[[ -f "$HELPER/index.mjs" ]] || return 1
 }
 if [[ $RECONSTRUIRE == 1 ]] || ! binaires_a_jour; then
 	echo "== paquets/empaqueter.sh --sans-apk"
@@ -87,6 +92,9 @@ L="$P/racine/usr/lib/jasette"
 install -m755 "$BIN/jasette" "$L/jasette"
 for f in "${PONTS[@]}"; do install -m755 "$BIN/$f" "$L/$f"; done
 for f in "${SCRIPTS[@]}"; do install -m755 "$PROJET/connexion/$f" "$L/$f"; done
+cp -R "$HELPER" "$L/snapchat-helper"
+find "$L/snapchat-helper" -type d -exec chmod 755 {} +
+find "$L/snapchat-helper" -type f -exec chmod 644 {} +
 install -m644 "$PROJET/LICENSE" "$L/LICENSE"
 # The desktop file: the .deb's, with the snap's icon and window class
 # (src/main.rs id_bureau(): GPUI's app_id is « jasette_jasette » inside the
@@ -122,10 +130,15 @@ LISTE="$(unsquashfs -l "$SORTIE")"
 manque=0
 for f in usr/lib/jasette/jasette "${PONTS[@]/#/usr/lib/jasette/}" "${SCRIPTS[@]/#/usr/lib/jasette/}" \
 	meta/gui/icon.svg meta/gui/jasette.desktop meta/snap.yaml usr/bin/ffmpeg usr/bin/ffplay usr/bin/notify-send \
+	usr/bin/node usr/lib/jasette/snapchat-helper/index.mjs usr/lib/jasette/snapchat-helper/vendor/snapcap-native/dist/index.js \
 	snap/command-chain/desktop-launch snap/command-chain/gpu-2604-wrapper; do
 	grep -qx "squashfs-root/$f" <<<"$LISTE" || { echo "MANQUE : $f" >&2; manque=1; }
 done
 [[ $manque == 0 ]] || exit 1
+# Snap's web bundle is never shipped (pont-snapchat/INTEGRATION.md §1 bis).
+if grep -q '^squashfs-root/usr/lib/jasette/snapchat-helper/vendor/snapcap-native/vendor' <<<"$LISTE"; then
+	echo "le bundle de Snap est dans le snap" >&2; exit 1
+fi
 echo "complet"
 # snapcraft's linters already ran during the pack (« Lint warnings » above);
 # `snapcraft lint <file>` would need LXD.

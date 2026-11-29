@@ -109,7 +109,7 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
 	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
 	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
-	pont-zulip:jasette-zulip; do
+	pont-zulip:jasette-zulip pont-snapchat:jasette-snapchat; do
 	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
 	IFS=: read -r dossier nom tags <<<"$paire"
 	echo "== $nom.exe"
@@ -117,7 +117,16 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 done
 EXECUTABLES=(jasette jasette-connexion jasette-pont jasette-meta jasette-ig jasette-wa jasette-x jasette-telegram \
 	jasette-bluesky jasette-discord jasette-reddit jasette-linkedin jasette-slack jasette-groupme jasette-irc \
-	jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip)
+	jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
+
+# Snapchat (experimental): its Node helper (pure JavaScript, the same folder as
+# on Linux; never Snap's web bundle). Node.js itself is not shipped: the bridge
+# finds it in the PATH or in %ProgramFiles%\nodejs (nodejs.org's installer).
+echo "== snapchat-helper"
+"$PROJET/pont-snapchat/helper/preparer.sh" --out "$TRAVAIL/snapchat-helper" > "$TRAVAIL/snapchat-helper.log" 2>&1 \
+	|| { cat "$TRAVAIL/snapchat-helper.log" >&2; exit 1; }
+[[ -f "$TRAVAIL/snapchat-helper/index.mjs" && ! -e "$TRAVAIL/snapchat-helper/vendor/snapcap-native/vendor" ]] \
+	|| { echo "snapchat-helper incomplet, ou avec le bundle de Snap" >&2; exit 1; }
 
 # ---- 4. The portable zip ----
 echo "== .zip"
@@ -126,6 +135,9 @@ ARBRE="$TRAVAIL/arbre/$NOM"
 rm -rf "$TRAVAIL/arbre"
 mkdir -p "$ARBRE"
 for f in "${EXECUTABLES[@]}"; do install -m644 "$BIN/$f.exe" "$ARBRE/$f.exe"; done
+cp -R "$TRAVAIL/snapchat-helper" "$ARBRE/snapchat-helper"
+find "$ARBRE/snapchat-helper" -type d -exec chmod 755 {} +
+find "$ARBRE/snapchat-helper" -type f -exec chmod 644 {} +
 install -m644 LICENSE "$ARBRE/LICENSE.txt"
 sed 's/$/\r/' > "$ARBRE/LISEZMOI.txt" <<EOF
 Jasette $NOM_VERSION — Windows 10 et 11 (x86_64)
@@ -140,6 +152,8 @@ Tes données : %LOCALAPPDATA%\\jasette (journal : jasette.log).
 Il faut : Windows 10 (1809) ou 11, 64 bits, DirectX 11. Pour Messenger,
 Instagram, X, Reddit, LinkedIn et « Se connecter avec Google » : le runtime
 Microsoft Edge WebView2 (déjà dans Windows 11 et les Windows 10 à jour).
+
+Snapchat (expérimental) : il faut Node.js 22 ou plus (https://nodejs.org/).
 
 Pas encore sous Windows : Signal, le mode « Je suis le serveur Jasette »
 (installe le serveur sur une machine Linux et branche-toi comme client),
