@@ -183,10 +183,30 @@ mode the bridge does not download Snap's bundle).
   (names through `getUsers`) 5 s later, at most once a minute per
   conversation, then `conversations` and the renamed `conversation`.
 - Refused (`error`): `react`, `edit`, `retirer`, `delete`, `archive`,
-  `create_group`, `accept`, `ignore`, `stories`, `send_snap`, password or
+  `create_group`, `ignore`, `stories`, `send_snap`, password or
   code logins, channel commands. `presence` ignored; notes → failed
-  `note_result`. `new` only opens a known conversation. `search` and
-  `search_messages` are local.
+  `note_result`. `search_messages` is local.
+- « Nouveau message » (amis.go): `search` = the known conversations plus the
+  account's FRIENDS (Snap's friend list, read once at start and with the
+  15-minute list refresh), filtered here by display name / username; never
+  Snap's user search. A friend's result has their user id; `new`
+  (`number` = that id) opens their 1:1 conversation: a known one, otherwise
+  the helper does what Snap's web client does (module 56639:
+  fetchConversationByParticipants([friend, me]), and only if none,
+  createConversation(…, "", ONEONONE, ONEONONE)) → `conversation` with
+  `open: true`; `send` then works. A non-friend: `error` (`where: new`).
+- Friend requests received: conversations `ami:<user id>`, `request: true`,
+  name = display name, preview « 👋 Voudrait discuter avec vous · @pseudo »
+  (the clients' resume modules translate it), photo = the requester's
+  Bitmoji (`avatar` event; images.bitmoji.com, like Snap's page, once per
+  requester; none → the clients' initials). Read with the list refresh
+  (SyncFriends at most every 15 min, Snap's state at start) and when Snap's
+  state pushes one (`friend_request` from the helper). `accept` (the user's
+  click only) = Snap's accept mutation (snapcap `acceptRequest`, what the
+  web's « Accept » sends), then `deleted` for `ami:…` and the friend's 1:1
+  conversation opens. « Ignorer » is not sent: the clients put the request
+  in Jasette's archives (still acceptable from there); nothing reaches Snap.
+  Accepted or withdrawn elsewhere: `deleted` at the next refresh.
 - `unpair`: forgets `<data>/snapchat/` (session, snapcap store, cache, stop
   marker) without telling Snap.
 - Not received (snapcap limits): typing and read events from others,

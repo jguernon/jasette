@@ -101,10 +101,11 @@ enum Service: String, CaseIterable, Identifiable {
     var commandesRefusees: Set<String> {
         switch self {
         case .imessage: return ["typing", "read", "react", "edit", "unsend", "delete", "create_group"]
-        // Snapchat (experimental): text, `read` on a gesture only (Snapchat.swift).
+        // Snapchat (experimental): text, `read` on a gesture only (Snapchat.swift);
+        // `new` among friends, `accept` of a friend request (« Ignorer » = Jasette's archives).
         case .snapchat:
-            return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "new", "typing",
-                    "note_set", "note_clear", "stories", "accept", "ignore"]
+            return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
+                    "note_set", "note_clear", "stories", "ignore"]
         case .slack: return ["create_group"]
         case .groupme: return ["create_group"]
         case .irc: return ["send_media", "download"]

@@ -52,6 +52,7 @@ func fakeHelper(scenario string) {
 		}})
 	}
 	old := time.Now().Add(-48 * time.Hour).UnixMilli()
+	accepte := false // "amis": the friend request was accepted
 	nouvelleVue := false // "nouvelle": c9 is in the list once its first message came
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
@@ -148,6 +149,40 @@ func fakeHelper(scenario string) {
 				items = append([]map[string]any{{"id": "c9", "group": false, "name": "Jonathan Guernon", "members": []map[string]any{{"id": "u9", "name": "Jonathan Guernon"}}}}, items...)
 			}
 			ok(map[string]any{"items": items})
+		case "friends":
+			if scenario != "amis" {
+				fail("unsupported", cmd)
+				continue
+			}
+			reqs := []map[string]any{}
+			if !accepte {
+				reqs = append(reqs, map[string]any{"id": "u-dem", "name": "Inconnue", "username": "inconnue", "time": 1780000500000,
+					"avatar_url": "https://images.bitmoji.com/3d/avatar/1-2-v1.webp?ua=2"})
+			}
+			if refresh, _ := req["refresh"].(bool); refresh {
+				fmt.Fprintf(logf, "%d friends_refresh\n", time.Now().UnixNano())
+			}
+			ok(map[string]any{"friends": []map[string]any{
+				{"id": "u-c1", "name": "Amie", "username": "amie"},
+				{"id": "u-new", "name": "Zoé Nouvelle", "username": "zoe.n"},
+			}, "requests": reqs})
+		case "accept_friend":
+			if u, _ := req["user"].(string); u != "u-dem" {
+				fail("bad_request", "user")
+				continue
+			}
+			accepte = true
+			ok(map[string]any{})
+		case "dm":
+			u, _ := req["user"].(string)
+			ok(map[string]any{"conv": "dm-" + u, "created": true})
+		case "avatar":
+			dir, _ := req["dir"].(string)
+			name, _ := req["name"].(string)
+			_ = os.MkdirAll(dir, 0o700)
+			path := filepath.Join(dir, name+".webp")
+			_ = os.WriteFile(path, []byte("RIFF0000WEBP"), 0o600)
+			ok(map[string]any{"path": path, "mime": "image/webp"})
 		case "live_c9":
 			nouvelleVue = true
 			for i := 0; i < 3; i++ {
@@ -881,5 +916,116 @@ func TestNouvelleConversationNommee(t *testing.T) {
 	})
 	if e["item"].(map[string]any)["sender"] != "Jonathan Guernon" {
 		t.Fatalf("expéditeur : %v", e["item"])
+	}
+}
+
+func TestAmisNouveauMessageEtDemandes(t *testing.T) {
+	t.Setenv("JASETTE_MEDIA", filepath.Join(t.TempDir(), "media"))
+	b := nouveauBanc(t, "amis")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	// The request at start: a conversation with request, its 👋 line and its Bitmoji.
+	dem := b.rec.wait(t, "demande", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "conversation" && it != nil && it["id"] == "ami:u-dem"
+	})["item"].(map[string]any)
+	if dem["request"] != true || dem["name"] != "Inconnue" || dem["preview"] != "👋 Voudrait discuter avec vous · @inconnue" {
+		t.Fatalf("demande : %v", dem)
+	}
+	av := b.rec.wait(t, "avatar", func(e map[string]any) bool { return e["ev"] == "avatar" && e["conv"] == "ami:u-dem" })
+	if p, _ := av["path"].(string); !strings.HasSuffix(p, ".webp") {
+		t.Fatalf("avatar : %v", av)
+	}
+	if b.count("friends_refresh") != 0 {
+		t.Fatal("start: no SyncFriends beyond Snap's own state")
+	}
+	// search: friends only, by name or username; a friend with a known DM comes as that conversation.
+	b.p.dispatch(Cmd{Cmd: "search", Text: "Zoé"})
+	s := b.rec.wait(t, "search", func(e map[string]any) bool { return e["ev"] == "search" && e["query"] == "Zoé" })
+	items, _ := s["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != "u-new" {
+		t.Fatalf("search : %v", s)
+	}
+	b.p.dispatch(Cmd{Cmd: "search", Text: "zoe.n"})
+	s = b.rec.wait(t, "search pseudo", func(e map[string]any) bool { return e["ev"] == "search" && e["query"] == "zoe.n" })
+	if items, _ := s["items"].([]any); len(items) != 1 {
+		t.Fatalf("search pseudo : %v", s)
+	}
+	b.p.dispatch(Cmd{Cmd: "search", Text: "inconnue"})
+	s = b.rec.wait(t, "search demande", func(e map[string]any) bool { return e["ev"] == "search" && e["query"] == "inconnue" })
+	if items, _ := s["items"].([]any); len(items) != 0 {
+		t.Fatalf("a request is not a friend: %v", s)
+	}
+	// new → the friend's 1:1 conversation, opened; send then works.
+	b.p.dispatch(Cmd{Cmd: "new", Number: "u-new"})
+	o := b.rec.wait(t, "new", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "conversation" && e["open"] == true && it != nil && it["id"] == "dm-u-new"
+	})
+	if o["item"].(map[string]any)["name"] != "Zoé Nouvelle" {
+		t.Fatalf("new : %v", o)
+	}
+	b.p.send(Cmd{Cmd: "send", Conv: "dm-u-new", Text: "allô", TmpID: "t1"})
+	b.rec.wait(t, "sent", func(e map[string]any) bool { return e["ev"] == "sent" && e["tmp_id"] == "t1" && e["ok"] == true })
+	n := b.count("dm")
+	b.p.dispatch(Cmd{Cmd: "new", Number: "u-new"})
+	time.Sleep(100 * time.Millisecond)
+	if b.count("dm") != n {
+		t.Fatal("a known DM: no second dm call")
+	}
+	// A stranger: refused, nothing asked of Snap.
+	b.p.dispatch(Cmd{Cmd: "new", Number: "u-inconnu"})
+	b.rec.wait(t, "refus", func(e map[string]any) bool { return e["ev"] == "error" && e["where"] == "new" })
+	// The list carries the request.
+	b.p.emitListe(100)
+	l := b.rec.wait(t, "liste", func(e map[string]any) bool {
+		items, _ := e["items"].([]any)
+		for _, x := range items {
+			if x.(map[string]any)["id"] == "ami:u-dem" {
+				return e["ev"] == "conversations"
+			}
+		}
+		return false
+	})
+	_ = l
+	// Never accepted by itself: only accept_friend on the click.
+	if b.count("accept_friend") != 0 {
+		t.Fatal("accepted without a click")
+	}
+	b.p.dispatch(Cmd{Cmd: "accept", Conv: "ami:u-dem"})
+	b.rec.wait(t, "deleted", func(e map[string]any) bool { return e["ev"] == "deleted" && e["conv"] == "ami:u-dem" })
+	b.rec.wait(t, "dm accepté", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "conversation" && e["open"] == true && it != nil && it["id"] == "dm-u-dem" && it["name"] == "Inconnue"
+	})
+	if b.count("accept_friend") != 1 {
+		t.Fatal("accept_friend")
+	}
+	b.p.dispatch(Cmd{Cmd: "accept", Conv: "ami:u-dem"})
+	b.rec.wait(t, "accept inconnu", func(e map[string]any) bool { return e["ev"] == "error" && e["where"] == "accept" })
+	// The 15-minute list refresh also refreshes friends (SyncFriends), once.
+	b.p.mu.Lock()
+	b.p.derListe = time.Time{}
+	b.p.mu.Unlock()
+	b.p.rafraichirListe(false)
+	b.p.rafraichirListe(false)
+	if n := b.count("friends_refresh"); n != 1 {
+		t.Fatalf("%d SyncFriends", n)
+	}
+}
+
+func TestDemandePousseeEnDirect(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	b.p.demandeRecue(demande{ID: "u-x", Name: "Live", Username: "live"})
+	b.p.demandeRecue(demande{ID: "u-x", Name: "Live", Username: "live"})
+	time.Sleep(20 * time.Millisecond)
+	n := 0
+	for _, e := range b.rec.all() {
+		if it, _ := e["item"].(map[string]any); e["ev"] == "conversation" && it != nil && it["id"] == "ami:u-x" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d annonces", n)
 	}
 }

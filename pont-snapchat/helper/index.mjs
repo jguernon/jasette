@@ -37,7 +37,8 @@ import {
   unsupported,
 } from "./protocole.mjs";
 import { guessSelf, normaliseConversation, normaliseMessage } from "./normaliser.mjs";
-import { BOLT_RESOLVE, EXT, MAX_MEDIA, b64url, mediaHost, openMedia, parseRef, scan } from "./media.mjs";
+import { BOLT_RESOLVE, EXT, MAX_MEDIA, b64url, mediaHost, openMedia, parseRef, scan, sniff } from "./media.mjs";
+import { bitmojiUrl, dmConversation, friendOut, isUuid, knownDm, requestOut } from "./amis.mjs";
 
 process.umask(0o077);
 
@@ -76,6 +77,7 @@ let client; // the one SnapcapClient of this process
 let opening; // a login in progress
 let stopped = false; // after auth/locked: refuse everything
 let unsub;
+let unsubFriends;
 let selfId; // our Snap user id, learned from our own messages or the list
 const names = new Map(); // userId → display name
 const history = new Map(); // conv → [{...item}] oldest → newest
@@ -214,6 +216,15 @@ async function open(req, fresh) {
     client = c;
     sessionUa = ua;
     unsub = c.messaging.on("message", onMessage);
+    // A friend request pushed into Snap's user state (no polling here).
+    try {
+      unsubFriends = c.friends.on?.("request:received", (r) => {
+        const item = requestOut(r);
+        if (item.id) event("friend_request", { item });
+      });
+    } catch (e) {
+      log("friends.on:", classify(e).message);
+    }
     event("state", { state: "ready" });
     void watchDuplex(ds, ua);
     return { ok: true };
@@ -279,6 +290,7 @@ async function watchDuplex(ds, ua) {
 // ---- Media download ----
 
 let lastFetch = 0;
+const MAX_AVATAR = 2 * 1024 * 1024;
 async function fetchMedia(url) {
   let u = url;
   for (let hop = 0; hop < 6; hop++) {
@@ -520,6 +532,84 @@ const handlers = {
     return {};
   },
 
+  // Friends (for « Nouveau message ») and pending received friend requests.
+  // refresh: Snap's SyncFriends first (the bridge asks at most once per
+  // list refresh, 15 min); otherwise what Snap's state already holds.
+  friends: async (req) => {
+    const c = need();
+    if (req.refresh === true) await c.friends.refresh();
+    const snap = await c.friends.snapshot();
+    const friends = (snap?.mutuals ?? []).map(friendOut).filter((f) => f.id);
+    for (const f of friends) if (f.name) names.set(f.id, f.name);
+    const requests = (snap?.received ?? []).map(requestOut).filter((r) => r.id);
+    // The requesters' Bitmoji (avatar ids from Snap's user records).
+    if (requests.length) {
+      try {
+        const users = await c.friends.getUsers(requests.map((r) => r.id).slice(0, 25));
+        const byId = new Map((users ?? []).map((u) => [u.userId, u]));
+        for (const r of requests) {
+          const u = byId.get(r.id);
+          if (!u) continue;
+          if (u.displayName && r.name === r.username) r.name = u.displayName;
+          if (!r.username) r.username = u.username || "";
+          const url = bitmojiUrl(u.bitmojiPublicInfo);
+          if (url) r.avatar_url = url;
+        }
+      } catch (e) {
+        log("friends.getUsers:", classify(e).message);
+      }
+    }
+    return { friends, requests };
+  },
+
+  // A requester's Bitmoji (public image, no cookie), saved for the bridge.
+  avatar: async (req) => {
+    need();
+    const url = str(req.url, "url");
+    if (!url.startsWith("https://images.bitmoji.com/3d/avatar/")) throw new HelperError("bad_request", "adresse d'avatar refusée / avatar URL refused");
+    const dir = str(req.dir, "dir");
+    const name = str(req.name, "name");
+    if (!/^[a-f0-9]{16,64}$/.test(name)) throw new HelperError("bad_request", "nom de fichier refusé / bad file name");
+    const wait = lastFetch + GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastFetch = Date.now();
+    const res = await fetch(url, { redirect: "error", headers: { "user-agent": sessionUa, accept: "image/webp,image/*" } });
+    if (!res.ok) throw new HelperError("internal", `avatar HTTP ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length > MAX_AVATAR) throw new HelperError("internal", "avatar trop gros / avatar too large");
+    const mime = sniff(buf);
+    if (!/^image\/(webp|png|jpeg)$/.test(mime)) throw new HelperError("internal", "avatar illisible / unreadable avatar");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const path = join(dir, name + EXT[mime]);
+    writeFileSync(path + ".tmp", buf, { mode: 0o600 });
+    renameSync(path + ".tmp", path);
+    return { path, mime };
+  },
+
+  // « Accepter » on a received friend request: the user's explicit click only.
+  accept_friend: async (req) => {
+    const c = need();
+    const user = str(req.user, "user");
+    if (!isUuid(user)) throw new HelperError("bad_request", "id d'utilisateur invalide / invalid user id");
+    await c.friends.acceptRequest(user);
+    return {};
+  },
+
+  // The 1:1 conversation with a friend: a known one, otherwise resolved or
+  // created the way Snap's web client does (amis.mjs dmConversation).
+  dm: async (req) => {
+    const c = need();
+    const user = str(req.user, "user");
+    if (!isUuid(user)) throw new HelperError("bad_request", "id d'utilisateur invalide / invalid user id");
+    if (!selfId) throw new HelperError("bad_request", "liste pas encore lue / conversation list not read yet");
+    const known = knownDm(summaries.values(), selfId, user);
+    if (known) return { conv: known, created: false };
+    if (typeof c.messaging._jasetteBundle !== "function") throw unsupported("l'ouverture d'une conversation / opening a conversation");
+    const conv = await dmConversation(await c.messaging._jasetteBundle(), selfId, user);
+    summaries.set(conv, { conversationId: conv, type: 5, participants: [selfId, user] });
+    return { conv, created: true };
+  },
+
   shutdown: async () => {
     setTimeout(() => process.exit(0), 10);
     return {};
@@ -550,6 +640,8 @@ async function handle(line) {
       client = undefined;
       try {
         unsub?.();
+        if (typeof unsubFriends === "function") unsubFriends();
+        else unsubFriends?.unsubscribe?.();
       } catch {
         /* ignore */
       }

@@ -39,7 +39,7 @@ pub(crate) fn accepte(cmd: &str) -> bool {
             | "archive"
             | "unarchive"
             | "create_group"
-            | "accept"
+            // « Ignorer » a friend request: Jasette's archives, never Snap.
             | "ignore"
             | "note_set"
             | "note_clear"
@@ -454,11 +454,11 @@ mod essais {
 
     #[test]
     fn commandes_refusees() {
-        for cmd in ["react", "edit", "retirer", "delete", "archive", "create_group", "note_set", "stories"] {
+        for cmd in ["react", "edit", "retirer", "delete", "archive", "create_group", "note_set", "stories", "ignore"] {
             assert!(!accepte(cmd), "{cmd}");
             assert!(!Service::Snapchat.accepte(cmd), "{cmd}");
         }
-        for cmd in ["send", "send_media", "read", "login", "conversations", "messages", "unpair"] {
+        for cmd in ["send", "send_media", "read", "login", "conversations", "messages", "unpair", "new", "search", "accept"] {
             assert!(Service::Snapchat.accepte(cmd), "{cmd}");
         }
         assert!(!Service::Snapchat.reactions_envoyables());

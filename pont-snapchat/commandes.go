@@ -109,6 +109,9 @@ func (p *Pont) lireListe(backfill, force bool) {
 		for _, m := range it.Members {
 			c.Members = append(c.Members, firstOf(m.Name, m.ID))
 		}
+		if !it.Group && len(it.Members) == 1 && it.Members[0].ID != "" {
+			p.dmDe[it.Members[0].ID] = it.ID
+		}
 		if backfill {
 			p.backfill[it.ID] = true
 		}
@@ -126,6 +129,10 @@ func (p *Pont) lireListe(backfill, force bool) {
 		for _, id := range renommees {
 			p.emitConv(id)
 		}
+	}
+	// Friend requests ride the same paced refresh (Snap's SyncFriends).
+	if !backfill && !force {
+		p.lireAmis(true)
 	}
 }
 
@@ -156,9 +163,12 @@ func (p *Pont) emitListe(count int) {
 	if len(l) > count {
 		l = l[:count]
 	}
-	items := make([]Conversation, 0, len(l))
+	items := make([]Conversation, 0, len(l)+len(p.demandes))
 	for _, c := range l {
 		items = append(items, c.out())
+	}
+	for _, d := range p.demandes {
+		items = append(items, d.out())
 	}
 	p.mu.Unlock()
 	emit("conversations", map[string]any{"items": items})
@@ -629,8 +639,8 @@ func (p *Pont) typing(cmd Cmd) {
 
 // ---- Local search and « new » ----
 
-func (p *Pont) search(q string) {
-	q = strings.ToLower(q)
+func (p *Pont) search(query string) {
+	q := strings.ToLower(query)
 	p.mu.Lock()
 	var items []Conversation
 	for _, c := range p.convs {
@@ -638,8 +648,10 @@ func (p *Pont) search(q string) {
 			items = append(items, c.out())
 		}
 	}
+	items = append(items, p.amisTrouves(q)...)
 	p.mu.Unlock()
-	emit("search", map[string]any{"query": q, "items": nonNilConvs(items)})
+	// The query as the client typed it (it compares it to its own).
+	emit("search", map[string]any{"query": query, "items": nonNilConvs(items)})
 }
 
 func nonNilConvs(l []Conversation) []Conversation {
@@ -677,17 +689,26 @@ func (p *Pont) searchMessages(q string, limit int) {
 }
 
 func (p *Pont) newChat(cmd Cmd) {
-	id := firstOf(cmd.Conv, cmd.ID)
+	id := strings.TrimPrefix(firstOf(cmd.Number, cmd.Conv, cmd.ID), "p:")
 	p.mu.Lock()
 	c := p.convs[id]
 	var item Conversation
 	if c != nil {
 		item = c.out()
 	}
-	p.mu.Unlock()
-	if c == nil {
-		emitErr("new", errors.New("Snapchat : commencez la conversation dans l'appli Snapchat / start the conversation in the Snapchat app"))
-		return
+	d := p.demandes[strings.TrimPrefix(id, prefixeDemande)]
+	if c == nil && d != nil && strings.HasPrefix(id, prefixeDemande) {
+		item = d.out()
 	}
-	emit("conversation", map[string]any{"item": item, "open": true})
+	_, estAmi := p.amis[id]
+	p.mu.Unlock()
+	switch {
+	case c != nil || (d != nil && strings.HasPrefix(id, prefixeDemande)):
+		emit("conversation", map[string]any{"item": item, "open": true})
+	case estAmi:
+		// A friend found by `search`: their 1:1 conversation (amis.go).
+		p.ouvrirDM("new", id)
+	default:
+		emitErr("new", errors.New("Snapchat : choisissez un ami de votre liste / pick one of your Snapchat friends"))
+	}
 }

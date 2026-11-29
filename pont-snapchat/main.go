@@ -77,6 +77,7 @@ type Conversation struct {
 	ReadOnly bool     `json:"read_only"`
 	Archived bool     `json:"archived"`
 	E2EE     bool     `json:"e2ee"`
+	Request  bool     `json:"request,omitempty"` // a friend request (amis.go)
 }
 
 type Message struct {
@@ -124,6 +125,7 @@ type Cmd struct {
 	Mime    string            `json:"mime"`
 	Folder  string            `json:"folder"`
 	ID      string            `json:"id"`
+	Number  string            `json:"number"` // `new`: a friend's user id (search result)
 	Cookies map[string]string `json:"cookies"`
 	Auto    bool              `json:"auto"`
 	On      bool              `json:"on"`
@@ -241,11 +243,13 @@ func (p *Pont) dispatch(cmd Cmd) {
 		go p.searchMessages(cmd.Text, int(cmd.Limit))
 	case "new":
 		go p.newChat(cmd)
+	case "accept":
+		go p.accepterDemande(cmd)
 	case "presence", "history_pin":
 		// Nothing to follow; never any presence sent.
 	case "note_set", "note_clear":
 		emit("note_result", map[string]any{"op": cmd.Cmd, "ok": false, "error": "Snapchat : pas de note ni de statut ici / no notes or statuses"})
-	case "react", "edit", "retirer", "archive", "delete", "create_group", "accept", "ignore",
+	case "react", "edit", "retirer", "archive", "delete", "create_group", "ignore",
 		"stories", "story", "send_snap", "chercher_salons", "rejoindre_salon", "quitter_salon":
 		emitErr(cmd.Cmd, fmt.Errorf("Snapchat (expérimental) : non pris en charge — faites-le dans Snapchat / Snapchat (experimental): not supported, use the Snapchat app"))
 	case "unpair", "logout":

@@ -161,6 +161,21 @@ object Resume {
         return if (s.detail.isEmpty()) "${s.emoji} $corps" else "${s.emoji} $corps · ${s.detail}"
     }
 
+    /** A message or friend request's line (src/resume.rs DEMANDE): « 👋 Voudrait discuter avec vous ». */
+    val DEMANDE = "👋 Voudrait discuter avec vous" to "👋 Would like to chat with you"
+
+    /** The request line in the chosen language (what followed « · » kept), or null. */
+    fun demande(texte: String, anglais: Boolean): String? {
+        val t = texte.trim()
+        val reste = when {
+            t.startsWith(DEMANDE.first) -> t.removePrefix(DEMANDE.first)
+            t.startsWith("Demande de message") -> t.removePrefix("Demande de message")
+            else -> return null
+        }
+        if (reste.isNotEmpty() && !reste.startsWith(" · ")) return null
+        return (if (anglais) DEMANDE.second else DEMANDE.first) + raccourcirLiens(reste)
+    }
+
     /** The addresses inside a text replaced by their domain (a preview only). */
     fun raccourcirLiens(texte: String): String {
         val sortie = StringBuilder(texte.length)
@@ -183,7 +198,7 @@ object Resume {
      * translated (traduirePont), its addresses shortened.
      */
     fun texte(texteFr: String, fromMe: Boolean, service: Boolean = false, anglais: Boolean = Langue.anglais): String =
-        reconnaitre(texteFr)?.let { phrase(it, fromMe, anglais) }
+        demande(texteFr, anglais) ?: reconnaitre(texteFr)?.let { phrase(it, fromMe, anglais) }
             ?: raccourcirLiens(if (anglais) traduirePontEn(texteFr, service) else texteFr)
 
     /** What an attachment is: its mime type, otherwise its name's extension; Snapchat: a photo until known. */

@@ -104,6 +104,9 @@ type Pont struct {
 	derTyp   map[string]time.Time
 	derNom   map[string]time.Time // last name lookup per conversation
 	nomTimer *time.Timer          // pending name lookup (debounced)
+	amis     map[string]ami       // friends by user id (amis.go)
+	dmDe     map[string]string    // friend user id → 1:1 conversation
+	demandes map[string]*demande  // received friend requests by user id
 	attente  map[string][]Message // history held back until the burst ends
 	minuteur *time.Timer
 	sale     bool
@@ -130,6 +133,9 @@ func newPont(ctx context.Context, dir string) *Pont {
 		backfill:      map[string]bool{},
 		derTyp:        map[string]time.Time{},
 		derNom:        map[string]time.Time{},
+		amis:          map[string]ami{},
+		dmDe:          map[string]string{},
+		demandes:      map[string]*demande{},
 		attente:       map[string][]Message{},
 		lancer:        launchProcess,
 		prendreVerrou: lockFile,
@@ -343,6 +349,8 @@ func (p *Pont) ouvrir(cmd, ua string, cookies []map[string]any) {
 	if backfill {
 		p.rafraichirListe(true)
 	}
+	// Friends and friend requests once at start (Snap's state, no sync).
+	p.lireAmis(false)
 }
 
 func (p *Pont) indisponible(err error) {
@@ -486,6 +494,11 @@ func (p *Pont) ecouter(gen int, h helperConn) {
 				p.nom, p.pseudo = me.Name, me.Username
 				p.mu.Unlock()
 				p.emitAccount()
+			}
+		case "friend_request":
+			var d demande
+			if json.Unmarshal(ev.Item, &d) == nil {
+				p.demandeRecue(d)
 			}
 		case "live":
 			// Snap refused the live-push socket: history and sending still

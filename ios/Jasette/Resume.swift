@@ -175,6 +175,20 @@ enum Resume {
     }
 
     /// The addresses inside a text replaced by their domain (a preview only).
+    /// A message or friend request's line (src/resume.rs DEMANDE): « 👋 Voudrait discuter avec vous ».
+    static let DEMANDE = ("👋 Voudrait discuter avec vous", "👋 Would like to chat with you")
+
+    /// The request line in the chosen language (what followed « · » kept), or nil.
+    static func demande(_ texte: String, anglais: Bool) -> String? {
+        let t = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reste: Substring
+        if t.hasPrefix(DEMANDE.0) { reste = t.dropFirst(DEMANDE.0.count) }
+        else if t.hasPrefix("Demande de message") { reste = t.dropFirst("Demande de message".count) }
+        else { return nil }
+        if !reste.isEmpty && !reste.hasPrefix(" · ") { return nil }
+        return (anglais ? DEMANDE.1 : DEMANDE.0) + raccourcirLiens(String(reste))
+    }
+
     static func raccourcirLiens(_ texte: String) -> String {
         var sortie = ""
         var mot = ""
@@ -192,6 +206,7 @@ enum Resume {
     /// A message's (or preview's) text as shown in a preview: the friendly line
     /// if it is a placeholder or a bare address, otherwise the text, its addresses shortened.
     static func texte(_ texteFr: String, fromMe: Bool, anglais: Bool = Langue.partagee.anglais) -> String {
+        if let d = demande(texteFr, anglais: anglais) { return d }
         if let s = reconnaitre(texteFr) { return phrase(s, fromMe: fromMe, anglais: anglais) }
         return raccourcirLiens(texteFr)
     }

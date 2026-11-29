@@ -19,11 +19,15 @@ class SnapchatTest {
     @Test
     fun commandes() {
         val s = Service.SNAPCHAT
-        for (c in listOf("react", "edit", "retirer", "delete", "archive", "create_group", "new", "typing", "note_set", "stories")) {
+        for (c in listOf("react", "edit", "retirer", "delete", "archive", "create_group", "typing", "note_set", "stories", "ignore")) {
             assertFalse(c, s.accepte(c))
         }
-        for (c in listOf("send", "send_media", "read", "conversations", "messages")) assertTrue(c, s.accepte(c))
-        assertFalse(s.reactions || s.creeGroupes || s.nouvelles || s.modifieMessages || s.retireMessages || s.archiveNatif)
+        for (c in listOf("send", "send_media", "read", "conversations", "messages", "new", "search", "accept")) assertTrue(c, s.accepte(c))
+        assertFalse(s.reactions || s.creeGroupes || s.modifieMessages || s.retireMessages || s.archiveNatif)
+        // « Nouveau message »: friends only, through the bridge's `search`.
+        assertTrue(s.nouvelles && s.cherchePersonnes)
+        assertEquals("👋 Would like to chat with you · @zoe", Resume.texte("👋 Voudrait discuter avec vous · @zoe", false, anglais = true))
+        assertEquals("👋 Voudrait discuter avec vous", Resume.texte("Demande de message", false, anglais = false))
         assertTrue(Snapchat.photoPermise("image/jpeg") && Snapchat.photoPermise("image/png"))
         assertFalse(Snapchat.photoPermise("image/webp") || Snapchat.photoPermise("video/mp4"))
     }
