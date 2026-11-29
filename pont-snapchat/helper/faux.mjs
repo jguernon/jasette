@@ -68,7 +68,7 @@ export class FakeSnapcapClient {
           if (self.accepted) mutuals.push({ userId: DEMANDEUR, username: "inconnue", displayName: "Inconnue Test" });
           else received.push({ fromUserId: DEMANDEUR, fromUsername: "inconnue", receivedAt: new Date(1_780_000_500_000) });
         }
-        return { mutuals, received, sent: [] };
+        return { mutuals, received, sent: [{ toUserId: "88888888-8888-4888-8888-888888888888" }] };
       },
       async getUsers(ids) {
         self.calls.push("friends.getUsers");
@@ -78,6 +78,16 @@ export class FakeSnapcapClient {
           displayName: "Inconnue Test",
           bitmojiPublicInfo: { bitmojiAvatarId: "99999_1-s5", bitmojiSceneId: "" },
         }));
+      },
+      async search(query) {
+        self.calls.push(`friends.search:${query}`);
+        return [
+          { userId: "77777777-7777-4777-8777-777777777777", username: "trouvee", displayName: "Trouvée Test" },
+          { userId: NOUVEL_AMI, username: "nouvel", displayName: "Nouvel Ami" },
+        ];
+      },
+      async sendRequest(id) {
+        self.calls.push(`friends.sendRequest:${id}`);
       },
       async acceptRequest(id) {
         self.calls.push(`friends.acceptRequest:${id}`);

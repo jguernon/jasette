@@ -5476,11 +5476,23 @@ impl Jasette {
             }
             "typing" => self.ecrit_recu(&v),
             "sent" => {
+                let tmp = v.get("tmp_id").and_then(Value::as_str).unwrap_or_default();
                 if !v.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-                    let tmp = v.get("tmp_id").and_then(Value::as_str).unwrap_or_default();
                     for liste in self.messages.values_mut() {
                         if let Some(m) = liste.iter_mut().find(|m| m.tmp_id == tmp) {
                             m.status = "ÉCHEC".into();
+                        }
+                    }
+                } else if !tmp.is_empty() {
+                    // Snapchat: Snap gives our own message back (the echo that
+                    // replaces the local bubble) only with its next sync,
+                    // sometimes not before the next message: « Envoi… » stayed.
+                    for (conv, liste) in self.messages.iter_mut() {
+                        if service_de(conv) != Service::Snapchat {
+                            continue;
+                        }
+                        if let Some(m) = liste.iter_mut().find(|m| m.tmp_id == tmp && m.id == tmp) {
+                            m.status = "OUTGOING_COMPLETE".into();
                         }
                     }
                 }

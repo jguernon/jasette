@@ -245,6 +245,10 @@ func (p *Pont) dispatch(cmd Cmd) {
 		go p.newChat(cmd)
 	case "accept":
 		go p.accepterDemande(cmd)
+	case "search_users":
+		go p.chercherUtilisateurs(cmd)
+	case "add_friend":
+		go p.ajouterAmi(cmd)
 	case "presence", "history_pin":
 		// Nothing to follow; never any presence sent.
 	case "note_set", "note_clear":

@@ -168,6 +168,13 @@ func fakeHelper(scenario string) {
 				{"id": "u-c1", "name": "Amie", "username": "amie"},
 				{"id": "u-new", "name": "Zoé Nouvelle", "username": "zoe.n"},
 			}, "requests": reqs})
+		case "search_users":
+			ok(map[string]any{"users": []map[string]any{
+				{"id": "u-trouve", "name": "Trouvée", "username": "trouvee"},
+				{"id": "u-c1", "name": "Amie", "username": "amie"},
+			}})
+		case "add_friend":
+			ok(map[string]any{})
 		case "sans_demande":
 			sansDemande = true
 			ok(map[string]any{})
@@ -1166,5 +1173,42 @@ func TestDemandeStableAuDemarrage(t *testing.T) {
 	p2.demandeRecue(demande{ID: "u-z", Name: "Z"})
 	if p2.demandes["u-z"].Time != t1 {
 		t.Fatal("time not stable across restarts")
+	}
+}
+
+func TestRechercheUtilisateursEtAjout(t *testing.T) {
+	t.Setenv("JASETTE_MEDIA", filepath.Join(t.TempDir(), "media"))
+	b := nouveauBanc(t, "amis")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	time.Sleep(100 * time.Millisecond)
+	// Never automatic, never while typing (< 3 characters).
+	b.p.chercherUtilisateurs(Cmd{Text: "trouv", Auto: true})
+	b.p.chercherUtilisateurs(Cmd{Text: "tr"})
+	if b.count("search_users") != 0 {
+		t.Fatal("search without a tap")
+	}
+	// Adding someone never found: refused.
+	b.p.ajouterAmi(Cmd{Number: "u-trouve"})
+	if b.count("add_friend") != 0 {
+		t.Fatal("add without a search")
+	}
+	b.p.chercherUtilisateurs(Cmd{Text: "trouv"})
+	u := b.rec.wait(t, "users", func(e map[string]any) bool { return e["ev"] == "users" && e["ok"] == true })
+	items := u["items"].([]any)
+	if len(items) != 2 || items[1].(map[string]any)["friend"] != true || items[0].(map[string]any)["friend"] != false {
+		t.Fatalf("users : %v", u)
+	}
+	// One search every 3 s.
+	b.p.chercherUtilisateurs(Cmd{Text: "trouv"})
+	if b.count("search_users") != 1 {
+		t.Fatal("search rationing")
+	}
+	b.p.ajouterAmi(Cmd{Number: "u-trouve"})
+	b.rec.wait(t, "ajouté", func(e map[string]any) bool { return e["ev"] == "friend_added" && e["ok"] == true })
+	b.p.ajouterAmi(Cmd{Number: "u-trouve"})
+	b.p.ajouterAmi(Cmd{Number: "u-c1"})
+	if b.count("add_friend") != 1 {
+		t.Fatal("request sent twice, or to a friend")
 	}
 }

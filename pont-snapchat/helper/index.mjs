@@ -613,7 +613,9 @@ const handlers = {
         log("friends.getUsers:", classify(e).message);
       }
     }
-    return { friends, requests };
+    // The requests already sent (search_users shows « Demande envoyée »).
+    const sent = (snap?.sent ?? []).map((r) => String(r?.toUserId ?? "")).filter(Boolean);
+    return { friends, requests, sent };
   },
 
   // A requester's Bitmoji (public image, no cookie), saved for the bridge.
@@ -646,6 +648,31 @@ const handlers = {
     const user = str(req.user, "user");
     if (!isUuid(user)) throw new HelperError("bad_request", "id d'utilisateur invalide / invalid user id");
     await c.friends.acceptRequest(user);
+    // Snap's friend graph, read again: the accepted request leaves the list.
+    try {
+      await c.friends.refresh();
+    } catch (e) {
+      log("friends.refresh:", classify(e).message);
+    }
+    return {};
+  },
+
+  // Snap's own user search (the « Add Friends » box of its web client).
+  // Only on the user's tap, rationed by the bridge (amis.go).
+  search_users: async (req) => {
+    const c = need();
+    const text = str(req.text, "text").trim();
+    if ([...text].length < 3 || [...text].length > 40) throw new HelperError("bad_request", "3 à 40 caractères / 3 to 40 characters");
+    const users = (await c.friends.search(text)) ?? [];
+    return { users: users.slice(0, 15).map(friendOut).filter((u) => u.id && u.id !== selfId) };
+  },
+
+  // A friend request to a user of that search (Snap's « Add » button).
+  add_friend: async (req) => {
+    const c = need();
+    const user = str(req.user, "user");
+    if (!isUuid(user)) throw new HelperError("bad_request", "id d'utilisateur invalide / invalid user id");
+    await c.friends.sendRequest(user);
     return {};
   },
 

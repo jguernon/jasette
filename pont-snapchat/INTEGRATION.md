@@ -205,6 +205,14 @@ mode the bridge does not download Snap's bundle).
   fetchConversationByParticipants([friend, me]), and only if none,
   createConversation(…, "", ONEONONE, ONEONONE)) → `conversation` with
   `open: true`; `send` then works. A non-friend: `error` (`where: new`).
+- « Trouver de nouveaux amis » (amis.go, ported from Ghosties):
+  `search_users` {text} = Snap's own user search (snapcap friends.search,
+  the web's « Add Friends » box), only on the user's tap (`auto` refused),
+  3 to 40 characters, one every 3 s → `users` {query, items: [{id, name,
+  username, friend, requested}]}. `add_friend` {number: a user of that
+  search} = a friend request (snapcap sendRequest), on a tap, one every 5 s,
+  20 a day, never to a friend or twice → `friend_added` {user, ok}.
+  `friends` also gives the requests already sent.
 - Friend requests received: conversations `ami:<user id>`, `request: true`,
   name = display name, preview « 👋 Voudrait discuter avec vous · @pseudo »
   (the clients' resume modules translate it), photo = the requester's
