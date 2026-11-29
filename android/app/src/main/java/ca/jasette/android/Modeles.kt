@@ -22,12 +22,6 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     GOOGLE("Google Messages", "Google Messages", "", "google"),
     MESSENGER("Facebook Messenger", "Messenger", "m:", "messenger"),
     INSTAGRAM("Instagram", "Instagram", "i:", "instagram"),
-
-    /**
-     * Snapchat: EXPERIMENTAL (pont-snapchat/INTEGRATION.md), server-only
-     * (no Node.js on the phone); its login happens on the computer. See Snapchat.kt.
-     */
-    SNAPCHAT("Snapchat", "Snapchat", "p:", "snapchat"),
     WHATSAPP("WhatsApp", "WhatsApp", "w:", "whatsapp"),
     SIGNAL("Signal", "Signal", "s:", "signal"),
     X("X", "X", "x:", "x"),
@@ -51,7 +45,14 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     MATRIX("Matrix", "Matrix", "e:", "matrix"),
     MASTODON("Mastodon", "Mastodon", "f:", "mastodon"),
     XMPP("XMPP", "XMPP", "j:", "xmpp"),
-    ZULIP("Zulip", "Zulip", "z:", "zulip");
+    ZULIP("Zulip", "Zulip", "z:", "zulip"),
+
+    /**
+     * Snapchat: EXPERIMENTAL (pont-snapchat/INTEGRATION.md), server-only
+     * (no Node.js on the phone); its login happens on the computer. See Snapchat.kt.
+     * Last, as in the server's ordreServices.
+     */
+    SNAPCHAT("Snapchat", "Snapchat", "p:", "snapchat");
 
     /** Marked « Expérimental » (Snapchat). */
     val experimental get() = this == SNAPCHAT
