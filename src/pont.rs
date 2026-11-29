@@ -90,7 +90,7 @@ impl Pont {
 
     /// The bridge of a service other than Google: “messenger” or “instagram”
     /// (the Meta bridge, one copy per service, each with its own data
-    /// folder), or “whatsapp”, “signal”, “x”, “telegram”, “bluesky”, “discord”, “reddit”, “linkedin” (one bridge each, speaking
+    /// folder), or “whatsapp”, “signal”, “x”, “telegram”, “bluesky”, “discord”, “reddit”, “linkedin”, “slack”, “groupme”, “irc”, “matrix”, “mastodon”, “xmpp”, “zulip” (one bridge each, speaking
     /// the same protocol; error if its binary is missing).
     pub fn lancer_meta(service: &str) -> Result<Self, String> {
         match service {
@@ -102,6 +102,13 @@ impl Pont {
             "discord" => return Self::lancer_nomme("jasette-discord", "JASETTE_DISCORD", None),
             "reddit" => return Self::lancer_nomme("jasette-reddit", "JASETTE_REDDIT", None),
             "linkedin" => return Self::lancer_nomme("jasette-linkedin", "JASETTE_LINKEDIN", None),
+            "slack" => return Self::lancer_nomme("jasette-slack", "JASETTE_SLACK", None),
+            "groupme" => return Self::lancer_nomme("jasette-groupme", "JASETTE_GROUPME", None),
+            "irc" => return Self::lancer_nomme("jasette-irc", "JASETTE_IRC", None),
+            "matrix" => return Self::lancer_nomme("jasette-matrix", "JASETTE_MATRIX", None),
+            "mastodon" => return Self::lancer_nomme("jasette-mastodon", "JASETTE_MASTODON", None),
+            "xmpp" => return Self::lancer_nomme("jasette-xmpp", "JASETTE_XMPP", None),
+            "zulip" => return Self::lancer_nomme("jasette-zulip", "JASETTE_ZULIP", None),
             // iMessage has no local bridge: only a Jasette server on a Mac offers it.
             "imessage" => return Err("iMessage : seulement par un serveur Jasette sur Mac".into()),
             _ => {}

@@ -18,8 +18,13 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
 /// Default section order: services with the most large
 /// spaces first. An order chosen in « Dans la boîte de réception »
 /// (`ordre_services`) replaces it.
-const ORDRE_GROUPES: [Service; 12] = [
+const ORDRE_GROUPES: [Service; 19] = [
     Service::Discord,
+    Service::Slack,
+    Service::Zulip,
+    Service::Matrix,
+    Service::Irc,
+    Service::Xmpp,
     Service::Reddit,
     Service::Telegram,
     Service::WhatsApp,
@@ -30,6 +35,8 @@ const ORDRE_GROUPES: [Service; 12] = [
     Service::Bluesky,
     Service::LinkedIn,
     Service::IMessage,
+    Service::GroupMe,
+    Service::Mastodon,
     Service::GoogleMessages,
 ];
 
@@ -40,6 +47,9 @@ fn icone_sorte(c: &Conv) -> &'static str {
         "server" => "hash",
         "channel" | "broadcast" | "newsletter" => "volume-2",
         "subreddit" => "hash",
+        // IRC channels, Zulip topics, Matrix rooms, XMPP group chats (pont-irc/SALONS.md).
+        "irc_channel" | "topic" | "room" => "hash",
+        "muc" => "users",
         _ if c.announce => "megaphone",
         _ => "users",
     }
@@ -153,6 +163,10 @@ impl Jasette {
             }
         }
         if espaces.is_empty() {
+            // Nothing yet: « Découvrir » for the services with a directory.
+            if let Some(r) = self.rangee_decouvrir(cx) {
+                col = col.child(r);
+            }
             let texte = if self.filtre.is_empty() && !self.non_lus_seulement {
                 tr(
                     "Aucun groupe. Les serveurs Discord, les canaux et supergroupes Telegram, les communautés WhatsApp et les canaux de diffusion apparaîtront ici.",
@@ -210,12 +224,23 @@ impl Jasette {
                             .child(svc.nom()),
                     )
                     .when(non_lus > 0, |d| d.child(compteur(non_lus.to_string(), th().accent)))
-                    .children(self.bouton_tout_lu(format!("lu-{cle}"), svc.nom().to_string(), a_marquer, cx)),
+                    .children(self.bouton_tout_lu(format!("lu-{cle}"), svc.nom().to_string(), a_marquer, cx))
+                    // « Découvrir » (pont-irc/SALONS.md): the directory sheet.
+                    .when(svc.annuaire() && self.meta(svc).connecte(), |d| d.child(self.bouton_decouvrir(svc, false, cx))),
             );
             if replie {
                 continue;
             }
             col = self.espaces_service(col, &miens, cx);
+        }
+        // Services with a directory but no channel yet: their « Découvrir ».
+        let sans: Vec<Service> = self.services_annuaire().into_iter().filter(|s| !espaces.iter().any(|c| service_de(&c.id) == *s)).collect();
+        if !sans.is_empty() {
+            let mut r = div().flex().flex_row().flex_wrap().gap(px(4.)).px(px(6.)).pt(px(10.));
+            for svc in sans {
+                r = r.child(self.bouton_decouvrir(svc, true, cx));
+            }
+            col = col.child(r);
         }
         col
     }
@@ -391,7 +416,9 @@ impl Jasette {
         // The channels, without the parent conversation (a community) itself.
         let n = salons.iter().filter(|c| c.id != cle).count().max(1);
         let enfants: Vec<&&Conv> = salons.iter().filter(|c| c.id != cle).collect();
-        let (un, plusieurs) = if enfants.iter().any(|c| matches!(c.kind.as_str(), "server" | "subreddit")) {
+        let (un, plusieurs) = if !enfants.is_empty() && enfants.iter().all(|c| c.kind == "topic") {
+            (tr("sujet", "topic"), tr("sujets", "topics"))
+        } else if enfants.iter().any(|c| matches!(c.kind.as_str(), "server" | "subreddit" | "irc_channel" | "room" | "muc")) {
             (tr("salon", "channel"), tr("salons", "channels"))
         } else if !enfants.is_empty() && enfants.iter().all(|c| matches!(c.kind.as_str(), "channel" | "broadcast" | "newsletter")) {
             (tr("canal", "channel"), tr("canaux", "channels"))
@@ -487,7 +514,9 @@ impl Jasette {
                         .text_color(th().texte_fort)
                         .child(texte_emoji(nom.clone(), th().texte_fort, Some(FontWeight::BOLD))),
                 )
-                .children(self.bouton_tout_lu("lu-parent".into(), nom, a_marquer, cx)),
+                .children(self.bouton_tout_lu("lu-parent".into(), nom, a_marquer, cx))
+                // Zulip: a stream's « Quitter » (unsubscribe, src/ouverts.rs).
+                .children(self.bouton_quitter_parent(cle, cx)),
         );
         let mut section: Option<String> = None;
         for conv in salons {
@@ -508,7 +537,11 @@ impl Jasette {
             }
             // Channels (with categories) as compact « # nom » rows; the
             // other spaces with their photo and preview.
-            col = if conv.kind == "server" { col.child(self.ligne_salon(conv, cx)) } else { col.child(self.ligne_espace(conv, 12., cx)) };
+            col = if matches!(conv.kind.as_str(), "server" | "irc_channel" | "topic" | "muc") {
+                col.child(self.ligne_salon(conv, cx))
+            } else {
+                col.child(self.ligne_espace(conv, 12., cx))
+            };
         }
         col
     }
