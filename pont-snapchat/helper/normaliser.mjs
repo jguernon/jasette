@@ -67,10 +67,80 @@ export function millis(v) {
 
 const td = new TextDecoder("utf-8", { fatal: false });
 
+const tdStrict = new TextDecoder("utf-8", { fatal: true });
+
+/** Reads a protobuf varint at i; returns [value, next] or undefined. */
+function varint(b, i) {
+  let v = 0;
+  let mul = 1;
+  for (let n = 0; n < 10 && i < b.length; n++, i++) {
+    v += (b[i] & 0x7f) * mul;
+    mul *= 128;
+    if (!(b[i] & 0x80)) return [v, i + 1];
+  }
+  return undefined;
+}
+
+/**
+ * The strings inside a protobuf message, depth first, or undefined when the
+ * bytes are not a well-formed message (all of them consumed). Snap wraps some
+ * texts (My AI, replies) in a message: the raw bytes then start with field
+ * tags and lengths (« \n_\n] ») before the words.
+ */
+function protoStrings(b, depth = 0) {
+  if (depth > 6 || !b.length) return undefined;
+  const out = [];
+  let i = 0;
+  while (i < b.length) {
+    const t = varint(b, i);
+    if (!t || t[0] === 0) return undefined;
+    const [tag, j] = t;
+    const field = Math.floor(tag / 8);
+    const wire = tag & 7;
+    if (field === 0) return undefined;
+    if (wire === 0) {
+      const v = varint(b, j);
+      if (!v) return undefined;
+      i = v[1];
+    } else if (wire === 1) {
+      i = j + 8;
+    } else if (wire === 5) {
+      i = j + 4;
+    } else if (wire === 2) {
+      const l = varint(b, j);
+      if (!l) return undefined;
+      const [len, k] = l;
+      if (k + len > b.length) return undefined;
+      const sub = b.subarray(k, k + len);
+      const inner = protoStrings(sub, depth + 1);
+      if (inner && inner.length) out.push(...inner);
+      else {
+        try {
+          const s = tdStrict.decode(sub);
+          // eslint-disable-next-line no-control-regex
+          if (s.trim() && !/[\u0000-\u0008\u000e-\u001f]/.test(s)) out.push(s);
+        } catch {
+          /* bytes, not text */
+        }
+      }
+      i = k + len;
+    } else {
+      return undefined;
+    }
+  }
+  return i === b.length ? out : undefined;
+}
+
 /** The visible text: UTF-8 for text DMs; media get a neutral marker. */
 export function textOf(msg) {
   if (msg.contentType === CONTENT_TEXT || msg.contentType === undefined) {
-    const t = td.decode(msg.content ?? new Uint8Array());
+    const bytes = msg.content ?? new Uint8Array();
+    // A text wrapped in a protobuf message (field 1 = 0x0a, length-delimited).
+    if (bytes.length > 2 && bytes[0] === 0x0a) {
+      const parts = protoStrings(bytes);
+      if (parts && parts.length) return parts.reduce((a, b) => (b.length > a.length ? b : a));
+    }
+    const t = td.decode(bytes);
     // A protobuf-framed body would show control characters: keep printable runs.
     // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u0008\u000e-\u001f]/.test(t)) {
