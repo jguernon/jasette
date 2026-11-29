@@ -922,7 +922,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                     PucesServices(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles }) { choix = choix.avecFiltre(it) }
                 }
                 if (choix.groupeOffert || choix.groupe) item(key = "groupe") {
-                    LigneCreerGroupe(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles }) {
+                    LigneCreerGroupe(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles && it.accepte("create_group") }) {
                         choix = choix.basculerGroupe()
                         if (!choix.groupe) nomGroupe = ""
                     }
