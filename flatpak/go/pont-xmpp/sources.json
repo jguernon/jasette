@@ -1,0 +1,105 @@
+[
+    {
+        "dest": "pont-xmpp/vendor",
+        "path": "go/pont-xmpp/modules.txt",
+        "type": "file"
+    },
+    {
+        "dest": "pont-xmpp/vendor/github.com/rs/zerolog",
+        "sha256": "91ae94de887e861afc3c9aff30a0ec3b7563c1d330fe2f619dd16b1b51684d2f",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/rs/zerolog/@v/v1.35.1.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/mellium.im/sasl",
+        "sha256": "cb2f1c97b19f0dd7ee554d168cb982a5a1d117e4f2e8f63c075bb94dd2a2586f",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/mellium.im/sasl/@v/v0.3.2.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/mellium.im/xmlstream",
+        "sha256": "8be6fef9570756ea72eb003e660c3a3370aac9b708f662f22024e67047632a80",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/mellium.im/xmlstream/@v/v0.15.4.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/mellium.im/xmpp",
+        "sha256": "a9a9b37175e474314482100baa154d20b45c9e1235847dccc0293bc491e29162",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/mellium.im/xmpp/@v/v0.23.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/github.com/mattn/go-colorable",
+        "sha256": "5e0e7925a070bb5bd11b4097e1a7b608167f0217ee83901b44c135f6e5e85c78",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/github.com/mattn/go-isatty",
+        "sha256": "f2d5f89ca451577e17464b9bb596dc0d0ecececb5eaa63622c41b57cd0b7b8cc",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/mattn/go-isatty/@v/v0.0.20.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/crypto",
+        "sha256": "837297a50ca77a6a18ea2f2936bfe31aaf2ad36d5bcd8c545709da3b6c600fd2",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.48.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/mod",
+        "sha256": "a5a4c8a9f6700712216df6bc4bc45544494736b5383aebb784fdb2dd0f41f36b",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/mod/@v/v0.33.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/net",
+        "sha256": "6220d72153daf7606758a35790cbf0d15fd1c0bad584ec526bee32e7a463d3e9",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.50.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/sync",
+        "sha256": "25211fe2cffd8020bb405b9adb7a90f5e06760f2818b8fb2e74aaaa21a66ed9e",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/sync/@v/v0.19.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/sys",
+        "sha256": "c48084c62177045c1091e3cab99aa03ebb003027435ca8bd36bb851340480a40",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.41.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/text",
+        "sha256": "67a6cab352a4f313d56671618dfff2f82d908a17151dc4ca9b7fbbfd40828134",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/text/@v/v0.34.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/golang.org/x/tools",
+        "sha256": "a5671646b2ff8ba9c6cf610a1802842ea597773280fcfdad151091260e8511d7",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/tools/@v/v0.42.0.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/mellium.im/reader",
+        "sha256": "d51ca32e84638fe2a7b05d7fd4b61db0d77b0011fba2b5bd697acb55626eb6e4",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/mellium.im/reader/@v/v0.1.0.zip"
+    }
+]
