@@ -243,11 +243,20 @@ pub enum Installation {
     /// Inside a Flatpak sandbox: the Flatpak repo delivers updates, Jasette never
     /// checks, downloads or installs one itself.
     Flatpak,
+    /// Inside a snap (strict confinement): the Snap Store delivers updates,
+    /// Jasette never checks, downloads or installs one itself.
+    Snap,
 }
 
 /// Running inside a Flatpak sandbox (FLATPAK_ID, or /.flatpak-info)?
 pub fn dans_flatpak() -> bool {
     std::env::var_os("FLATPAK_ID").is_some_and(|v| !v.is_empty()) || Path::new("/.flatpak-info").exists()
+}
+
+/// Running inside a snap? snapd sets SNAP (the mounted snap) and SNAP_NAME.
+pub fn dans_snap() -> bool {
+    let present = |v: &str| std::env::var_os(v).is_some_and(|v| !v.is_empty());
+    present("SNAP") && present("SNAP_NAME")
 }
 
 /// The executable's path, read only once (at startup): after a
@@ -315,6 +324,9 @@ pub fn detecter() -> Installation {
     if dans_flatpak() {
         return Installation::Flatpak;
     }
+    if dans_snap() {
+        return Installation::Snap;
+    }
     if essai("JASETTE_MAJ_INSTALL").as_deref() == Some("deb") {
         return Installation::Deb;
     }
@@ -353,9 +365,12 @@ fn agent() -> ureq::Agent {
 
 /// Reads version-linux.json: the version and its text (kept in etat.json).
 pub fn chercher() -> Result<(VersionDispo, String), String> {
-    // Flatpak: updates come from the Flatpak repo only (never even a check).
+    // Flatpak, snap: updates come from their store only (never even a check).
     if dans_flatpak() {
         return Err("Flatpak".into());
+    }
+    if dans_snap() {
+        return Err("Snap".into());
     }
     let local = local_permis();
     let adresse = adresse_version();
@@ -402,6 +417,9 @@ pub fn sha256_fichier(p: &Path) -> Result<String, String> {
 pub fn telecharger(p: &Paquet, dest: &Path, recu: &AtomicU64) -> Result<(), String> {
     if dans_flatpak() {
         return Err("Flatpak".into());
+    }
+    if dans_snap() {
+        return Err("Snap".into());
     }
     if !adresse_sure(&p.url, local_permis()) {
         return Err("adresse refusée".into());

@@ -2903,6 +2903,13 @@ fn fichier_demarrage() -> Option<PathBuf> {
     // macOS: a LaunchAgent (~/Library/LaunchAgents).
     #[cfg(target_os = "macos")]
     return macos::fichier_demarrage();
+    // Snap: where snapd's session agent looks (see regler_demarrage_auto).
+    #[cfg(target_os = "linux")]
+    if dans_snap()
+        && let Some(d) = std::env::var_os("SNAP_USER_DATA").filter(|d| !d.is_empty())
+    {
+        return Some(PathBuf::from(d).join(".config/autostart/jasette.desktop"));
+    }
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
@@ -2948,6 +2955,24 @@ fn regler_demarrage_auto(actif: bool) -> Result<(), String> {
             }
         });
         return Ok(());
+    }
+    // Snap: snapd's session agent reads $SNAP_USER_DATA/.config/autostart/<the
+    // file named by « autostart: » in snapcraft.yaml> and starts the app with
+    // the Exec line's arguments; the executable's path changes with every
+    // revision, so the launcher names the command only.
+    #[cfg(target_os = "linux")]
+    if dans_snap() {
+        if !actif {
+            return match std::fs::remove_file(&fichier) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        if let Some(d) = fichier.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        let contenu = "[Desktop Entry]\nType=Application\nName=Jasette\nComment=Messagerie\nExec=jasette\nTerminal=false\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=5\n";
+        return std::fs::write(&fichier, contenu).map_err(|e| e.to_string());
     }
     if !actif {
         return match std::fs::remove_file(&fichier) {
@@ -3078,9 +3103,6 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     pont::jumeler(&adresse, &code, &nom_machine(), &v.empreinte)
 }
 
-/// The desktop id (Wayland app_id, X11 WM_CLASS, notifications'
-/// desktop-entry): « jasette » (jasette.desktop), or the Flatpak app id
-/// inside the sandbox (net.jasette.Jasette.desktop).
 /// Running inside the Flatpak sandbox? (Linux only.)
 fn dans_flatpak() -> bool {
     #[cfg(target_os = "linux")]
@@ -3089,8 +3111,36 @@ fn dans_flatpak() -> bool {
     false
 }
 
+/// Running inside a snap? (Linux only.)
+fn dans_snap() -> bool {
+    #[cfg(target_os = "linux")]
+    return maj::dans_snap();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// Inside a confined package (Flatpak or snap): no self-update, no server
+/// role, no icon switch (the icon comes from the package).
+fn paquet_confine() -> bool {
+    dans_flatpak() || dans_snap()
+}
+
+/// The desktop id (Wayland app_id, X11 WM_CLASS, notifications'
+/// desktop-entry): « jasette » (jasette.desktop), the Flatpak app id inside
+/// the sandbox (net.jasette.Jasette.desktop), or inside a snap the name snapd
+/// gives the installed desktop file, <snap>_<app> (jasette_jasette.desktop).
 fn id_bureau() -> String {
-    std::env::var("FLATPAK_ID").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "jasette".into())
+    if let Ok(id) = std::env::var("FLATPAK_ID")
+        && !id.is_empty()
+    {
+        return id;
+    }
+    if dans_snap()
+        && let Ok(nom) = std::env::var("SNAP_NAME")
+    {
+        return format!("{nom}_jasette");
+    }
+    "jasette".into()
 }
 
 /// Opens an address (https:, tel:) with the default application.
@@ -10900,8 +10950,8 @@ impl Jasette {
                                 }),
                         ),
                     )
-                    // Flatpak: the icon comes from the package (no switch).
-                    .when(!dans_flatpak(), |d| d.child(
+                    // Flatpak, snap: the icon comes from the package (no switch).
+                    .when(!paquet_confine(), |d| d.child(
                         div()
                             .pt(px(22.))
                             .pb(px(12.))
@@ -11705,7 +11755,7 @@ impl Jasette {
     fn serveur_vue(&self, cx: &mut Context<Self>) -> AnyElement {
         let mode = self.reglages.mode_serveur.as_str();
         let occupe = self.serveur_occupe;
-        let flatpak = dans_flatpak();
+        let confine = paquet_confine();
         // GPUI does not clip children to corners: hovering the
         // first row takes the group's top corners, the last one the bottom ones.
         let r = mesure(17., 12.);
@@ -11756,9 +11806,9 @@ impl Jasette {
                         }))
                     }),
                 )
-                // Flatpak: no server mode (a sandbox can't install the
+                // Flatpak, snap: no server mode (a sandbox can't install the
                 // systemd service); a note below points to the .deb.
-                .when(!flatpak, |g| g.child(separateur()).child(
+                .when(!confine, |g| g.child(separateur()).child(
                     choix(
                         "srv-serveur",
                         "server",
@@ -11792,16 +11842,19 @@ impl Jasette {
                     }),
                 ),
         );
-        if flatpak {
+        if confine {
+            let note = if dans_snap() {
+                "Pour faire de cette machine le serveur Jasette, il faut la version .deb (ou .tar.gz) : un snap ne peut pas installer le service. Cette version-ci peut se brancher à votre serveur."
+            } else {
+                "Pour faire de cette machine le serveur Jasette, il faut la version .deb (ou .tar.gz) : un Flatpak ne peut pas installer le service. Cette version-ci peut se brancher à votre serveur."
+            };
             carte = carte.child(
                 div()
                     .pt(px(12.))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .child(div().text_size(px(13.)).text_color(th().texte_pale).child(t(
-                        "Pour faire de cette machine le serveur Jasette, il faut la version .deb (ou .tar.gz) : un Flatpak ne peut pas installer le service. Cette version-ci peut se brancher à votre serveur.",
-                    )))
+                    .child(div().text_size(px(13.)).text_color(th().texte_pale).child(t(note)))
                     .child(
                         div()
                             .id("srv-deb")
@@ -13164,9 +13217,10 @@ impl EtatMaj {
         let _ = maj::chemin_exe();
         let memoire = maj::Memoire::charger(&dossier_maj());
         let installation = maj::detecter();
-        // Flatpak: the Flatpak repo delivers updates, nothing is ever offered here.
+        // Flatpak, snap: their store delivers updates, nothing is ever offered here.
+        let confine = matches!(installation, maj::Installation::Flatpak | maj::Installation::Snap);
         let disponible = maj::lire(&memoire.json, maj::local_permis())
-            .filter(|v| installation != maj::Installation::Flatpak && maj::plus_recente(Some(v), maj::code_installe()));
+            .filter(|v| !confine && maj::plus_recente(Some(v), maj::code_installe()));
         // Downloads already installed (or abandoned) don't stay.
         if disponible.is_none() {
             maj::nettoyer(&dossier_maj());
@@ -13191,16 +13245,16 @@ impl EtatMaj {
         self.installation == maj::Installation::Dev
     }
 
-    /// Inside Flatpak: the updater stays off (Flatpak updates the app).
-    fn flatpak(&self) -> bool {
-        self.installation == maj::Installation::Flatpak
+    /// Inside Flatpak or a snap: the updater stays off (their store updates the app).
+    fn confine(&self) -> bool {
+        matches!(self.installation, maj::Installation::Flatpak | maj::Installation::Snap)
     }
 
     /// The list's card: a newer version, not postponed
     /// (or an update in progress), never for a development build.
     fn carte_visible(&self) -> bool {
         let Some(d) = &self.disponible else { return false };
-        !self.dev() && !self.flatpak() && (d.code != self.memoire.ignoree || !matches!(self.phase, PhaseMaj::Repos | PhaseMaj::AJour))
+        !self.dev() && !self.confine() && (d.code != self.memoire.ignoree || !matches!(self.phase, PhaseMaj::Repos | PhaseMaj::AJour))
     }
 
     /// The package suited to this installation.
@@ -13218,7 +13272,7 @@ impl Jasette {
     /// At startup: at most one check every 6 hours, quiet,
     /// a few seconds after opening; never for a development build.
     fn maj_demarrage(&mut self, cx: &mut Context<Self>) {
-        if self.maj.dev() || self.maj.flatpak() || maintenant_ms() - self.maj.memoire.derniere_verif < maj::INTERVALLE_MS {
+        if self.maj.dev() || self.maj.confine() || maintenant_ms() - self.maj.memoire.derniere_verif < maj::INTERVALLE_MS {
             return;
         }
         cx.spawn(async move |this, cx| {
@@ -13230,7 +13284,7 @@ impl Jasette {
 
     /// Reads version-linux.json. `manuel`: the settings button (we report the result).
     fn maj_verifier(&mut self, manuel: bool, cx: &mut Context<Self>) {
-        if self.maj.occupe() || self.maj.flatpak() {
+        if self.maj.occupe() || self.maj.confine() {
             return;
         }
         if manuel {
@@ -13283,7 +13337,7 @@ impl Jasette {
     /// its SHA-256, then installs it (pkexec for the .deb, replacing the
     /// binaries for the archive).
     fn maj_installer(&mut self, cx: &mut Context<Self>) {
-        if self.maj.occupe() || self.maj.flatpak() {
+        if self.maj.occupe() || self.maj.confine() {
             return;
         }
         let Some(p) = self.maj.paquet() else {
@@ -13532,6 +13586,7 @@ impl Jasette {
             maj::Installation::Dev => t("cargo (développement)").to_string(),
             maj::Installation::Autre => t("autre").to_string(),
             maj::Installation::Flatpak => "Flatpak".to_string(),
+            maj::Installation::Snap => "Snap Store".to_string(),
         };
         let mut corps = div().flex().flex_col().gap(px(10.)).px(px(16.)).py(px(14.));
         if m.dev() {
@@ -13541,8 +13596,13 @@ impl Jasette {
         }
         let petit = |texte: String, couleur: Hsla| div().text_size(px(13.)).text_color(couleur).child(texte);
         match (&m.disponible, &m.phase) {
-            // Flatpak: a short note instead of the updater.
-            _ if m.flatpak() => corps = corps.child(petit(t("Mises à jour par Flatpak (GNOME Logiciels, Discover ou flatpak update).").into(), th().texte)),
+            // Flatpak, snap: a short note instead of the updater.
+            _ if m.installation == maj::Installation::Flatpak => {
+                corps = corps.child(petit(t("Mises à jour par Flatpak (GNOME Logiciels, Discover ou flatpak update).").into(), th().texte))
+            }
+            _ if m.installation == maj::Installation::Snap => {
+                corps = corps.child(petit(t("Mises à jour par le Snap Store (automatiques, ou snap refresh jasette).").into(), th().texte))
+            }
             (Some(d), _) if m.dev() => {
                 corps = corps.child(petit(
                     t("La version %s est publiée sur jonathanguernon.net/jasette.").replace("%s", &d.nom),
@@ -13555,7 +13615,7 @@ impl Jasette {
             (None, PhaseMaj::Erreur(e)) => corps = corps.child(petit(e.clone(), th().danger)),
             _ => {}
         }
-        if (m.disponible.is_none() || m.dev()) && !m.flatpak() {
+        if (m.disponible.is_none() || m.dev()) && !m.confine() {
             corps = corps.child(div().flex().flex_row().child(
                 bouton_texte("maj-chercher", t(if m.phase == PhaseMaj::Recherche { "Recherche…" } else { "Chercher une mise à jour" }), ACCENT)
                     .on_click(cx.listener(|this, _, _, cx| this.maj_verifier(true, cx))),
@@ -14144,6 +14204,9 @@ fn t(fr: &'static str) -> &'static str {
             "To make this machine the Jasette server, you need the .deb (or .tar.gz) version: a Flatpak can't install the service. This version can connect to your server."
         }
         "Télécharger le .deb : jasette.net/#telecharger" => "Download the .deb: jasette.net/#telecharger",
+        "Pour faire de cette machine le serveur Jasette, il faut la version .deb (ou .tar.gz) : un snap ne peut pas installer le service. Cette version-ci peut se brancher à votre serveur." => {
+            "To make this machine the Jasette server, you need the .deb (or .tar.gz) version: a snap can't install the service. This version can connect to your server."
+        }
         "Utiliser mon serveur Jasette" => "Use my Jasette server",
         "Tous les services passent par votre serveur : rien à connecter ici." => "All services go through your server: nothing to sign in to here.",
         "Un instant…" => "One moment…",
@@ -14500,6 +14563,7 @@ fn t(fr: &'static str) -> &'static str {
         }
         "Version de développement : mise à jour par git et cargo." => "Development build: update with git and cargo.",
         "Mises à jour par Flatpak (GNOME Logiciels, Discover ou flatpak update)." => "Updates come through Flatpak (GNOME Software, Discover or flatpak update).",
+        "Mises à jour par le Snap Store (automatiques, ou snap refresh jasette)." => "Updates come from the Snap Store (automatic, or snap refresh jasette).",
         "La version %s est publiée sur jonathanguernon.net/jasette." => {
             "Version %s is published on jonathanguernon.net/jasette."
         }
@@ -14612,8 +14676,8 @@ fn main() {
         });
         let reglages = Reglages::charger();
         ANGLAIS.store(reglages.langue == "en", std::sync::atomic::Ordering::Relaxed);
-        // Flatpak: the icon comes from the package, the switch is hidden.
-        ICONE_EST_BLANCHE.store(reglages.icone == "blanche" && !dans_flatpak(), Ordering::Relaxed);
+        // Flatpak, snap: the icon comes from the package, the switch is hidden.
+        ICONE_EST_BLANCHE.store(reglages.icone == "blanche" && !paquet_confine(), Ordering::Relaxed);
         appliquer_theme(Theme::depuis(&reglages.theme), &reglages.teinte, cx);
 
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
