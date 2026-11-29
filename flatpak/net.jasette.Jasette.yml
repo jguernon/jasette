@@ -99,9 +99,14 @@ modules:
         set -e
         for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
             pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky \
-            pont-discord:jasette-discord pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin; do
-          dossier="${paire%%:*}"; nom="${paire##*:}"
-          (cd "$dossier" && go build -ldflags "-s -w" -o "/app/lib/jasette/$nom" .)
+            pont-discord:jasette-discord pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin \
+            pont-slack:jasette-slack pont-groupme:jasette-groupme pont-irc:jasette-irc \
+            pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
+            pont-zulip:jasette-zulip; do
+          # dossier:nom[:tags]: Matrix needs the goolm tag (pure-Go olm, no libolm).
+          dossier="${paire%%:*}"; reste="${paire#*:}"; nom="${reste%%:*}"; tags=""
+          [ "$reste" = "$nom" ] || tags="${reste#*:}"
+          (cd "$dossier" && go build ${tags:+-tags "$tags"} -ldflags "-s -w" -o "/app/lib/jasette/$nom" .)
         done
       - cd pont-signal && CGO_LDFLAGS="-L/app/lib" go build -ldflags "-s -w" -o /app/lib/jasette/jasette-signal
         .
@@ -120,6 +125,13 @@ modules:
       - go/pont-discord/sources.json
       - go/pont-reddit/sources.json
       - go/pont-linkedin/sources.json
+      - go/pont-slack/sources.json
+      - go/pont-groupme/sources.json
+      - go/pont-irc/sources.json
+      - go/pont-matrix/sources.json
+      - go/pont-mastodon/sources.json
+      - go/pont-xmpp/sources.json
+      - go/pont-zulip/sources.json
 
   # The desktop app (Rust, GPUI), its login windows (Python, GTK 4 +
   # WebKitGTK 6 from the GNOME runtime), and the desktop integration.

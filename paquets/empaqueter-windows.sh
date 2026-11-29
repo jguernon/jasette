@@ -107,13 +107,17 @@ export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
-	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin; do
-	dossier="${paire%%:*}"; nom="${paire##*:}"
+	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
+	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
+	pont-zulip:jasette-zulip; do
+	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
+	IFS=: read -r dossier nom tags <<<"$paire"
 	echo "== $nom.exe"
-	(cd "$dossier" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$BIN/$nom.exe" .)
+	(cd "$dossier" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom.exe" .)
 done
 EXECUTABLES=(jasette jasette-connexion jasette-pont jasette-meta jasette-ig jasette-wa jasette-x jasette-telegram \
-	jasette-bluesky jasette-discord jasette-reddit jasette-linkedin)
+	jasette-bluesky jasette-discord jasette-reddit jasette-linkedin jasette-slack jasette-groupme jasette-irc \
+	jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip)
 
 # ---- 4. The portable zip ----
 echo "== .zip"
