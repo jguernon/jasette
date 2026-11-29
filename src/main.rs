@@ -12397,6 +12397,9 @@ impl Jasette {
                     .child(
                         div()
                             .flex_1()
+                            // min_w_0: a long status (Snapchat's stop text) wraps
+                            // instead of pushing the button off the row.
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .gap(px(2.))
@@ -14100,6 +14103,7 @@ fn boite_erreur(e: String) -> Div {
 fn bouton_texte(id: impl Into<gpui::ElementId>, texte: &'static str, couleur: u32) -> gpui::Stateful<Div> {
     div()
         .id(id)
+        .flex_none()
         .px(px(14.))
         .py(px(6.))
         .rounded(rayon(999.))
