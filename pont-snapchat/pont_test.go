@@ -1,0 +1,659 @@
+package main
+
+// Tests with a FAKE helper: this test binary re-executes itself as a tiny
+// JSON-lines helper (TestMain, FAKE_SNAPCHAT_HELPER=<scenario>). Nothing
+// reaches Snapchat; no Node needed.
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// ---- The fake helper (runs in a child process) ----
+
+func TestMain(m *testing.M) {
+	if sc := os.Getenv("FAKE_SNAPCHAT_HELPER"); sc != "" {
+		fakeHelper(sc)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fakeHelper(scenario string) {
+	w := bufio.NewWriter(os.Stdout)
+	var wmu sync.Mutex
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		wmu.Lock()
+		_, _ = w.Write(append(b, '\n'))
+		_ = w.Flush()
+		wmu.Unlock()
+	}
+	logf, _ := os.OpenFile(os.Getenv("FAKE_LOG"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	stopped := false
+	send(map[string]any{"ev": "hello", "version": 1, "fake": true})
+	msg := func(conv string, id int, t int64, text string, fromMe bool) {
+		send(map[string]any{"ev": "message", "item": map[string]any{
+			"conv": conv, "id": strconv.Itoa(id), "sender": "u-" + conv, "sender_name": "Ami " + conv,
+			"from_me": fromMe, "time": t, "text": text, "kind": "text",
+		}})
+	}
+	old := time.Now().Add(-48 * time.Hour).UnixMilli()
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		var req map[string]any
+		if json.Unmarshal(sc.Bytes(), &req) != nil {
+			continue
+		}
+		id := req["id"]
+		cmd, _ := req["cmd"].(string)
+		if logf != nil {
+			fmt.Fprintf(logf, "%d %s\n", time.Now().UnixNano(), cmd)
+		}
+		ok := func(res any) { send(map[string]any{"id": id, "ok": true, "result": res}) }
+		fail := func(code, m string) {
+			send(map[string]any{"id": id, "ok": false, "error": map[string]any{"code": code, "message": m}})
+		}
+		if stopped && cmd != "hello" && cmd != "shutdown" && cmd != "stop" {
+			fail("locked", "stopped")
+			continue
+		}
+		switch cmd {
+		case "hello", "stop", "read", "typing", "send_image":
+			if cmd == "stop" {
+				stopped = true
+			}
+			ok(map[string]any{})
+		case "shutdown":
+			ok(map[string]any{})
+			return
+		case "login", "start":
+			switch scenario {
+			case "auth_login":
+				fail("auth", "SSO refused (401)")
+				continue
+			case "locked_login":
+				fail("locked", "Access temporarily disabled")
+				continue
+			case "bundle":
+				fail("bundle_missing", "bundle missing")
+				continue
+			}
+			ok(map[string]any{"ok": true})
+			go func() {
+				time.Sleep(20 * time.Millisecond)
+				switch scenario {
+				case "dup", "ok", "locked_send":
+					msg("c1", 1, old, "salut", false)
+					msg("c1", 2, old+1000, "allô", true)
+					msg("c1", 1, old, "salut", false) // duplicate
+					msg("c2", 7, old+2000, "groupe", false)
+				case "many":
+					for c := 0; c < 25; c++ {
+						for i := 0; i < 40; i++ {
+							msg(fmt.Sprintf("conv%02d", c), c*1000+i, old+int64(c*100+i), "hist", false)
+						}
+					}
+				case "locked_event":
+					send(map[string]any{"ev": "error", "code": "locked", "message": "account locked"})
+				}
+			}()
+		case "conversations":
+			items := []map[string]any{
+				{"id": "c1", "group": false, "name": "Amie", "members": []map[string]any{{"id": "u-c1", "name": "Amie"}}},
+				{"id": "c2", "group": true, "name": "Bande", "members": []map[string]any{{"id": "a", "name": "A"}, {"id": "b", "name": "B"}}},
+			}
+			ok(map[string]any{"items": items})
+		case "send_text":
+			if scenario == "locked_send" {
+				fail("locked", "Your access is temporarily disabled")
+				continue
+			}
+			ok(map[string]any{"message_id": "m-" + strconv.FormatInt(time.Now().UnixNano(), 10)})
+			conv, _ := req["conv"].(string)
+			text, _ := req["text"].(string)
+			go func() {
+				time.Sleep(10 * time.Millisecond)
+				msg(conv, int(time.Now().UnixNano()%1e9), time.Now().UnixMilli(), text, true)
+			}()
+		default:
+			fail("unsupported", cmd)
+		}
+	}
+}
+
+// ---- Harness ----
+
+type recorder struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+	evs []map[string]any
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.buf.Write(b)
+	for {
+		line, err := r.buf.ReadBytes('\n')
+		if err != nil {
+			r.buf.Write(line)
+			break
+		}
+		var m map[string]any
+		if json.Unmarshal(line, &m) == nil {
+			r.evs = append(r.evs, m)
+		}
+	}
+	return len(b), nil
+}
+
+func (r *recorder) all() []map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]map[string]any(nil), r.evs...)
+}
+
+func (r *recorder) find(pred func(map[string]any) bool) map[string]any {
+	for _, e := range r.all() {
+		if pred(e) {
+			return e
+		}
+	}
+	return nil
+}
+
+func (r *recorder) wait(t *testing.T, what string, pred func(map[string]any) bool) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if e := r.find(pred); e != nil {
+			return e
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("pas reçu : %s ; événements : %v", what, r.all())
+	return nil
+}
+
+func isState(s string) func(map[string]any) bool {
+	return func(e map[string]any) bool { return e["ev"] == "state" && e["state"] == s }
+}
+
+type banc struct {
+	p       *Pont
+	rec     *recorder
+	dir     string
+	log     string
+	lances  int
+	lanceMu sync.Mutex
+}
+
+var outLock sync.Mutex // the tests share the global output
+
+func nouveauBanc(t *testing.T, scenario string) *banc {
+	t.Helper()
+	outLock.Lock()
+	t.Cleanup(outLock.Unlock)
+	rec := &recorder{}
+	outMu.Lock()
+	out = json.NewEncoder(rec)
+	outMu.Unlock()
+	gapAPI = 30 * time.Millisecond
+	pauseHistorique = 50 * time.Millisecond
+	dir := t.TempDir()
+	b := &banc{rec: rec, dir: dir, log: filepath.Join(dir, "fake.log")}
+	b.p = b.pont(scenario)
+	t.Cleanup(func() { b.p.shutdown() })
+	return b
+}
+
+func (b *banc) pont(scenario string) *Pont {
+	p := newPont(context.Background(), b.dir)
+	p.lancer = func(ctx context.Context, store string) (helperConn, error) {
+		b.lanceMu.Lock()
+		b.lances++
+		b.lanceMu.Unlock()
+		// snapcap.json stands for the helper's cookie store.
+		_ = os.WriteFile(store, []byte("{}"), 0o600)
+		c := exec.Command(os.Args[0], "-test.run=^$")
+		c.Env = append(os.Environ(), "FAKE_SNAPCHAT_HELPER="+scenario, "FAKE_LOG="+b.log)
+		in, _ := c.StdinPipe()
+		o, _ := c.StdoutPipe()
+		c.Stderr = os.Stderr
+		if err := c.Start(); err != nil {
+			return nil, err
+		}
+		return newLineHelper(o, in, func() error { _ = c.Wait(); return nil }), nil
+	}
+	return p
+}
+
+func (b *banc) nbLances() int {
+	b.lanceMu.Lock()
+	defer b.lanceMu.Unlock()
+	return b.lances
+}
+
+// fakeCalls: the commands the fake helper received, with their time.
+func (b *banc) fakeCalls() (cmds []string, at []time.Time) {
+	data, _ := os.ReadFile(b.log)
+	for _, l := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			continue
+		}
+		n, _ := strconv.ParseInt(f[0], 10, 64)
+		cmds = append(cmds, f[1])
+		at = append(at, time.Unix(0, n))
+	}
+	return
+}
+
+func (b *banc) count(cmd string) int {
+	cmds, _ := b.fakeCalls()
+	n := 0
+	for _, c := range cmds {
+		if c == cmd {
+			n++
+		}
+	}
+	return n
+}
+
+const testUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+
+func goodLogin() Cmd {
+	return Cmd{Cmd: "login", AccepteRisque: true, Cookies: map[string]string{
+		"__Host-sc-a-auth-session": "secret", "sc-a-nonce": "n", "jasette_user_agent": testUA,
+	}}
+}
+
+// ---- Tests ----
+
+func TestRisqueNonAccepteRefuse(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	cmd := goodLogin()
+	cmd.AccepteRisque = false
+	b.p.login(cmd)
+	b.rec.wait(t, "erreur login", func(e map[string]any) bool { return e["ev"] == "error" && e["where"] == "login" })
+	b.rec.wait(t, "unpaired", isState("unpaired"))
+	if b.nbLances() != 0 {
+		t.Fatal("le module a été lancé sans accepte_risque")
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "session.json")); err == nil {
+		t.Fatal("session.json écrit sans accepte_risque")
+	}
+}
+
+func TestSessionSansRisqueNeDemarrePas(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	_ = writeJSON(filepath.Join(b.dir, "session.json"), sessionFile{UserAgent: testUA})
+	_ = os.WriteFile(filepath.Join(b.dir, "snapcap.json"), []byte("{}"), 0o600)
+	b.p.start()
+	b.rec.wait(t, "unpaired", isState("unpaired"))
+	if b.nbLances() != 0 {
+		t.Fatal("démarrage sans risque accepté")
+	}
+}
+
+func TestCookieEtUserAgentRequis(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	cmd := goodLogin()
+	delete(cmd.Cookies, "__Host-sc-a-auth-session")
+	b.p.login(cmd)
+	cmd = goodLogin()
+	delete(cmd.Cookies, "jasette_user_agent")
+	b.p.login(cmd)
+	cmd = goodLogin()
+	if n := len(b.rec.all()); n < 2 {
+		t.Fatalf("attendu deux refus, eu %v", b.rec.all())
+	}
+	if b.nbLances() != 0 {
+		t.Fatal("module lancé sans cookie ou sans user agent")
+	}
+}
+
+func TestLoginBackfillEtDedupe(t *testing.T) {
+	b := nouveauBanc(t, "dup")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "paired", func(e map[string]any) bool { return e["ev"] == "paired" })
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "liste", func(e map[string]any) bool { return e["ev"] == "conversations" })
+	b.rec.wait(t, "c2", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "message" && it["conv"] == "c2"
+	})
+	n := 0
+	for _, e := range b.rec.all() {
+		if it, _ := e["item"].(map[string]any); e["ev"] == "message" && it["conv"] == "c1" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("doublon non filtré : %d messages pour c1", n)
+	}
+	var sf sessionFile
+	if err := readJSON(filepath.Join(b.dir, "session.json"), &sf); err != nil || !sf.BackfillFait || !sf.AccepteRisque || sf.UserAgent != testUA {
+		t.Fatalf("session.json : %+v %v", sf, err)
+	}
+	data, _ := os.ReadFile(filepath.Join(b.dir, "session.json"))
+	if strings.Contains(string(data), "secret") {
+		t.Fatal("cookie écrit dans session.json")
+	}
+	if b.count("conversations") != 1 {
+		t.Fatalf("liste demandée %d fois", b.count("conversations"))
+	}
+	// A second list request soon after: served from the cache, no call.
+	b.p.listConversations(Cmd{Cmd: "conversations"})
+	if b.count("conversations") != 1 {
+		t.Fatal("la liste est relue trop souvent")
+	}
+	// History: cached only, never asked to Snap.
+	b.p.messages(Cmd{Cmd: "messages", Conv: "c1"})
+	e := b.rec.wait(t, "messages", func(e map[string]any) bool { return e["ev"] == "messages" })
+	if items, _ := e["items"].([]any); len(items) != 2 || e["more"] != false {
+		t.Fatalf("messages : %v", e)
+	}
+	if b.count("messages") != 0 {
+		t.Fatal("historique demandé au module")
+	}
+}
+
+func TestBackfillLimite(t *testing.T) {
+	b := nouveauBanc(t, "many")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	time.Sleep(400 * time.Millisecond)
+	b.p.mu.Lock()
+	defer b.p.mu.Unlock()
+	avec := 0
+	for id, l := range b.p.msgs {
+		if len(l) > backfillMsgs {
+			t.Fatalf("%s : %d messages gardés (max %d)", id, len(l), backfillMsgs)
+		}
+		if len(l) > 0 {
+			avec++
+		}
+	}
+	if avec > backfillConvs {
+		t.Fatalf("%d conversations avec historique (max %d)", avec, backfillConvs)
+	}
+	// What reached the client: never more than 30 per conversation either.
+	par := map[string]int{}
+	for _, e := range b.rec.all() {
+		if it, _ := e["item"].(map[string]any); e["ev"] == "message" {
+			par[it["conv"].(string)]++
+		}
+	}
+	for c, n := range par {
+		if n > backfillMsgs {
+			t.Fatalf("%s : %d messages envoyés au client", c, n)
+		}
+	}
+}
+
+func TestRythme(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	gapAPI = 120 * time.Millisecond
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "liste", func(e map[string]any) bool { return e["ev"] == "conversations" })
+	var wg sync.WaitGroup
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			b.p.send(Cmd{Cmd: "send", Conv: "c1", Text: fmt.Sprintf("m%d", i), TmpID: fmt.Sprintf("t%d", i)})
+		}(i)
+	}
+	wg.Wait()
+	cmds, at := b.fakeCalls()
+	var prev time.Time
+	for i, c := range cmds {
+		if c == "hello" || c == "stop" || c == "shutdown" {
+			continue
+		}
+		if !prev.IsZero() && at[i].Sub(prev) < gapAPI-5*time.Millisecond {
+			t.Fatalf("%s à %v du précédent (min %v) : %v", c, at[i].Sub(prev), gapAPI, cmds)
+		}
+		prev = at[i]
+	}
+	if b.count("send_text") != 3 {
+		t.Fatalf("envois : %v", cmds)
+	}
+	// The echo carries the tmp_id back.
+	b.rec.wait(t, "écho", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "message" && it["tmp_id"] == "t0"
+	})
+}
+
+func TestVerrouillageArreteTout(t *testing.T) {
+	b := nouveauBanc(t, "locked_send")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.p.send(Cmd{Cmd: "send", Conv: "c1", Text: "yo", TmpID: "t"})
+	e := b.rec.wait(t, "locked", isState("locked"))
+	if txt, _ := e["text"].(string); !strings.Contains(txt, "ne réessaiera pas") || !strings.Contains(txt, "will not retry") {
+		t.Fatalf("texte non bilingue : %q", txt)
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "arret.json")); err != nil {
+		t.Fatal("arret.json absent")
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "snapcap.json")); err == nil {
+		t.Fatal("le magasin de cookies est resté")
+	}
+	if b.count("stop") != 1 {
+		t.Fatal("le module n'a pas reçu stop")
+	}
+	// Nothing reaches the helper any more.
+	avant := b.count("send_text")
+	b.p.send(Cmd{Cmd: "send", Conv: "c1", Text: "encore", TmpID: "t2"})
+	b.p.markRead(Cmd{Cmd: "read", Conv: "c1"})
+	time.Sleep(100 * time.Millisecond)
+	if b.count("send_text") != avant || b.count("read") != 0 {
+		t.Fatal("appel après verrouillage")
+	}
+	// The next launch does not log in again by itself.
+	b.p.shutdown()
+	lances := b.nbLances()
+	p2 := b.pont("ok")
+	b.p = p2
+	p2.start()
+	time.Sleep(50 * time.Millisecond)
+	if b.nbLances() != lances {
+		t.Fatal("relancé tout seul après un verrouillage")
+	}
+	n := 0
+	for _, e := range b.rec.all() {
+		if isState("locked")(e) {
+			n++
+		}
+	}
+	if n < 2 {
+		t.Fatal("état locked non rappelé au démarrage")
+	}
+	// Only an explicit new login (with the risk accepted) lifts it.
+	p2.login(goodLogin())
+	time.Sleep(100 * time.Millisecond)
+	if b.nbLances() != lances+1 {
+		t.Fatal("la nouvelle connexion explicite n'a pas relancé")
+	}
+}
+
+func TestAuthRefuseeJamaisRetentee(t *testing.T) {
+	b := nouveauBanc(t, "auth_login")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "relogin_required", isState("relogin_required"))
+	time.Sleep(200 * time.Millisecond)
+	if n := b.count("login") + b.count("start"); n != 1 {
+		t.Fatalf("%d tentatives de connexion", n)
+	}
+	if b.nbLances() != 1 {
+		t.Fatal("module relancé")
+	}
+	var a arret
+	if readJSON(filepath.Join(b.dir, "arret.json"), &a) != nil || a.Etat != "relogin_required" {
+		t.Fatalf("arret.json : %+v", a)
+	}
+}
+
+func TestVerrouillageAuLogin(t *testing.T) {
+	b := nouveauBanc(t, "locked_login")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "locked", isState("locked"))
+}
+
+func TestEvenementVerrouillage(t *testing.T) {
+	b := nouveauBanc(t, "locked_event")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "locked", isState("locked"))
+	b.p.mu.Lock()
+	h := b.p.h
+	b.p.mu.Unlock()
+	if h != nil {
+		t.Fatal("module toujours actif")
+	}
+}
+
+func TestBundleManquant(t *testing.T) {
+	b := nouveauBanc(t, "bundle")
+	b.p.login(goodLogin())
+	e := b.rec.wait(t, "unavailable", isState("unavailable"))
+	if e["reason"] != "bundle_missing" {
+		t.Fatalf("raison : %v", e)
+	}
+}
+
+func TestLuEtEcritSeulementALaDemande(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "liste", func(e map[string]any) bool { return e["ev"] == "conversations" })
+	// A live incoming message makes c1 unread.
+	b.p.mu.Lock()
+	gen := b.p.gen
+	b.p.mu.Unlock()
+	b.p.recu(gen, helperMsg{Conv: "c1", ID: "live1", Time: time.Now().UnixMilli(), Text: "coucou", Kind: "text"})
+	b.p.markRead(Cmd{Cmd: "read", Conv: "c1", Auto: true})
+	b.p.typing(Cmd{Cmd: "typing", Conv: "c1", On: false})
+	b.p.typing(Cmd{Cmd: "typing", Conv: "c1", On: true, Auto: true})
+	if b.count("read") != 0 || b.count("typing") != 0 {
+		t.Fatal("lu/écrit envoyé sans geste de l'utilisateur")
+	}
+	b.p.markRead(Cmd{Cmd: "read", Conv: "c1"})
+	b.p.markRead(Cmd{Cmd: "read", Conv: "c1"}) // already read: nothing
+	b.p.typing(Cmd{Cmd: "typing", Conv: "c1", On: true})
+	b.p.typing(Cmd{Cmd: "typing", Conv: "c1", On: true}) // < 5 s: nothing
+	if b.count("read") != 1 || b.count("typing") != 1 {
+		t.Fatalf("read=%d typing=%d", b.count("read"), b.count("typing"))
+	}
+}
+
+func TestNodeManquant(t *testing.T) {
+	t.Setenv("JASETTE_NODE", filepath.Join(t.TempDir(), "pas-de-node"))
+	if _, err := findNode(); !errors.Is(err, errNode) {
+		t.Fatalf("findNode : %v", err)
+	}
+	b := nouveauBanc(t, "ok")
+	b.p.lancer = func(ctx context.Context, store string) (helperConn, error) { return nil, errNode }
+	b.p.login(goodLogin())
+	e := b.rec.wait(t, "unavailable", isState("unavailable"))
+	if e["reason"] != "node_missing" || !strings.Contains(e["text"].(string), "Node.js manquant") || !strings.Contains(e["text"].(string), "missing") {
+		t.Fatalf("état : %v", e)
+	}
+	if !nodeAssezRecent("v22.22.0") || nodeAssezRecent("v20.11.1") || nodeAssezRecent("x") {
+		t.Fatal("nodeAssezRecent")
+	}
+}
+
+func TestUneSeuleInstance(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".verrou")
+	rel, err := lockFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lockFile(path); err == nil {
+		t.Fatal("deux verrous sur le même compte")
+	}
+	rel()
+	rel2, err := lockFile(path)
+	if err != nil {
+		t.Fatal("verrou non relâché")
+	}
+	rel2()
+
+	b := nouveauBanc(t, "ok")
+	b.p.prendreVerrou = func(string) (func(), error) { return nil, errors.New("pris") }
+	b.p.login(goodLogin())
+	e := b.rec.wait(t, "unavailable", isState("unavailable"))
+	if e["reason"] != "instance" || b.nbLances() != 0 {
+		t.Fatalf("état : %v", e)
+	}
+}
+
+func TestCookiesValides(t *testing.T) {
+	l, ua := cookiesValides(map[string]string{
+		"__Host-sc-a-auth-session": "a",
+		"sc-a-nonce":               "b",
+		"vide":                     "",
+		"jasette_user_agent":       testUA,
+		"jasette_cookie_hosts":     `{"sc-a-nonce":"web.snapchat.com","__Host-sc-a-auth-session":"evil.example.com"}`,
+	})
+	if ua != testUA || len(l) != 2 {
+		t.Fatalf("%v %q", l, ua)
+	}
+	hosts := map[string]string{}
+	for _, c := range l {
+		hosts[c["name"].(string)] = c["host"].(string)
+	}
+	if hosts["__Host-sc-a-auth-session"] != "accounts.snapchat.com" || hosts["sc-a-nonce"] != "web.snapchat.com" {
+		t.Fatalf("hôtes : %v", hosts)
+	}
+	if _, ua := cookiesValides(map[string]string{"jasette_user_agent": "curl/8"}); ua != "" {
+		t.Fatal("user agent non navigateur accepté")
+	}
+}
+
+func TestDedupeBorne(t *testing.T) {
+	d := newDedupe()
+	if !d.add("c", "1") || d.add("c", "1") || !d.add("c2", "1") {
+		t.Fatal("dedupe")
+	}
+	for i := 0; i < dedupeMax+10; i++ {
+		d.add("x", strconv.Itoa(i))
+	}
+	if len(d.seen) > dedupeMax || len(d.order) > dedupeMax {
+		t.Fatal("dedupe non borné")
+	}
+}
+
+func TestCommandesRefusees(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	for _, c := range []string{"react", "send_snap", "stories", "login_password", "create_group"} {
+		b.p.dispatch(Cmd{Cmd: c})
+	}
+	time.Sleep(20 * time.Millisecond)
+	n := 0
+	for _, e := range b.rec.all() {
+		if e["ev"] == "error" {
+			n++
+		}
+	}
+	if n != 5 || b.nbLances() != 0 {
+		t.Fatalf("refus : %d", n)
+	}
+}

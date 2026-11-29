@@ -1,0 +1,392 @@
+#!/usr/bin/env node
+// Jasette — EXPERIMENTAL Snapchat helper.
+//
+// A small Node program that jasette-snapchat (Go) launches and supervises.
+// It drives snapcap-native (MIT, https://github.com/codingbutter/snapcap-native,
+// pinned commit in package.json), which runs Snap's own web bundle and WASM
+// (Fidelius E2EE, kameleon attestation) inside a Node vm + happy-dom.
+//
+// Usage: node index.mjs --store <file> [--fake]
+//   --store  the snapcap DataStore file (cookies + Snap's sandbox storage),
+//            kept by the bridge in <data>/snapchat/ (0600, umask 077 here)
+//   --fake   offline fake client (faux.mjs): no network at all
+//
+// Protocol: JSON lines on stdin/stdout, see protocole.mjs. Logs on stderr.
+//
+// Safety (also enforced by the Go bridge):
+//   - cookie only: snapcap is given credentials WITHOUT any identifier, so
+//     its password fallback throws before any request; a refused cookie
+//     becomes an "auth" error, never a password login;
+//   - one client per process, created once; no automatic re-login;
+//   - every snapchat.com request spaced by at least 1.5 s (snapcap throttle);
+//   - no stories, no snaps, no friend actions; presence set to "Away".
+
+import { createInterface } from "node:readline";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  HelperError,
+  PROTOCOL_VERSION,
+  REFUSED,
+  classify,
+  makeWriter,
+  parseRequest,
+  unsupported,
+} from "./protocole.mjs";
+import { guessSelf, normaliseConversation, normaliseMessage } from "./normaliser.mjs";
+
+process.umask(0o077);
+
+const ICI = dirname(fileURLToPath(import.meta.url));
+const SNAPCAP = join(ICI, "vendor", "snapcap-native");
+const args = process.argv.slice(2);
+const FAKE = args.includes("--fake");
+const storeIdx = args.indexOf("--store");
+const STORE = storeIdx >= 0 ? args[storeIdx + 1] : undefined;
+
+const write = makeWriter(process.stdout);
+const log = (...a) => process.stderr.write(`[snapchat-helper] ${a.join(" ")}\n`);
+const event = (ev, fields = {}) => write({ ev, ...fields });
+
+// Lower bound between two snapchat.com requests inside snapcap (the Go bridge
+// also spaces its own commands). Snap's recommended rules come on top.
+const GAP_MS = 1500;
+const MAX_TEXT = 4000;
+const MAX_IMAGE = 15 * 1024 * 1024;
+const KEEP_PER_CONV = 200;
+
+// snapcap's `authenticate()` insists on a credentials object; this one has
+// no identifier, so `activeIdentifier()` throws before the password login
+// can send anything. Frozen: nothing can add a password later.
+const NO_PASSWORD = Object.freeze({ password: "" });
+
+let sdk; // the snapcap module (or the fake)
+let client; // the one SnapcapClient of this process
+let opening; // a login in progress
+let stopped = false; // after auth/locked: refuse everything
+let unsub;
+let selfId; // our Snap user id, learned from our own messages or the list
+const names = new Map(); // userId → display name
+const history = new Map(); // conv → [{...item}] oldest → newest
+const seen = new Set(); // conv|id
+
+function snapBundleReady() {
+  const media = join(SNAPCAP, "vendor", "snap-bundle", "static.snapchat.com/accounts/_next/static/media");
+  const chat = join(SNAPCAP, "vendor", "snap-bundle", "cf-st.sc-cdn.net/dw");
+  try {
+    if (!readdirSync(media).some((f) => f.startsWith("kameleon.") && f.endsWith(".wasm"))) return false;
+    return readdirSync(chat).some((f) => f.endsWith(".js") && statSync(join(chat, f)).size > 100_000);
+  } catch {
+    return false;
+  }
+}
+
+async function loadSdk() {
+  if (sdk) return sdk;
+  if (FAKE) {
+    const { FakeSnapcapClient } = await import("./faux.mjs");
+    const mem = new Map();
+    sdk = {
+      SnapcapClient: FakeSnapcapClient,
+      FileDataStore: class {
+        getSync(k) { return mem.get(k); }
+        setSync(k, v) { mem.set(k, v); }
+      },
+    };
+    return sdk;
+  }
+  const entry = join(SNAPCAP, "dist", "index.js");
+  if (!existsSync(entry)) {
+    throw new HelperError("bundle_missing", "snapcap-native n'est pas installé (lancez preparer.sh) / snapcap-native not installed (run preparer.sh)");
+  }
+  // snapcap downloads Snap's bundle by itself when it is missing: refuse
+  // before that can happen (Jasette never fetches anything implicitly).
+  if (!snapBundleReady()) {
+    throw new HelperError("bundle_missing", "le paquet web de Snap manque (preparer.sh --bundle) / Snap's web bundle is missing (preparer.sh --bundle)");
+  }
+  sdk = await import(entry);
+  return sdk;
+}
+
+function versionInfo() {
+  let commit = "";
+  try {
+    commit = JSON.parse(readFileSync(join(ICI, "package.json"), "utf8")).snapcap?.commit ?? "";
+  } catch {
+    /* no package.json next to us */
+  }
+  return {
+    version: PROTOCOL_VERSION,
+    node: process.version,
+    snapcap: commit,
+    fake: FAKE,
+    installed: FAKE || existsSync(join(SNAPCAP, "dist", "index.js")),
+    bundle: FAKE || snapBundleReady(),
+  };
+}
+
+// The login window's cookies → a tough-cookie jar under snapcap's
+// "cookie_jar" DataStore key (the key both of snapcap's realms share).
+async function seedCookies(ds, cookies) {
+  if (FAKE) {
+    ds.setSync("cookie_jar", new TextEncoder().encode(JSON.stringify(cookies.map((c) => c.name))));
+    return;
+  }
+  const { CookieJar } = await import("tough-cookie");
+  const jar = new CookieJar();
+  for (const c of cookies) {
+    const host = String(c.host || "").replace(/^\./, "");
+    if (!/^([a-z0-9-]+\.)*snapchat\.com$/i.test(host)) continue;
+    const hostOnly = c.name.startsWith("__Host-") || !String(c.host).startsWith(".");
+    const attrs = ["Path=/", "Secure"];
+    if (!hostOnly) attrs.push(`Domain=${host}`);
+    if (c.http_only) attrs.push("HttpOnly");
+    if (c.expires && Number(c.expires) > 0) attrs.push(`Expires=${new Date(Number(c.expires) * 1000).toUTCString()}`);
+    jar.setCookieSync(`${c.name}=${c.value}; ${attrs.join("; ")}`, `https://${host}/`);
+  }
+  ds.setSync("cookie_jar", new TextEncoder().encode(JSON.stringify(jar.serializeSync())));
+}
+
+function hasStoredCookies(ds) {
+  const b = ds.getSync("cookie_jar");
+  return !!b && b.byteLength > 2;
+}
+
+async function open(req, fresh) {
+  if (stopped) throw new HelperError("locked", "session arrêtée / session stopped");
+  if (client) throw new HelperError("bad_request", "une session est déjà ouverte (une seule par compte) / a session is already open (one per account)");
+  if (opening) throw new HelperError("bad_request", "connexion déjà en cours / login already in progress");
+  const ua = String(req.user_agent || "");
+  if (!ua.startsWith("Mozilla/")) throw new HelperError("bad_request", "user_agent manquant / missing user_agent");
+  if (!STORE && !FAKE) throw new HelperError("bad_request", "--store manquant / missing --store");
+  opening = (async () => {
+    const lib = await loadSdk();
+    const ds = new lib.FileDataStore(STORE);
+    if (fresh) {
+      const cookies = Array.isArray(req.cookies) ? req.cookies : [];
+      if (!cookies.some((c) => c && c.name === "__Host-sc-a-auth-session" && c.value)) {
+        throw new HelperError("bad_request", "cookie __Host-sc-a-auth-session absent : reconnectez-vous / missing session cookie: log in again");
+      }
+      await seedCookies(ds, cookies);
+    } else if (!hasStoredCookies(ds)) {
+      throw new HelperError("not_logged_in", "aucune session enregistrée / no saved session");
+    }
+    const c = new lib.SnapcapClient({
+      dataStore: ds,
+      credentials: NO_PASSWORD,
+      browser: { userAgent: ua },
+      throttle: {
+        rules: [
+          ...(lib.RECOMMENDED_THROTTLE_RULES ?? []),
+          { match: /^https:\/\/([a-z0-9-]+\.)*snapchat\.com\//, minIntervalMs: GAP_MS },
+        ],
+      },
+    });
+    try {
+      await c.authenticate();
+    } catch (e) {
+      throw new HelperError(classify(e, { phase: "auth" }).code, classify(e).message);
+    }
+    try {
+      c.setStatus?.("Away"); // no « online » broadcast, no typing pulses unless asked
+    } catch {
+      /* older bundle builds */
+    }
+    try {
+      for (const f of await c.friends.list()) names.set(f.userId, f.displayName || f.username || "");
+    } catch (e) {
+      log("friends.list:", classify(e).message);
+    }
+    client = c;
+    unsub = c.messaging.on("message", onMessage);
+    event("state", { state: "ready" });
+    return { ok: true };
+  })();
+  try {
+    return await opening;
+  } finally {
+    opening = undefined;
+  }
+}
+
+function onMessage(msg) {
+  let item;
+  try {
+    item = normaliseMessage(msg);
+  } catch (e) {
+    log("message illisible:", classify(e).message);
+    return;
+  }
+  if (!item) return;
+  const key = `${item.conv}|${item.id}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  if (item.from_me && item.sender) selfId ??= item.sender;
+  if (item.sender && !names.has(item.sender)) names.set(item.sender, "");
+  item.sender_name = names.get(item.sender) || "";
+  const list = history.get(item.conv) ?? [];
+  list.push(item);
+  list.sort((a, b) => a.time - b.time);
+  if (list.length > KEEP_PER_CONV) list.splice(0, list.length - KEEP_PER_CONV);
+  history.set(item.conv, list);
+  event("message", { item });
+}
+
+function need() {
+  if (stopped) throw new HelperError("locked", "session arrêtée / session stopped");
+  if (!client) throw new HelperError("not_logged_in", "pas de session / not logged in");
+  return client;
+}
+
+function str(v, what) {
+  if (typeof v !== "string" || !v) throw new HelperError("bad_request", `${what} manquant / missing ${what}`);
+  return v;
+}
+
+const handlers = {
+  hello: async () => versionInfo(),
+
+  login: (req) => open(req, true),
+  start: (req) => open(req, false),
+
+  conversations: async (req) => {
+    const c = need();
+    const limit = Math.max(1, Math.min(Number(req.limit) || 20, 20));
+    const list = await c.messaging.listConversations();
+    // The order of SyncConversations (the web client's left panel): most
+    // recent first. No history crawl: ids, types and members only.
+    selfId ??= req.self || guessSelf(list);
+    const items = list.slice(0, limit).map((x) => normaliseConversation(x, { self: selfId, names }));
+    for (const item of items) event("conversation", { item });
+    return { items };
+  },
+
+  // Only what snapcap already decrypted in this process (history pump at
+  // bring-up + live). Never a network call: Snap's history is not crawled.
+  messages: async (req) => {
+    need();
+    const conv = str(req.conv, "conv");
+    const limit = Math.max(1, Math.min(Number(req.limit) || 30, 30));
+    const before = Number(req.before_time) || Infinity;
+    const all = (history.get(conv) ?? []).filter((m) => m.time < before);
+    return { items: all.slice(-limit), more: all.length > limit };
+  },
+
+  send_text: async (req) => {
+    const c = need();
+    const conv = str(req.conv, "conv");
+    const text = str(req.text, "text");
+    if ([...text].length > MAX_TEXT) throw new HelperError("bad_request", `texte trop long (${MAX_TEXT} max) / text too long`);
+    const id = await c.messaging.sendText(conv, text);
+    return { message_id: id ? String(id) : "" };
+  },
+
+  send_image: async (req) => {
+    const c = need();
+    const conv = str(req.conv, "conv");
+    const path = str(req.path, "path");
+    const mime = String(req.mime || "");
+    if (mime && !/^image\/(png|jpe?g|webp)$/i.test(mime)) throw unsupported(`l'envoi de ${mime} (images PNG/JPEG/WebP seulement)`);
+    const st = statSync(path);
+    if (!st.isFile() || st.size > MAX_IMAGE) throw new HelperError("bad_request", "image trop grosse ou illisible / image too big or unreadable");
+    const caption = typeof req.caption === "string" && req.caption.trim() ? req.caption.trim() : undefined;
+    await c.messaging.sendImage(conv, new Uint8Array(readFileSync(path)), caption ? { caption } : undefined);
+    return {};
+  },
+
+  read: async (req) => {
+    const c = need();
+    await c.messaging.setRead(str(req.conv, "conv"), str(req.msg, "msg"));
+    return {};
+  },
+
+  typing: async (req) => {
+    const c = need();
+    const ms = Math.max(500, Math.min(Number(req.ms) || 3000, 5000));
+    try {
+      c.setStatus?.("Present");
+      await c.messaging.setTyping(str(req.conv, "conv"), ms);
+    } finally {
+      try {
+        c.setStatus?.("Away");
+      } catch {
+        /* ignore */
+      }
+    }
+    return {};
+  },
+
+  download: async () => {
+    throw unsupported("la réception des médias (photos/vidéos chiffrées) / receiving media");
+  },
+  react: async () => {
+    throw unsupported("les réactions / reactions");
+  },
+
+  // The bridge asks this after an auth/lock: drop the client, refuse the rest.
+  stop: async () => {
+    stopped = true;
+    try {
+      unsub?.();
+    } catch {
+      /* ignore */
+    }
+    client = undefined;
+    return {};
+  },
+
+  shutdown: async () => {
+    setTimeout(() => process.exit(0), 10);
+    return {};
+  },
+};
+
+async function handle(line) {
+  let req;
+  try {
+    req = parseRequest(line);
+  } catch (e) {
+    write({ id: null, ok: false, error: classify(e) });
+    return;
+  }
+  const id = req.id ?? null;
+  try {
+    if (REFUSED.has(req.cmd)) throw unsupported(REFUSED.get(req.cmd));
+    const h = handlers[req.cmd];
+    if (!h) throw unsupported(`la commande ${JSON.stringify(req.cmd)}`);
+    const result = await h(req);
+    write({ id, ok: true, result: result ?? {} });
+  } catch (e) {
+    const err = classify(e);
+    write({ id, ok: false, error: err });
+    if (err.code === "auth" || err.code === "locked") {
+      // Stop at once: no further request leaves this process.
+      stopped = true;
+      client = undefined;
+      try {
+        unsub?.();
+      } catch {
+        /* ignore */
+      }
+      event("error", err);
+    }
+  }
+}
+
+process.on("unhandledRejection", (e) => {
+  const err = classify(e);
+  log("unhandled:", err.code, err.message);
+  if (err.code === "auth" || err.code === "locked") {
+    stopped = true;
+    client = undefined;
+    event("error", err);
+  }
+});
+
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("line", (line) => {
+  if (line.trim()) void handle(line);
+});
+rl.on("close", () => process.exit(0));
+event("hello", versionInfo());

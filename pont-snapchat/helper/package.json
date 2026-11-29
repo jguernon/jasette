@@ -1,0 +1,34 @@
+{
+  "name": "jasette-snapchat-helper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jasette: EXPERIMENTAL Snapchat helper (JSON lines over stdio) on top of snapcap-native (MIT).",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "main": "index.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "snapcap": {
+    "repo": "https://github.com/codingbutter/snapcap-native.git",
+    "commit": "39b907cc282cc019a544b4d513ada4fcf658366e",
+    "package": "@snapcap/native@0.0.1",
+    "bundle": {
+      "release_tag": "bundle-2026-05-05",
+      "asset": "snap-bundle.tar.gz",
+      "sha256": "2894bf6af195ca0eb723283a14c3470bfac5dd23f401f9a0ce24026e03236463"
+    }
+  },
+  "scripts": {
+    "check": "node --check index.mjs && node --check protocole.mjs && node --check normaliser.mjs && node --check faux.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "happy-dom": "15.11.7",
+    "tough-cookie": "5.1.2",
+    "ws": "8.20.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
