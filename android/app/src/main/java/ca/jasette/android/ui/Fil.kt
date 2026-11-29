@@ -285,7 +285,7 @@ fun Fil(
                                 IconeSourdine(id, 15.dp, P.sousTitreBarre, Modifier.padding(start = 6.dp))
                             }
                             // « Actif il y a 12 min » first (Presence.kt).
-                            val activite = if (Depot.ecritDe(id) != null) t("écrit…")
+                            val activite = if (Depot.ecritDe(id) != null) t("Écrit…")
                                 else conv?.let { Depot.presenceDe(it) }?.let { texteActivite(it, System.currentTimeMillis()) }
                             Text(
                                 (activite?.let { "$it · " } ?: "") +

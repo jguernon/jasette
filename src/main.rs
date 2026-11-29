@@ -9937,7 +9937,7 @@ impl Jasette {
                             format!("{} participants · {}", conv.members.len() + 1, service.nom())
                         } else {
                             let qui = conv.members.first().filter(|m| **m != nom).cloned();
-                            let ecrit = self.ecrit(&conv.id).map(|_| t("écrit…").to_string());
+                            let ecrit = self.ecrit(&conv.id).map(|_| t("Écrit…").to_string());
                             match (ecrit.or_else(|| self.activite(&conv)), qui) {
                                 // « Actif il y a 12 min » (active 12 min ago) first (src/presence.rs).
                                 (Some(a), _) => format!("{a} · {}", service.nom()),
@@ -14470,6 +14470,7 @@ fn t(fr: &'static str) -> &'static str {
         "Dans la conversation ouverte : à l'envoi, à la réception et quand on vous écrit." => "In the open conversation: when you send, when you receive and when someone is typing.",
         "Point vert sur les contacts actifs et « … » quand on vous écrit." => "Green dot on active contacts and “…” when someone is typing.",
         "écrit…" => "typing…",
+        "Écrit…" => "Typing…",
         "écrit" => "typing",
         "Actif maintenant" => "Active now",
         "Cacher les conversations plus anciennes de la boîte de réception" => "Hide older conversations from the inbox",
