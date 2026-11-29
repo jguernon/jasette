@@ -91,6 +91,11 @@ func fakeHelper(scenario string) {
 			case "bundle":
 				fail("bundle_missing", "bundle missing")
 				continue
+			case "internal_login":
+				fail("internal", "Cannot read properties of null (reading 'setAttribute')")
+				continue
+			case "hang_login":
+				continue // never answers: the bridge's deadline
 			}
 			ok(map[string]any{"ok": true})
 			go func() {
@@ -515,6 +520,63 @@ func TestAuthRefuseeJamaisRetentee(t *testing.T) {
 	}
 }
 
+// A timeout or an internal error while opening is not Snap refusing the
+// session: unavailable/internal, the login (snapcap.json) is kept, no stop
+// marker, nothing retried on its own; an explicit start may try again.
+func TestErreurInterneGardeLaSession(t *testing.T) {
+	for _, sc := range []string{"internal_login", "hang_login"} {
+		t.Run(sc, func(t *testing.T) {
+			if sc == "hang_login" {
+				avant := delaiOuverture
+				delaiOuverture = 300 * time.Millisecond
+				t.Cleanup(func() { delaiOuverture = avant })
+			}
+			b := nouveauBanc(t, sc)
+			b.p.login(goodLogin())
+			e := b.rec.wait(t, "unavailable", isState("unavailable"))
+			if e["reason"] != "internal" {
+				t.Fatalf("état : %v", e)
+			}
+			for _, x := range b.rec.all() {
+				if x["state"] == "relogin_required" || x["state"] == "locked" {
+					t.Fatalf("arrêt de session sur une erreur interne : %v", x)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(b.dir, "snapcap.json")); err != nil {
+				t.Fatal("snapcap.json effacé")
+			}
+			if _, err := os.Stat(filepath.Join(b.dir, "arret.json")); err == nil {
+				t.Fatal("arret.json écrit")
+			}
+			time.Sleep(150 * time.Millisecond)
+			if b.nbLances() != 1 || b.count("login")+b.count("start") != 1 {
+				t.Fatal("nouvelle tentative automatique")
+			}
+			b.p.mu.Lock()
+			h := b.p.h
+			b.p.mu.Unlock()
+			if h != nil {
+				t.Fatal("module toujours actif")
+			}
+		})
+	}
+}
+
+func TestLuSansIdServeur(t *testing.T) {
+	b := nouveauBanc(t, "ok")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "liste", func(e map[string]any) bool { return e["ev"] == "conversations" })
+	b.p.mu.Lock()
+	gen := b.p.gen
+	b.p.mu.Unlock()
+	b.p.recu(gen, helperMsg{Conv: "c1", ID: "h07230a08f071a66c85b20157", Time: time.Now().UnixMilli(), Text: "x", Kind: "text"})
+	b.p.markRead(Cmd{Cmd: "read", Conv: "c1"})
+	if b.count("read") != 0 {
+		t.Fatal("read envoyé avec un id local")
+	}
+}
+
 func TestVerrouillageAuLogin(t *testing.T) {
 	b := nouveauBanc(t, "locked_login")
 	b.p.login(goodLogin())
@@ -551,7 +613,7 @@ func TestLuEtEcritSeulementALaDemande(t *testing.T) {
 	b.p.mu.Lock()
 	gen := b.p.gen
 	b.p.mu.Unlock()
-	b.p.recu(gen, helperMsg{Conv: "c1", ID: "live1", Time: time.Now().UnixMilli(), Text: "coucou", Kind: "text"})
+	b.p.recu(gen, helperMsg{Conv: "c1", ID: "7301234567890123456", Time: time.Now().UnixMilli(), Text: "coucou", Kind: "text"})
 	b.p.markRead(Cmd{Cmd: "read", Conv: "c1", Auto: true})
 	b.p.typing(Cmd{Cmd: "typing", Conv: "c1", On: false})
 	b.p.typing(Cmd{Cmd: "typing", Conv: "c1", On: true, Auto: true})

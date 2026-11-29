@@ -72,15 +72,15 @@ const AUTH = [
 const BUNDLE = [/bundle missing|snap-bundle|kameleon\.wasm is still missing|download-bundle|WebAssembly\.|magic word|chat WASM/i];
 
 /** Turns any thrown value into {code, message}. Never leaks a cookie. */
-export function classify(err, { phase } = {}) {
+export function classify(err) {
   if (err instanceof HelperError) return { code: err.code, message: scrub(err.message) };
   const text = scrub(String(err?.message ?? err ?? "erreur inconnue"));
   if (BUNDLE.some((r) => r.test(text))) return { code: "bundle_missing", message: text };
   if (LOCKED.some((r) => r.test(text))) return { code: "locked", message: text };
   if (AUTH.some((r) => r.test(text))) return { code: "auth", message: text };
-  // During login/start, any failure is treated as an auth failure: fail closed,
-  // the bridge stops and never retries on its own.
-  if (phase === "auth") return { code: "auth", message: text };
+  // Anything else (timeouts, bundle or snapcap bugs) is "internal", also
+  // during login/start: the bridge then keeps the session (no wipe) and
+  // does not retry on its own. Only Snap refusing (auth) or a lock stops it.
   return { code: "internal", message: text };
 }
 

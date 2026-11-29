@@ -95,6 +95,67 @@ let n = 0;
 if (n !== 5) { console.error(`patch SNAPCAP_BUNDLE_DIR : ${n} sites au lieu de 5`); process.exit(1); }
 JS
 
+# Jasette's fixes to snapcap (exact replacements; the build stops if
+# upstream changed the spot):
+#  1. chat-wasm-boot: the main realm's chat WASM never boots with Snap's
+#     current bundle (Snap starts it from its web worker, which snapcap does
+#     not run; messaging uses its own "standalone" realm). snapcap treats it
+#     as non-fatal but waited 30 s for nothing at every start: 3 s.
+#  2. mint-from-cookies: only a refused SSO (no ticket, not 429/5xx) means
+#     "cookie no longer valid"; a network error or Snap being down no longer
+#     falls through to the (refused) password login, which the bridge would
+#     take for an expired session and wipe it.
+#  3. ws-shim: a short diagnostic of the live-push (duplex) handshake: cookie
+#     NAMES only, the bearer's length and shape (never a value), and on a
+#     refused handshake its status, a few response headers and 300 bytes of
+#     body; the status is kept for the helper (globalThis.__jasetteDuplex).
+node - "$SRC/src" <<'JS'
+const fs = require("fs"), path = require("path");
+const root = process.argv[2];
+function patch(rel, pairs) {
+  const p = path.join(root, rel);
+  let s = fs.readFileSync(p, "utf8");
+  for (const [a, b] of pairs) {
+    if (s.split(a).length !== 2) { console.error(`patch ${rel} : motif introuvable / pattern not found: ${a.slice(0, 60)}`); process.exit(1); }
+    s = s.replace(a, () => b);
+  }
+  fs.writeFileSync(p, s);
+}
+patch("bundle/chat-wasm-boot.ts", [
+  ["Date.now() - startedAt > 30_000", "Date.now() - startedAt > 3_000"],
+  ["chat WASM init timed out (>30s)", "main-realm chat WASM not started (>3s, expected with Snap's current bundle; messaging uses its own realm)"],
+]);
+patch("api/auth/mint-from-cookies.ts", [
+  ["  } catch {\n    return false;\n  }", "  } catch (e) {\n    const m = String((e as Error)?.message ?? e);\n    if (/couldn't extract bearer/.test(m) && !/status=(429|5\\d\\d)/.test(m)) return false;\n    throw e;\n  }"],
+]);
+patch("bundle/chat/standalone/session/ws-shim.ts", [
+  [
+    "log(`[ws.shim] CTOR url=${url}\\n  ${stack}`);",
+    "void stack;\n" +
+    "      {\n" +
+    "        const names = (preboundCookies || \"\").split(/;\\s*/).map((c) => c.split(\"=\")[0]).filter(Boolean);\n" +
+    "        const ps = Array.isArray(protocols) ? protocols : protocols ? [protocols] : [];\n" +
+    "        const tok = String(ps[1] ?? \"\");\n" +
+    "        const need = [\"sc-a-nonce\", \"_scid\", \"sc_at\"].filter((n) => !names.includes(n));\n" +
+    "        log(`[ws.shim] duplex url=${url} cookies=[${names.join(\",\")}]${need.length ? \" MISSING=\" + need.join(\",\") : \"\"} protocols=${ps.length} token.len=${tok.length} token.dots=${tok.split(\".\").length - 1}`);\n" +
+    "      }",
+  ],
+  [
+    "log(`[ws.shim] UNEXPECTED-RESPONSE ${res.statusCode} ${res.statusMessage}`);",
+    "log(`[ws.shim] UNEXPECTED-RESPONSE ${res.statusCode} ${res.statusMessage}`);\n" +
+    "        try {\n" +
+    "          (globalThis as Record<string, unknown>).__jasetteDuplex = { status: res.statusCode, at: Date.now() };\n" +
+    "          const h = (res.headers || {}) as Record<string, unknown>;\n" +
+    "          const keep = Object.keys(h).filter((k) => /^(www-authenticate|content-type|server|grpc-status|grpc-message|x-snap[\\w-]*|x-envoy[\\w-]*|x-request-id)$/i.test(k));\n" +
+    "          log(`[ws.shim] refus/refused headers: ${keep.map((k) => `${k}=${String(h[k]).slice(0, 160)}`).join(\" | \") || \"(none)\"}`);\n" +
+    "          let body = \"\";\n" +
+    "          res.on(\"data\", (d: Buffer) => { if (body.length < 300) body += d.toString(\"utf8\"); });\n" +
+    "          res.on(\"end\", () => log(`[ws.shim] refus/refused body: ${JSON.stringify(body.slice(0, 300))}`));\n" +
+    "        } catch { /* diagnostic only */ }",
+  ],
+]);
+JS
+
 # Build snapcap with our pinned TypeScript; type-checking is upstream's job
 # (their tsconfig wants @types/bun), we only need the emitted JavaScript.
 cat > "$CACHE/tsconfig.jasette.json" <<EOF
