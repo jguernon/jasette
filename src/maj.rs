@@ -640,22 +640,77 @@ pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
     }
     // 2. The renames; on failure, roll back.
     let mut faits: Vec<(String, bool)> = Vec::new();
+    let defaire = |faits: &[(String, bool)]| {
+        for (f, ex) in faits.iter().rev() {
+            if *ex {
+                let _ = std::fs::rename(install.join(format!("{f}.ancien")), install.join(f));
+            } else {
+                let _ = std::fs::remove_file(install.join(f));
+            }
+        }
+    };
     for n in &noms {
         let cible = install.join(n);
         let existait = cible.is_file();
         if let Err(e) = std::fs::rename(source.join(n), &cible) {
-            for (f, ex) in faits.iter().rev() {
-                if *ex {
-                    let _ = std::fs::rename(install.join(format!("{f}.ancien")), install.join(f));
-                } else {
-                    let _ = std::fs::remove_file(install.join(f));
-                }
-            }
+            defaire(&faits);
             return Err(format!("{n} : {e}"));
         }
         faits.push((n.clone(), existait));
     }
-    Ok(noms)
+    // 3. The folders replaced as a whole (snapchat-helper/).
+    match remplacer_dossiers(source, install) {
+        Ok(d) => Ok(noms.into_iter().chain(d).collect()),
+        Err(e) => {
+            defaire(&faits);
+            Err(e)
+        }
+    }
+}
+
+/// The folders an update replaces as a whole, never file by file: Snapchat's
+/// Node helper (pont-snapchat/INTEGRATION.md §5).
+pub const DOSSIERS_ENTIERS: [&str; 1] = ["snapchat-helper"];
+
+/// Replaces each folder of [DOSSIERS_ENTIERS] present in `source`: the old
+/// one renamed to `<nom>.ancien` (an older `.ancien` removed), the new one
+/// renamed in. On failure, the folders already done go back. Returns
+/// « <nom>/ » for each folder replaced. Shared with maj_windows.rs.
+pub fn remplacer_dossiers(source: &Path, install: &Path) -> Result<Vec<String>, String> {
+    let mut faits: Vec<(&str, bool)> = Vec::new();
+    let defaire = |faits: &[(&str, bool)]| {
+        for (n, existait) in faits.iter().rev() {
+            let _ = std::fs::remove_dir_all(install.join(n));
+            if *existait {
+                let _ = std::fs::rename(install.join(format!("{n}.ancien")), install.join(n));
+            }
+        }
+    };
+    for n in DOSSIERS_ENTIERS {
+        let neuf = source.join(n);
+        if !neuf.is_dir() {
+            continue;
+        }
+        let cible = install.join(n);
+        let ancien = install.join(format!("{n}.ancien"));
+        if ancien.exists() {
+            let _ = std::fs::remove_dir_all(&ancien);
+        }
+        let existait = cible.is_dir();
+        if existait && let Err(e) = std::fs::rename(&cible, &ancien) {
+            defaire(&faits);
+            return Err(format!("{n} : {e}"));
+        }
+        if let Err(e) = std::fs::rename(&neuf, &cible) {
+            if existait {
+                let _ = std::fs::rename(&ancien, &cible);
+            }
+            defaire(&faits);
+            return Err(format!("{n} : {e}"));
+        }
+        faits.push((n, existait));
+    }
+    Ok(faits.iter().map(|(n, _)| format!("{n}/")).collect())
 }
 
 /// The temporary extraction folder: next to the install folder (same
@@ -964,6 +1019,18 @@ mod essais {
         assert_eq!(std::fs::read_to_string(install.join("jasette-pont.ancien")).unwrap(), "ancien pont");
         assert_eq!(std::fs::read_to_string(install.join("autre")).unwrap(), "garde");
         assert!(!install.join("installer.sh").exists() && !install.join("LICENSE").exists());
+        // snapchat-helper/: replaced as a whole, the old one kept as .ancien.
+        std::fs::create_dir_all(install.join("snapchat-helper/vieux")).unwrap();
+        std::fs::write(install.join("snapchat-helper/index.mjs"), "ancien").unwrap();
+        let tmp2 = dossier_extraction(&install, 10151);
+        std::fs::create_dir_all(tmp2.join("snapchat-helper/node_modules/ws")).unwrap();
+        std::fs::write(tmp2.join("snapchat-helper/index.mjs"), "nouveau").unwrap();
+        std::fs::write(tmp2.join("jasette"), "nouveau 2").unwrap();
+        std::fs::set_permissions(tmp2.join("jasette"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(remplacer(&tmp2, &install).unwrap(), ["jasette", "snapchat-helper/"]);
+        assert_eq!(std::fs::read_to_string(install.join("snapchat-helper/index.mjs")).unwrap(), "nouveau");
+        assert!(!install.join("snapchat-helper/vieux").exists() && install.join("snapchat-helper/node_modules/ws").is_dir());
+        assert_eq!(std::fs::read_to_string(install.join("snapchat-helper.ancien/index.mjs")).unwrap(), "ancien");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

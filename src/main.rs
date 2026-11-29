@@ -1213,7 +1213,6 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
 const SERVICES_META: [Service; 19] = [
     Service::Messenger,
     Service::Instagram,
-    Service::Snapchat,
     Service::WhatsApp,
     Service::Signal,
     Service::X,
@@ -1230,6 +1229,8 @@ const SERVICES_META: [Service; 19] = [
     Service::Mastodon,
     Service::Xmpp,
     Service::Zulip,
+    // After Zulip, as in the server's ordreServices (serveur/ponts.go).
+    Service::Snapchat,
 ];
 
 /// All services in the order chosen by the user (`ordre`, their
@@ -15201,16 +15202,16 @@ mod essais_reglages {
         let l = ordonner_services(&ordre);
         assert_eq!(l.len(), 20);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
-        assert!(*l.last().unwrap() == Service::Zulip);
+        assert!(*l.last().unwrap() == Service::Snapchat);
         // A full order saved before Zulip: Zulip goes to the end.
         let sans: Vec<String> = defaut.iter().rev().filter(|s| **s != Service::Zulip).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&sans);
-        assert!(l[0] == Service::Xmpp);
+        assert!(l[0] == Service::Snapchat);
         assert!(*l.last().unwrap() == Service::Zulip);
         // Saved before the new bridges: they come after, in the default order.
-        let ancien: Vec<String> = defaut.iter().take(13).map(|s| s.cle().to_string()).collect();
+        let ancien: Vec<String> = defaut.iter().take(12).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&ancien);
-        assert_eq!(cles(&l[13..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip"]);
+        assert_eq!(cles(&l[12..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat"]);
         // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);
