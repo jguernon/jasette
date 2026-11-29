@@ -184,7 +184,7 @@ var (
 )
 
 // findHelper: JASETTE_SNAPCHAT_HELPER (the folder or its index.mjs), then
-// `snapchat-helper/` next to this binary.
+// `snapchat-helper/` next to this binary (or in ../Resources, macOS).
 func findHelper() (string, error) {
 	var cands []string
 	if v := os.Getenv("JASETTE_SNAPCHAT_HELPER"); v != "" {
@@ -198,6 +198,9 @@ func findHelper() (string, error) {
 			exe = r
 		}
 		cands = append(cands, filepath.Join(filepath.Dir(exe), "snapchat-helper", "index.mjs"))
+		// macOS: Jasette.app/Contents/MacOS/jasette-snapchat, the helper in
+		// Contents/Resources (only code belongs in Contents/MacOS).
+		cands = append(cands, filepath.Join(filepath.Dir(exe), "..", "Resources", "snapchat-helper", "index.mjs"))
 	}
 	for _, c := range cands {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {

@@ -49,6 +49,15 @@ rsync -a --delete \
 	--exclude __pycache__ --exclude '*.tmp' --exclude session.json \
 	./ "$MAC:$DISTANT/src/"
 
+# Snapchat's Node helper (experimental; pure JavaScript, no Node on the Mac
+# needed to build it): prepared here, next to the sources on the Mac.
+echo "== snapchat-helper"
+mkdir -p "$C/paquets-build"
+"$PROJET/pont-snapchat/helper/preparer.sh" --out "$C/paquets-build/snapchat-helper-macos" > "$C/paquets-build/snapchat-helper-macos.log" 2>&1 \
+	|| { cat "$C/paquets-build/snapchat-helper-macos.log" >&2; exit 1; }
+[[ ! -e "$C/paquets-build/snapchat-helper-macos/vendor/snapcap-native/vendor" ]] || { echo "bundle de Snap dans le helper" >&2; exit 1; }
+rsync -a --delete "$C/paquets-build/snapchat-helper-macos/" "$MAC:$DISTANT/snapchat-helper/"
+
 q() { printf '%q' "$1"; }
 ENV="JASETTE_BUILD_MACOS=$(q "$BUILD")"
 [[ -n "${JASETTE_IDENTITE:-}" ]] && ENV+=" JASETTE_IDENTITE=$(q "$JASETTE_IDENTITE")"

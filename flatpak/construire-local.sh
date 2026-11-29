@@ -41,8 +41,9 @@ if [[ "${1:-}" == "--lint" ]]; then
 fi
 
 # The test manifest: same as the real one, the project folder as the source.
-rm -rf "$TEST/go"
+rm -rf "$TEST/go" "$TEST/node"
 cp -r "$ICI/go" "$TEST/go"
+cp -r "$ICI/node" "$TEST/node"
 cp "$ICI/cargo-sources.json" "$ICI/libsignal-cargo-sources.json" "$TEST/"
 python3 -I - "$ICI/$ID.yml" "$TEST/$ID.yml" "$PROJET" <<'PY'
 import sys

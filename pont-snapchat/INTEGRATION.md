@@ -1,10 +1,9 @@
 # Snapchat bridge (EXPERIMENTAL) — integration notes
 
-Status: **phase 1, offline only**. The bridge, the helper and the login
-window exist and are tested against fakes; **nothing has ever talked to
-Snapchat**. Phase 2 (below) is a live test by the owner with a throwaway
-account. Until phase 2 passes, ship it hidden or behind an "experimental"
-toggle.
+Status: **phase 2 passed once** (2026-11-29, live on the ThinkCentre with a
+throwaway account: login, bundle download from Snap, ready, conversations and
+decrypted messages). Integrated in the server and every package, but still
+**experimental**: hidden behind the clients' "experimental services" toggle.
 
 | | |
 |---|---|
@@ -13,7 +12,7 @@ toggle.
 | Colour | `#FFFC00` (black text/icon on it) |
 | Conversation prefix (clients) | `p:` (unused so far; the part after it is a UUID) |
 | Binary | `jasette-snapchat` (or `JASETTE_SNAPCHAT`) |
-| Helper | folder `snapchat-helper/` next to the binary (or `JASETTE_SNAPCHAT_HELPER`), run with `node` ≥ 22 from the `PATH` (or `JASETTE_NODE`) |
+| Helper | folder `snapchat-helper/` next to the binary (macOS: `../Resources/snapchat-helper`; or `JASETTE_SNAPCHAT_HELPER`), run with `node` ≥ 22: `JASETTE_NODE`, else the `PATH`, else `node/bin/node` next to the binary, `/usr/local/bin`, `/opt/homebrew/bin`, `/usr/bin`, nvm, `%ProgramFiles%\nodejs` |
 | Data | `<data>/snapchat/` (0700) |
 | Login | web.snapchat.com window: `__Host-sc-a-auth-session` cookie + the window's user agent |
 | Licences | Jasette AGPL-3.0; snapcap-native MIT (`helper/LICENSE-snapcap-native`, shipped as is in `snapchat-helper/` and `vendor/snapcap-native/LICENSE`); Snap's web bundle is **Snap's code**: never shipped, downloaded from Snap on the user's machine (§1 bis) |
@@ -214,6 +213,26 @@ jar and Snap's web storage — the only place the cookie lives), `cache.json`,
 
 ## 5. Packaging (`paquets/`, `flatpak/`, `snap/`, Android, Windows, macOS)
 
+**Done (2026-11-29)** — what was chosen:
+
+| Package | Bridge + helper | Node.js |
+|---|---|---|
+| `.deb` | `/usr/lib/jasette/jasette-snapchat`, `/usr/lib/jasette/snapchat-helper/`, the login window | **not shipped**: `Recommends: nodejs (>= 22)` (Ubuntu 26.04 has 22.22, Debian 14 too; the packages already need their glibc). Without it: state `unavailable` / `node_missing`. |
+| `.tar.gz` | same, next to `jasette`; `installer.sh` swaps `snapchat-helper/` as a whole | not shipped; `installer.sh` and `LISEZMOI.txt` say `sudo apt install nodejs` |
+| Windows zip/setup | `jasette-snapchat.exe`, `snapchat-helper\` | not shipped: nodejs.org (the bridge looks in `%ProgramFiles%\nodejs`) |
+| macOS | `Contents/MacOS/jasette-snapchat`, `Contents/Resources/snapchat-helper/` (prepared on the PC by `empaqueter-macos.sh`) | not shipped: nodejs.org's `/usr/local/bin/node` or Homebrew's |
+| Flatpak | built in the `jasette-ponts` module (`preparer.sh --src`, offline npm cache from `flatpak/node/snapchat-helper-sources.json`, snapcap as a pinned `git` source) | `node22` SDK extension, its `node` copied to `/app/bin/node` (~69 MB) |
+| Snap | from `empaqueter.sh`'s build, in `usr/lib/jasette/` | `nodejs` stage-package (core26: 22.x) |
+| Android, iOS | nothing (server-only service) | — |
+
+Why not ship Node in the .deb/.tar.gz: the official binary is +29 MB (xz) /
++44 MB (gzip) on every download, for a hidden experimental service, while the
+distributions these packages target already have nodejs ≥ 22 (the helper
+itself adds ~5 MB). The in-app updaters (`src/maj*.rs`) must replace
+`snapchat-helper/` as a whole.
+
+The notes below were the plan.
+
 The binary is pure Go (no CGO, no dependency outside the standard library):
 `cd pont-snapchat && go build -o ../.cache/bin/jasette-snapchat .`
 It needs, next to it, `snapchat-helper/` from
@@ -240,8 +259,8 @@ The bridge needs outgoing HTTPS to Snap's hosts at the first login.
   `flatpak-node-generator npm pont-snapchat/helper/package-lock.json`; the
   snapcap source as a `git` source pinned to commit
   `39b907cc282cc019a544b4d513ada4fcf658366e`; run `tsc` from the npm
-  sources (replicate `preparer.sh` without network). The Go part has no
-  module dependency (no `go/pont-snapchat/sources.json` needed).
+  sources (replicate `preparer.sh` without network). The Go part depends on
+  `github.com/andybalholm/brotli`: `flatpak/go/pont-snapchat/sources.json`.
 - **Snap (snapcraft)**: a `node` part (`plugin: npm` with
   `npm-node-version: "22.x"`, or `stage-packages`) plus a `dump` of the
   prepared `snapchat-helper/`; `node` must be in the snap's `PATH`.

@@ -1,0 +1,14 @@
+[
+    {
+        "dest": "pont-snapchat/vendor",
+        "path": "go/pont-snapchat/modules.txt",
+        "type": "file"
+    },
+    {
+        "dest": "pont-snapchat/vendor/github.com/andybalholm/brotli",
+        "sha256": "2bf3f7fc5a7e898cca45b947908c909f8d46ff27eb92df008cdb14fe870a9993",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/andybalholm/brotli/@v/v1.3.0.zip"
+    }
+]

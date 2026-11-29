@@ -142,7 +142,10 @@ and `ssh inmotion`, so it runs on the PC, not on the ThinkCentre.
 
 ## Regenerating the sources
 
-Run after **any** change to `Cargo.lock`, a bridge's `go.mod`/`go.sum`, or when
+Run after **any** change to `Cargo.lock`, a bridge's `go.mod`/`go.sum`,
+`pont-snapchat/helper/package-lock.json` (→ `node/snapchat-helper-sources.json`,
+flatpak-node-generator; also keep the manifest's snapcap-native `commit:` equal to
+`snapcap.commit` in `pont-snapchat/helper/package.json`), or when
 mautrix-signal moves to another libsignal version:
 
 ```sh

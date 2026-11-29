@@ -21,11 +21,20 @@ fi
 
 mkdir -p "$LIB" "$PREFIXE/bin" "$PREFIXE/share/applications"
 for f in jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin \
-	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip \
+	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat \
 	jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py \
-	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py; do
+	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py \
+	jasette-connexion-snapchat.py; do
 	install -m 755 "$ICI/$f" "$LIB/$f"
 done
+# Snapchat's Node helper (experimental): replaced as a whole, never merged.
+if [ -d "$ICI/snapchat-helper" ]; then
+	rm -rf "$LIB/snapchat-helper.ancien" "$LIB/snapchat-helper.nouveau"
+	cp -R "$ICI/snapchat-helper" "$LIB/snapchat-helper.nouveau"
+	[ -d "$LIB/snapchat-helper" ] && mv "$LIB/snapchat-helper" "$LIB/snapchat-helper.ancien"
+	mv "$LIB/snapchat-helper.nouveau" "$LIB/snapchat-helper"
+	rm -rf "$LIB/snapchat-helper.ancien"
+fi
 ln -sf "$LIB/jasette" "$PREFIXE/bin/jasette"
 ln -sf "$LIB/jasette-serveur" "$PREFIXE/bin/jasette-serveur"
 sed "s|^Exec=.*|Exec=$LIB/jasette|" "$ICI/jasette.desktop" > "$PREFIXE/share/applications/jasette.desktop"
@@ -38,3 +47,6 @@ systemctl --user daemon-reload 2>/dev/null || true
 echo "Jasette est installé dans $LIB."
 echo "Lance-le depuis le menu, ou : $PREFIXE/bin/jasette"
 echo "Serveur (facultatif) : systemctl --user enable --now jasette-serveur"
+if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 22 ]; then
+	echo "Snapchat (expérimental) demande Node.js 22 ou plus : sudo apt install nodejs (ou https://nodejs.org/)."
+fi

@@ -6,8 +6,11 @@
 #                                         mautrix-signal requires, see pont-signal/build.sh)
 #   flatpak/go/<bridge>/sources.json      Go modules of each bridge (proxy.golang.org zips)
 #   flatpak/go/<bridge>/modules.txt       the matching vendor/modules.txt
+#   flatpak/node/snapchat-helper-sources.json  npm packages of pont-snapchat/helper's
+#                                         package-lock.json (flatpak-node-generator)
 #
-# Run it after any change to Cargo.lock, a go.mod/go.sum, or the libsignal version.
+# Run it after any change to Cargo.lock, a go.mod/go.sum, pont-snapchat/helper/package-lock.json,
+# or the libsignal version.
 # It prints the libsignal tag and commit to put in net.jasette.Jasette.yml.
 #
 # Tools (fetched once into .cache/, never ~/.cache or /tmp):
@@ -52,7 +55,7 @@ COMMIT="$(git ls-remote https://github.com/signalapp/libsignal.git "refs/tags/$V
 
 # ---- The Go bridges ----
 for pont in pont pont-meta pont-ig pont-wa pont-signal pont-x pont-telegram pont-bluesky pont-discord pont-reddit pont-linkedin \
-	pont-slack pont-groupme pont-irc pont-matrix pont-mastodon pont-xmpp pont-zulip; do
+	pont-slack pont-groupme pont-irc pont-matrix pont-mastodon pont-xmpp pont-zulip pont-snapchat; do
 	echo "== go/$pont"
 	sortie="$ICI/go/$pont"
 	rm -rf "$C/flatpak-gen/$pont"
@@ -73,6 +76,14 @@ with open(dst, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
 done
+
+# ---- Snapchat's Node helper (npm) ----
+echo "== node/snapchat-helper-sources.json"
+mkdir -p "$ICI/node"
+(cd "$C/flatpak-builder-tools/node" && PYTHONPATH="$PWD" "$C/fpvenv/bin/python" -m flatpak_node_generator \
+	npm "$PROJET/pont-snapchat/helper/package-lock.json" -o "$ICI/node/snapchat-helper-sources.json")
+echo "snapcap-native: check the manifest's commit against pont-snapchat/helper/package.json (snapcap.commit):"
+sed -n 's/.*"commit": *"\([0-9a-f]*\)".*/  \1/p' "$PROJET/pont-snapchat/helper/package.json"
 
 echo
 echo "libsignal: tag $VERSION, commit $COMMIT"

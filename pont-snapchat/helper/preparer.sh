@@ -11,8 +11,11 @@
 # bridge downloads it from Snap's own servers on the user's machine at the
 # first login (bundle.go) and passes it to the helper (--bundle).
 #
-# Usage: preparer.sh [--out DIR] [--bundle]
+# Usage: preparer.sh [--out DIR] [--src DIR] [--bundle]
 #   --out     default: <repo>/.cache/snapchat/snapchat-helper
+#   --src     an existing snapcap-native source tree at the pinned commit (offline
+#             builds: Flatpak); no git, no network for it. npm's cache: npm_config_cache
+#             if set (with npm_config_offline=true: no network at all), else .cache/npm.
 #   --bundle  DEVELOPMENT ONLY, never for packages: also put snapcap's own
 #             snapshot of the bundle (GitHub release, sha256-checked) in
 #             vendor/snapcap-native/vendor/snap-bundle, for running the
@@ -27,9 +30,11 @@ RACINE="$(cd "$ICI/../.." && pwd)"
 CACHE="$RACINE/.cache/snapchat"
 OUT="$CACHE/snapchat-helper"
 BUNDLE=0
+SRC=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="$2"; shift 2 ;;
+    --src) SRC="$(cd "$2" && pwd)"; shift 2 ;;
     --bundle) BUNDLE=1; shift ;;
     *) echo "preparer.sh : option inconnue $1" >&2; exit 2 ;;
   esac
@@ -47,22 +52,26 @@ ASSET="$(lire bundle.asset)"
 SHA="$(lire bundle.sha256)"
 
 mkdir -p "$CACHE"
-SRC="$CACHE/snapcap-native-src"
-if [ ! -d "$SRC/.git" ]; then
-  git clone --quiet --no-checkout "$REPO" "$SRC"
+NPM_CACHE="${npm_config_cache:-$RACINE/.cache/npm}"
+if [ -z "$SRC" ]; then
+  SRC="$CACHE/snapcap-native-src"
+  if [ ! -d "$SRC/.git" ]; then
+    git clone --quiet --no-checkout "$REPO" "$SRC"
+  fi
+  if ! git -C "$SRC" cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
+    git -C "$SRC" fetch --quiet origin
+  fi
+  git -C "$SRC" -c advice.detachedHead=false checkout --quiet --force "$COMMIT"
+  [ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "commit snapcap inattendu" >&2; exit 1; }
 fi
-if ! git -C "$SRC" cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
-  git -C "$SRC" fetch --quiet origin
-fi
-git -C "$SRC" -c advice.detachedHead=false checkout --quiet --force "$COMMIT"
-[ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "commit snapcap inattendu" >&2; exit 1; }
+[ -f "$SRC/tsconfig.build.json" ] && [ -d "$SRC/src" ] || { echo "sources snapcap incomplètes : $SRC" >&2; exit 1; }
 
 rm -rf "$OUT.tmp"
 mkdir -p "$OUT.tmp/vendor/snapcap-native"
 cp "$ICI"/index.mjs "$ICI"/protocole.mjs "$ICI"/normaliser.mjs "$ICI"/faux.mjs \
    "$ICI"/package.json "$ICI"/package-lock.json "$OUT.tmp/"
 cp "$ICI/LICENSE-snapcap-native" "$OUT.tmp/"
-(cd "$OUT.tmp" && npm ci --cache "$RACINE/.cache/npm" --no-audit --no-fund --ignore-scripts >/dev/null)
+(cd "$OUT.tmp" && npm ci --cache "$NPM_CACHE" --no-audit --no-fund --ignore-scripts >/dev/null)
 
 # Snap's bundle lives in the user's data folder (downloaded from Snap by the
 # bridge), not inside snapcap: make every place snapcap computes
@@ -108,7 +117,7 @@ EOF
 cp "$SRC/LICENSE" "$SRC/package.json" "$OUT.tmp/vendor/snapcap-native/"
 printf '%s\n' "$COMMIT" > "$OUT.tmp/vendor/snapcap-native/COMMIT"
 # The compiler is only needed here.
-(cd "$OUT.tmp" && npm prune --omit=dev --cache "$RACINE/.cache/npm" --no-audit --no-fund >/dev/null)
+(cd "$OUT.tmp" && npm prune --omit=dev --cache "$NPM_CACHE" --no-audit --no-fund >/dev/null)
 
 if [ "$BUNDLE" = 1 ]; then
   echo "preparer.sh --bundle : copie de DÉVELOPPEMENT, à ne jamais empaqueter / DEVELOPMENT copy, never package it" >&2
