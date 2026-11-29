@@ -12,9 +12,8 @@ class SnapchatTest {
         assertEquals(Service.SNAPCHAT, Service.de("p:0f8e-uuid"))
         assertEquals(Service.SNAPCHAT, Service.deCle("snapchat"))
         assertTrue(Service.SNAPCHAT.serveurSeulement && Service.SNAPCHAT.experimental)
-        // Right after Instagram in the default order (as on desktop and the server).
-        val l = Service.entries.toList()
-        assertEquals(Service.SNAPCHAT, l[l.indexOf(Service.INSTAGRAM) + 1])
+        // Last in the default order, after Zulip (as on desktop and the server's ordreServices).
+        assertEquals(Service.SNAPCHAT, Service.entries.last())
     }
 
     @Test

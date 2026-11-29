@@ -10,8 +10,9 @@ import Foundation
  * bridge (and which server, see Routage) to send a command to.
  */
 enum Service: String, CaseIterable, Identifiable {
-    case google, messenger, instagram, snapchat, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
-         imessage, slack, groupme, irc, matrix, mastodon, xmpp, zulip
+    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
+         imessage, slack, groupme, irc, matrix, mastodon, xmpp, zulip,
+         snapchat  // after Zulip, as in the server's ordreServices
 
     var id: String { rawValue }
     var cle: String { rawValue }

@@ -19,7 +19,7 @@ class OrdreServicesTest {
         val l = Service.ordonnes(listOf("signal", "inconnu", "google", "signal", "x"))
         assertEquals(20, l.size)
         assertEquals(listOf("signal", "google", "x", "messenger"), cles(l.take(4)))
-        assertEquals(Service.ZULIP, l.last())
+        assertEquals(Service.SNAPCHAT, l.last())
     }
 
     @Test
@@ -27,7 +27,7 @@ class OrdreServicesTest {
         // A full order saved before LinkedIn and iMessage: they go to the end.
         val sans = Service.entries.reversed().filter { it != Service.LINKEDIN && it != Service.IMESSAGE }.map { it.cle }
         val l = Service.ordonnes(sans)
-        assertEquals(Service.ZULIP, l.first())
+        assertEquals(Service.SNAPCHAT, l.first())
         assertEquals(listOf(Service.LINKEDIN, Service.IMESSAGE), l.takeLast(2))
     }
 
@@ -35,14 +35,14 @@ class OrdreServicesTest {
     fun ordreDesNouveauxServices() {
         // As on desktop: iMessage stays after LinkedIn, then Slack, GroupMe and the open protocols.
         assertEquals(
-            listOf("linkedin", "imessage", "slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip"),
-            cles(Service.entries.toList().takeLast(9)),
+            listOf("linkedin", "imessage", "slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat"),
+            cles(Service.entries.toList().takeLast(10)),
         )
         // A saved order from before them: they come at the end, in that order.
         val avant = Service.entries.filter { it <= Service.IMESSAGE }.map { it.cle }
         assertEquals(
-            listOf(Service.SLACK, Service.GROUPME, Service.IRC, Service.MATRIX, Service.MASTODON, Service.XMPP, Service.ZULIP),
-            Service.ordonnes(avant).takeLast(7),
+            listOf(Service.SLACK, Service.GROUPME, Service.IRC, Service.MATRIX, Service.MASTODON, Service.XMPP, Service.ZULIP, Service.SNAPCHAT),
+            Service.ordonnes(avant).takeLast(8),
         )
     }
 

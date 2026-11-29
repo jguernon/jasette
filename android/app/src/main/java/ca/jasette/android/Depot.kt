@@ -1040,13 +1040,14 @@ object Depot {
 
     private fun nouvelleMeta(v: JSONObject, service: Service) {
         // Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip: their own events (Ouverts.kt, Annuaire.kt).
-        if (service >= Service.SLACK && Ouverts.recevoir(v, service)) return
         // Snapchat (experimental): a stop state keeps its conversations, never retried (Snapchat.kt).
-        if (service == Service.SNAPCHAT && Snapchat.recevoir(v)) {
-            poserEtat(service, Etat.NON_ASSOCIE)
-            presences.keys.filter { Service.de(it) == service }.forEach { presences.remove(it) }
-            return
-        }
+        if (service == Service.SNAPCHAT) {
+            if (Snapchat.recevoir(v)) {
+                poserEtat(service, Etat.NON_ASSOCIE)
+                presences.keys.filter { Service.de(it) == service }.forEach { presences.remove(it) }
+                return
+            }
+        } else if (service >= Service.SLACK && Ouverts.recevoir(v, service)) return
         when (v.chaine("ev")) {
             "state" -> {
                 val avant = etat(service)
