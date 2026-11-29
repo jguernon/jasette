@@ -103,13 +103,15 @@ type Pont struct {
 	api throttle
 
 	// lancer: starts a helper (tests replace it).
-	lancer func(ctx context.Context, store string) (helperConn, error)
+	lancer func(ctx context.Context, store, bundle string) (helperConn, error)
+	// bundle: Snap's web bundle, fetched from Snap at login/start (tests replace it).
+	bundle func(ctx context.Context, ua string, cookies []map[string]any) (string, error)
 	// prendreVerrou: the one-instance lock (tests may replace it).
 	prendreVerrou func(path string) (func(), error)
 }
 
 func newPont(ctx context.Context, dir string) *Pont {
-	return &Pont{
+	p := &Pont{
 		ctx:           ctx,
 		dir:           dir,
 		convs:         map[string]*conv{},
@@ -122,6 +124,13 @@ func newPont(ctx context.Context, dir string) *Pont {
 		lancer:        launchProcess,
 		prendreVerrou: lockFile,
 	}
+	p.bundle = func(ctx context.Context, ua string, cookies []map[string]any) (string, error) {
+		if os.Getenv("JASETTE_SNAPCHAT_FAKE") == "1" {
+			return "", nil // the helper's offline fake: nothing to download
+		}
+		return newChargeur(p.path("bundle"), ua, cookies, &p.api, nil).pret(ctx)
+	}
+	return p
 }
 
 func (p *Pont) path(name string) string { return filepath.Join(p.dir, name) }
@@ -154,7 +163,7 @@ func (p *Pont) start() {
 	p.mu.Unlock()
 	emitState("connecting")
 	p.emitAccount()
-	p.ouvrir("start", map[string]any{"user_agent": sf.UserAgent})
+	p.ouvrir("start", sf.UserAgent, nil)
 }
 
 // verrouiller: one session per account (per data folder).
@@ -256,13 +265,32 @@ func (p *Pont) login(cmd Cmd) {
 	p.sf = sf
 	p.mu.Unlock()
 	emitState("pairing")
-	p.ouvrir("login", map[string]any{"user_agent": ua, "cookies": cookies})
+	p.ouvrir("login", ua, cookies)
 }
 
-// ouvrir: launches the helper and opens the session (login or start). Never
-// retried: any failure ends in a state the user has to act on.
-func (p *Pont) ouvrir(cmd string, fields map[string]any) {
-	h, err := p.lancer(p.ctx, p.path("snapcap.json"))
+// ouvrir: fetches/refreshes Snap's web bundle, launches the helper and opens
+// the session (login or start). Only reached with the risk accepted and a
+// login (now, or saved). Never retried: any failure ends in a state the
+// user has to act on.
+func (p *Pont) ouvrir(cmd, ua string, cookies []map[string]any) {
+	fields := map[string]any{"user_agent": ua}
+	if cmd == "login" {
+		fields["cookies"] = cookies
+	}
+	bctx, bcancel := context.WithTimeout(p.ctx, 15*time.Minute)
+	bdir, err := p.bundle(bctx, ua, cookies)
+	bcancel()
+	if err != nil {
+		var eb *errBundle
+		raison, texte := "bundle_download", texteBundle
+		if errors.As(err, &eb) && eb.raison == "bundle_incompatible" {
+			raison, texte = "bundle_incompatible", texteIncompatible
+		}
+		logf("paquet web de Snap : %v", err)
+		emitStop("unavailable", raison, texte)
+		return
+	}
+	h, err := p.lancer(p.ctx, p.path("snapcap.json"), bdir)
 	if err != nil {
 		p.indisponible(err)
 		return

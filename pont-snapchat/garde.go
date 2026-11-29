@@ -59,8 +59,10 @@ const (
 		"The Snapchat helper stopped. Jasette does not restart it by itself: log in again in Settings > Accounts > Snapchat."
 	texteInstance = "Snapchat est déjà ouvert par une autre instance de Jasette (une seule session par compte). / " +
 		"Snapchat is already open in another Jasette instance (one session per account)."
-	texteBundle = "Le module Snapchat est incomplet (paquet web de Snap manquant) : réinstallez Jasette. / " +
-		"The Snapchat helper is incomplete (Snap's web bundle missing): reinstall Jasette."
+	texteBundle = "Impossible de télécharger l'application web de Snapchat (réseau ou refus de Snap). Reconnectez-vous plus tard pour réessayer. / " +
+		"Could not download Snapchat's web app (network, or Snap refused). Log in again later to retry."
+	texteIncompatible = "Snapchat a changé son application web : cette version de Jasette ne la reconnaît plus. Attendez une mise à jour de Jasette. / " +
+		"Snapchat changed its web app: this Jasette version no longer recognizes it. Wait for a Jasette update."
 )
 
 // ---- Pace ----
@@ -71,9 +73,11 @@ type throttle struct {
 }
 
 // wait: at least gapAPI (plus up to half of it, random) since the last call.
-func (t *throttle) wait(ctx context.Context) error {
+func (t *throttle) wait(ctx context.Context) error { return t.waitGap(ctx, gapAPI) }
+
+// waitGap: the same with another gap (Snap's static files).
+func (t *throttle) waitGap(ctx context.Context, gap time.Duration) error {
 	t.mu.Lock()
-	gap := gapAPI
 	now := time.Now()
 	at := t.next
 	if at.Before(now) {

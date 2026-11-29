@@ -233,8 +233,8 @@ func nodeAssezRecent(v string) bool {
 	return err == nil && n >= 22
 }
 
-// launchProcess: the real helper, `node index.mjs --store <file>`.
-func launchProcess(ctx context.Context, store string) (helperConn, error) {
+// launchProcess: the real helper, `node index.mjs --store <file> --bundle <dir>`.
+func launchProcess(ctx context.Context, store, bundle string) (helperConn, error) {
 	node, err := findNode()
 	if err != nil {
 		return nil, err
@@ -244,6 +244,9 @@ func launchProcess(ctx context.Context, store string) (helperConn, error) {
 		return nil, err
 	}
 	args := []string{script, "--store", store}
+	if bundle != "" {
+		args = append(args, "--bundle", bundle)
+	}
 	if os.Getenv("JASETTE_SNAPCHAT_FAKE") == "1" {
 		args = append(args, "--fake") // development: offline fake client
 	}

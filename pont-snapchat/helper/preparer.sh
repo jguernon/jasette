@@ -6,16 +6,20 @@
 #   <out>/node_modules/                 (npm ci from package-lock.json)
 #   <out>/vendor/snapcap-native/dist/   (snapcap-native at the pinned commit, built with tsc)
 #   <out>/vendor/snapcap-native/LICENSE (MIT notice, kept as is)
-#   <out>/vendor/snapcap-native/vendor/snap-bundle/   only with --bundle
+#
+# Snap's web bundle (JS + WASM, Snap's code, NOT MIT) is NOT part of it: the
+# bridge downloads it from Snap's own servers on the user's machine at the
+# first login (bundle.go) and passes it to the helper (--bundle).
 #
 # Usage: preparer.sh [--out DIR] [--bundle]
 #   --out     default: <repo>/.cache/snapchat/snapchat-helper
-#   --bundle  also fetch Snap's web bundle snapshot (JS + WASM, Snap's code,
-#             NOT MIT) from snapcap-native's GitHub release, sha256-checked.
-#             Without it the helper answers "bundle_missing" at login.
+#   --bundle  DEVELOPMENT ONLY, never for packages: also put snapcap's own
+#             snapshot of the bundle (GitHub release, sha256-checked) in
+#             vendor/snapcap-native/vendor/snap-bundle, for running the
+#             helper by hand without the bridge.
 #
-# Network: github.com (snapcap sources, release asset) and registry.npmjs.org.
-# Never snapchat.com. Everything big stays in <repo>/.cache/.
+# Network: github.com (snapcap sources; --bundle: release asset) and
+# registry.npmjs.org. Never snapchat.com. Everything big stays in .cache/.
 set -euo pipefail
 
 ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,6 +64,28 @@ cp "$ICI"/index.mjs "$ICI"/protocole.mjs "$ICI"/normaliser.mjs "$ICI"/faux.mjs \
 cp "$ICI/LICENSE-snapcap-native" "$OUT.tmp/"
 (cd "$OUT.tmp" && npm ci --cache "$RACINE/.cache/npm" --no-audit --no-fund --ignore-scripts >/dev/null)
 
+# Snap's bundle lives in the user's data folder (downloaded from Snap by the
+# bridge), not inside snapcap: make every place snapcap computes
+# vendor/snap-bundle read SNAPCAP_BUNDLE_DIR first.
+node - "$SRC/src" <<'JS'
+const fs = require("fs"), path = require("path");
+const root = process.argv[2];
+const re = /join\(\s*import\.meta\.dirname,[^;]*?"snap-bundle",?\s*\)/gs;
+let n = 0;
+(function walk(d) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (p.endsWith(".ts") && !p.endsWith(".test.ts")) {
+      const s = fs.readFileSync(p, "utf8");
+      const t = s.replace(re, (m) => { n++; return `(process.env.SNAPCAP_BUNDLE_DIR || ${m})`; });
+      if (t !== s) fs.writeFileSync(p, t);
+    }
+  }
+})(root);
+if (n !== 5) { console.error(`patch SNAPCAP_BUNDLE_DIR : ${n} sites au lieu de 5`); process.exit(1); }
+JS
+
 # Build snapcap with our pinned TypeScript; type-checking is upstream's job
 # (their tsconfig wants @types/bun), we only need the emitted JavaScript.
 cat > "$CACHE/tsconfig.jasette.json" <<EOF
@@ -85,6 +111,7 @@ printf '%s\n' "$COMMIT" > "$OUT.tmp/vendor/snapcap-native/COMMIT"
 (cd "$OUT.tmp" && npm prune --omit=dev --cache "$RACINE/.cache/npm" --no-audit --no-fund >/dev/null)
 
 if [ "$BUNDLE" = 1 ]; then
+  echo "preparer.sh --bundle : copie de DÉVELOPPEMENT, à ne jamais empaqueter / DEVELOPMENT copy, never package it" >&2
   TGZ="$CACHE/$TAG-$ASSET"
   if [ ! -f "$TGZ" ] || [ "$(sha256sum "$TGZ" | cut -d' ' -f1)" != "$SHA" ]; then
     curl -fsSL -o "$TGZ.part" "https://github.com/codingbutter/snapcap-native/releases/download/$TAG/$ASSET"
