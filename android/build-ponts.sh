@@ -2,7 +2,8 @@
 # Jasette Android — builds the Go bridges for android/arm64.
 #
 # The bridges (../pont, ../pont-meta, ../pont-wa, ../pont-x, ../pont-telegram, ../pont-bluesky,
-# ../pont-discord, ../pont-reddit, ../pont-linkedin
+# ../pont-discord, ../pont-reddit, ../pont-linkedin, ../pont-slack, ../pont-groupme,
+# ../pont-irc, ../pont-matrix, ../pont-mastodon, ../pont-xmpp, ../pont-zulip
 # and ../pont-signal)
 # are not modified: they are built
 # as is into executables, named lib*.so and placed in
@@ -45,9 +46,9 @@ export GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC
 SORTIE="$CACHE/android-jni/arm64-v8a"
 mkdir -p "$SORTIE"
 
-construire() { # <bridge folder> <.so name>
-    echo "→ $1 → $2"
-    (cd "$PROJET/$1" && go build -trimpath -ldflags="-s -w" -o "$SORTIE/$2" .)
+construire() { # <bridge folder> <.so name> [build tags]
+    echo "→ $1 → $2${3:+ (tags $3)}"
+    (cd "$PROJET/$1" && go build -trimpath ${3:+-tags "$3"} -ldflags="-s -w" -o "$SORTIE/$2" .)
 }
 construire pont libjasette-pont.so
 construire pont-meta libjasette-meta.so
@@ -59,6 +60,13 @@ construire pont-bluesky libjasette-bluesky.so
 construire pont-discord libjasette-discord.so
 construire pont-reddit libjasette-reddit.so
 construire pont-linkedin libjasette-linkedin.so
+construire pont-slack libjasette-slack.so
+construire pont-groupme libjasette-groupme.so
+construire pont-irc libjasette-irc.so
+construire pont-matrix libjasette-matrix.so goolm  # pure-Go olm (no libolm)
+construire pont-mastodon libjasette-mastodon.so
+construire pont-xmpp libjasette-xmpp.so
+construire pont-zulip libjasette-zulip.so
 
 LIBSIGNAL="$CACHE/libsignal-target/aarch64-linux-android/release"
 if [[ -f "$LIBSIGNAL/libsignal_ffi.a" ]]; then

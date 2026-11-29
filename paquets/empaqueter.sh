@@ -59,10 +59,13 @@ export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord pont-reddit:jasette-reddit \
-	pont-linkedin:jasette-linkedin serveur:jasette-serveur; do
-	dossier="${paire%%:*}"; nom="${paire##*:}"
+	pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
+	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon \
+	pont-xmpp:jasette-xmpp pont-zulip:jasette-zulip serveur:jasette-serveur; do
+	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
+	IFS=: read -r dossier nom tags <<<"$paire"
 	echo "== $nom"
-	(cd "$dossier" && go build -trimpath -ldflags "-s -w" -o "$BIN/$nom" .)
+	(cd "$dossier" && go build -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom" .)
 done
 
 # Signal: libsignal_ffi.a (Rust) first, via pont-signal/build.sh if needed.
@@ -77,8 +80,10 @@ ln -sf "$(g++ -print-file-name=libstdc++.a)" "$C/staticlibs/libstdc++.a"
 	CGO_LDFLAGS="'-L$C/staticlibs'" \
 	go build -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$BIN/jasette-signal" .)
 
-EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin)
-SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py)
+EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin \
+	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip)
+SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py \
+	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py)
 
 # The most recent glibc version required by any of the binaries.
 GLIBC="$(for f in "${EXECUTABLES[@]}"; do objdump -T "$BIN/$f"; done | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -1)"

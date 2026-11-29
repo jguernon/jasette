@@ -98,12 +98,15 @@ strip -x "$BIN/jasette" 2>/dev/null || true
 # ---- 2. The bridges (pure Go) ----
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
-	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin; do
-	dossier="${paire%%:*}"; nom="${paire##*:}"
+	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
+	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
+	pont-zulip:jasette-zulip; do
+	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
+	IFS=: read -r dossier nom tags <<<"$paire"
 	morceaux=()
 	for g in "${GO_ARCHS[@]}"; do
 		echo "== $nom ($g)"
-		(cd "$SRC/$dossier" && CGO_ENABLED=0 GOOS=darwin GOARCH="$g" go build -p "$JOBS" -trimpath -ldflags "-s -w" -o "$BIN/$nom-$g" .)
+		(cd "$SRC/$dossier" && CGO_ENABLED=0 GOOS=darwin GOARCH="$g" go build -p "$JOBS" -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom-$g" .)
 		morceaux+=("$BIN/$nom-$g")
 	done
 	fusionner "$BIN/$nom" "${morceaux[@]}"

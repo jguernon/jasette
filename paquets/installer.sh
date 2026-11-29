@@ -21,7 +21,9 @@ fi
 
 mkdir -p "$LIB" "$PREFIXE/bin" "$PREFIXE/share/applications"
 for f in jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin \
-	jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py; do
+	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip \
+	jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py \
+	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py; do
 	install -m 755 "$ICI/$f" "$LIB/$f"
 done
 ln -sf "$LIB/jasette" "$PREFIXE/bin/jasette"
