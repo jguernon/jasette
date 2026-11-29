@@ -500,8 +500,8 @@ impl Jasette {
     pub(crate) fn pont_distant(&self) -> Option<&pont::Pont> {
         self.pont
             .as_ref()
-            .filter(|p| !p.local())
-            .or_else(|| SERVICES_META.iter().find_map(|s| self.meta(*s).pont.as_ref().filter(|p| !p.local())))
+            .filter(|p| p.serveur_principal())
+            .or_else(|| SERVICES_META.iter().find_map(|s| self.meta(*s).pont.as_ref().filter(|p| p.serveur_principal())))
     }
 
     /// The local copies of `contacts_perso` photos: the file itself
