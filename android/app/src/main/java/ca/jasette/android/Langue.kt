@@ -406,6 +406,23 @@ private val ANGLAIS: Map<String, String> = mapOf(
     // LinkedIn (Connexion.kt, App.kt).
     "Connexion à LinkedIn" to "Sign in to LinkedIn",
     "Nouvelle conversation LinkedIn" to "New LinkedIn conversation",
+    "Nouvelle conversation iMessage" to "New iMessage conversation",
+    "Se connecte sur le serveur Jasette qui l'offre." to "Signs in on the Jasette server that offers it.",
+    // Other servers (ServeursAutres.kt, ui/Reglages.kt).
+    "Autres serveurs" to "Other servers",
+    "Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur ton serveur principal." to
+        "Another Jasette server can serve some services, for example iMessage from a Mac. Favorites, archives and other marks stay on your main server.",
+    "Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur cet appareil." to
+        "Another Jasette server can serve some services, for example iMessage from a Mac. Favorites, archives and other marks stay on this device.",
+    "Ajouter un serveur" to "Add a server",
+    "Injoignable" to "Unreachable",
+    "Ce serveur n'offre aucun service." to "This server offers no service.",
+    "Utiliser ce serveur pour :" to "Use this server for:",
+    "Retirer ce serveur" to "Remove this server",
+    "Retirer ce serveur ?" to "Remove this server?",
+    "Cet appareil oubliera ce serveur et ses accès. Ses services reviendront au serveur principal ; pour le réutiliser, il faudra jumeler de nouveau." to
+        "This device will forget this server and its credentials. Its services will go back to the main server; to use it again, you'll have to pair again.",
+    "Ce serveur est déjà jumelé." to "This server is already paired.",
     "Demande de message" to "Message request",
     "Accepter" to "Accept",
     "Ignorer" to "Ignore",

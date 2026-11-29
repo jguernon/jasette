@@ -8,7 +8,7 @@ import org.json.JSONObject
  * the UI, as on desktop: "m:" for Messenger, "i:" for
  * Instagram, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
  * for Telegram, "b:" for Bluesky, "d:" for Discord, "r:" for Reddit,
- * "l:" for LinkedIn. The
+ * "l:" for LinkedIn, "a:" for iMessage. The
  * prefix also tells which bridge to send a command to.
  *
  * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn: their bridges run on the Jasette server, or
@@ -26,7 +26,13 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     BLUESKY("Bluesky", "Bluesky", "b:", "bluesky"),
     DISCORD("Discord", "Discord", "d:", "discord"),
     REDDIT("Reddit", "Reddit", "r:", "reddit"),
-    LINKEDIN("LinkedIn", "LinkedIn", "l:", "linkedin");
+    LINKEDIN("LinkedIn", "LinkedIn", "l:", "linkedin"),
+
+    /**
+     * iMessage: only ever served by a Jasette server (no bridge on the phone),
+     * often a second server (a Mac), see ServeursAutres.kt.
+     */
+    IMESSAGE("iMessage", "iMessage", "a:", "imessage");
 
     /** A prefixed service (all but Google): its news goes through `nouvelleMeta`. */
     val meta get() = this != GOOGLE
@@ -43,7 +49,23 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit or LinkedIn: served by the Jasette server, or on this device
      * only if its bridge was compiled into the APK (otherwise, service absent).
      */
-    val serveurSeulement get() = this == WHATSAPP || this == SIGNAL || this == X || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN
+    val serveurSeulement get() = this == WHATSAPP || this == SIGNAL || this == X || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN || this == IMESSAGE
+
+    /**
+     * Does the service's bridge take this command? iMessage: the protocol
+     * doesn't specify its capabilities yet, so Jasette only sends text and
+     * files, loads messages, downloads and searches. No `typing`, `read`,
+     * `react`, `edit`, `unsend`, `delete`, `create_group`, `archive` (Jasette's
+     * own archives instead) nor `new`.
+     */
+    fun accepte(cmd: String): Boolean = this != IMESSAGE || cmd !in COMMANDES_SANS_IMESSAGE
+
+    /** Can one react to a message here? (otherwise reactions are shown read-only) */
+    val reactions get() = accepte("react")
+
+    /** Can a group be created, a new conversation started? */
+    val creeGroupes get() = accepte("create_group")
+    val nouvelles get() = accepte("new")
 
     /** Does « Nouveau message » query this bridge (`search` command)? */
     val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN
@@ -76,6 +98,9 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val texteAvecFichier get() = meta
 
     companion object {
+        private val COMMANDES_SANS_IMESSAGE =
+            setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive", "new")
+
         /** The services served by the Meta bridge (one copy of the bridge per service). */
         val META = listOf(MESSENGER, INSTAGRAM)
 

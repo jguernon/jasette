@@ -696,6 +696,7 @@ private fun detailPersonne(s: Service, id: String): String = when (s) {
     Service.DISCORD -> t("Nouvelle conversation Discord")
     Service.REDDIT -> t("Nouvelle conversation Reddit")
     Service.LINKEDIN -> t("Nouvelle conversation LinkedIn")
+    Service.IMESSAGE -> t("Nouvelle conversation iMessage")
 }
 
 /**
@@ -917,10 +918,11 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // The chips: All, then each connected service; « Créer un groupe »;
                 // the chosen people and « Créer » (Nouveau.kt).
                 item(key = "puces") {
-                    PucesServices(choix, Depot.services.filter { Depot.etat(it).associe }) { choix = choix.avecFiltre(it) }
+                    // iMessage: no new conversation from here (Service.nouvelles).
+                    PucesServices(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles }) { choix = choix.avecFiltre(it) }
                 }
                 if (choix.groupeOffert || choix.groupe) item(key = "groupe") {
-                    LigneCreerGroupe(choix, Depot.services.filter { Depot.etat(it).associe }) {
+                    LigneCreerGroupe(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles }) {
                         choix = choix.basculerGroupe()
                         if (!choix.groupe) nomGroupe = ""
                     }
