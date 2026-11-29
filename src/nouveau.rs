@@ -8,7 +8,7 @@ use super::*;
 impl Service {
     /// The bridges that can create a group (`create_group` command, protocol §5.6 bis),
     /// Discord included. X (mautrix-twitter) and Bluesky can't,
-    /// nor can Reddit and LinkedIn (Jasette creates no room
+    /// nor can Reddit, LinkedIn and Snapchat (Jasette creates no room
     /// or group there).
     pub(super) fn cree_groupes(self) -> bool {
         !matches!(
@@ -17,6 +17,7 @@ impl Service {
                 | Service::Bluesky
                 | Service::Reddit
                 | Service::LinkedIn
+                | Service::Snapchat
                 | Service::IMessage
                 | Service::Slack
                 | Service::GroupMe
@@ -657,10 +658,10 @@ mod essais {
 
     #[test]
     fn puces_compactes() {
-        // Nine services as icons, « Tout » chosen: a single line; all nineteen
+        // Nine services as icons, « Tout » chosen: a single line; all twenty
         // (up to Slack, GroupMe and the open protocols) wrap, without scrolling.
         let tous: Vec<Service> = ordonner_services(&[]);
-        assert_eq!(tous.len(), 19);
+        assert_eq!(tous.len(), 20);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
         assert_eq!(lignes_puces(None, &tous[..12], LARGEUR_PUCES), 2);
         assert!((2..=3).contains(&lignes_puces(None, &tous, LARGEUR_PUCES)));
