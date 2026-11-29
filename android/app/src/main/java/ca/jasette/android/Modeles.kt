@@ -8,8 +8,11 @@ import org.json.JSONObject
  * the UI, as on desktop: "m:" for Messenger, "i:" for
  * Instagram, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
  * for Telegram, "b:" for Bluesky, "d:" for Discord, "r:" for Reddit,
- * "l:" for LinkedIn, "a:" for iMessage. The
- * prefix also tells which bridge to send a command to.
+ * "l:" for LinkedIn, "a:" for iMessage, "k:" for Slack, "g:" for GroupMe,
+ * "c:" for IRC, "e:" for Matrix, "f:" for Mastodon, "j:" for XMPP, "z:" for
+ * Zulip. The prefix also tells which bridge to send a command to. The part
+ * after the prefix is opaque (IRC `libera/#go`, Slack `T01:C02`, Matrix
+ * `!abc:matrix.org`, Zulip `t12:topic`): never split it on `:`.
  *
  * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn: their bridges run on the Jasette server, or
  * on the phone (« Sur cet appareil » mode) when the APK embeds them
@@ -32,7 +35,17 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * iMessage: only ever served by a Jasette server (no bridge on the phone),
      * often a second server (a Mac), see ServeursAutres.kt.
      */
-    IMESSAGE("iMessage", "iMessage", "a:", "imessage");
+    IMESSAGE("iMessage", "iMessage", "a:", "imessage"),
+
+    // The bridges added after iMessage (pont-slack/INTEGRATION.md,
+    // pont-irc/INTEGRATION.md): server-only, or embedded in the APK.
+    SLACK("Slack", "Slack", "k:", "slack"),
+    GROUPME("GroupMe", "GroupMe", "g:", "groupme"),
+    IRC("IRC", "IRC", "c:", "irc"),
+    MATRIX("Matrix", "Matrix", "e:", "matrix"),
+    MASTODON("Mastodon", "Mastodon", "f:", "mastodon"),
+    XMPP("XMPP", "XMPP", "j:", "xmpp"),
+    ZULIP("Zulip", "Zulip", "z:", "zulip");
 
     /** A prefixed service (all but Google): its news goes through `nouvelleMeta`. */
     val meta get() = this != GOOGLE
@@ -49,7 +62,19 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit or LinkedIn: served by the Jasette server, or on this device
      * only if its bridge was compiled into the APK (otherwise, service absent).
      */
-    val serveurSeulement get() = this == WHATSAPP || this == SIGNAL || this == X || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN || this == IMESSAGE
+    val serveurSeulement get() = this !in LOCAUX
+
+    /** The brand colour (ARGB), as on desktop and iOS; 0 when the icon alone says it. */
+    val couleur: Long get() = when (this) {
+        SLACK -> 0xFF4A154B
+        GROUPME -> 0xFF00AFF0
+        IRC -> 0xFF4E6E58
+        MATRIX -> 0xFF0DBD8B
+        MASTODON -> 0xFF6364FF
+        XMPP -> 0xFF1D63ED
+        ZULIP -> 0xFF6492FE
+        else -> 0
+    }
 
     /**
      * Does the service's bridge take this command? iMessage: the protocol
@@ -58,7 +83,25 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * `react`, `edit`, `unsend`, `delete`, `create_group`, `archive` (Jasette's
      * own archives instead) nor `new`.
      */
-    fun accepte(cmd: String): Boolean = this != IMESSAGE || cmd !in COMMANDES_SANS_IMESSAGE
+    fun accepte(cmd: String): Boolean = cmd !in (REFUS[this] ?: emptySet())
+
+    /** Can one edit one's own message here (`edit`, pont-irc/SALONS.md §7)? */
+    val modifieMessages get() = this in MODIFIENT && accepte("edit")
+
+    /** Can one remove one's own message here (`retirer`, SALONS.md §7)? */
+    val retireMessages get() = this in RETIRENT && accepte("retirer")
+
+    /**
+     * The only reactions the service takes, or null (any emoji). GroupMe:
+     * a « like », shown as ❤️; Mastodon: a favourite, shown as ❤️.
+     */
+    val emojisReaction: List<String>? get() = if (this == GROUPME || this == MASTODON) listOf("❤️") else null
+
+    /**
+     * Does the service have a channel directory (`chercher_salons`,
+     * `rejoindre_salon`, pont-irc/SALONS.md)? Slack, GroupMe and Mastodon don't.
+     */
+    val annuaire get() = this == IRC || this == MATRIX || this == XMPP || this == ZULIP
 
     /** Can one react to a message here? (otherwise reactions are shown read-only) */
     val reactions get() = accepte("react")
@@ -68,7 +111,8 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val nouvelles get() = accepte("new")
 
     /** Does « Nouveau message » query this bridge (`search` command)? */
-    val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN
+    val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN ||
+        this == IRC || this == MATRIX || this == MASTODON || this == XMPP || this == ZULIP
 
     /** Is a typed number also searched in this bridge? (not at Meta) */
     val chercheNumeros get() = this == GOOGLE || this == WHATSAPP || this == SIGNAL
@@ -85,6 +129,8 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         this == REDDIT -> 100L shl 20
         // LinkedIn: 20 MB (checked by the bridge).
         this == LINKEDIN -> 20L shl 20
+        // GroupMe: images only, 20 MB (its image service).
+        this == GROUPME -> 20L shl 20
         else -> 25L shl 20
     }
 
@@ -92,14 +138,36 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * Does the service take files? Bluesky refuses attachments in
      * direct messages; the phone's SMS doesn't send MMS yet.
      */
-    val fichiers get() = this != BLUESKY && !(this == GOOGLE && Depot.smsActif)
+    val fichiers get() = this != BLUESKY && this != IRC && !(this == GOOGLE && Depot.smsActif)
 
     /** Can the text go with a file (`text` field of `send_media`)? */
     val texteAvecFichier get() = meta
 
     companion object {
-        private val COMMANDES_SANS_IMESSAGE =
-            setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive")
+        /**
+         * The commands each bridge refuses (its main.go): iMessage's protocol
+         * doesn't specify its capabilities yet; the newer bridges have no
+         * archives (Jasette's own instead), and most no group creation nor
+         * conversation deletion. Slack and GroupMe can't start a
+         * conversation (`new` only reopens a known one): absent from « Nouveau
+         * message ». IRC has no edits nor files.
+         */
+        private val REFUS: Map<Service, Set<String>> by lazy {
+            mapOf(
+                IMESSAGE to setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive"),
+                SLACK to setOf("new", "create_group", "archive", "delete", "typing"),
+                GROUPME to setOf("new", "create_group", "archive", "delete", "edit", "typing"),
+                IRC to setOf("create_group", "archive", "edit", "send_media", "typing"),
+                MATRIX to setOf("create_group", "archive", "delete", "typing"),
+                MASTODON to setOf("archive", "typing"),
+                XMPP to setOf("create_group", "archive", "delete"),
+                ZULIP to setOf("archive", "delete", "typing"),
+            )
+        }
+
+        /** Services whose bridge implements `edit` / `retirer` (SALONS.md §7). */
+        private val MODIFIENT by lazy { setOf(SLACK, MATRIX, MASTODON, XMPP, ZULIP) }
+        private val RETIRENT by lazy { setOf(SLACK, GROUPME, IRC, MATRIX, MASTODON, XMPP, ZULIP) }
 
         /** The services served by the Meta bridge (one copy of the bridge per service). */
         val META = listOf(MESSENGER, INSTAGRAM)
@@ -177,6 +245,8 @@ data class Conv(
     val mentions: Int = 0,
     /** A message request not yet accepted (Reddit, LinkedIn): « Accepter » or « Ignorer ». */
     val request: Boolean = false,
+    /** The channel's topic (IRC), shown under its name. */
+    val topic: String = "",
 ) {
     val service get() = Service.de(id)
 
@@ -197,6 +267,7 @@ data class Conv(
         if (order != 0) o.put("order", order)
         if (mentions != 0) o.put("mentions", mentions)
         if (request) o.put("request", true)
+        if (topic.isNotEmpty()) o.put("topic", topic)
         return o
     }
 
@@ -226,6 +297,7 @@ data class Conv(
             order = o.optInt("order"),
             mentions = o.optInt("mentions").coerceAtLeast(0),
             request = o.optBoolean("request"),
+            topic = o.chaine("topic"),
         )
     }
 }
@@ -282,6 +354,8 @@ data class Msg(
     val replyToMe: Boolean = false,
     /** The author's id at the service, unprefixed (`sender_id`, §5.13); their photo: Depot.avatarsAuteurs. */
     val senderId: String = "",
+    /** Edited after sending (`edited`, pont-irc/SALONS.md §7): « (modifié) ». */
+    val edited: Boolean = false,
 ) {
     /** A local send not yet confirmed by the bridge. */
     val local get() = id == tmpId
@@ -314,6 +388,7 @@ data class Msg(
         if (mentionsMe) o.put("mentions_me", true)
         if (replyToMe) o.put("reply_to_me", true)
         if (senderId.isNotEmpty()) o.put("sender_id", senderId)
+        if (edited) o.put("edited", true)
         return o
     }
 
@@ -352,6 +427,7 @@ data class Msg(
                 mentionsMe = o.optBoolean("mentions_me"),
                 replyToMe = o.optBoolean("reply_to_me"),
                 senderId = o.chaine("sender_id"),
+                edited = o.optBoolean("edited"),
             )
         }
     }

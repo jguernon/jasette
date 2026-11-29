@@ -132,6 +132,44 @@ private object Pages {
         "https://new.reddit.com/", "https://chat.reddit.com/", "https://sh.reddit.com/",
     ).any { url.startsWith(it) }
 
+    // Slack: the web client (connexion/jasette-connexion-slack.py): the d cookie
+    // and, per workspace, the xoxc- token kept in localStorage.localConfig_v2.
+    const val SLACK_DEBUT = "https://app.slack.com/"
+    val SLACK_DOMAINES = listOf("https://app.slack.com/", "https://slack.com/")
+    val SLACK_VOULUS = setOf("d", "d-s")
+    const val SLACK_EQUIPES = """
+(() => {
+  try {
+    const c = JSON.parse(localStorage.getItem("localConfig_v2") || "{}");
+    const l = [];
+    for (const [id, t] of Object.entries(c.teams || {})) {
+      if (!t || typeof t.token !== "string" || !t.token.startsWith("xoxc-")) continue;
+      l.push({id: t.id || id, token: t.token, name: t.name || "", domain: t.domain || "", url: t.url || ""});
+    }
+    return JSON.stringify(l);
+  } catch (e) {
+    return "[]";
+  }
+})()
+"""
+
+    fun estSlack(url: String) = url.startsWith("https://app.slack.com/") || Regex("^https://[a-z0-9-]+\\.slack\\.com/").containsMatchIn(url)
+
+    // GroupMe: the web app's access token (connexion/jasette-connexion-groupme.py).
+    const val GROUPME_DEBUT = "https://web.groupme.com/"
+    val GROUPME_DOMAINES = listOf("https://web.groupme.com/", "https://groupme.com/")
+    const val GROUPME_JETON = """
+(() => {
+  try {
+    return localStorage.getItem("access_token") || sessionStorage.getItem("access_token") || "";
+  } catch (e) {
+    return "";
+  }
+})()
+"""
+
+    fun estGroupme(url: String) = Regex("^https://([a-z0-9-]+\\.)?groupme\\.com/").containsMatchIn(url)
+
     fun plateformeDe(url: String): String? = when {
         url.startsWith("https://www.instagram.com/") || url.startsWith("https://instagram.com/") -> "instagram"
         url.startsWith("https://www.facebook.com/") || url.startsWith("https://facebook.com/") -> "facebook"
@@ -156,6 +194,35 @@ private fun lireCookies(domaines: List<String>, voulus: Set<String>): Map<String
     return trouves
 }
 
+/** The result of `evaluateJavascript` (a JSON value) as a string, or "". */
+private fun chaineJs(r: String?): String =
+    runCatching { org.json.JSONTokener(r ?: "").nextValue() as? String }.getOrNull().orEmpty()
+
+private val ID_EQUIPE = Regex("^[TE][A-Z0-9]{1,30}$")
+private val DOMAINE_SLACK = Regex("^[a-z0-9][a-z0-9-]{0,62}$")
+
+/** The Slack workspaces read from the page, checked like the Linux window's `equipes_valides`. */
+internal fun equipesSlack(brut: String): List<org.json.JSONObject> {
+    val l = runCatching { org.json.JSONArray(brut) }.getOrNull() ?: return emptyList()
+    val vus = HashSet<String>()
+    val sortie = ArrayList<org.json.JSONObject>()
+    for (i in 0 until l.length()) {
+        val o = l.optJSONObject(i) ?: continue
+        val id = o.optString("id")
+        val jeton = o.optString("token")
+        if (!ID_EQUIPE.matches(id) || !jeton.startsWith("xoxc-") || !vus.add(id)) continue
+        if (jeton.any { it in " \r\n&;" }) continue
+        val domaine = o.optString("domain").lowercase()
+        sortie.add(
+            org.json.JSONObject().put("id", id).put("token", jeton).put("name", o.optString("name").take(200))
+                .put("domain", if (DOMAINE_SLACK.matches(domaine)) domaine else "").put("url", o.optString("url").take(300)),
+        )
+    }
+    return sortie
+}
+
+private val JETON_GROUPME = Regex("^[A-Za-z0-9_-]{20,200}$")
+
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,6 +236,21 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
     }
     val principal = remember { Handler(Looper.getMainLooper()) }
     val etat = remember { object { var fini = false; var vue: WebView? = null; var chatOuvert = false; var chatCharge = false } }
+    // Slack: the workspaces opened so far (several allowed), until « Terminer ».
+    var equipes by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
+    var avisSlack by remember { mutableStateOf<String?>(null) }
+
+    fun terminerSlack() {
+        if (etat.fini || equipes.isEmpty()) return
+        val c = lireCookies(Pages.SLACK_DOMAINES, Pages.SLACK_VOULUS)
+        if (!c.containsKey("d")) {
+            avisSlack = t("Session Slack pas encore prête : réessaie dans un instant.")
+            return
+        }
+        etat.fini = true
+        ca.jasette.android.Ouverts.slackConnexion(c, org.json.JSONArray(equipes), Pages.AGENT_GOOGLE)
+        fini()
+    }
 
     // Checks the cookies: on Google, once on messages.google.com;
     // on Meta, as soon as the required cookies exist (the login page has the
@@ -176,7 +258,31 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
     fun verifier() {
         if (etat.fini) return
         val url = etat.vue?.url ?: return
-        if (service == Service.LINKEDIN) {
+        if (service == Service.SLACK) {
+            if (!Pages.estSlack(url)) return
+            etat.vue?.evaluateJavascript(Pages.SLACK_EQUIPES) { r ->
+                val lues = equipesSlack(chaineJs(r))
+                if (lues.isEmpty()) return@evaluateJavascript
+                // A renewed token replaces the old one; a new workspace is added.
+                val l = equipes.toMutableList()
+                for (e in lues) {
+                    val i = l.indexOfFirst { it.optString("id") == e.optString("id") }
+                    if (i >= 0) l[i] = e else l.add(e)
+                }
+                if (l.map { it.toString() } != equipes.map { it.toString() }) equipes = l
+            }
+        } else if (service == Service.GROUPME) {
+            if (!Pages.estGroupme(url)) return
+            etat.vue?.evaluateJavascript(Pages.GROUPME_JETON) { r ->
+                if (etat.fini) return@evaluateJavascript
+                val jeton = chaineJs(r).takeIf { JETON_GROUPME.matches(it) }
+                    ?: lireCookies(Pages.GROUPME_DOMAINES, setOf("token"))["token"]?.takeIf { JETON_GROUPME.matches(it) }
+                    ?: return@evaluateJavascript
+                etat.fini = true
+                Depot.connecterMeta(Service.GROUPME, mapOf("token" to jeton), "groupme")
+                fini()
+            }
+        } else if (service == Service.LINKEDIN) {
             // Logged in: li_at and JSESSIONID, outside the login and verification pages.
             if (!Pages.linkedinConnecte(url)) return
             val c = lireCookies(Pages.LINKEDIN_DOMAINES, Pages.LINKEDIN_VOULUS)
@@ -253,6 +359,8 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         Service.X -> t("Connexion à X")
         Service.REDDIT -> t("Connexion à Reddit")
         Service.LINKEDIN -> t("Connexion à LinkedIn")
+        Service.SLACK -> t("Connexion à Slack")
+        Service.GROUPME -> t("Connexion à GroupMe")
         // WhatsApp and Signal pair by code (Association.kt): never here.
         else -> service.court
     }
@@ -262,12 +370,35 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
             BarreHaut(
                 navigationIcon = { IconButton(onClick = fini) { Icon(Icons.Filled.Close, t("Fermer")) } },
                 title = { Text(titre) },
+                actions = {
+                    // Slack: as many workspaces as wanted, then « Terminer ».
+                    if (service == Service.SLACK) {
+                        androidx.compose.material3.TextButton(onClick = { terminerSlack() }, enabled = equipes.isNotEmpty()) {
+                            Text(
+                                if (equipes.size <= 1) t("Terminer") else t("Terminer (%d espaces)").replace("%d", "${equipes.size}"),
+                                color = if (equipes.isNotEmpty()) P.accent else P.textePale,
+                            )
+                        }
+                    }
+                },
                 colors = barreCouleurs(),
             )
         },
     ) { marges ->
+        Column(Modifier.fillMaxSize().padding(marges)) {
+        if (service == Service.SLACK) {
+            Text(
+                avisSlack ?: if (equipes.isEmpty()) {
+                    t("Connecte-toi à Slack. Tu peux ouvrir plusieurs espaces de travail, puis touche « Terminer ».")
+                } else {
+                    equipes.joinToString(", ") { e -> e.optString("name").ifEmpty { e.optString("domain").ifEmpty { e.optString("id") } } }
+                },
+                color = if (avisSlack != null) P.danger else P.texte, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         AndroidView(
-            modifier = Modifier.fillMaxSize().padding(marges),
+            modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
                     etat.vue = this
@@ -275,7 +406,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                     settings.domStorageEnabled = true
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
-                    settings.userAgentString = if (service == Service.GOOGLE) Pages.AGENT_GOOGLE else Pages.AGENT_META
+                    settings.userAgentString = if (service == Service.GOOGLE || service == Service.SLACK || service == Service.GROUPME) Pages.AGENT_GOOGLE else Pages.AGENT_META
                     // Without the X-Requested-With header, the page doesn't know it is in a WebView.
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
                         WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
@@ -296,12 +427,15 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                             Service.X -> Pages.X_DEBUT
                             Service.REDDIT -> Pages.REDDIT_DEBUT
                             Service.LINKEDIN -> Pages.LINKEDIN_DEBUT
+                            Service.SLACK -> Pages.SLACK_DEBUT
+                            Service.GROUPME -> Pages.GROUPME_DEBUT
                             else -> Pages.META_DEBUT.getValue(plateforme)
                         },
                     )
                 }
             },
         )
+        }
     }
 }
 

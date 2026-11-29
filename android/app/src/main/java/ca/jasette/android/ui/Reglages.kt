@@ -326,6 +326,11 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
         CarteServeur(cfg.adresse)
         Depot.emoji?.let { e -> BandeauEmoji(e) }
         if (Depot.besoinNip) Nip()
+        // Matrix and IRC on the server: the recovery key and the networks go through it.
+        if (Service.MATRIX in Depot.services && Depot.etat(Service.MATRIX).associe && ca.jasette.android.Ouverts.matrixBesoinCle) CleMatrix()
+        if (Service.IRC in Depot.services && ca.jasette.android.Ouverts.reseaux.isNotEmpty()) {
+            ReseauxIrc(ajouter = { connecter(Service.IRC, "reseau") }, modifier = { connecter(Service.IRC, "reseau:$it") })
+        }
     } else {
         // On this device: the bridges embedded in the APK (WhatsApp, Signal
         // and X only if their bridge was compiled, see Depot.services).
@@ -375,6 +380,16 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                         Service.LINKEDIN -> BoutonAccent(t("Se connecter")) { connecter(s, "linkedin") }
                         // iMessage: signed in on the Mac running its Jasette server, nothing to do here.
                         Service.IMESSAGE -> Text(t("Se connecte sur le serveur Jasette qui l'offre."), color = P.textePale, fontSize = 13.sp)
+                        // Slack: the app.slack.com web window, several workspaces (Connexion.kt).
+                        Service.SLACK -> BoutonAccent(t("Se connecter")) { connecter(s, "slack") }
+                        // GroupMe: the web.groupme.com window, or a token from dev.groupme.com (Ouverts.kt).
+                        Service.GROUPME -> {
+                            BoutonAccent(t("Se connecter")) { connecter(s, "groupme") }
+                            OutlinedButton(shape = formeBouton, onClick = { connecter(s, "jeton") }) { Text(t("Coller un jeton")) }
+                        }
+                        // IRC, Matrix, Mastodon, XMPP, Zulip: their forms (ui/Ouverts.kt).
+                        Service.IRC, Service.MATRIX, Service.MASTODON, Service.XMPP, Service.ZULIP ->
+                            BoutonAccent(t("Se connecter")) { connecter(s, "") }
                     }
                 }
             }
@@ -382,6 +397,10 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
             if (s == Service.MESSENGER && Depot.besoinNip) Nip()
             // Telegram not connected yet: its application (api_id, api_hash).
             if (s == Service.TELEGRAM && !Depot.etat(s).associe) ApiTelegram()
+            if (s == Service.IRC && (Depot.etat(s).associe || ca.jasette.android.Ouverts.reseaux.isNotEmpty())) {
+                ReseauxIrc(ajouter = { connecter(s, "reseau") }, modifier = { connecter(s, "reseau:$it") })
+            }
+            if (s == Service.MATRIX && Depot.etat(s).associe && ca.jasette.android.Ouverts.matrixBesoinCle) CleMatrix()
         }
     }
     Depot.erreur?.let { Text(it, color = P.danger, fontSize = 14.sp) }

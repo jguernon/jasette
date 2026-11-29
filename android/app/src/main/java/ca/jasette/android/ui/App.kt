@@ -280,6 +280,9 @@ fun App(activite: Activity, prive: Boolean = false) {
                     AssociationDiscord(fini = ::retour)
                 } else if (ecran.service == Service.WHATSAPP || ecran.service == Service.SIGNAL) {
                     Association(ecran.service, ecran.plateforme, fini = ::retour)
+                } else if (formulaireOuvert(ecran.service, ecran.plateforme)) {
+                    // IRC, Matrix, Mastodon, XMPP, Zulip and GroupMe's token: forms (ui/Ouverts.kt).
+                    ConnexionOuverte(ecran.service, ecran.plateforme, fini = ::retour)
                 } else {
                     Connexion(ecran.service, ecran.plateforme, fini = ::retour)
                 }
@@ -697,6 +700,13 @@ private fun detailPersonne(s: Service, id: String): String = when (s) {
     Service.REDDIT -> t("Nouvelle conversation Reddit")
     Service.LINKEDIN -> t("Nouvelle conversation LinkedIn")
     Service.IMESSAGE -> t("Nouvelle conversation iMessage")
+    Service.SLACK -> t("Nouvelle conversation Slack")
+    Service.GROUPME -> t("Nouvelle conversation GroupMe")
+    Service.IRC -> t("Nouvelle conversation IRC")
+    Service.MATRIX -> t("Nouvelle conversation Matrix")
+    Service.MASTODON -> t("Nouvelle conversation Mastodon")
+    Service.XMPP -> t("Nouvelle conversation XMPP")
+    Service.ZULIP -> t("Nouvelle conversation Zulip")
 }
 
 /**
@@ -998,7 +1008,17 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         }
                     }
                 }
-                if (existantes.isEmpty() && tel.isEmpty() && trouvees.isEmpty() && !sms) {
+                // An address typed as is (Matrix, Mastodon, XMPP, Zulip, IRC): `new` resolves it.
+                val adresses = if (groupe) emptyList() else ca.jasette.android.Ouverts.adressesDirectes(texte)
+                    .filter { Depot.etat(it).associe && it.nouvelles && choix.montre(it) }
+                items(adresses, key = { "adr-" + it.cle }) { s ->
+                    val n = texte.trim()
+                    Suggestion(n, detailPersonne(s, n), s, null) {
+                        Depot.nouvelleConversation(s, n)
+                        finir()
+                    }
+                }
+                if (existantes.isEmpty() && tel.isEmpty() && trouvees.isEmpty() && !sms && adresses.isEmpty()) {
                     item {
                         val cherche = q.length >= 2 && interroges.any { Depot.pret(it) }
                         Text(

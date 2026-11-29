@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
@@ -156,6 +158,9 @@ fun Fil(
     // (no Popup: its position drifted on the Fold).
     var reaction by remember { mutableStateOf<Pair<ca.jasette.android.Msg, androidx.compose.ui.layout.LayoutCoordinates>?>(null) }
     var grilleMsg by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
+    // « Modifier » and « Retirer » one of my messages (pont-irc/SALONS.md §7).
+    var aModifier by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
+    var aRetirer by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
     var conteneur by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val pressePapiers = LocalClipboardManager.current
     var galerie by remember { mutableStateOf(false) }
@@ -288,6 +293,14 @@ fun Fil(
                                     (absente.indication()?.let { " · $it" } ?: ""),
                                 fontSize = 12.sp, lineHeight = 15.sp, color = P.sousTitreBarre, style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
                             )
+                            // An IRC channel's topic, under its name.
+                            conv?.topic?.takeIf { it.isNotBlank() }?.let { sujet ->
+                                Text(
+                                    sujet.replace('\n', ' '), fontSize = 12.sp, lineHeight = 15.sp, color = P.sousTitreBarre,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
+                                )
+                            }
                         }
                     }
                 },
@@ -418,7 +431,10 @@ fun Fil(
                         m, groupe = conv?.group == true || conv?.large == true, nomConv = entete?.let { nomAffiche(it) } ?: "", premier = premier, dernier = dernier,
                         surligne = if (recherche) q else "", courant = m.id == courant,
                         // iMessage: reactions read-only; the bar still copies the text.
-                        reagir = { coords -> if (Service.de(m.conv).reactions || m.text.isNotEmpty()) reaction = m to coords },
+                        reagir = { coords ->
+                            val sv = Service.de(m.conv)
+                            if (sv.reactions || m.text.isNotEmpty() || (m.fromMe && sv.retireMessages)) reaction = m to coords
+                        },
                         pop = pops.debut(m),
                     ) { plein = it }
                 }
@@ -466,9 +482,30 @@ fun Fil(
                     }
                 },
             ) {
+                val sv = Service.de(m.conv)
+                // My own messages, confirmed, on a service that takes `edit` / `retirer`.
+                val mien = m.fromMe && !m.local
                 BarreReactions(
                     m,
-                    reagit = Service.de(m.conv).reactions,
+                    reagit = sv.reactions,
+                    emojis = sv.emojisReaction ?: RAPIDES,
+                    tousEmojis = sv.emojisReaction == null,
+                    modifier = if (mien && sv.modifieMessages && m.text.isNotEmpty() && m.attachments.isEmpty()) {
+                        {
+                            reaction = null
+                            aModifier = m
+                        }
+                    } else {
+                        null
+                    },
+                    retirer = if (mien && sv.retireMessages) {
+                        {
+                            reaction = null
+                            aRetirer = m
+                        }
+                    } else {
+                        null
+                    },
                     choisir = { e ->
                         reaction = null
                         Depot.reagir(m.conv, m.id, e)
@@ -504,6 +541,42 @@ fun Fil(
             grilleMsg = null
             Depot.reagir(m.conv, m.id, e)
         }
+    }
+
+    aModifier?.let { m ->
+        var texte by remember(m.id) { mutableStateOf(m.text) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { aModifier = null },
+            containerColor = P.menu,
+            title = { Text(t("Modifier le message"), color = P.texteFort) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    texte, { texte = it }, shape = formeChamp, colors = couleursChamp(), modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(shape = formeBouton, enabled = texte.isNotBlank() && texte.trim() != m.text, onClick = {
+                    aModifier = null
+                    Depot.modifierMessage(m.conv, m.id, texte)
+                }) { Text(t("Enregistrer"), color = P.accent) }
+            },
+            dismissButton = { TextButton(shape = formeBouton, onClick = { aModifier = null }) { Text(t("Annuler"), color = P.texte) } },
+        )
+    }
+    aRetirer?.let { m ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { aRetirer = null },
+            containerColor = P.menu,
+            title = { Text(t("Retirer le message ?"), color = P.texteFort) },
+            text = { Text(t("Il sera retiré pour tout le monde."), color = P.texte) },
+            confirmButton = {
+                TextButton(shape = formeBouton, onClick = {
+                    aRetirer = null
+                    Depot.retirerMessage(m.conv, m.id)
+                }) { Text(t("Retirer"), color = P.danger) }
+            },
+            dismissButton = { TextButton(shape = formeBouton, onClick = { aRetirer = null }) { Text(t("Annuler"), color = P.texte) } },
+        )
     }
 
     if (galerie) Galerie(liste, fermer = { galerie = false }) { plein = it }
@@ -658,7 +731,8 @@ private fun Message(
                 // leaves the text (and the bubble disappears if only it remained).
                 val apercuLien = ca.jasette.android.Apercus.de(m)
                 // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
-                val texteMontre = ca.jasette.android.traduirePont(m.text, m.kind == "admin")
+                val texteMontre = ca.jasette.android.traduirePont(m.text, m.kind == "admin") +
+                    if (m.edited && m.text.isNotEmpty()) " " + t("(modifié)") else ""
                 val texteSansLien = apercuLien
                     ?.takeIf { (a, img) -> a.title.isNotEmpty() && img != null && java.io.File(img).isFile }
                     ?.let { (a, _) -> ca.jasette.android.Liens.sansLien(texteMontre, a.url) }
@@ -852,7 +926,19 @@ private fun IconeCoche(c: Coche, surBulle: Boolean) {
 
 /** The floating reactions bar, above the bubble. */
 @Composable
-private fun BarreReactions(m: Msg, reagit: Boolean, choisir: (String) -> Unit, plus: () -> Unit, copier: (() -> Unit)?, copierLien: (() -> Unit)? = null) {
+private fun BarreReactions(
+    m: Msg,
+    reagit: Boolean,
+    choisir: (String) -> Unit,
+    plus: () -> Unit,
+    copier: (() -> Unit)?,
+    copierLien: (() -> Unit)? = null,
+    /** The quick reactions; GroupMe and Mastodon: ❤️ only, and no « + » ([tousEmojis] false). */
+    emojis: List<String> = RAPIDES,
+    tousEmojis: Boolean = true,
+    modifier: (() -> Unit)? = null,
+    retirer: (() -> Unit)? = null,
+) {
     val mienne = m.reactions.firstOrNull { it.fromMe }?.emoji
     run {
         Row(
@@ -860,7 +946,7 @@ private fun BarreReactions(m: Msg, reagit: Boolean, choisir: (String) -> Unit, p
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (reagit) for (e in RAPIDES) {
+            if (reagit) for (e in emojis) {
                 Box(
                     Modifier.size(42.dp).clip(formeRonde)
                         .background(if (e == mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.35f)) else Color.Transparent)
@@ -868,7 +954,7 @@ private fun BarreReactions(m: Msg, reagit: Boolean, choisir: (String) -> Unit, p
                     contentAlignment = Alignment.Center,
                 ) { Text(e, fontSize = 24.sp) }
             }
-            if (reagit) Box(
+            if (reagit && tousEmojis) Box(
                 Modifier.size(38.dp).clip(formeRonde).background(P.choisi).clickable(onClick = plus),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Add, t("Plus de réactions"), tint = P.texteFort, modifier = Modifier.size(20.dp)) }
@@ -879,6 +965,12 @@ private fun BarreReactions(m: Msg, reagit: Boolean, choisir: (String) -> Unit, p
                 IconButton(onClick = copierLien) {
                     Text("🔗", fontSize = 20.sp, modifier = Modifier.semantics { contentDescription = t("Copier le lien") })
                 }
+            }
+            if (modifier != null) {
+                IconButton(onClick = modifier) { Icon(Icons.Filled.Edit, t("Modifier"), tint = P.icone) }
+            }
+            if (retirer != null) {
+                IconButton(onClick = retirer) { Icon(Icons.Filled.Delete, t("Retirer"), tint = P.danger) }
             }
         }
     }
