@@ -30,6 +30,50 @@ const prefixeDemande = "ami:"
 // texteDemande: the request's preview (clients show it as their « 👋 » line).
 const texteDemande = "👋 Voudrait discuter avec vous"
 
+// suiviDemandes: <data>/snapchat/demandes.json (0600). Requests the user
+// accepted (never shown again, even if Snap's start-up state still lists
+// them as incoming), and when each pending one was first seen (a stable
+// time across restarts). « Ignorer » is Jasette's archive mark on
+// `p:ami:<id>` (server marks), not stored here.
+type suiviDemandes struct {
+	Traitees map[string]demandeTraitee `json:"traitees"`
+	Vues     map[string]int64          `json:"vues"`
+}
+
+type demandeTraitee struct {
+	Etat  string `json:"etat"` // "acceptee"
+	Quand int64  `json:"quand"`
+}
+
+func (p *Pont) chargerSuivi() {
+	var s suiviDemandes
+	_ = readJSON(p.path("demandes.json"), &s)
+	if s.Traitees == nil {
+		s.Traitees = map[string]demandeTraitee{}
+	}
+	if s.Vues == nil {
+		s.Vues = map[string]int64{}
+	}
+	p.mu.Lock()
+	p.suivi = s
+	p.mu.Unlock()
+}
+
+// sauverSuivi: under p.mu.
+func (p *Pont) sauverSuivi() {
+	if err := writeJSON(p.path("demandes.json"), p.suivi); err != nil {
+		logf("demandes.json : %v", err)
+	}
+}
+
+// cachee: a request not to show: accepted from Jasette, or already a friend. Under p.mu.
+func (p *Pont) cachee(id string) bool {
+	if _, ami := p.amis[id]; ami {
+		return true
+	}
+	return p.suivi.Traitees[id].Etat == "acceptee"
+}
+
 type ami struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -80,13 +124,33 @@ func (p *Pont) lireAmis(refresh bool) {
 			p.amis[f.ID] = f
 		}
 	}
+	sale := false
+	// Accepted from Jasette but still not a friend after a full sync: Snap
+	// may not have taken the accept. Kept hidden; said once in the log.
+	if refresh {
+		for id, t := range p.suivi.Traitees {
+			if _, ami := p.amis[id]; t.Etat == "acceptee" && !ami && !p.douteLogge[id] {
+				p.douteLogge[id] = true
+				logf("demande d'ami acceptée dans Jasette mais absente des amis Snap (%s) : l'acceptation n'a peut-être pas pris côté Snap ; gardée masquée", id)
+			}
+		}
+	}
 	nouv := map[string]*demande{}
 	var venues, parties []string
 	for _, d := range r.Requests {
-		if d.ID == "" {
+		if d.ID == "" || p.cachee(d.ID) {
 			continue
 		}
 		dd := d
+		if dd.Time == 0 {
+			if t, ok := p.suivi.Vues[d.ID]; ok {
+				dd.Time = t
+			}
+		}
+		if _, ok := p.suivi.Vues[d.ID]; !ok {
+			p.suivi.Vues[d.ID] = firstOf64(dd.Time, maintenant)
+			sale = true
+		}
 		if old := p.demandes[d.ID]; old != nil {
 			dd.avatar = old.avatar
 			if dd.Time == 0 {
@@ -100,12 +164,28 @@ func (p *Pont) lireAmis(refresh bool) {
 		}
 		nouv[d.ID] = &dd
 	}
+	// Gone: only on a full SyncFriends (a start-up snapshot may be partial),
+	// or hidden now (accepted, became a friend).
 	for id := range p.demandes {
-		if nouv[id] == nil {
+		if nouv[id] == nil && (refresh || p.cachee(id)) {
 			parties = append(parties, id)
+		}
+		if nouv[id] == nil && !refresh && !p.cachee(id) {
+			nouv[id] = p.demandes[id]
+		}
+	}
+	if refresh {
+		for id := range p.suivi.Vues {
+			if nouv[id] == nil {
+				delete(p.suivi.Vues, id)
+				sale = true
+			}
 		}
 	}
 	p.demandes = nouv
+	if sale {
+		p.sauverSuivi()
+	}
 	p.mu.Unlock()
 	sort.Strings(parties)
 	sort.Strings(venues)
@@ -139,10 +219,14 @@ func (p *Pont) demandeRecue(d demande) {
 	}
 	p.mu.Lock()
 	_, deja := p.demandes[d.ID]
-	_, amie := p.amis[d.ID]
+	amie := p.cachee(d.ID)
 	if !deja && !amie {
 		if d.Time == 0 {
-			d.Time = time.Now().UnixMilli()
+			d.Time = firstOf64(p.suivi.Vues[d.ID], time.Now().UnixMilli())
+		}
+		if _, ok := p.suivi.Vues[d.ID]; !ok {
+			p.suivi.Vues[d.ID] = d.Time
+			p.sauverSuivi()
 		}
 		p.demandes[d.ID] = &d
 	}
@@ -221,6 +305,9 @@ func (p *Pont) accepterDemande(cmd Cmd) {
 	p.mu.Lock()
 	delete(p.demandes, user)
 	p.amis[user] = ami{ID: user, Name: dd.Name, Username: dd.Username}
+	p.suivi.Traitees[user] = demandeTraitee{Etat: "acceptee", Quand: time.Now().UnixMilli()}
+	delete(p.suivi.Vues, user)
+	p.sauverSuivi()
 	p.mu.Unlock()
 	emit("deleted", map[string]any{"conv": cmd.Conv})
 	p.ouvrirDM("accept", user)
@@ -288,4 +375,13 @@ func (p *Pont) amisTrouves(q string) []Conversation {
 	}
 	sort.Slice(l, func(i, j int) bool { return l[i].Name < l[j].Name })
 	return l
+}
+
+func firstOf64(v ...int64) int64 {
+	for _, x := range v {
+		if x != 0 {
+			return x
+		}
+	}
+	return 0
 }

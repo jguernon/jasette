@@ -216,7 +216,13 @@ mode the bridge does not download Snap's bundle).
   web's « Accept » sends), then `deleted` for `ami:…` and the friend's 1:1
   conversation opens. « Ignorer » is not sent: the clients put the request
   in Jasette's archives (still acceptable from there); nothing reaches Snap.
-  Accepted or withdrawn elsewhere: `deleted` at the next refresh.
+  Accepted or withdrawn elsewhere: `deleted` at the next refresh (only a
+  full SyncFriends removes a request; a start-up snapshot never does).
+  `<data>/snapchat/demandes.json` (0600): requests accepted from Jasette
+  (never shown again, even while Snap's state still lists them incoming;
+  nor anyone already a friend) and when each pending one was first seen
+  (stable time across restarts). Accepted but still not a friend after a
+  full sync: kept hidden, one log line (the accept may not have taken).
 - `unpair`: forgets `<data>/snapchat/` (session, snapcap store, cache, stop
   marker) without telling Snap.
 - Not received (snapcap limits): typing and read events from others,
