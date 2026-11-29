@@ -186,6 +186,16 @@ mode the bridge does not download Snap's bundle).
   `create_group`, `ignore`, `stories`, `send_snap`, password or
   code logins, channel commands. `presence` ignored; notes → failed
   `note_result`. `search_messages` is local.
+- Snap's bearer lives ~1 h (Snap's page renews it; snapcap never did → a
+  401 on BatchDeltaSync after an hour wiped the session). The helper
+  (jeton.mjs) renews it at 50 min (checked every minute, at most once per
+  50 min; 5 min pause after a failed try) with snapcap's own cookie → SSO
+  ticket → auth.initialize path, and hands it to the messaging realm's gRPC
+  and the duplex (preparer.sh patches 4 and 6). A call refused with 401 →
+  ONE renewal and that call once more; a renewal Snap refuses (no ticket)
+  is the genuine `auth` (relogin_required). Never a loop. At start the
+  token is always freshly minted from the cookies (nothing to age); the
+  token is not written to disk, only the cookies (snapcap.json) are.
 - « Nouveau message » (amis.go): `search` = the known conversations plus the
   account's FRIENDS (Snap's friend list, read once at start and with the
   15-minute list refresh), filtered here by display name / username; never

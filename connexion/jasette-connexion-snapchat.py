@@ -85,10 +85,10 @@ DOMAINES = [
     "https://snapchat.com/",
 ]
 SESSION = "__Host-sc-a-auth-session"
-# Set by Snapchat for Web once the chat has loaded; the live (duplex) socket
-# is refused (401) without them. Wait for them, up to ATTENTE_WEB seconds.
-REQUIS_DIRECT = ("sc_at", "_scid")
-ATTENTE_WEB = 45
+# Once the session cookie is there and the page has left the login pages:
+# a short settle for the last cookies, then the window closes. (sc_at and
+# _scid are not needed: live push works with the browser-shaped handshake.)
+REPOS_COOKIES = 3
 # The pages where the login is not finished.
 EN_COURS = ("accounts.snapchat.com",)
 NOM_VALIDE = re.compile(r"^[A-Za-z0-9_.\-]{1,128}$")
@@ -275,12 +275,9 @@ class Connexion(Gtk.ApplicationWindow):
             return
         if self.arrivee_web is None:
             self.arrivee_web = time.monotonic()
-        manquants = [n for n in REQUIS_DIRECT if n not in trouves]
-        if manquants and time.monotonic() - self.arrivee_web < ATTENTE_WEB:
-            # The chat is still loading: the timer reads the cookies again.
+        if time.monotonic() - self.arrivee_web < REPOS_COOKIES:
+            # A few seconds for the last cookies: the timer reads them again.
             return
-        if manquants:
-            print("jasette-connexion-snapchat : témoins manquants / missing cookies: " + ",".join(manquants), file=sys.stderr)
         if self.agent is None:
             self.lire_agent()
             return

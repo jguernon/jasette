@@ -38,6 +38,7 @@ import {
 } from "./protocole.mjs";
 import { guessSelf, normaliseConversation, normaliseMessage } from "./normaliser.mjs";
 import { BOLT_RESOLVE, EXT, MAX_MEDIA, b64url, mediaHost, openMedia, parseRef, scan, sniff } from "./media.mjs";
+import { Jeton } from "./jeton.mjs";
 import { bitmojiUrl, dmConversation, friendOut, isUuid, knownDm, requestOut } from "./amis.mjs";
 
 process.umask(0o077);
@@ -78,6 +79,56 @@ let opening; // a login in progress
 let stopped = false; // after auth/locked: refuse everything
 let unsub;
 let unsubFriends;
+
+// Snap's bearer, renewed before its hour is up and once after a 401
+// (jeton.mjs). The renewal: snapcap's own cookie → SSO ticket →
+// auth.initialize (what authenticate() does at start), then the new bearer
+// for the messaging realm's gRPC and the duplex (preparer.sh patches 4, 6).
+async function mintFresh(reason) {
+  const c = client;
+  if (!c) throw new HelperError("not_logged_in", "aucune session / no session");
+  if (typeof c._jasetteMint === "function") return c._jasetteMint(reason); // the offline fake
+  const ctx = await c._getCtx();
+  const { mintAndInitialize } = await import(join(SNAPCAP, "dist", "api", "auth", "mint-and-initialize.js"));
+  const { getAuthToken } = await import(join(SNAPCAP, "dist", "api", "auth", "auth-state.js"));
+  try {
+    await mintAndInitialize(ctx);
+  } catch (e) {
+    const m = String(e?.message ?? e);
+    // No ticket from Snap's SSO (not a 429/5xx): the session cookie is gone.
+    if (/couldn't extract bearer/.test(m) && !/status=(429|5\d\d)/.test(m)) {
+      throw new HelperError("auth", "Snap a refusé de renouveler le jeton : reconnectez-vous / Snap refused to renew the token: log in again");
+    }
+    throw new HelperError("internal", `renouvellement du jeton : ${classify(e).message}`);
+  }
+  const t = getAuthToken(ctx);
+  if (t) globalThis.__jasetteDuplexBearer = t;
+}
+const jeton = new Jeton({ mint: mintFresh, log });
+const LOGIN_CMDS = new Set(["hello", "login", "start", "shutdown"]);
+
+function stopAll(err) {
+  stopped = true;
+  client = undefined;
+  jeton.reset();
+  try {
+    unsub?.();
+    if (typeof unsubFriends === "function") unsubFriends();
+    else unsubFriends?.unsubscribe?.();
+  } catch {
+    /* ignore */
+  }
+  event("error", err);
+}
+
+setInterval(() => {
+  if (!client || stopped || !jeton.due()) return;
+  jeton.refresh("token_expired").catch((e) => {
+    const err = classify(e);
+    log("renouvellement du jeton / token renewal:", err.code, err.message);
+    if (err.code === "auth" || err.code === "locked") stopAll(err);
+  });
+}, 60_000).unref();
 let selfId; // our Snap user id, learned from our own messages or the list
 const names = new Map(); // userId → display name
 const history = new Map(); // conv → [{...item}] oldest → newest
@@ -203,6 +254,9 @@ async function open(req, fresh) {
       const err = classify(e);
       throw new HelperError(err.code, err.message);
     }
+    // authenticate() always mints a fresh bearer from the cookies (never a
+    // saved one): its age starts now.
+    jeton.issued();
     try {
       c.setStatus?.("Away"); // no « online » broadcast, no typing pulses unless asked
     } catch {
@@ -629,23 +683,14 @@ async function handle(line) {
     if (REFUSED.has(req.cmd)) throw unsupported(REFUSED.get(req.cmd));
     const h = handlers[req.cmd];
     if (!h) throw unsupported(`la commande ${JSON.stringify(req.cmd)}`);
-    const result = await h(req);
+    const result = LOGIN_CMDS.has(req.cmd) ? await h(req) : await jeton.call(() => h(req));
     write({ id, ok: true, result: result ?? {} });
   } catch (e) {
     const err = classify(e);
     write({ id, ok: false, error: err });
     if (err.code === "auth" || err.code === "locked") {
       // Stop at once: no further request leaves this process.
-      stopped = true;
-      client = undefined;
-      try {
-        unsub?.();
-        if (typeof unsubFriends === "function") unsubFriends();
-        else unsubFriends?.unsubscribe?.();
-      } catch {
-        /* ignore */
-      }
-      event("error", err);
+      stopAll(err);
     }
   }
 }

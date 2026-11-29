@@ -8,6 +8,9 @@
 //   locked        authenticate() fails with « access temporarily disabled »
 //   locked_send   login works, sendText() then fails with a lock
 //   demande       one received friend request (Inconnue Test)
+//   expire        the bearer is "an hour old": listConversations answers 401
+//                 until the token is renewed (_jasetteMint)
+//   expire_mort   same, and the renewal is refused (cookie really gone)
 //   demande_live  a friend request pushed after start
 
 const CONVS = [
@@ -45,6 +48,8 @@ export class FakeSnapcapClient {
     this.status = "Present";
     const self = this;
     this.accepted = false;
+    this.mints = 0;
+    this.fresh = !String(this.scenario).startsWith("expire");
     this.friendListeners = [];
     this.created = false;
     this.friends = {
@@ -116,6 +121,7 @@ export class FakeSnapcapClient {
       },
       async listConversations() {
         self.calls.push("listConversations");
+        if (!self.fresh) throw new Error("Messaging.grpcCall(BatchDeltaSync) status=401 grpc-status=null");
         return CONVS;
       },
       async sendText(conv, text) {
@@ -163,6 +169,17 @@ export class FakeSnapcapClient {
       throw new Error("Credentials require exactly one of: username, email, phone");
     }
     if (this.scenario === "locked") throw new Error("Access temporarily disabled for this account");
+  }
+
+  // The helper's renewal hook (the real one: snapcap's mintAndInitialize).
+  async _jasetteMint(_reason) {
+    this.calls.push("mint");
+    this.mints++;
+    if (this.scenario === "expire_mort") {
+      const { HelperError } = await import("./protocole.mjs");
+      throw new HelperError("auth", "Snap a refusé de renouveler le jeton");
+    }
+    this.fresh = true;
   }
 
   setStatus(s) {

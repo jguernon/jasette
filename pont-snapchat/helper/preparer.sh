@@ -117,6 +117,9 @@ JS
 #     (globalThis.__jasetteDuplexBearer), and after a refused handshake a
 #     one-shot hook (globalThis.__jasetteDuplexRetry) that reports the socket
 #     closed so Snap's own duplex client reconnects once, 3 s later.
+#  6. grpc-web-factory: the messaging realm's gRPC took the bearer of its
+#     start for its whole life (Snap answered 401 after ~1 h); it now reads
+#     the helper's renewed one (globalThis.__jasetteDuplexBearer) first.
 #  5. messaging manager: _jasetteBundle() hands the helper the bundle's
 #     messaging session and realm (private in snapcap), to resolve a
 #     friend's 1:1 conversation the way Snap's web client does (module 56639:
@@ -196,6 +199,10 @@ patch("bundle/chat/standalone/session/ws-shim.ts", [
     "          res.on(\"end\", () => log(`[ws.shim] refus/refused body: ${JSON.stringify(body.slice(0, 300))}`));\n" +
     "        } catch { /* diagnostic only */ }",
   ],
+]);
+patch("bundle/chat/standalone/session/grpc-web-factory.ts", [
+  ["authorization: `Bearer ${bearer}`,",
+   "authorization: `Bearer ${(globalThis as Record<string, unknown>).__jasetteDuplexBearer as string || bearer}`,"],
 ]);
 patch("api/messaging/manager.ts", [
   ["  setTyping(convId: string, durationMs: number): Promise<void> {",
