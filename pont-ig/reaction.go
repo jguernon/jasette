@@ -1,7 +1,7 @@
 package main
 
-// Les réactions envoyées d'ici (commande « react ») : une seule par personne
-// et par message (Instagram remplace l'ancienne) ; un emoji vide retire la mienne.
+// Reactions sent from here ("react" command): only one per person
+// and per message (Instagram replaces the old one); an empty emoji removes mine.
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/instameow/slidetypes"
 )
 
-// Ma réaction actuelle sur un message ("" s'il n'y en a pas).
+// My current reaction on a message ("" if none).
 func myReaction(l []Reaction) string {
 	for _, r := range l {
 		if r.FromMe {
@@ -23,7 +23,7 @@ func myReaction(l []Reaction) string {
 	return ""
 }
 
-// Remplace ma réaction.
+// Replaces my reaction.
 func setMyReaction(l []Reaction, actor int64, emoji string) []Reaction {
 	out := make([]Reaction, 0, len(l)+1)
 	for _, r := range l {
@@ -40,7 +40,7 @@ func setMyReaction(l []Reaction, actor int64, emoji string) []Reaction {
 	return out
 }
 
-// Deux listes de réactions identiques (sans regarder les noms affichés) ?
+// Two identical reaction lists (ignoring display names)?
 func sameReactions(a, b []Reaction) bool {
 	if len(a) != len(b) {
 		return false
@@ -53,7 +53,7 @@ func sameReactions(a, b []Reaction) bool {
 	return true
 }
 
-// Annonce un message à l'interface, sans condition.
+// Announces a message to the interface, unconditionally.
 func (p *Pont) emitNow(r *msgRow) {
 	p.mu.Lock()
 	out := p.msgOut(r)
@@ -107,13 +107,13 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		return
 	}
 
-	// Tout de suite à l'écran ; remis comme avant si Instagram refuse.
+	// Shown on screen right away; restored to before if Instagram refuses.
 	r.Reactions = setMyReaction(r.Reactions, me, emoji)
 	p.putMsg(r)
 	p.emitNow(r)
 
-	// Comme igconnector : « created » (remplace l'ancienne), ou « deleted »
-	// avec l'emoji retiré.
+	// Like igconnector: "created" (replaces the old one), or "deleted"
+	// with the removed emoji.
 	in := slidetypes.ReactionInput{
 		Emoji:          emoji,
 		MessageID:      r.ID,

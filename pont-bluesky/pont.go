@@ -1,8 +1,8 @@
 package main
 
-// Le pont lui-même : la session, la liste des conversations, l'historique,
-// les nouvelles (chat.bsky.convo.getLog), l'envoi, les réactions, la
-// lecture, la recherche et les nouvelles conversations.
+// The bridge itself: the session, the conversation list, history,
+// news (chat.bsky.convo.getLog), sending, reactions,
+// reading, search and new conversations.
 
 import (
 	"cmp"
@@ -24,7 +24,7 @@ import (
 	"unicode/utf8"
 )
 
-// L'intervalle entre deux interrogations de getLog (les nouvelles).
+// The interval between two getLog polls (the news).
 const pollEvery = 5 * time.Second
 
 type profile struct {
@@ -51,7 +51,7 @@ type reactionView struct {
 	} `json:"sender"`
 }
 
-// msgView : chat.bsky.convo.defs#messageView ou #deletedMessageView.
+// msgView: chat.bsky.convo.defs#messageView or #deletedMessageView.
 type msgView struct {
 	Type      string          `json:"$type"`
 	ID        string          `json:"id"`
@@ -71,7 +71,7 @@ type convoView struct {
 	Members     []profile `json:"members"`
 	LastMessage *msgView  `json:"lastMessage"`
 	Muted       bool      `json:"muted"`
-	Status      string    `json:"status"` // « request » ou « accepted »
+	Status      string    `json:"status"` // « request » or « accepted »
 	UnreadCount int64     `json:"unreadCount"`
 }
 
@@ -82,16 +82,16 @@ type Pont struct {
 	a      auth
 
 	mu        sync.Mutex
-	gen       int // change à chaque connexion ou déconnexion
+	gen       int // changes on every login or logout
 	me        string
 	myName    string
 	ready     bool
 	loginBusy bool
 	convs     map[string]*convoView
 	profiles  map[string]profile
-	cursors   map[string]string // conv → curseur de la page plus ancienne
-	loaded    map[string]bool   // les fils ouverts dans l'interface
-	sent      map[string]bool   // mes messages déjà annoncés (l'écho de getLog est ignoré)
+	cursors   map[string]string // conv → cursor of the older page
+	loaded    map[string]bool   // the threads open in the interface
+	sent      map[string]bool   // my messages already announced (the getLog echo is ignored)
 
 	// « Quoi de neuf ? » (notes.go).
 	notes *notesPont
@@ -128,7 +128,7 @@ func (p *Pont) isGen(g int) bool {
 	return p.gen == g
 }
 
-// begin : la session est là ; le compte, les fils, puis les nouvelles.
+// begin: the session is there; the account, the threads, then the news.
 func (p *Pont) begin(s *session) {
 	p.mu.Lock()
 	p.gen++
@@ -174,7 +174,7 @@ func (p *Pont) begin(s *session) {
 	go p.poll(g)
 }
 
-// loadMe : mon nom et ma photo (app.bsky.actor.getProfile).
+// loadMe: my name and photo (app.bsky.actor.getProfile).
 func (p *Pont) loadMe(s *session) {
 	ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 	defer annule()
@@ -206,7 +206,7 @@ func (p *Pont) authLost() {
 	emitState("unpaired")
 }
 
-// forget : oublie la session (sans toucher au compte chez Bluesky).
+// forget: forgets the session (without touching the account on Bluesky).
 func (p *Pont) forget() {
 	p.a.set(nil)
 	_ = os.Remove(sessionPath())
@@ -217,7 +217,7 @@ func (p *Pont) forget() {
 	emitState("unpaired")
 }
 
-// ---- La connexion ----
+// ---- Login ----
 
 func (p *Pont) login(ident, password string) {
 	if ident == "" || password == "" {
@@ -247,7 +247,7 @@ func (p *Pont) login(ident, password string) {
 		}
 		return
 	}
-	// Le mot de passe d'app doit donner accès aux messages privés.
+	// The app password must give access to direct messages.
 	var probe struct{}
 	if err := rawCall(ctx, s.PDS, "chat.bsky.convo.listConvos", url.Values{"limit": {"1"}}, nil, s.Access, chatProxy, &probe); err != nil {
 		if isScopeErr(err) || isXErr(err, "InvalidToken", "AuthMissing") {
@@ -305,9 +305,9 @@ func (p *Pont) shutdown() {
 	}
 }
 
-// ---- Les fils ----
+// ---- Threads ----
 
-// fetchConvos : tous les fils (chat.bsky.convo.listConvos, par pages).
+// fetchConvos: all threads (chat.bsky.convo.listConvos, by pages).
 func (p *Pont) fetchConvos() error {
 	ctx, annule := context.WithTimeout(p.ctx, 90*time.Second)
 	defer annule()
@@ -342,14 +342,14 @@ func (p *Pont) fetchConvos() error {
 	return nil
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) noteMembers(c *convoView) {
 	for _, m := range c.Members {
 		p.profiles[m.DID] = m
 	}
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) others(c *convoView) []profile {
 	var l []profile
 	for _, m := range c.Members {
@@ -368,7 +368,7 @@ func parseTime(s string) int64 {
 	return t.UnixMilli()
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) convOut(c *convoView) Conversation {
 	others := p.others(c)
 	names := make([]string, 0, len(others))
@@ -439,7 +439,7 @@ func (p *Pont) emitConv(id string, open bool) {
 
 func (p *Pont) listConversations(archive bool) {
 	if archive {
-		// Bluesky n'a pas d'archives : celles de Jasette sont gardées par l'interface.
+		// Bluesky has no archives: Jasette's are kept by the interface.
 		emit("conversations", map[string]any{"items": []Conversation{}, "folder": "archive"})
 		return
 	}
@@ -457,7 +457,7 @@ func (p *Pont) listConversations(archive bool) {
 	}
 }
 
-// refreshConv : un fil relu (chat.bsky.convo.getConvo), puis annoncé.
+// refreshConv: a thread re-read (chat.bsky.convo.getConvo), then announced.
 func (p *Pont) refreshConv(id string, open bool) error {
 	ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 	defer annule()
@@ -482,9 +482,9 @@ func (p *Pont) refreshConv(id string, open bool) error {
 	return nil
 }
 
-// ---- Les avatars ----
+// ---- Avatars ----
 
-// fetchAvatar : télécharge une photo (CDN de Bluesky) une seule fois.
+// fetchAvatar: downloads a photo (Bluesky's CDN) only once.
 func (p *Pont) fetchAvatar(u string) string {
 	if !strings.HasPrefix(u, "https://") {
 		return ""
@@ -518,7 +518,7 @@ func (p *Pont) fetchAvatar(u string) string {
 	return path
 }
 
-// avatars : la photo de l'autre personne de chaque fil (ids nil = tous).
+// avatars: the other person's photo for each thread (ids nil = all).
 func (p *Pont) avatars(ids []string) {
 	type av struct{ conv, url string }
 	var l []av
@@ -542,12 +542,12 @@ func (p *Pont) avatars(ids []string) {
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
 func msgKey(conv, id string) string { return conv + "/" + id }
 
-// splitMsgKey : « conv/id » → conv, id. L'interface peut laisser le préfixe
-// « b: » : on coupe au dernier « / ».
+// splitMsgKey: « conv/id » → conv, id. The interface may leave the prefix
+// « b: »: we split at the last « / ».
 func splitMsgKey(k string) (string, string, bool) {
 	i := strings.LastIndexByte(k, '/')
 	if i <= 0 || i == len(k)-1 {
@@ -556,7 +556,7 @@ func splitMsgKey(k string) (string, string, bool) {
 	return strings.TrimPrefix(k[:i], "b:"), k[i+1:], true
 }
 
-// textOf : le texte d'un message, avec le lien du message cité s'il y en a un.
+// textOf: a message's text, with the link of the quoted post if there is one.
 func (p *Pont) textOf(m *msgView) string {
 	text := m.Text
 	if link := embedLink(m.Embed); link != "" {
@@ -565,8 +565,8 @@ func (p *Pont) textOf(m *msgView) string {
 	return text
 }
 
-// embedLink : un message privé peut citer une publication
-// (app.bsky.embed.record#view) : son adresse sur bsky.app.
+// embedLink: a direct message can quote a post
+// (app.bsky.embed.record#view): its address on bsky.app.
 func embedLink(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return ""
@@ -606,7 +606,7 @@ func postLink(uri string) string {
 	return ""
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) personName(did string) string {
 	if pr, ok := p.profiles[did]; ok {
 		return pr.name()
@@ -644,8 +644,8 @@ func (p *Pont) convert(conv string, m *msgView) Message {
 	return out
 }
 
-// messages : l'historique d'un fil (chat.bsky.convo.getMessages). Ne marque
-// rien comme lu.
+// messages: a thread's history (chat.bsky.convo.getMessages). Marks
+// nothing as read.
 func (p *Pont) messages(cmd Cmd) {
 	conv := strings.TrimPrefix(cmd.Conv, "b:")
 	count := int(cmd.Count)
@@ -679,7 +679,7 @@ func (p *Pont) messages(cmd Cmd) {
 			items = p.cached(conv, count)
 		}
 	} else {
-		// Bluesky rend du plus récent au plus vieux.
+		// Bluesky returns newest to oldest.
 		for i := len(r.Messages) - 1; i >= 0; i-- {
 			m := p.convert(conv, r.Messages[i])
 			p.putMsg(m)
@@ -696,7 +696,7 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": cmd.Conv, "items": items, "older": older, "more": more})
 }
 
-// cached : les derniers messages gardés, quand Bluesky ne répond pas.
+// cached: the last kept messages, when Bluesky does not answer.
 func (p *Pont) cached(conv string, n int) []Message {
 	items := []Message{}
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE conv = $1 ORDER BY time DESC LIMIT $2", conv, n)
@@ -715,7 +715,7 @@ func (p *Pont) cached(conv string, n int) []Message {
 	return items
 }
 
-// ---- Les nouvelles : chat.bsky.convo.getLog ----
+// ---- News: chat.bsky.convo.getLog ----
 
 type logEntry struct {
 	Type    string   `json:"$type"`
@@ -726,8 +726,8 @@ type logEntry struct {
 func (p *Pont) poll(g int) {
 	ctx := p.ctx
 	cursor := ""
-	// Le point de départ : le curseur le plus récent (les vieilles entrées
-	// sont déjà dans la liste des fils).
+	// The starting point: the most recent cursor (old entries
+	// are already in the thread list).
 	for cursor == "" {
 		if !p.isGen(g) || ctx.Err() != nil {
 			return
@@ -793,7 +793,7 @@ func (p *Pont) poll(g int) {
 			cursor = r.Cursor
 		}
 		p.apply(r.Logs)
-		// De temps en temps, toute la liste (noms, photos, demandes).
+		// Every now and then, the whole list (names, photos, requests).
 		if time.Since(lastList) > 15*time.Minute {
 			lastList = time.Now()
 			if p.fetchConvos() == nil {
@@ -860,8 +860,8 @@ func (p *Pont) apply(logs []logEntry) {
 			p.mu.Unlock()
 			left = true
 		default:
-			// logBeginConvo, logAcceptConvo, logReadMessage, logMuteConvo… :
-			// le fil relu.
+			// logBeginConvo, logAcceptConvo, logReadMessage, logMuteConvo…:
+			// the thread is re-read.
 			if conv != "" {
 				refresh[conv] = true
 			}
@@ -877,12 +877,12 @@ func (p *Pont) apply(logs []logEntry) {
 	}
 }
 
-// ---- Envoyer ----
+// ---- Sending ----
 
 var urlRe = regexp.MustCompile(`https?://[^\s<>"]+[^\s<>".,;:!?)\]}'»]`)
 
-// linkFacets : les liens du texte, pour qu'ils soient cliquables chez Bluesky
-// (positions en octets UTF-8).
+// linkFacets: the links in the text, so they are clickable on Bluesky
+// (positions in UTF-8 bytes).
 func linkFacets(text string) []map[string]any {
 	var l []map[string]any
 	for _, loc := range urlRe.FindAllStringIndex(text, -1) {
@@ -952,7 +952,7 @@ func (p *Pont) send(cmd Cmd) {
 	p.emitConv(conv, false)
 }
 
-// ---- Les réactions ----
+// ---- Reactions ----
 
 func (p *Pont) react(cmd Cmd) {
 	conv, id, ok := splitMsgKey(cmd.ID)
@@ -1018,9 +1018,9 @@ func explainReact(err error) error {
 	return fmt.Errorf("Bluesky : %w", err)
 }
 
-// ---- Lu ----
+// ---- Read ----
 
-// markRead : la seule façon de marquer un fil comme lu (commande « read »).
+// markRead: the only way to mark a thread as read (command « read »).
 func (p *Pont) markRead(cmd Cmd) {
 	conv := strings.TrimPrefix(cmd.Conv, "b:")
 	if conv == "" {
@@ -1040,10 +1040,10 @@ func (p *Pont) markRead(cmd Cmd) {
 	p.emitConv(conv, false)
 }
 
-// ---- Nouvelle conversation et recherche ----
+// ---- New conversation and search ----
 
-// newChat : un nom d'utilisateur (nom.bsky.social, @nom), un DID ou un fil
-// connu ; sinon, une recherche.
+// newChat: a username (name.bsky.social, @name), a DID or a known
+// thread; otherwise, a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimPrefix(strings.TrimSpace(cmp.Or(cmd.Number, cmd.Text)), "b:")
 	if q == "" {
@@ -1096,8 +1096,8 @@ func (p *Pont) newChat(cmd Cmd) {
 	go p.avatars([]string{r.Convo.ID})
 }
 
-// search : des personnes (app.bsky.actor.searchActorsTypeahead) et celles
-// des fils connus. L'id est leur DID (passé ensuite à « new »).
+// search: people (app.bsky.actor.searchActorsTypeahead) and those
+// from known threads. The id is their DID (then passed to « new »).
 func (p *Pont) search(q string) {
 	type item struct {
 		ID   string `json:"id"`

@@ -1,8 +1,8 @@
 package main
 
-// Les commandes de l'interface : historique, envoi, réactions, lu, « écrit… ».
-// Chacune est une action de l'utilisateur ; le pont n'en fait aucune de
-// lui-même.
+// UI commands: history, send, reactions, read, "typing…".
+// Each one is a user action; the bridge performs none of them
+// on its own.
 
 import (
 	"context"
@@ -16,8 +16,8 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// referer : chaque requête porte l'adresse de la conversation ouverte, comme
-// le client web (/channels/@me/<salon> ou /channels/<guilde>/<salon>).
+// referer: each request carries the URL of the open conversation, like
+// the web client (/channels/@me/<channel> or /channels/<guild>/<channel>).
 func referer(conv string) discordgo.RequestOption {
 	guild, channel := splitConv(conv)
 	return discordgo.WithChannelReferer(guild, channel)
@@ -29,10 +29,10 @@ func (p *Pont) knownConv(conv string) bool {
 	return p.chans[conv] != nil
 }
 
-// ---- L'historique ----
+// ---- History ----
 
-// messages : une page d'historique (jamais marquée comme lue : seul « read »
-// le fait). Hors connexion : ce qu'on a en mémoire.
+// messages: a history page (never marked as read: only "read"
+// does that). Offline: whatever we have in memory.
 func (p *Pont) messages(cmd Cmd) {
 	conv := cmd.Conv
 	count := int(cmd.Count)
@@ -63,10 +63,10 @@ func (p *Pont) messages(cmd Cmd) {
 		return
 	}
 	items := make([]Message, 0, len(page))
-	connues := map[string]string{} // photos d'auteurs déjà sur le disque
+	connues := map[string]string{} // author photos already on disk
 	p.mu.Lock()
 	cs := p.chans[conv]
-	for i := len(page) - 1; i >= 0; i-- { // Discord rend du plus récent au plus vieux
+	for i := len(page) - 1; i >= 0; i-- { // Discord returns newest to oldest
 		dm := page[i]
 		if dm == nil {
 			continue
@@ -87,7 +87,7 @@ func (p *Pont) messages(cmd Cmd) {
 		if old := p.recalled(conv, m.ID); old != nil {
 			m.TmpID = old.TmpID
 			if len(old.Reactions) == len(m.Reactions) {
-				m.Reactions = old.Reactions // celles qui savent qui
+				m.Reactions = old.Reactions // those that know who
 			}
 		}
 		p.remember(m)
@@ -105,7 +105,7 @@ func (p *Pont) messages(cmd Cmd) {
 	}
 }
 
-// cachedPage : une page tirée de la mémoire (hors connexion).
+// cachedPage: a page taken from memory (offline).
 func (p *Pont) cachedPage(conv, before string, count int) ([]Message, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -120,9 +120,9 @@ func (p *Pont) cachedPage(conv, before string, count int) ([]Message, bool) {
 	return append([]Message{}, l[start:end]...), start > 0
 }
 
-// ---- L'envoi ----
+// ---- Sending ----
 
-// explainSend : les refus courants de Discord, en clair.
+// explainSend: Discord's common refusals, in plain words.
 func explainSend(err error) error {
 	var re *discordgo.RESTError
 	if errors.As(err, &re) {
@@ -226,7 +226,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	m.Conv = cmd.Conv
 	m.TmpID = tmp
 	if len(local) > 0 && len(m.Attachments) == len(local) {
-		// La copie locale : l'interface l'a sans téléchargement.
+		// The local copy: the UI has it without downloading.
 		for i := range m.Attachments {
 			m.Attachments[i].MediaID = local[i].MediaID
 		}
@@ -244,10 +244,10 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	}
 }
 
-// ---- Réactions ----
+// ---- Reactions ----
 
-// react : une réaction à la fois, comme les autres services de Jasette :
-// la nouvelle remplace la mienne ; vide, la mienne est retirée.
+// react: one reaction at a time, like Jasette's other services:
+// the new one replaces mine; empty, mine is removed.
 func (p *Pont) react(cmd Cmd) {
 	fail := func(err error) {
 		emit("error", map[string]any{"where": "react", "text": err.Error(), "conv": cmd.Conv, "id": cmd.ID})
@@ -293,13 +293,13 @@ func (p *Pont) react(cmd Cmd) {
 	if err := sess.MessageReactionAddUser("", rawChannel(cmd.Conv), cmd.ID, emoji, discordgo.WithContext(ctx)); err != nil {
 		fail(explainSend(err))
 	}
-	// La passerelle renvoie MESSAGE_REACTION_ADD : l'interface se met à jour par là.
+	// The gateway sends back MESSAGE_REACTION_ADD: the UI updates from that.
 }
 
-// ---- Lu ----
+// ---- Read ----
 
-// markRead : marque le fil comme lu chez Discord (et donc sur les autres
-// appareils). La seule commande qui le fait, sur une action de l'utilisateur.
+// markRead: marks the thread as read on Discord (and so on other
+// devices). The only command that does, on a user action.
 func (p *Pont) markRead(cmd Cmd) {
 	p.mu.Lock()
 	c := p.chans[cmd.Conv]
@@ -326,10 +326,10 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// ---- « écrit… » ----
+// ---- "typing…" ----
 
-// sendTyping : Discord garde l'indicateur dix secondes ; on ne le renvoie
-// pas plus d'une fois toutes les huit secondes.
+// sendTyping: Discord keeps the indicator for ten seconds; we don't send it
+// again more than once every eight seconds.
 func (p *Pont) sendTyping(cmd Cmd) {
 	if !cmd.On || !p.knownConv(cmd.Conv) {
 		return
@@ -353,10 +353,10 @@ func (p *Pont) sendTyping(cmd Cmd) {
 	_ = sess.ChannelTyping(rawChannel(cmd.Conv), referer(cmd.Conv), discordgo.WithContext(ctx))
 }
 
-// ---- Nouvelle conversation ----
+// ---- New conversation ----
 
-// newChat : un message privé avec une personne (son id Discord, rendu par
-// « search »). S'il existe déjà, il s'ouvre simplement.
+// newChat: a private message with one person (their Discord id, returned by
+// "search"). If it already exists, it simply opens.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimPrefix(strings.TrimSpace(firstOf(cmd.Number, cmd.Text, cmd.ID)), "d:")
 	if q == "" {
@@ -408,12 +408,12 @@ func (p *Pont) newChat(cmd Cmd) {
 	go p.fetchAvatars([]string{ch.ID})
 }
 
-// Un groupe privé Discord : dix personnes au plus, moi compris.
+// A Discord private group: ten people at most, me included.
 const maxGroupe = 9
 
-// createGroup : un groupe privé avec ces personnes (PROTOCOLE.md §5.6 bis),
-// comme le client web : POST /users/@me/channels avec « recipients », puis
-// le nom, s'il y en a un.
+// createGroup: a private group with these people (PROTOCOLE.md §5.6 bis),
+// like the web client: POST /users/@me/channels with "recipients", then
+// the name, if there is one.
 func (p *Pont) createGroup(cmd Cmd) {
 	var ids []string
 	vus := map[string]bool{}

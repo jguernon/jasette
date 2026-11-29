@@ -1,32 +1,32 @@
 package ca.jasette.android
 
 /*
- * L'onglet Groupes (serveur/PROTOCOLE.md §5.13) : la règle de la boîte de
- * réception pour les grands espaces (`large`), et le rangement de l'écran
- * Groupes. Rien ici ne touche à l'état de l'app : des fonctions pures,
- * testées par GroupesTest (JVM).
+ * The Groups tab (serveur/PROTOCOLE.md §5.13): the inbox rule
+ * for large spaces (`large`), and the layout of the Groups
+ * screen. Nothing here touches the app state: pure functions,
+ * tested by GroupesTest (JVM).
  */
 
 /**
- * La règle de la boîte de réception (§5.13) : « la boîte de réception, c'est
- * le chat ». Une conversation sans `large` y va toujours (et jamais dans
- * Groupes) ; une `large` n'y va jamais, même avec une mention, une réponse à
- * moi ou une épingle : ses mentions se voient dans l'onglet Groupes.
+ * The inbox rule (§5.13): "the inbox is
+ * chat". A conversation without `large` always goes there (and never into
+ * Groups); a `large` one never goes there, even with a mention, a reply to
+ * me or a pin: its mentions are seen in the Groups tab.
  */
 fun dansBoiteDeReception(c: Conv): Boolean = !c.large
 
-/** Un message reçu qui demande mon attention : il me mentionne ou me répond. */
+/** A received message that needs my attention: it mentions me or replies to me. */
 fun demandeAttention(m: Msg): Boolean = !m.fromMe && (m.mentionsMe || m.replyToMe)
 
 /**
- * Faut-il notifier [m] ? (§5.13, point 4) Une conversation `large` (onglet
- * Canaux) ne notifie jamais, même sur une mention : la pastille « @ » de
- * l'onglet suffit. Les autres, comme avant.
+ * Should [m] be notified? (§5.13, point 4) A `large` conversation (Channels
+ * tab) never notifies, even on a mention: the tab's "@" badge
+ * is enough. The others, as before.
  */
 fun notifierMessage(c: Conv?, @Suppress("UNUSED_PARAMETER") m: Msg): Boolean =
     c == null || !c.large
 
-/** Les sortes de grands espaces connues (`kind`, §5.13). Une autre valeur : icône générique. */
+/** The known kinds of large spaces (`kind`, §5.13). Any other value: generic icon. */
 object Sorte {
     const val SERVEUR = "server"
     const val CANAL = "channel"
@@ -39,41 +39,41 @@ object Sorte {
 }
 
 /**
- * Un espace parent (§5.13, règle 3) : un serveur Discord, une communauté
- * WhatsApp, un Groupe Facebook… de n'importe quel service, et ses salons.
+ * A parent space (§5.13, rule 3): a Discord server, a WhatsApp
+ * community, a Facebook Group… from any service, and its rooms.
  */
 data class EspaceParent(
     val service: Service,
-    /** L'id du parent, sans préfixe (`g<guild>`, `4101@g.us`). */
+    /** The parent's id, unprefixed (`g<guild>`, `4101@g.us`). */
     val parent: String,
-    /** Son nom : le premier `parent_name` non vide, sinon celui de la conversation parente ; "" si inconnu (voir [generique]). */
+    /** Its name: the first non-empty `parent_name`, otherwise the parent conversation's; "" if unknown (see [generique]). */
     val nom: String,
-    /** Les salons (conversations `large` dont c'est le `parent`), sans la conversation parente. */
+    /** The rooms (`large` conversations whose `parent` it is), without the parent conversation. */
     val salons: List<Conv>,
-    /** La conversation parente, si elle est elle-même un grand espace de la liste (communauté WhatsApp) : en tête. */
+    /** The parent conversation, if it is itself a large space in the list (WhatsApp community): at the top. */
     val tete: Conv? = null,
 ) {
-    /** L'id préfixé du parent, comme celui d'une conversation (son icône : `avatars[id]`). */
+    /** The parent's prefixed id, like a conversation's (its icon: `avatars[id]`). */
     val id get() = service.prefixe + parent
-    /** Le parent et ses salons, chacun une fois. */
+    /** The parent and its rooms, each once. */
     val tous: List<Conv> get() = listOfNotNull(tete) + salons
-    /** Le nom à montrer quand [nom] est vide (texte français, traduit à l'affichage). */
+    /** The name to show when [nom] is empty (French text, translated at display time). */
     val generique get() = if (tous.any { it.kind == Sorte.SERVEUR }) "Serveur" else "Communauté"
-    /** Les salons non lus. */
+    /** The unread rooms. */
     val nonLus get() = tous.count { it.unread }
-    /** Les mentions non lues, comptées une fois par salon. */
+    /** Unread mentions, counted once per room. */
     val mentions get() = tous.sumOf { it.mentions }
     val temps get() = tous.maxOfOrNull { it.time } ?: 0L
 }
 
-/** Une ligne de la section d'un service dans l'écran Groupes. */
+/** A line in a service's section of the Groups screen. */
 sealed interface LigneGroupes {
     val temps: Long
-    /** Un espace sans parent (canal, supergroupe, chaîne…). */
+    /** A space without a parent (channel, supergroup, broadcast channel…). */
     data class Espace(val c: Conv) : LigneGroupes {
         override val temps get() = c.time
     }
-    /** Un parent (serveur, communauté) : le toucher ouvre ses salons. */
+    /** A parent (server, community): tapping it opens its rooms. */
     data class Parent(val e: EspaceParent) : LigneGroupes {
         override val temps get() = e.temps
     }
@@ -82,9 +82,9 @@ sealed interface LigneGroupes {
 private fun parNom(a: String, b: String) = plier(a).compareTo(plier(b))
 
 /**
- * Les parents des grands espaces de [service] (§5.13, règle 3) : les
- * conversations `large` du même `parent` réunies ; la conversation parente,
- * si elle est dans la liste et sans parent elle-même, en [EspaceParent.tete].
+ * The parents of [service]'s large spaces (§5.13, rule 3): the
+ * `large` conversations of the same `parent` gathered; the parent conversation,
+ * if it is in the list and has no parent itself, in [EspaceParent.tete].
  */
 fun parents(service: Service, convs: List<Conv>): List<EspaceParent> {
     val grands = convs.filter { it.large && it.service == service }.distinctBy { it.id }
@@ -99,17 +99,17 @@ fun parents(service: Service, convs: List<Conv>): List<EspaceParent> {
     }
 }
 
-/** Les parents de tous les services. */
+/** The parents of all services. */
 fun tousLesParents(convs: List<Conv>): List<EspaceParent> =
     convs.filter { it.large }.map { it.service }.distinct().flatMap { parents(it, convs) }
 
-/** L'espace parent d'id préfixé [id] (« d:g81 », « w:4101@g.us »), ou null. */
+/** The parent space with prefixed id [id] ("d:g81", "w:4101@g.us"), or null. */
 fun parentDe(id: String, convs: List<Conv>): EspaceParent? =
     parents(Service.de(id), convs).firstOrNull { it.id == id }
 
 /**
- * L'espace parent (id préfixé) à ouvrir pour montrer [c] : celui de son
- * `parent`, ou le sien s'il est lui-même parent d'autres espaces ; null sinon.
+ * The parent space (prefixed id) to open to show [c]: that of its
+ * `parent`, or its own if it is itself the parent of other spaces; null otherwise.
  */
 fun espaceDe(c: Conv, convs: List<Conv>): String? {
     if (!c.large) return null
@@ -119,9 +119,9 @@ fun espaceDe(c: Conv, convs: List<Conv>): String? {
 }
 
 /**
- * Les salons d'un parent, par catégorie (§5.13) : les salons sans catégorie
- * en tête, puis les catégories par `section_order` (puis nom) ; dans chacune,
- * par `order`, puis nom. Rend (catégorie, salons) ; "" pour « sans catégorie ».
+ * A parent's rooms, by category (§5.13): rooms without a category
+ * first, then the categories by `section_order` (then name); within each,
+ * by `order`, then name. Returns (category, rooms); "" for "no category".
  */
 fun rangerSalons(salons: List<Conv>): List<Pair<String, List<Conv>>> {
     val parSalon = Comparator<Conv> { a, b ->
@@ -144,10 +144,10 @@ fun rangerSalons(salons: List<Conv>): List<Pair<String, List<Conv>>> {
 }
 
 /**
- * Les lignes de la section d'un service (§5.13, règles génériques, aucune
- * propre à un service) : une ligne par parent (ses salons et la conversation
- * parente dessous), une ligne par espace sans parent, ensemble, des plus
- * récentes aux plus anciennes. Seules les conversations `large` comptent.
+ * The lines of a service's section (§5.13, generic rules, none
+ * specific to a service): one line per parent (its rooms and the parent
+ * conversation below), one line per parentless space, together, from most
+ * recent to oldest. Only `large` conversations count.
  */
 fun lignesService(service: Service, convs: List<Conv>): List<LigneGroupes> {
     val grands = convs.filter { it.large && it.service == service }.distinctBy { it.id }
@@ -159,13 +159,13 @@ fun lignesService(service: Service, convs: List<Conv>): List<LigneGroupes> {
     return lignes.sortedByDescending { it.temps }
 }
 
-/** Le nombre d'espaces non lus d'un service (la section de Groupes). */
+/** The number of unread spaces of a service (the Groups section). */
 fun espacesNonLus(service: Service, convs: List<Conv>): Int = convs.count { it.large && it.service == service && it.unread }
 
 /**
- * « Tout marquer comme lu » (§5.13) : les grands espaces de la section de
- * [service] (ou, avec [parent], id préfixé, ceux de ce parent et la
- * conversation parente) qui ont des non-lus ou des mentions, hors privées.
+ * « Tout marquer comme lu » (§5.13): the large spaces of [service]'s section
+ * (or, with [parent], a prefixed id, those of that parent and the parent
+ * conversation) that have unread messages or mentions, excluding private ones.
  */
 fun aMarquerLus(
     service: Service,

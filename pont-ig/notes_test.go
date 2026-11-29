@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Un plateau de la forme observée par dumpsta-gram (données inventées) : deux
-// notes, un élément « ambient_data » sans note, et ma propre note.
+// A tray of the shape observed by dumpsta-gram (made-up data): two
+// notes, an « ambient_data » item without a note, and my own note.
 const plateauEssai = `for (;;);{"data":{"response":{"inbox_tray_items":[
  {"inbox_tray_item_id":"90000000000000001","inbox_tray_item_type":"note",
   "pog_info":{"pog_style":"user","pog_users":[{"id":"1001","username":"maxime.roy","full_name":"Maxime","interop_messaging_user_fbid":"17841"}]},
@@ -36,7 +36,7 @@ func TestReponsesNoteIG(t *testing.T) {
 	if err := analyserNoteEffacee([]byte(`{"data":{"xdt_delete_inbox_tray_item":null},"extensions":{}}`)); err != nil {
 		t.Fatalf("effacement : %v", err)
 	}
-	// doc_id périmé ou réponse d'une autre forme : « requête périmée ».
+	// Stale doc_id or reply of another shape: « requête périmée » (stale request).
 	for _, r := range []string{
 		`{"errors":[{"message":"PersistedQueryNotFound"}]}`,
 		`{"data":{"autre_chose":{}}}`,

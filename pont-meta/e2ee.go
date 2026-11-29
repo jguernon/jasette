@@ -1,9 +1,9 @@
 package main
 
-// Les conversations chiffrées de bout en bout (« Armadillo ») : Messenger les
-// transporte sur l'infrastructure de WhatsApp. On enregistre un appareil
-// (comme un navigateur de plus sur le compte), on se connecte avec whatsmeow,
-// et on (dé)chiffre avec Signal. Les clés sont dans messenger.db.
+// End-to-end encrypted conversations ("Armadillo"): Messenger carries them
+// over WhatsApp's infrastructure. We register a device
+// (like one more browser on the account), connect with whatsmeow,
+// and encrypt/decrypt with Signal. The keys are in messenger.db.
 
 import (
 	"bytes"
@@ -52,9 +52,9 @@ func emitE2EE(state, text string) {
 	emit("e2ee", f)
 }
 
-// Enregistre (la première fois) puis connecte l'appareil chiffré.
+// Registers (the first time) then connects the encrypted device.
 func (p *Pont) connectE2EE() {
-	// Instagram n'a pas (ici) de canal chiffré : seulement le socket normal.
+	// Instagram has no encrypted channel (here): only the normal socket.
 	if serviceName() == "instagram" {
 		return
 	}
@@ -128,7 +128,7 @@ func (p *Pont) doConnectE2EE(cli *messagix.Client, s *Session, me int64) error {
 	return nil
 }
 
-// L'appareil chiffré ne vaut plus rien : on l'oublie et on en refait un (une fois).
+// The encrypted device is no longer valid: forget it and make a new one (once).
 func (p *Pont) resetE2EE(deleteDevice bool) {
 	p.mu.Lock()
 	wa, dev, s := p.e2ee, p.waDevice, p.sess
@@ -249,7 +249,7 @@ func statusFor(fromMe bool) string {
 	return "INCOMING_COMPLETE"
 }
 
-// Le fil d'un message chiffré (créé au besoin).
+// The thread of an encrypted message (created if needed).
 func (p *Pont) ensureWAConv(chat waTypes.JID) string {
 	key, _ := strconv.ParseInt(chat.User, 10, 64)
 	tt := table.ENCRYPTED_OVER_WA_ONE_TO_ONE
@@ -267,7 +267,7 @@ func (p *Pont) ensureWAConv(chat waTypes.JID) string {
 	return chat.User
 }
 
-// Un message chiffré reçu (ou restauré de l'historique si fromHistory).
+// An encrypted message received (or restored from history if fromHistory).
 func (p *Pont) handleWAMessage(evt *events.FBMessage, fromHistory bool) *msgRow {
 	if evt.Info.Chat.Server == waTypes.BroadcastServer {
 		return nil
@@ -351,7 +351,7 @@ func (p *Pont) handleWAMessage(evt *events.FBMessage, fromHistory bool) *msgRow 
 	return r
 }
 
-// Le texte, avec les mentions « @123@msgr » remplacées par le nom.
+// The text, with "@123@msgr" mentions replaced by the name.
 func (p *Pont) waText(t *waCommon.MessageText) string {
 	text := t.GetText()
 	for _, jid := range t.GetMentionedJID() {
@@ -466,7 +466,7 @@ func (p *Pont) waArmadillo(r *msgRow, c *waArmadilloApplication.Armadillo_Conten
 		x := content.ExtendedContentMessage
 		text := x.GetMessageText()
 		var extra []string
-		// Un lien partagé : son aperçu va dans link_preview (apercu.go).
+		// A shared link: its preview goes into link_preview (apercu.go).
 		if x.GetTargetType() != waArmadilloXMA.ExtendedContentMessage_MSG_LOCATION_SHARING_V2 {
 			for _, cta := range x.GetCtas() {
 				if lp := apercuXMA(x.GetTitleText(), x.GetSubtitleText(), firstOf(cta.GetNativeURL(), cta.GetActionURL()), nil); lp != nil {
@@ -538,7 +538,7 @@ func (p *Pont) waRaven(r *msgRow, m *waArmadilloApplication.Armadillo_Content_Ra
 	r.Text = "(photo éphémère : ouvre Messenger)"
 }
 
-// Ajoute une pièce jointe chiffrée (téléchargée plus tard, à la demande).
+// Adds an encrypted attachment (downloaded later, on demand).
 func (p *Pont) waAttach(r *msgRow, t *waMediaTransport.WAMediaTransport, mt whatsmeow.MediaType, name string, w, h int64) {
 	if t == nil || t.GetIntegral() == nil {
 		return
@@ -557,7 +557,7 @@ func (p *Pont) waAttach(r *msgRow, t *waMediaTransport.WAMediaTransport, mt what
 			mime = "application/octet-stream"
 		}
 	}
-	// Facebook met parfois des images dans des messages vidéo.
+	// Facebook sometimes puts images in video messages.
 	if mt == whatsmeow.MediaVideo && strings.HasPrefix(mime, "image/") {
 		name = "image"
 	}
@@ -579,7 +579,7 @@ func (p *Pont) waAttach(r *msgRow, t *waMediaTransport.WAMediaTransport, mt what
 	})
 }
 
-// ---- Envoi chiffré ----
+// ---- Encrypted sending ----
 
 func (p *Pont) chatJID(c *convState) waTypes.JID {
 	if c.Type == table.ENCRYPTED_OVER_WA_GROUP {
@@ -643,7 +643,7 @@ func (p *Pont) waMedia(ctx context.Context, wa *whatsmeow.Client, path string, d
 		}
 	}
 	isAudio := strings.HasPrefix(mime, "audio/")
-	// Messenger veut ses messages vocaux en AAC (m4a), comme mautrix-meta.
+	// Messenger wants its voice messages in AAC (m4a), like mautrix-meta.
 	if isAudio && !strings.HasPrefix(mime, "audio/mp4") && ffmpegOK() {
 		conv, err := ffmpeg.ConvertBytes(ctx, data, ".m4a", []string{}, []string{"-c:a", "aac"}, mime)
 		if err == nil {
@@ -749,7 +749,7 @@ func clampTo400(w, h int) (int, int) {
 	return w, h
 }
 
-// Messenger mobile refuse les PNG avec des données après IEND.
+// Messenger mobile rejects PNGs with data after IEND.
 func trimPNGTrailer(data []byte) []byte {
 	const header = "\x89PNG\r\n\x1a\n"
 	if !bytes.HasPrefix(data, []byte(header)) {
@@ -769,7 +769,7 @@ func trimPNGTrailer(data []byte) []byte {
 	return data
 }
 
-// Marque lus les messages chiffrés reçus (accusés envoyés aux expéditeurs).
+// Marks received encrypted messages as read (receipts sent to the senders).
 func (p *Pont) markReadE2EE(conv string, c *convState, ts int64) {
 	wa := p.waClient()
 	if wa == nil || !p.e2eeReady.IsSet() {

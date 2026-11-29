@@ -1,57 +1,57 @@
-// Les stories des contacts (serveur/PROTOCOLE.md, §5.15) : un cercle autour
-// de l'avatar d'un contact qui a une story Instagram ou Facebook active ; le
-// cliquer ouvre la story dans le navigateur. Jasette n'affiche pas la story,
-// ne télécharge aucun média et ne marque jamais rien comme vu chez Meta.
+// Contacts' stories (serveur/PROTOCOLE.md, §5.15): a ring around
+// the avatar of a contact who has an active Instagram or Facebook story;
+// clicking it opens the story in the browser. Jasette doesn't display the story,
+// downloads no media and never marks anything as seen at Meta.
 //
-// Le réglage (Réglages > Comptes) est la marque partagée `stories` ; la marque
-// `stories_ouvertes` retient, par conversation, l'heure de la story la plus
-// récente ouverte depuis Jasette : le cercle disparaît alors sur tous les
-// appareils, et revient avec une story plus récente.
+// The setting (Settings > Accounts) is the shared mark `stories`; the mark
+// `stories_ouvertes` remembers, per conversation, the time of the most
+// recent story opened from Jasette: the ring then disappears on all
+// devices, and comes back with a more recent story.
 use super::*;
 
-/// La sorte de cercle : son dégradé.
+/// The kind of ring: its gradient.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SorteStory {
     Instagram,
     Facebook,
 }
 
-/// La story active d'un contact, telle que son pont l'annonce.
+/// A contact's active story, as its bridge announces it.
 #[derive(Clone, PartialEq)]
 pub(crate) struct StoryContact {
-    /// Le service qui l'a annoncée (sa liste remplace la précédente).
+    /// The service that announced it (its list replaces the previous one).
     pub svc: Service,
     pub sorte: SorteStory,
-    /// L'heure (ms) de la plus récente ; 0 : inconnue.
+    /// The time (ms) of the most recent one; 0: unknown.
     pub latest: i64,
-    /// L'échéance (ms).
+    /// The expiry (ms).
     pub until: i64,
-    /// Déjà vue (dans l'app officielle ou ailleurs).
+    /// Already seen (in the official app or elsewhere).
     pub seen: bool,
     pub link: String,
 }
 
 #[derive(Default)]
 pub(crate) struct Stories {
-    /// Par id de conversation (avec le préfixe du service).
+    /// By conversation id (with the service prefix).
     pub par_conv: HashMap<String, StoryContact>,
-    /// Pourquoi un service ne donne rien (`indispo`), pour les Réglages.
+    /// Why a service gives nothing (`indispo`), for the Settings.
     pub indispo: HashMap<Service, String>,
     dernier_tic: Option<Instant>,
 }
 
-/// Le cercle se montre-t-il ? Story à venir, pas vue, et plus récente que
-/// celle ouverte depuis Jasette (`ouverte`, marque `stories_ouvertes`).
+/// Is the ring shown? Story still live, not seen, and more recent than
+/// the one opened from Jasette (`ouverte`, mark `stories_ouvertes`).
 pub(crate) fn story_visible(s: &StoryContact, ouverte: Option<i64>, maintenant: i64) -> bool {
     s.until > maintenant && !s.seen && ouverte.is_none_or(|t| s.latest > t)
 }
 
-/// Un lien de story qu'on accepte d'ouvrir : Instagram ou Facebook, en https.
+/// A story link we agree to open: Instagram or Facebook, over https.
 fn lien_sur(l: &str) -> bool {
     l.starts_with("https://www.instagram.com/stories/") || l.starts_with("https://www.facebook.com/stories/")
 }
 
-/// Lit un événement `stories` (ids déjà préfixés par `prefixer_meta`).
+/// Reads a `stories` event (ids already prefixed by `prefixer_meta`).
 pub(crate) fn lire_stories(svc: Service, v: &Value) -> Vec<(String, StoryContact)> {
     let mut r = Vec::new();
     for it in v.get("items").and_then(Value::as_array).into_iter().flatten() {
@@ -83,7 +83,7 @@ pub(crate) fn lire_stories(svc: Service, v: &Value) -> Vec<(String, StoryContact
 }
 
 impl Jasette {
-    /// `stories` (Instagram ou Messenger) : la liste complète de ce service.
+    /// `stories` (Instagram or Messenger): this service's full list.
     pub(crate) fn stories_recues(&mut self, svc: Service, v: &Value) {
         if !self.reglages.stories {
             return;
@@ -102,8 +102,8 @@ impl Jasette {
         }
     }
 
-    /// La marque `stories` vient de changer (ici ou ailleurs) : les ponts
-    /// locaux le reçoivent (le serveur prévient les siens).
+    /// The `stories` mark just changed (here or elsewhere): local
+    /// bridges receive it (the server notifies its own).
     pub(crate) fn stories_reglees(&mut self) {
         let oui = self.reglages.stories;
         pont::regler_stories(oui);
@@ -120,8 +120,8 @@ impl Jasette {
         }
     }
 
-    /// La story à montrer pour cette conversation (ou sa personne), et l'id
-    /// de la conversation qui l'a : Instagram d'abord. Jamais pour un groupe.
+    /// The story to show for this conversation (or its person), and the id
+    /// of the conversation that has it: Instagram first. Never for a group.
     pub(crate) fn story_de(&self, conv: &Conv) -> Option<(&str, &StoryContact)> {
         if !self.reglages.stories || self.stories.par_conv.is_empty() || conv.group || conv.large {
             return None;
@@ -138,8 +138,8 @@ impl Jasette {
         trouvees.into_iter().min_by_key(|(_, s)| s.sorte != SorteStory::Instagram)
     }
 
-    /// Ouvre la story de cette conversation dans le navigateur, et retient
-    /// qu'elle l'a été (le cercle s'en va, sur tous les appareils).
+    /// Opens this conversation's story in the browser, and remembers
+    /// that it was opened (the ring goes away, on all devices).
     pub(crate) fn ouvrir_story(&mut self, conv_id: &str) {
         let Some(conv) = self.conv(conv_id).cloned() else { return };
         let Some((id, s)) = self.story_de(&conv).map(|(id, s)| (id.to_string(), s.clone())) else { return };
@@ -149,8 +149,8 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// Appelé par la boucle des nouvelles : toutes les 30 s, une story échue
-    /// s'en va. Vrai si l'écran doit être redessiné.
+    /// Called by the news loop: every 30 s, an expired story
+    /// goes away. True if the screen must be redrawn.
     pub(crate) fn stories_tic(&mut self) -> bool {
         if self.stories.par_conv.is_empty() || self.stories.dernier_tic.is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
             return false;
@@ -162,7 +162,7 @@ impl Jasette {
         self.stories.par_conv.len() != avant
     }
 
-    /// L'avatar d'une conversation, cerclé si son contact a une story.
+    /// A conversation's avatar, ringed if its contact has a story.
     pub(crate) fn avatar_story(&self, conv: &Conv, taille: f32, contenu: impl FnOnce(f32) -> AnyElement) -> AnyElement {
         match self.story_de(conv) {
             Some((_, s)) => anneau_story(s.sorte, taille, contenu),
@@ -170,9 +170,9 @@ impl Jasette {
         }
     }
 
-    /// Un avatar cerclé qu'on peut cliquer pour ouvrir la story (dans une
-    /// rangée de liste : le reste de la rangée ouvre la conversation). Sans
-    /// story, l'avatar tel quel, sans clic propre.
+    /// A ringed avatar that can be clicked to open the story (in a
+    /// list row: the rest of the row opens the conversation). Without a
+    /// story, the avatar as is, with no click of its own.
     pub(crate) fn avatar_story_cliquable(
         &self,
         id_element: impl Into<SharedString>,
@@ -200,8 +200,8 @@ impl Jasette {
 }
 
 impl Jasette {
-    /// Réglages > Comptes : « Afficher les stories Facebook et Instagram »
-    /// (marque partagée `stories`), et ce qui manque à un service (`indispo`).
+    /// Settings > Accounts: « Afficher les stories Facebook et Instagram »
+    /// (shared mark `stories`), and what a service is missing (`indispo`).
     pub(crate) fn stories_reglages(&self, cx: &mut Context<Self>) -> Div {
         let mut bloc = div().mt(px(22.)).flex().flex_col().gap(px(8.)).child(
             groupe().child(ligne_interrupteur(
@@ -241,9 +241,9 @@ impl Jasette {
         bloc
     }
 
-    /// L'avatar d'une rangée de liste (boîte, archives, groupe ouvert,
-    /// recherche) : cliquer le cercle ouvre la story, le reste de la rangée
-    /// garde son geste. L'icône d'un groupe automatique n'a pas de cercle.
+    /// A list row's avatar (inbox, archives, open group,
+    /// search): clicking the ring opens the story, the rest of the row
+    /// keeps its action. An automatic group's icon has no ring.
     pub(crate) fn avatar_liste_story(&self, id_element: String, conv: &Conv, taille: f32, cx: &mut Context<Self>) -> AnyElement {
         let a = self.avatar_liste(conv, taille);
         if self.groupe_detecte(conv).is_some() {
@@ -253,7 +253,7 @@ impl Jasette {
     }
 }
 
-/// Les couleurs du dégradé, du coin bas gauche au coin haut droit.
+/// The gradient colors, from the bottom-left corner to the top-right corner.
 fn couleurs_story(sorte: SorteStory) -> &'static [u32] {
     match sorte {
         SorteStory::Instagram => &[0xfeda75, 0xfa7e1e, 0xd62976, 0x962fbf, 0x4f5bd5],
@@ -261,7 +261,7 @@ fn couleurs_story(sorte: SorteStory) -> &'static [u32] {
     }
 }
 
-/// La couleur du dégradé à `t` (0 à 1).
+/// The gradient color at `t` (0 to 1).
 fn couleur_degrade(stops: &[u32], t: f32) -> Hsla {
     let t = t.clamp(0., 1.) * (stops.len() - 1) as f32;
     let i = (t.floor() as usize).min(stops.len() - 2);
@@ -271,15 +271,15 @@ fn couleur_degrade(stops: &[u32], t: f32) -> Hsla {
     c(canal(16) | canal(8) | canal(0))
 }
 
-/// L'épaisseur de l'anneau et l'espace entre l'anneau et la photo.
+/// The ring's thickness and the gap between the ring and the photo.
 fn mesures_anneau(taille: f32) -> (f32, f32) {
     ((taille * 0.05).clamp(1.5, 4.), (taille * 0.045).clamp(1.5, 4.))
 }
 
-/// Un avatar dans un anneau de story, à la même taille extérieure (la photo
-/// rapetisse) : le dégradé Instagram ou Facebook, avec un espace transparent
-/// entre l'anneau et la photo, comme Instagram. EGA : un anneau plein en
-/// couleurs EGA ; Live et Sirène : un cadre plein, simple.
+/// An avatar in a story ring, at the same outer size (the photo
+/// shrinks): the Instagram or Facebook gradient, with a transparent gap
+/// between the ring and the photo, like Instagram. EGA: a solid ring in
+/// EGA colors; Live and Sirène: a plain solid frame.
 pub(crate) fn anneau_story(sorte: SorteStory, taille: f32, contenu: impl FnOnce(f32) -> AnyElement) -> AnyElement {
     let (epais, espace) = mesures_anneau(taille);
     let dedans = (taille - 2. * (epais + espace)).max(8.);
@@ -327,9 +327,9 @@ pub(crate) fn anneau_story(sorte: SorteStory, taille: f32, contenu: impl FnOnce(
         .into_any_element()
 }
 
-/// Peint l'anneau : des secteurs fins, chacun de la couleur du dégradé à sa
-/// place sur la diagonale (bas gauche → haut droit), un peu chevauchés pour
-/// qu'aucun joint ne se voie.
+/// Paints the ring: thin sectors, each in the gradient color at its
+/// place on the diagonal (bottom left → top right), slightly overlapped so
+/// that no seam shows.
 fn peindre_anneau(fenetre: &mut Window, bornes: Bounds<Pixels>, sorte: SorteStory, plein: Option<Hsla>, epais: f32) {
     let l = f32::from(bornes.size.width).min(f32::from(bornes.size.height));
     let cx0 = f32::from(bornes.origin.x) + f32::from(bornes.size.width) / 2.;
@@ -355,7 +355,7 @@ fn peindre_anneau(fenetre: &mut Window, bornes: Bounds<Pixels>, sorte: SorteStor
         let Ok(chemin) = b.build() else { continue };
         let couleur = plein.unwrap_or_else(|| {
             let milieu = (a0 + a1) / 2.;
-            // y vers le bas : le haut droit est cos > 0, sin < 0.
+            // y points down: top right is cos > 0, sin < 0.
             let d = (milieu.cos() - milieu.sin()) / std::f32::consts::SQRT_2;
             couleur_degrade(stops, 0.5 + d / 2.)
         });
@@ -385,7 +385,7 @@ mod essais {
         assert!(!story_visible(&s(100, 1000, true), None, 500), "vue ailleurs : pas d'anneau gris, rien");
         assert!(!story_visible(&s(100, 1000, false), Some(100), 500), "ouverte depuis Jasette");
         assert!(story_visible(&s(200, 1000, false), Some(100), 500), "une story plus récente : le cercle revient");
-        // Heure inconnue (0) : ouverte une fois (1), cachée jusqu'à l'échéance.
+        // Unknown time (0): opened once (1), hidden until expiry.
         assert!(!story_visible(&s(0, 1000, false), Some(1), 500));
     }
 

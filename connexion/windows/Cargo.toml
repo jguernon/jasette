@@ -1,7 +1,7 @@
-# Jasette (Windows) — la fenêtre de connexion par page web : WebView2 (Edge),
-# à la place des scripts Python GTK/WebKit de connexion/ sous Linux.
-# Programme à part (son propre Cargo.lock) : rien de ce qui est ici n'entre
-# dans l'app ni dans la version Linux. Compilé par paquets/empaqueter-windows.sh.
+# Jasette (Windows) — the web-page login window: WebView2 (Edge),
+# replacing the Python GTK/WebKit scripts of connexion/ on Linux.
+# Separate program (its own Cargo.lock): nothing here goes
+# into the app or the Linux version. Built by paquets/empaqueter-windows.sh.
 [package]
 name = "jasette-connexion"
 version = "1.0.0"
@@ -21,5 +21,5 @@ opt-level = "s"
 lto = true
 strip = true
 
-# Hors de l'espace de travail de jasette (le Cargo.toml du dossier parent).
+# Outside the jasette workspace (the parent folder's Cargo.toml).
 [workspace]

@@ -1,19 +1,19 @@
-// La Liste privée (bureau) : des conversations cachées partout dans l'app
-// (boîte, Head, favoris, épinglées, archives, recherche, médias, non-lus,
-// notifications), qu'on rouvre dans la vue « Privées » avec un code à
-// 6 chiffres.
+// The Private List (desktop): conversations hidden everywhere in the app
+// (inbox, Head, favorites, pinned, archives, search, media, unread,
+// notifications), reopened in the « Privées » view with a
+// 6-digit code.
 //
-// - La liste des conversations privées est une marque (`privees`, PROTOCOLE.md
-//   §5.5), partagée par le serveur Jasette comme le Head ou les favoris.
-// - Le code, lui, reste sur cet appareil : jamais synchronisé ni envoyé. Seul
-//   son haché est gardé (PBKDF2-HMAC-SHA256, sel aléatoire de 16 octets), dans
-//   <données>/prive.json (0600), avec le compte des mauvais codes.
-// - La vue Privées se reverrouille quand la fenêtre perd le focus, ou après
-//   1 minute sans activité (clic, touche, souris). Après 5 mauvais codes :
-//   attente croissante (30 s, puis le double à chaque erreur, 1 h au plus).
-// - Aucune notification pour une conversation privée (voir `notifier`).
-// - Entrées : Ctrl+Maj+P, Réglages > Liste privée, et `jasette --prive`
-//   (le lanceur « Jasette (privé) », posé seulement quand la liste est activée).
+// - The list of private conversations is a mark (`privees`, PROTOCOLE.md
+//   §5.5), shared by the Jasette server like the Head or favorites.
+// - The code itself stays on this device: never synced or sent. Only
+//   its hash is kept (PBKDF2-HMAC-SHA256, random 16-byte salt), in
+//   <data>/prive.json (0600), with the count of wrong codes.
+// - The Private view relocks when the window loses focus, or after
+//   1 minute of inactivity (click, key, mouse). After 5 wrong codes:
+//   increasing wait (30 s, then doubled on each error, 1 h at most).
+// - No notification for a private conversation (see `notifier`).
+// - Entry points: Ctrl+Shift+P, Settings > Private List, and `jasette --prive`
+//   (the « Jasette (privé) » launcher, installed only when the list is enabled).
 use super::*;
 use base64::Engine as _;
 use ring::pbkdf2;
@@ -22,9 +22,9 @@ use std::num::NonZeroU32;
 
 const ITERATIONS: u32 = 310_000;
 const CHIFFRES: usize = 6;
-/// Sans activité pendant ce temps, la vue Privées se reverrouille.
+/// After this long without activity, the Private view relocks.
 const DELAI_VERROU: Duration = Duration::from_secs(60);
-/// Mauvais codes permis avant d'attendre.
+/// Wrong codes allowed before waiting.
 const ESSAIS_LIBRES: u32 = 5;
 
 fn tr(fr: &'static str, en: &'static str) -> &'static str {
@@ -35,8 +35,8 @@ fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
-/// <données>/prive.json : le haché du code et le compte des erreurs. Absent
-/// (ou sans haché) : la Liste privée n'est pas activée sur cet appareil.
+/// <data>/prive.json: the code's hash and the error count. Missing
+/// (or without a hash): the Private List is not enabled on this device.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct FichierPrive {
     #[serde(default)]
@@ -45,10 +45,10 @@ pub(crate) struct FichierPrive {
     hache: String,
     #[serde(default)]
     iterations: u32,
-    /// Mauvais codes de suite (gardés : relancer l'app ne les efface pas).
+    /// Consecutive wrong codes (kept: restarting the app doesn't clear them).
     #[serde(default)]
     echecs: u32,
-    /// Heure (ms) avant laquelle aucun code n'est accepté.
+    /// Time (ms) before which no code is accepted.
     #[serde(default)]
     attente_jusqu: i64,
 }
@@ -101,14 +101,14 @@ impl FichierPrive {
         };
     }
 
-    /// Comparaison en temps constant (ring).
+    /// Constant-time comparison (ring).
     fn verifier(&self, code: &str) -> bool {
         let (Ok(sel), Ok(hache)) = (b64().decode(&self.sel), b64().decode(&self.hache)) else { return false };
         let Some(n) = NonZeroU32::new(self.iterations.max(1)) else { return false };
         pbkdf2::verify(pbkdf2::PBKDF2_HMAC_SHA256, n, &sel, code.as_bytes(), &hache).is_ok()
     }
 
-    /// Les secondes à attendre avant le prochain essai (0 : on peut).
+    /// Seconds to wait before the next try (0: allowed now).
     fn attente(&self) -> i64 {
         let reste = self.attente_jusqu - maintenant_ms();
         if reste > 0 { (reste + 999) / 1000 } else { 0 }
@@ -133,19 +133,19 @@ impl FichierPrive {
     }
 }
 
-/// Où en est le pavé du code.
+/// Where the code keypad stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Etape {
-    /// Ouvrir la vue Privées.
+    /// Open the Private view.
     Ouvrir,
-    /// Activer : choisir le code, puis le redonner.
+    /// Enable: choose the code, then enter it again.
     Nouveau,
     Confirmer(String),
-    /// Changer : l'ancien, le nouveau, encore le nouveau.
+    /// Change: the old one, the new one, the new one again.
     Ancien,
     ChangerNouveau,
     ChangerConfirmer(String),
-    /// Désactiver : le code, puis (s'il reste des privées) quoi en faire.
+    /// Disable: the code, then (if private ones remain) what to do with them.
     Desactiver,
     QueFaire,
     ConfirmerRemettre,
@@ -161,7 +161,7 @@ pub(crate) struct Pave {
 #[derive(Default)]
 pub(crate) struct EtatPrive {
     pub(crate) fichier: FichierPrive,
-    /// La vue Privées est ouverte (bon code donné, pas encore reverrouillée).
+    /// The Private view is open (right code given, not relocked yet).
     pub(crate) deverrouille: bool,
     pub(crate) activite: Option<Instant>,
     pub(crate) pave: Option<Pave>,
@@ -173,8 +173,8 @@ impl EtatPrive {
     }
 }
 
-/// Le lanceur « Jasette (privé) » (bonus du bureau) : posé dans
-/// ~/.local/share/applications quand la liste est activée, retiré avec elle.
+/// The « Jasette (privé) » launcher (desktop bonus): installed in
+/// ~/.local/share/applications when the list is enabled, removed with it.
 fn dossier_applis() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -184,10 +184,10 @@ fn dossier_applis() -> Option<PathBuf> {
 const ICONE_PRIVEE: &[u8] = include_bytes!("../assets/png/jasette-prive-256.png");
 
 fn poser_lanceur(oui: bool) {
-    // Windows : pas de lanceur .desktop (« jasette --prive » reste possible).
+    // Windows: no .desktop launcher (« jasette --prive » still works).
     #[cfg(target_os = "windows")]
     return;
-    // macOS : pas de lanceur .desktop (« jasette --prive » depuis le Terminal).
+    // macOS: no .desktop launcher (« jasette --prive » from the Terminal).
     #[cfg(target_os = "macos")]
     {
         let _ = oui;
@@ -201,7 +201,7 @@ fn poser_lanceur(oui: bool) {
         let _ = std::fs::remove_file(&icone);
         return;
     }
-    // (Un binaire remplacé pendant que l'app tourne : Linux ajoute « (deleted) ».)
+    // (A binary replaced while the app runs: Linux appends “(deleted)”.)
     let exe = std::env::current_exe()
         .map(|p| p.display().to_string().trim_end_matches(" (deleted)").to_string())
         .unwrap_or_else(|_| "jasette".into());
@@ -223,17 +223,17 @@ fn poser_lanceur(oui: bool) {
 }
 
 impl Jasette {
-    /// Cette conversation est-elle dans la Liste privée (de n'importe quel appareil) ?
+    /// Is this conversation in the Private List (from any device)?
     pub(crate) fn privee(&self, id: &str) -> bool {
         self.reglages.privees.iter().any(|x| x == id)
     }
 
-    /// La vue Privées est-elle ouverte et déverrouillée ?
+    /// Is the Private view open and unlocked?
     pub(crate) fn vue_privee(&self) -> bool {
         self.vue == Vue::Privees && self.prive.deverrouille
     }
 
-    /// Les conversations de la vue Privées : chargées, archivées ou en cache.
+    /// The Private view's conversations: loaded, archived or cached.
     pub(crate) fn liste_privees(&self) -> Vec<&Conv> {
         if !self.prive.deverrouille {
             return Vec::new();
@@ -250,7 +250,7 @@ impl Jasette {
         l
     }
 
-    /// Ouvre le pavé (ou, déjà déverrouillée, la vue tout de suite).
+    /// Opens the keypad (or, if already unlocked, the view right away).
     pub(crate) fn ouvrir_privees(&mut self) {
         if !self.prive.fichier.actif() {
             self.section = Some(Section::Prive);
@@ -277,7 +277,7 @@ impl Jasette {
         self.prive.pave = Some(Pave { etape, saisie: String::new(), message: None });
     }
 
-    /// Referme la vue Privées : plus rien de privé à l'écran.
+    /// Closes the Private view: nothing private left on screen.
     pub(crate) fn verrouiller(&mut self) {
         if !self.prive.deverrouille && self.vue != Vue::Privees {
             return;
@@ -290,8 +290,8 @@ impl Jasette {
         self.cacher_privees_ouvertes();
     }
 
-    /// Une conversation devenue privée (ici ou sur un autre appareil), ou la
-    /// vue refermée : la conversation ouverte et ses médias quittent l'écran.
+    /// A conversation made private (here or on another device), or the
+    /// view closed: the open conversation and its media leave the screen.
     pub(crate) fn cacher_privees_ouvertes(&mut self) {
         if self.vue_privee() {
             return;
@@ -308,13 +308,13 @@ impl Jasette {
         self.resultats_msgs.retain(|r| !privees.contains(&r.conv));
     }
 
-    /// Toutes les 50 ms : reverrouille après 1 minute sans activité. Vrai s'il faut redessiner.
+    /// Every 50 ms: relocks after 1 minute of inactivity. True if a redraw is needed.
     pub(crate) fn prive_tic(&mut self) -> bool {
         if self.prive.deverrouille && self.prive.activite.is_none_or(|t| t.elapsed() >= DELAI_VERROU) {
             self.verrouiller();
             return true;
         }
-        // Le compte à rebours de l'attente, une fois par seconde.
+        // The wait countdown, once per second.
         if self.prive.pave.is_some() && self.prive.fichier.attente_jusqu > 0 {
             static DERNIER: AtomicU8 = AtomicU8::new(0);
             let s = (maintenant_ms() / 1000 % 250) as u8;
@@ -329,7 +329,7 @@ impl Jasette {
         }
     }
 
-    /// Rendre privée (ou ne plus l'être). Hors de la vue Privées, elle quitte l'écran.
+    /// Make private (or not anymore). Outside the Private view, it leaves the screen.
     pub(crate) fn rendre_privee(&mut self, id: String, oui: bool) {
         if oui == self.privee(&id) {
             return;
@@ -347,7 +347,7 @@ impl Jasette {
         self.cacher_privees_ouvertes();
     }
 
-    /// Une touche, quand le pavé est ouvert : vrai si elle est prise.
+    /// A key, while the keypad is open: true if it is consumed.
     pub(crate) fn prive_touche(&mut self, k: &gpui::Keystroke) -> bool {
         let Some(pave) = self.prive.pave.as_mut() else { return false };
         if k.key == "escape" {
@@ -452,7 +452,7 @@ impl Jasette {
         }
     }
 
-    /// Désactive la liste sur cet appareil (le haché part, le lanceur aussi).
+    /// Disables the list on this device (the hash goes, the launcher too).
     fn desactiver_prive(&mut self) {
         self.prive.fichier = FichierPrive::default();
         self.prive.fichier.garder();
@@ -461,23 +461,23 @@ impl Jasette {
         poser_lanceur(false);
     }
 
-    /// Les privées redeviennent des conversations normales (sur tous les appareils).
+    /// Private ones become normal conversations again (on all devices).
     fn remettre_privees(&mut self) {
         self.reglages.privees.clear();
         self.marques_changees();
         self.desactiver_prive();
     }
 
-    /// `jasette --prive` : le pavé dès l'ouverture.
+    /// `jasette --prive`: the keypad right at startup.
     pub(crate) fn demarrer_prive(&mut self) {
         if std::env::args().any(|a| a == "--prive") {
             self.ouvrir_privees();
         }
     }
 
-    // ---- Dessin ----
+    // ---- Drawing ----
 
-    /// L'item « Rendre privée » / « Retirer des privées » du menu ⋮.
+    /// The « Rendre privée » / « Retirer des privées » item of the ⋮ menu.
     pub(crate) fn item_menu_prive(&self, id: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.prive.fichier.actif() {
             return None;
@@ -509,7 +509,7 @@ impl Jasette {
         )
     }
 
-    /// Le bouton « Verrouiller » de l'en-tête de la vue Privées.
+    /// The « Verrouiller » (Lock) button in the Private view's header.
     pub(crate) fn bouton_verrouiller(&self, cx: &mut Context<Self>) -> impl IntoElement {
         Self::bouton_icone("f-verrou", "lock", false).on_click(cx.listener(|this, _, _, cx| {
             this.verrouiller();
@@ -517,7 +517,7 @@ impl Jasette {
         }))
     }
 
-    /// Réglages > Liste privée.
+    /// Settings > Private List.
     pub(crate) fn reglages_prive(&self, cx: &mut Context<Self>) -> AnyElement {
         let actif = self.prive.fichier.actif();
         let n = self.reglages.privees.len();
@@ -599,7 +599,7 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Le pavé du code, par-dessus tout.
+    /// The code keypad, on top of everything.
     pub(crate) fn pave_vue(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let pave = self.prive.pave.as_ref()?;
         let n = self.reglages.privees.len();
@@ -682,7 +682,7 @@ impl Jasette {
             return Some(voile(carte).into_any_element());
         }
 
-        // Les six points.
+        // The six dots.
         let mut points = div().flex().flex_row().gap(px(12.)).py(px(6.));
         for i in 0..CHIFFRES {
             let plein = i < pave.saisie.len();
@@ -702,7 +702,7 @@ impl Jasette {
                 .text_color(th().danger)
                 .children(message),
         );
-        // Le pavé : 1 à 9, puis ⌫ 0 (Échap ferme).
+        // The keypad: 1 to 9, then ⌫ 0 (Esc closes).
         let touche = |id: usize, contenu: AnyElement| {
             div()
                 .id(("p-touche", id))
@@ -760,7 +760,7 @@ fn voile(carte: Div) -> gpui::Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        // Les clics à côté ne passent pas à l'app derrière.
+        // Clicks beside it don't reach the app behind.
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(carte)
 }
@@ -793,7 +793,7 @@ mod essais {
         assert!(!f.hache.contains("123456") && !f.sel.is_empty());
         assert!(f.verifier("123456"));
         assert!(!f.verifier("123457"));
-        // Deux sels différents : deux hachés différents.
+        // Two different salts: two different hashes.
         let mut g = FichierPrive::default();
         g.poser_code("123456");
         assert_ne!(f.hache, g.hache);
@@ -802,7 +802,7 @@ mod essais {
     #[test]
     fn attente_croissante() {
         let mut f = FichierPrive { sel: "x".into(), hache: "y".into(), iterations: 1, ..Default::default() };
-        // Sans écrire sur le disque : on simule echec() sans garder().
+        // Without writing to disk: we simulate echec() without garder().
         for _ in 0..4 {
             f.echecs += 1;
         }

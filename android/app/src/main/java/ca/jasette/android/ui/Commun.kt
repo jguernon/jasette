@@ -40,9 +40,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * L'icône du service : les mêmes PNG que le bureau (assets/services) pour
- * Google, Messenger et Instagram ; des dessins vectoriels à nous pour
- * WhatsApp, Signal et X (res/drawable/service_*.xml).
+ * The service icon: the same PNGs as desktop (assets/services) for
+ * Google, Messenger and Instagram; our own vector drawings for
+ * WhatsApp, Signal and X (res/drawable/service_*.xml).
  */
 fun iconeService(s: Service) = when (s) {
     Service.GOOGLE -> R.drawable.service_google
@@ -58,7 +58,7 @@ fun iconeService(s: Service) = when (s) {
     Service.LINKEDIN -> R.drawable.service_linkedin
 }
 
-/** La forme des logos de services : un carré aux coins arrondis (30 % de la taille, comme `logo()` du bureau). */
+/** The shape of service logos: a rounded square (30% of the size, like the desktop's `logo()`). */
 fun formeLogo(taille: Dp) = forme(taille * 0.3f)
 
 fun couleurEtat(e: Etat) = when (e) {
@@ -67,14 +67,14 @@ fun couleurEtat(e: Etat) = when (e) {
     else -> P.averti
 }
 
-/** Une couleur « #rrggbb » des ponts. */
+/** A "#rrggbb" color from the bridges. */
 fun couleurHex(s: String): Color? {
     val h = s.removePrefix("#")
     if (h.length != 6) return null
     return h.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
 }
 
-/** Les initiales d'un nom (comme `avatar()` du bureau) ; null pour un numéro. */
+/** A name's initials (like the desktop's `avatar()`); null for a number. */
 private fun initiales(nom: String): String? {
     val l = nom.split(Regex("\\s+")).mapNotNull { m -> m.firstOrNull { it.isLetterOrDigit() } }.take(2)
         .joinToString("").uppercase()
@@ -82,52 +82,52 @@ private fun initiales(nom: String): String? {
 }
 
 /**
- * L'avatar d'une conversation, avec le petit badge de son service. La photo
- * d'un contact du téléphone passe avant celle du service quand le réglage est
- * actif (voir [ca.jasette.android.Contacts.photoPour]) ; la grande photo pour les gros avatars.
- * Sans photo du service, celle gardée par [ca.jasette.android.CacheMarques] (conversation marquée).
- * [grise] : la conversation n'est pas chargée (service absent) ; le logo du service reste en couleur.
- * [groupeAuto] : un expéditeur automatique (RegroupementAuto.groupe) montre l'icône de son
- * groupe à la place de sa photo ; le logo du service et le point « en ligne » restent.
+ * A conversation's avatar, with the small badge of its service. The photo
+ * of a phone contact comes before the service's when the setting is
+ * on (see [ca.jasette.android.Contacts.photoPour]); the large photo for big avatars.
+ * Without a service photo, the one kept by [ca.jasette.android.CacheMarques] (marked conversation).
+ * [grise]: the conversation isn't loaded (service absent); the service logo stays in color.
+ * [groupeAuto]: an automatic sender (RegroupementAuto.groupe) shows its
+ * group's icon instead of its photo; the service logo and the "online" dot remain.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Avatar(
     conv: Conv, taille: Dp, badge: Boolean = true, grise: Boolean = false, presence: Boolean = false, fondPoint: Color = P.fond,
     propre: Boolean = false, groupeAuto: ca.jasette.android.GroupeAuto? = null,
-    /** Le cercle « story active » (§5.15) autour de l'avatar d'un contact. */
+    /** The "active story" ring (§5.15) around a contact's avatar. */
     story: Boolean = false,
-    /** Toucher le cercle ouvre la story (sinon le cercle se montre seulement). */
+    /** Tapping the ring opens the story (otherwise the ring only shows). */
     ouvrirStory: Boolean = false,
-    /** L'appui long de la rangée, gardé sur l'avatar quand il ouvre la story. */
+    /** The row's long press, kept on the avatar when it opens the story. */
     appuiLong: (() -> Unit)? = null,
-    /** Les conversations de la personne où chercher la story (fiche) ; null : celles de [conv]. */
+    /** The person's conversations where to look for the story (card); null: those of [conv]. */
     storyIds: List<String>? = null,
 ) {
-    // La story à cercler : jamais pour l'icône d'un groupe automatique ni pour un groupe.
+    // The story to ring: never for an automatic group's icon nor for a group.
     val laStory = when {
         !story || groupeAuto != null || conv.group -> null
         storyIds != null -> ca.jasette.android.Stories.premiere(storyIds)
         else -> ca.jasette.android.Stories.pour(conv, propre)
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    // Avec un cercle : la photo rapetisse au-dedans (anneau, puis un petit espace), la taille dehors ne change pas.
+    // With a ring: the photo shrinks inside (ring, then a small gap), the outer size doesn't change.
     val anneau = (taille * 0.05f).coerceIn(1.5.dp, 3.5.dp)
     val espace = (taille * 0.04f).coerceIn(1.5.dp, 3.dp)
     val dedans = if (laStory != null) taille - (anneau + espace) * 2 else taille
-    // La photo de la principale de sa personne (fiche), sinon la sienne ; [propre] : la sienne seulement.
-    // Un groupe sans image propre : la mosaïque de ses membres (`avatars_groupe`), avant
-    // la photo gardée pour une conversation marquée (une version d'avant y mettait un membre).
+    // The photo of its person's main conversation (card), otherwise its own; [propre]: its own only.
+    // A group without its own image: the mosaic of its members (`avatars_groupe`), before
+    // the photo kept for a marked conversation (an earlier version put a member there).
     fun mosaiqueDe(c: Conv) = if (c.group) Depot.mosaiques[c.id]?.takeIf { it.isNotEmpty() } else null
     fun photoDe(c: Conv) = ca.jasette.android.Contacts.photoPour(c, grande = taille >= 48.dp) ?: Depot.avatarDe(c)
         ?: (if (mosaiqueDe(c) == null) ca.jasette.android.CacheMarques.avatar(c.id) else null)
     val principale = if (propre) null else ca.jasette.android.principaleDe(conv)
-    // La photo choisie à la main (crayon de la fiche) passe avant tout.
+    // The photo chosen by hand (the card's pencil) comes first.
     val photo = (if (propre) null else ca.jasette.android.photoPerso(conv)) ?: principale?.let { photoDe(it) } ?: photoDe(conv)
     val mosaique = if (photo == null) mosaiqueDe(conv) else null
     Box(
         Modifier.size(taille).let { m ->
-            // Sans ondulation : elle serait carrée (le badge et le point débordent du rond).
+            // No ripple: it would be square (the badge and the dot overflow the circle).
             if (laStory == null || !ouvrirStory) m else m.combinedClickable(
                 interactionSource = null,
                 indication = null,
@@ -138,7 +138,7 @@ fun Avatar(
         },
     ) {
         if (laStory != null) CercleStory(laStory.service == "instagram", taille, anneau)
-        // Rond, carré (EGA), cadre vert brillant (Live) ou carré en creux (Sirène).
+        // Round, square (EGA), shiny green frame (Live) or sunken square (Sirène).
         val rond = Modifier.cadreAvatar(dedans)
         if (groupeAuto != null) {
             AvatarGroupe(groupeAuto, taille)
@@ -161,7 +161,7 @@ fun Avatar(
                 }
             }
         }
-        // Le point vert « en ligne » (PROTOCOLE.md §5.10), à l'opposé du badge du service.
+        // The green "online" dot (PROTOCOLE.md §5.10), opposite the service badge.
         if (presence && Depot.presenceDe(conv)?.online == true) {
             PointPresence(taille, fondPoint, Modifier.align(Alignment.BottomStart))
         }
@@ -176,22 +176,22 @@ fun Avatar(
     }
 }
 
-/** La forme du cercle « story » : celle du cadre de l'avatar du thème (rond, carré EGA, Live, Sirène). */
+/** The "story" ring's shape: that of the theme's avatar frame (round, EGA square, Live, Sirène). */
 fun formeCercleStory(taille: Dp): androidx.compose.ui.graphics.Shape = when {
     P.live -> androidx.compose.foundation.shape.RoundedCornerShape(taille * 0.16f)
     P.sirene -> androidx.compose.ui.graphics.RectangleShape
     else -> formeRonde
 }
 
-/** Le dégradé Instagram (jaune, orange, rose, violet, bleu), du coin bas-gauche au coin haut-droit. */
+/** The Instagram gradient (yellow, orange, pink, purple, blue), from the bottom-left corner to the top-right corner. */
 private val DEGRADE_INSTAGRAM = listOf(Color(0xfffeda75), Color(0xfffa7e1e), Color(0xffd62976), Color(0xff962fbf), Color(0xff4f5bd5))
-/** Le dégradé bleu de Facebook. */
+/** Facebook's blue gradient. */
 private val DEGRADE_FACEBOOK = listOf(Color(0xff1877f2), Color(0xff00c6ff))
 
 /**
- * L'anneau « story active » (§5.15), d'épaisseur [anneau], tout autour de
- * [taille]. Dégradé Instagram ou bleu Facebook ; EGA : plein (magenta vif
- * ou bleu clair EGA) ; Live et Sirène : plein, simple.
+ * The "active story" ring (§5.15), of thickness [anneau], all around
+ * [taille]. Instagram gradient or Facebook blue; EGA: solid (bright magenta
+ * or EGA light blue); Live and Sirène: solid, simple.
  */
 @Composable
 fun CercleStory(instagram: Boolean, taille: Dp, anneau: Dp) {
@@ -208,10 +208,10 @@ fun CercleStory(instagram: Boolean, taille: Dp, anneau: Dp) {
 }
 
 /**
- * La mosaïque d'un groupe sans image (`avatars_groupe`, §5.13), comme au bureau :
- * deux photos en diagonale, trois en triangle, quatre en grille ([placesMosaique]).
- * Chaque membre a son petit avatar dans le cadre du thème (rond, carré EGA,
- * cadre de Live ou de Sirène) ; sans photo, ses initiales sur sa couleur.
+ * The mosaic of a group without an image (`avatars_groupe`, §5.13), as on desktop:
+ * two photos diagonally, three in a triangle, four in a grid ([placesMosaique]).
+ * Each member has its small avatar in the theme's frame (round, EGA square,
+ * Live or Sirène frame); without a photo, their initials on their color.
  */
 @Composable
 fun Mosaique(membres: List<ca.jasette.android.MembreMosaique>, taille: Dp, grise: Boolean = false) {
@@ -228,7 +228,7 @@ fun Mosaique(membres: List<ca.jasette.android.MembreMosaique>, taille: Dp, grise
 
 @Composable
 private fun MembreAvatar(m: ca.jasette.android.MembreMosaique, taille: Dp, grise: Boolean) {
-    // Un liseré de la couleur du fond sépare les membres qui se chevauchent (thèmes ronds).
+    // A border in the background color separates overlapping members (round themes).
     val cadre = Modifier.cadreAvatar(taille).let {
         if (P.ega || P.retro) it else it.border(maxOf(1.dp, taille * 0.04f), P.fond, formeRonde)
     }
@@ -252,8 +252,8 @@ private fun MembreAvatar(m: ca.jasette.android.MembreMosaique, taille: Dp, grise
 }
 
 /**
- * La petite photo de l'auteur d'un message dans un groupe ou un espace
- * (`sender_avatar`, §5.13) ; sans photo, l'initiale de [nom].
+ * The small photo of a message's author in a group or space
+ * (`sender_avatar`, §5.13); without a photo, the initial of [nom].
  */
 @Composable
 fun AvatarAuteur(nom: String, photo: String?, taille: Dp) {
@@ -273,8 +273,8 @@ fun AvatarAuteur(nom: String, photo: String?, taille: Dp) {
 }
 
 /**
- * Le point vert d'un contact en ligne, cerclé de la couleur du fond [fond].
- * Carré dans les thèmes aux avatars pixelisés ou carrés (EGA, Live, Sirène).
+ * The green dot of an online contact, circled in the background color [fond].
+ * Square in themes with pixelated or square avatars (EGA, Live, Sirène).
  */
 @Composable
 fun PointPresence(taille: Dp, fond: Color, modifier: Modifier = Modifier) {
@@ -289,7 +289,7 @@ fun PointPresence(taille: Dp, fond: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(d).clip(forme).background(fond).padding(2.dp).clip(forme).background(vert))
 }
 
-/** Le fond d'un avatar sans photo d'une conversation absente (un gris neutre ; EGA : gris foncé). */
+/** The background of a photo-less avatar of an absent conversation (a neutral gray; EGA: dark gray). */
 private val GRIS_ABSENT = Color(0xff6e6e73)
 
 private val heureFmt = DateTimeFormatter.ofPattern("HH:mm")
@@ -297,7 +297,7 @@ private val jourFmtFr = DateTimeFormatter.ofPattern("d MMM", Locale.CANADA_FRENC
 private val jourLongFmtFr = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.CANADA_FRENCH)
 private val jourFmtEn = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 private val jourLongFmtEn = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
-// Une autre année que l'année en cours : la date porte aussi l'année.
+// A year other than the current one: the date also carries the year.
 private val jourAnFmtFr = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.CANADA_FRENCH)
 private val jourLongAnFmtFr = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.CANADA_FRENCH)
 private val jourAnFmtEn = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
@@ -311,7 +311,7 @@ private fun jourLongFmt(d: LocalDate) = when {
     else -> if (ca.jasette.android.Langue.anglais) jourLongFmtEn else jourLongFmtFr
 }
 
-/** L'heure dans la liste : l'heure aujourd'hui, sinon la date. */
+/** The time in the list: the time today, otherwise the date. */
 fun heureListe(ms: Long): String {
     if (ms <= 0) return ""
     val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
@@ -332,7 +332,7 @@ fun jour(ms: Long): String {
 
 fun jourDe(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
-/** Icônes absentes de material-icons-core, tracées d'après Material Symbols. */
+/** Icons missing from material-icons-core, traced from Material Symbols. */
 object Icones {
     private fun icone(nom: String, chemin: String): ImageVector =
         ImageVector.Builder(nom, 24.dp, 24.dp, 24f, 24f)
@@ -350,34 +350,34 @@ object Icones {
     val epingle by lazy {
         icone("pin", "M16,9V4l1,0c0.55,0 1,-0.45 1,-1v0c0,-0.55 -0.45,-1 -1,-1H7C6.45,2 6,2.45 6,3v0c0,0.55 0.45,1 1,1l1,0v5c0,1.66 -1.34,3 -3,3v2h5.97v7l1,1l1,-1v-7H19v-2C17.34,12 16,10.66 16,9z")
     }
-    /** La sourdine (Material « notifications_off ») : la cloche barrée d'une conversation en sourdine. */
+    /** Mute (Material "notifications_off"): the crossed-out bell of a muted conversation. */
     val sourdine by lazy {
         icone("notifications_off", "M20,18.69L7.84,6.14 5.27,3.49 4,4.76l2.8,2.8v0.01c-0.52,0.99 -0.8,2.16 -0.8,3.42v5l-2,2v1h13.73l2,2L21,19.72l-1,-1.03zM12,22c1.11,0 2,-0.89 2,-2h-4c0,1.11 0.89,2 2,2zM18,14.68L18,11c0,-3.08 -1.64,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68c-0.15,0.03 -0.29,0.08 -0.42,0.12 -0.1,0.03 -0.2,0.07 -0.3,0.11h-0.01c-0.01,0 -0.01,0 -0.02,0.01 -0.23,0.09 -0.46,0.2 -0.68,0.31 0,0 -0.01,0 -0.01,0.01L18,14.68z")
     }
-    /** Le spam (Material « report ») : « Marquer comme spam » (Spam.kt). */
+    /** Spam (Material "report"): « Marquer comme spam » (Spam.kt). */
     val spam by lazy {
         icone("report", "M15.73,3H8.27L3,8.27v7.46L8.27,21h7.46L21,15.73V8.27L15.73,3zM12,17.3c-0.72,0 -1.3,-0.58 -1.3,-1.3 0,-0.72 0.58,-1.3 1.3,-1.3 0.72,0 1.3,0.58 1.3,1.3 0,0.72 -0.58,1.3 -1.3,1.3zM13,13h-2V7h2v6z")
     }
-    /** Bloquer (Material « block ») : « Marquer comme spam et envoyer STOP ». */
+    /** Block (Material "block"): « Marquer comme spam et envoyer STOP ». */
     val bloquer by lazy {
         icone("block", "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM4,12c0,-4.42 3.58,-8 8,-8 1.85,0 3.55,0.63 4.9,1.69L5.69,16.9C4.63,15.55 4,13.85 4,12zM12,20c-1.85,0 -3.55,-0.63 -4.9,-1.69L18.31,7.1C19.37,8.45 20,10.15 20,12c0,4.42 -3.58,8 -8,8z")
     }
-    // Les groupes automatiques (Material « key », « local_offer », « event »,
-    // « payments », « inventory_2 »).
+    // The automatic groups (Material "key", "local_offer", "event",
+    // "payments", "inventory_2").
     val cle by lazy { icone("key", CHEMIN_CLE) }
     val etiquette by lazy { icone("local_offer", CHEMIN_ETIQUETTE) }
     val calendrier by lazy { icone("event", CHEMIN_CALENDRIER) }
     val billets by lazy { icone("payments", CHEMIN_BILLETS) }
     val colis by lazy { icone("inventory_2", CHEMIN_COLIS) }
 
-    /** Les tracés des icônes des groupes (24 × 24), dessinés aussi en image (Raccourcis.kt, [ca.jasette.android.imageGroupe]). */
+    /** The group icons' paths (24 × 24), also drawn as images (Raccourcis.kt, [ca.jasette.android.imageGroupe]). */
     const val CHEMIN_CLE = "M21,10h-8.35C11.83,7.67 9.61,6 7,6c-3.31,0 -6,2.69 -6,6s2.69,6 6,6c2.61,0 4.83,-1.67 5.65,-4H13l2,2l2,-2l2,2l4,-4.04L21,10zM7,15c-1.65,0 -3,-1.35 -3,-3c0,-1.65 1.35,-3 3,-3s3,1.35 3,3C10,13.65 8.65,15 7,15z"
     const val CHEMIN_ETIQUETTE = "M21.41,11.58l-9,-9C12.05,2.22 11.55,2 11,2H4c-1.1,0 -2,0.9 -2,2v7c0,0.55 0.22,1.05 0.59,1.42l9,9c0.36,0.36 0.86,0.58 1.41,0.58 0.55,0 1.05,-0.22 1.41,-0.59l7,-7c0.37,-0.36 0.59,-0.86 0.59,-1.41 0,-0.55 -0.23,-1.06 -0.59,-1.42zM5.5,7C4.67,7 4,6.33 4,5.5S4.67,4 5.5,4 7,4.67 7,5.5 6.33,7 5.5,7z"
     const val CHEMIN_CALENDRIER = "M17,12h-5v5h5v-5zM16,1v2L8,3L8,1L6,1v2L5,3c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2h-1L18,1h-2zM19,19L5,19L5,8h14v11z"
     const val CHEMIN_BILLETS = "M19,14V6c0,-1.1 -0.9,-2 -2,-2H3c-1.1,0 -2,0.9 -2,2v8c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM10,13c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3zM23,7v11c0,1.1 -0.9,2 -2,2H4v-2h17V7h2z"
     const val CHEMIN_COLIS = "M20,2H4C3,2 2,2.9 2,4v3.01C2,7.73 2.43,8.35 3,8.7V20c0,1.1 1.1,2 2,2h14c0.9,0 2,-0.9 2,-2V8.7c0.57,-0.35 1,-0.97 1,-1.69V4C22,2.9 21,2 20,2zM15,14H9v-2h6V14zM20,7H4V4l16,0V7z"
 
-    // Les tuiles des sections des Réglages (comme les icônes Lucide du bureau).
+    // The Settings section tiles (like the desktop's Lucide icons).
     val arobase by lazy {
         icone("alternate_email", "M12,1.95c-5.52,0 -10,4.48 -10,10s4.48,10 10,10h5v-2h-5c-4.34,0 -8,-3.66 -8,-8s3.66,-8 8,-8 8,3.66 8,8v1.43c0,0.79 -0.71,1.57 -1.5,1.57s-1.5,-0.78 -1.5,-1.57v-1.43c0,-2.76 -2.24,-5 -5,-5s-5,2.24 -5,5 2.24,5 5,5c1.38,0 2.64,-0.56 3.54,-1.47 0.65,0.89 1.77,1.47 2.96,1.47 1.97,0 3.5,-1.6 3.5,-3.57v-1.43c0,-5.52 -4.48,-10 -10,-10zM12,14.95c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3z")
     }
@@ -429,30 +429,30 @@ object Icones {
     val sourire by lazy {
         icone("mood", "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM15.5,11c0.83,0 1.5,-0.67 1.5,-1.5S16.33,8 15.5,8 14,8.67 14,9.5s0.67,1.5 1.5,1.5zM8.5,11c0.83,0 1.5,-0.67 1.5,-1.5S9.33,8 8.5,8 7,8.67 7,9.5 7.67,11 8.5,11zM12,17.5c2.33,0 4.31,-1.46 5.11,-3.5L6.89,14c0.8,2.04 2.78,3.5 5.11,3.5z")
     }
-    /** Haut-parleur (Material « volume_up ») : Réglages > Sons. */
+    /** Speaker (Material "volume_up"): Settings > Sounds. */
     val volume by lazy {
         icone("volume_up", "M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z")
     }
-    /** Material « volume_down » et « volume_off » : le curseur de volume (Réglages > Sons). */
+    /** Material "volume_down" and "volume_off": the volume slider (Settings > Sounds). */
     val volumeBas by lazy {
         icone("volume_down", "M18.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM5,9v6h4l5,5V4L9,9H5z")
     }
     val volumeMuet by lazy {
         icone("volume_off", "M16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v2.21l2.45,2.45c0.03,-0.2 0.05,-0.41 0.05,-0.63zM19,12c0,0.94 -0.2,1.82 -0.54,2.64l1.51,1.51C20.63,14.91 21,13.5 21,12c0,-4.28 -2.99,-7.86 -7,-8.77v2.06c2.89,0.86 5,3.54 5,6.71zM4.27,3L3,4.27 7.73,9H3v6h4l5,5v-6.73l4.25,4.25c-0.67,0.52 -1.42,0.93 -2.25,1.18v2.06c1.38,-0.31 2.63,-0.95 3.69,-1.81L19.73,21 21,19.73l-9,-9L4.27,3zM12,4L9.91,6.09 12,8.18V4z")
     }
-    /** Material « groups » : l'onglet Groupes, les supergroupes et les communautés (§5.13). */
+    /** Material "groups": the Groups tab, supergroups and communities (§5.13). */
     val groupes by lazy {
         icone("groups", "M12,12.75c1.63,0 3.07,0.39 4.24,0.9c1.08,0.48 1.76,1.56 1.76,2.73L18,18H6l0,-1.61c0,-1.18 0.68,-2.26 1.76,-2.73C8.93,13.14 10.37,12.75 12,12.75zM4,13c1.1,0 2,-0.9 2,-2c0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2C2,12.1 2.9,13 4,13zM5.13,14.1C4.76,14.04 4.39,14 4,14c-0.99,0 -1.93,0.21 -2.78,0.58C0.48,14.9 0,15.62 0,16.43V18l4.5,0v-1.61C4.5,15.56 4.73,14.78 5.13,14.1zM20,13c1.1,0 2,-0.9 2,-2c0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2C18,12.1 18.9,13 20,13zM24,16.43c0,-0.81 -0.48,-1.53 -1.22,-1.85C21.93,14.21 20.99,14 20,14c-0.39,0 -0.76,0.04 -1.13,0.1c0.4,0.68 0.63,1.46 0.63,2.29V18l4.5,0V16.43zM12,6c1.66,0 3,1.34 3,3c0,1.66 -1.34,3 -3,3s-3,-1.34 -3,-3C9,7.34 10.34,6 12,6z")
     }
-    /** Material « campaign » (haut-parleur) : les canaux et chaînes de diffusion. */
+    /** Material "campaign" (speaker): broadcast channels. */
     val diffusion by lazy {
         icone("campaign", "M18,11v2h4v-2h-4zM16,17.61c0.96,0.71 2.21,1.65 3.2,2.39 0.4,-0.53 0.8,-1.07 1.2,-1.6 -0.99,-0.74 -2.24,-1.68 -3.2,-2.4 -0.4,0.54 -0.8,1.08 -1.2,1.61zM20.4,5.6c-0.4,-0.53 -0.8,-1.07 -1.2,-1.6 -0.99,0.74 -2.24,1.68 -3.2,2.4 0.4,0.53 0.8,1.07 1.2,1.6 0.96,-0.72 2.21,-1.65 3.2,-2.4zM4,9c-1.1,0 -2,0.9 -2,2v2c0,1.1 0.9,2 2,2h1v4h2v-4h1l5,3V6L8,9H4zM15.5,12c0,-1.33 -0.58,-2.53 -1.5,-3.35v6.69c0.92,-0.81 1.5,-2.01 1.5,-3.34z")
     }
-    /** Material « tag » (#) : un salon de serveur Discord. */
+    /** Material "tag" (#): a Discord server room. */
     val diese by lazy {
         icone("tag", "M20,10V8h-4V4h-2v4h-4V4H8v4H4v2h4v4H4v2h4v4h2v-4h4v4h2v-4h4v-2h-4v-4H20zM14,14h-4v-4h4V14z")
     }
-    /** Material « drafts » (enveloppe ouverte) : « Tout marquer comme lu » (§5.13). */
+    /** Material "drafts" (open envelope): « Tout marquer comme lu » (§5.13). */
     val toutLu by lazy {
         icone("drafts", "M21.99,8c0,-0.72 -0.37,-1.35 -0.94,-1.7L12,1 2.95,6.3C2.38,6.65 2,7.28 2,8v10c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2l-0.01,-10zM12,13L3.74,7.84 12,3l8.26,4.84L12,13z")
     }

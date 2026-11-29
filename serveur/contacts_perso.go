@@ -1,11 +1,11 @@
-// Le nom et la photo choisis à la main pour une personne : la marque
-// `contacts_perso` (PROTOCOLE.md, §5.5, « Règle des contacts perso ») et le
-// dossier de leurs photos, <médias>/contacts/ (§6.2, `put` avec
+// The name and photo chosen by hand for a person: the `contacts_perso`
+// mark (PROTOCOLE.md, §5.5, « Règle des contacts perso ») and the
+// folder of their photos, <media>/contacts/ (§6.2, `put` with
 // "garder":"contact").
 //
-// Le serveur ne fait que garder, nettoyer, unir et diffuser la marque, comme
-// les moods ; la photo est un chemin opaque pour lui (les clients la
-// téléchargent par `get`, qui ne sert que les racines permises, §6.1).
+// The server only keeps, cleans, merges and broadcasts the mark, like
+// moods; the photo is an opaque path to it (clients download it
+// via `get`, which only serves the allowed roots, §6.1).
 package main
 
 import (
@@ -22,25 +22,25 @@ import (
 )
 
 const (
-	contactsPersoMax     = 5000    // entrées au plus
-	tailleNomPersoMax    = 256     // octets au plus par nom
-	tailleCheminPhotoMax = 1024    // octets au plus par chemin de photo
-	taillePhotoPersoMax  = 8 << 20 // une photo gardée (déjà réduite à 512 px par le client)
+	contactsPersoMax     = 5000    // max entries
+	tailleNomPersoMax    = 256     // max bytes per name
+	tailleCheminPhotoMax = 1024    // max bytes per photo path
+	taillePhotoPersoMax  = 8 << 20 // one kept photo (already scaled to 512 px by the client)
 	agePhotoOrpheline    = 24 * time.Hour
 )
 
-// ContactPerso : le nom et la photo d'une personne, choisis dans sa fiche.
-// Nom vide : celui du service ; Photo vide : celle du service. Google : la
-// personne a demandé de l'enregistrer aussi dans les Contacts Google (un
-// téléphone jumelé qui en a la permission l'applique, une fois).
+// ContactPerso: a person's name and photo, chosen in their profile.
+// Empty name: the service's; empty Photo: the service's. Google: the
+// person asked to also save it in Google Contacts (a paired phone
+// that has the permission applies it, once).
 type ContactPerso struct {
 	Nom    string `json:"nom,omitempty"`
 	Photo  string `json:"photo,omitempty"`
 	Google bool   `json:"google,omitempty"`
 }
 
-// nettoyerContactsPerso : jamais nul ; ids propres ; nom et chemin bornés et
-// en UTF-8 (sinon vidés) ; une entrée sans nom ni photo disparaît ; 5000 au plus.
+// nettoyerContactsPerso: never nil; clean ids; name and path bounded and
+// UTF-8 (otherwise emptied); an entry without name or photo goes; 5000 max.
 func nettoyerContactsPerso(m map[string]ContactPerso) map[string]ContactPerso {
 	r := make(map[string]ContactPerso, len(m))
 	for id, c := range m {
@@ -65,9 +65,9 @@ func nettoyerContactsPerso(m map[string]ContactPerso) map[string]ContactPerso {
 	return r
 }
 
-// lireContactsPerso : la valeur de `contacts_perso` d'une trame, avec
-// indulgence (une entrée mal formée est sautée). Faux si absente, nulle ou
-// pas un objet : rien ne change.
+// lireContactsPerso: the `contacts_perso` value of a frame, leniently
+// (a malformed entry is skipped). False if absent, null or not an
+// object: nothing changes.
 func lireContactsPerso(brute json.RawMessage) (map[string]ContactPerso, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false
@@ -107,8 +107,8 @@ func egalesContactsPerso(a, b map[string]ContactPerso) bool {
 	return true
 }
 
-// unirContactsPerso : les entrées de `dabord`, puis celles de `ensuite` pour
-// les ids qu'il n'a pas (comme les moods).
+// unirContactsPerso: the entries of `dabord`, then those of `ensuite` for
+// the ids it doesn't have (like moods).
 func unirContactsPerso(dabord, ensuite map[string]ContactPerso) map[string]ContactPerso {
 	r := make(map[string]ContactPerso, len(dabord)+len(ensuite))
 	for id, c := range ensuite {
@@ -120,21 +120,21 @@ func unirContactsPerso(dabord, ensuite map[string]ContactPerso) map[string]Conta
 	return nettoyerContactsPerso(r)
 }
 
-// ---- Les photos ----
+// ---- Photos ----
 
-// photosContactsDir : <médias>/contacts, servi par `get` (sous les médias).
+// photosContactsDir: <media>/contacts, served by `get` (under media).
 func photosContactsDir() string {
 	d := filepath.Join(mediaDir(), "contacts")
 	_ = os.MkdirAll(d, 0o700)
 	return d
 }
 
-// extensionsPhotoPerso : les images qu'on garde comme photo de contact.
+// extensionsPhotoPerso: the images kept as a contact photo.
 var extensionsPhotoPerso = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true}
 
-// garderPhotoContact : un dépôt terminé devient une photo de contact,
-// <médias>/contacts/<sha256 (32 hex)>.<ext> (le même contenu, le même
-// fichier). Le dépôt est effacé. Rend le chemin gardé.
+// garderPhotoContact: a finished upload becomes a contact photo,
+// <media>/contacts/<sha256 (32 hex)>.<ext> (same content, same
+// file). The upload is deleted. Returns the kept path.
 func garderPhotoContact(depot string) (string, error) {
 	defer os.RemoveAll(filepath.Dir(depot))
 	ext := strings.ToLower(filepath.Ext(depot))
@@ -162,7 +162,7 @@ func garderPhotoContact(depot string) (string, error) {
 	}
 	dest := filepath.Join(photosContactsDir(), hex.EncodeToString(h.Sum(nil))[:32]+ext)
 	if _, err := os.Stat(dest); err == nil {
-		// Déjà gardée : rafraîchie, pour que le ménage ne l'emporte pas avant la marque.
+		// Already kept: refreshed, so cleanup doesn't take it before the mark does.
 		now := time.Now()
 		_ = os.Chtimes(dest, now, now)
 		return dest, nil
@@ -180,9 +180,9 @@ func garderPhotoContact(depot string) (string, error) {
 	return dest, nil
 }
 
-// menagePhotosContacts : efface les photos de <médias>/contacts qu'aucune
-// entrée de `contacts_perso` ne nomme plus, si elles ont plus d'un jour (une
-// photo tout juste téléversée attend encore sa marque).
+// menagePhotosContacts: deletes the photos in <media>/contacts that no
+// `contacts_perso` entry names anymore, if older than a day (a photo
+// just uploaded is still waiting for its mark).
 func menagePhotosContacts(m map[string]ContactPerso) {
 	dir := filepath.Join(mediaDir(), "contacts")
 	entrees, err := os.ReadDir(dir)

@@ -1,7 +1,7 @@
 package main
 
-// La session (session.json, 0600), le transport HTTP qui imite Chrome et
-// l'espacement des requêtes.
+// The session (session.json, 0600), the HTTP transport that mimics Chrome and
+// request spacing.
 
 import (
 	"context"
@@ -60,8 +60,8 @@ func removeSession() {
 	_ = os.Remove(sessionPath())
 }
 
-// cleanToken : le jeton collé à la main, sans guillemets ni espaces. Rend
-// une erreur lisible pour ce qui n'en est manifestement pas un.
+// cleanToken: the hand-pasted token, without quotes or spaces. Returns
+// a readable error for what is obviously not one.
 func cleanToken(t string) (string, error) {
 	t = strings.TrimSpace(t)
 	t = strings.Trim(t, "\"'` ")
@@ -75,12 +75,12 @@ func cleanToken(t string) (string, error) {
 	return t, nil
 }
 
-// ---- Le transport ----
+// ---- The transport ----
 
-// compileTransport : un client HTTP qui se présente comme Chrome jusque dans
-// la poignée de main TLS (empreinte JA3/JA4), comme mautrix-discord (http.go,
-// AGPL, © Tulir Asokan), dont cette fonction est reprise. Le WebSocket de la
-// passerelle ne doit annoncer que http/1.1 en ALPN.
+// compileTransport: an HTTP client that presents itself as Chrome down to
+// the TLS handshake (JA3/JA4 fingerprint), like mautrix-discord (http.go,
+// AGPL, © Tulir Asokan), from which this function is taken. The gateway
+// WebSocket must only advertise http/1.1 in ALPN.
 func compileTransport(onlyAdvertiseHTTP1InALPN bool) http.RoundTripper {
 	reqClient := req.C().ImpersonateChrome()
 	reqClient.SetProxy(nil)
@@ -91,15 +91,15 @@ func compileTransport(onlyAdvertiseHTTP1InALPN bool) http.RoundTripper {
 	return reqClient.Transport
 }
 
-// forceHTTP1ChromeFingerprint garde l'empreinte de Chrome, mais n'annonce que
-// http/1.1 en ALPN (repris de mautrix-discord).
+// forceHTTP1ChromeFingerprint keeps Chrome's fingerprint, but only advertises
+// http/1.1 in ALPN (taken from mautrix-discord).
 func forceHTTP1ChromeFingerprint(c *req.Client) {
 	c.SetTLSHandshake(func(ctx context.Context, addr string, plainConn net.Conn) (net.Conn, *tls.ConnectionState, error) {
 		hostname := addr
 		if i := strings.LastIndex(addr, ":"); i != -1 {
 			hostname = addr[:i]
 		}
-		// Doit correspondre à ce qu'utilise ImpersonateChrome de req.
+		// Must match what req's ImpersonateChrome uses.
 		spec, err := utls.UTLSIdToSpec(utls.HelloChrome_120)
 		if err != nil {
 			return nil, nil, fmt.Errorf("empreinte TLS de Chrome : %w", err)
@@ -142,10 +142,10 @@ func forceHTTP1ChromeFingerprint(c *req.Client) {
 	})
 }
 
-// ---- L'espacement des requêtes ----
+// ---- Request spacing ----
 
-// throttle : au plus une requête par « gap » (plus un peu de hasard), pour
-// ne jamais envoyer de rafale à Discord. Chaque appel attend son tour.
+// throttle: at most one request per « gap » (plus a bit of randomness), so
+// as never to send a burst to Discord. Each call waits its turn.
 type throttle struct {
 	mu   sync.Mutex
 	next time.Time

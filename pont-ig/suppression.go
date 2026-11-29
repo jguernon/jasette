@@ -1,12 +1,12 @@
 package main
 
-// Supprimer une conversation (commande « delete »), comme « Supprimer la
-// discussion » d'Instagram : instameow DeleteThread (la même mutation
-// GraphQL que instagram.com, « ig_direct_hide_thread »), avec l'identifiant
-// court du fil, comme igconnector (HandleMatrixDeleteChat). Le fil disparaît
-// de mes boîtes ; les autres participants le gardent. Pour un groupe, on ne
-// le quitte pas (igconnector le quitte d'abord, parce qu'une salle Matrix
-// supprimée vaut un départ ; ici, non).
+// Deleting a conversation ("delete" command), like Instagram's « Supprimer la
+// discussion »: instameow DeleteThread (the same GraphQL mutation as
+// instagram.com, "ig_direct_hide_thread"), with the thread's short
+// id, like igconnector (HandleMatrixDeleteChat). The thread disappears
+// from my boxes; the other participants keep it. For a group, we don't
+// leave it (igconnector leaves first, because a deleted Matrix room
+// counts as leaving; not here).
 
 import (
 	"context"
@@ -18,11 +18,11 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/instameow/slidetypes"
 )
 
-// deleteConv. Réussite : la conversation est cachée ici (comme à la
-// réception d'un DeleteThreadEvent), l'événement {"ev":"deleted","conv":"<id>"}
-// part, puis la liste renouvelée. Échec : {"ev":"error","where":"delete",…}
-// et la liste renouvelée (la conversation y revient si l'interface l'avait
-// retirée).
+// deleteConv. Success: the conversation is hidden here (as on receiving
+// a DeleteThreadEvent), the event {"ev":"deleted","conv":"<id>"} is sent,
+// then the refreshed list. Failure: {"ev":"error","where":"delete",…}
+// and the refreshed list (the conversation comes back if the interface had
+// removed it).
 func (p *Pont) deleteConv(cmd Cmd) {
 	cli := p.client()
 	c := p.conv(cmd.Conv)
@@ -44,7 +44,7 @@ func (p *Pont) deleteConv(cmd Cmd) {
 	ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 	defer annule()
 	igid, _, err := p.ensureIGID(ctx, cli, cmd.Conv, c)
-	// Fil introuvable chez Instagram : déjà supprimé, comme pour igconnector.
+	// Thread not found on Instagram: already deleted, same as igconnector.
 	if err != nil && !errors.Is(err, instameow.ErrThreadNotFound) || err == nil && igid == "" {
 		if err == nil {
 			err = errors.New("identifiant du fil introuvable")

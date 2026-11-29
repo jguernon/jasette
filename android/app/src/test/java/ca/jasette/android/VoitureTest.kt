@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** L'écran Android Auto (Voiture.kt) : messages de la voiture, et modèles acceptés par la Car App Library. */
+/** The Android Auto screen (Voiture.kt): the car's messages, and templates accepted by the Car App Library. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class VoitureTest {
@@ -50,7 +50,7 @@ class VoitureTest {
         val l = ConvVoiture.messages(conv(id), ConvVoiture.moi)
         assertEquals(ConvVoiture.MAX_MESSAGES, l.size)
         assertEquals(listOf("m4", "m5", "m6", "m7", "m8"), l.map { it.body.toString() })
-        // Avant et y compris mon message : lus ; après : non lus.
+        // Before and including my message: read; after: unread.
         assertEquals(listOf(true, true, true, false, false), l.map { it.isRead })
         assertEquals("moi", l[2].sender?.key)
     }
@@ -65,7 +65,7 @@ class VoitureTest {
 
     @Test
     fun modelesValides() {
-        // ConversationItem dans un ListTemplate sectionné (accueil) et seul (conversation) : la bibliothèque valide à build().
+        // ConversationItem in a sectioned ListTemplate (home) and alone (conversation): the library validates in build().
         val a = ConvVoiture.item(ctx, conv("m:1"))
         val b = ConvVoiture.item(ctx, conv("i:2", unread = false))
         val accueil = ListTemplate.Builder().setHeader(androidx.car.app.model.Header.Builder().setTitle("Jasette").build())
@@ -74,7 +74,7 @@ class VoitureTest {
             .build()
         assertEquals(2, accueil.sectionedLists.size)
         assertEquals("m:1", a.id)
-        // La grille des visages : des GridItem ronds.
+        // The faces grid: round GridItems.
         val g = GridTemplate.Builder().setHeader(androidx.car.app.model.Header.Builder().setTitle("Head").build()).setItemImageShape(GridTemplate.ITEM_IMAGE_SHAPE_CIRCLE)
             .setSingleList(ItemList.Builder().addItem(ConvVoiture.visage(ctx, conv("m:1")) {}).build())
             .build()

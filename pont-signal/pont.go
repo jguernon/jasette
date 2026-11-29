@@ -1,8 +1,8 @@
 package main
 
-// La connexion à Signal (signalmeow) : liaison comme appareil lié (code QR),
-// connexion des sockets, synchro des contacts et des groupes, et toutes les
-// commandes de l'interface.
+// The connection to Signal (signalmeow): linking as a linked device (QR code),
+// socket connection, sync of contacts and groups, and all the
+// UI's commands.
 
 import (
 	"cmp"
@@ -27,11 +27,11 @@ import (
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/types"
 )
 
-// Le nom de l'appareil lié, tel que le téléphone le montre.
+// The linked device's name, as the phone shows it.
 const deviceName = "Jasette"
 
-// Signal Desktop redemande un code QR toutes les 45 s (le serveur ferme le
-// socket de liaison après 60 s) ; on fait pareil, au plus 20 fois.
+// Signal Desktop asks for a new QR code every 45 s (the server closes the
+// linking socket after 60 s); we do the same, at most 20 times.
 const (
 	qrRefresh   = 45 * time.Second
 	qrMaxRounds = 20
@@ -44,12 +44,12 @@ type Pont struct {
 
 	mu     sync.Mutex
 	cli    *signalmeow.Client
-	me     uuid.UUID // mon ACI
+	me     uuid.UUID // my ACI
 	myName string
 
 	convs    map[string]*convState
 	contacts map[string]*contact
-	loaded   map[string]int64 // fil -> plus vieux message montré à l'interface
+	loaded   map[string]int64 // thread -> oldest message shown to the UI
 	typing   map[string]*time.Timer
 
 	listDirty     bool
@@ -57,13 +57,13 @@ type Pont struct {
 	archiveWanted bool
 	ready         bool
 	connecting    bool
-	synced        bool // la synchro d'après connexion est lancée (une fois par connexion)
+	synced        bool // the post-connection sync has been started (once per connection)
 	pairCancel    context.CancelFunc
 	pairGen       int
 	connCancel    context.CancelFunc
 	lastGroupSync time.Time
 
-	// La photo des auteurs dans les groupes (auteurs.go, photos_auteurs.go).
+	// Author photos in groups (auteurs.go, photos_auteurs.go).
 	auteurs *photosAuteurs
 }
 
@@ -76,7 +76,7 @@ func newPont(ctx context.Context) *Pont {
 		typing:    map[string]*time.Timer{},
 		listCount: 50,
 	}
-	// Les journaux de libsignal (Rust) passent par le nôtre.
+	// libsignal's (Rust) logs go through ours.
 	signalmeow.SetLogger(log.With().Str("c", "libsignal").Logger())
 	p.auteurs = p.nouveauxAuteurs()
 	go p.auteurs.boucle(ctx)
@@ -96,16 +96,16 @@ func (p *Pont) myACI() uuid.UUID {
 	return p.me
 }
 
-// ---- Démarrage, liaison et connexion ----
+// ---- Startup, linking and connection ----
 
-// Démarre avec l'appareil gardé, sinon dit à l'interface qu'il faut le lier.
+// Starts with the saved device, otherwise tells the UI it needs to be linked.
 func (p *Pont) start() {
 	dev := p.savedDevice()
 	p.mu.Lock()
 	pairing := p.pairCancel != nil
 	p.mu.Unlock()
 	if pairing {
-		// Une liaison a déjà commencé (commande « pair » arrivée tout de suite).
+		// Linking has already started (« pair » command arrived right away).
 		return
 	}
 	if dev == nil {
@@ -115,7 +115,7 @@ func (p *Pont) start() {
 	p.connect(dev, false)
 }
 
-// L'appareil lié gardé par signalmeow (le premier encore valide).
+// The linked device kept by signalmeow (the first one still valid).
 func (p *Pont) savedDevice() *store.Device {
 	devs, err := p.sm.GetAllDevices(p.ctx)
 	if err != nil {
@@ -129,12 +129,12 @@ func (p *Pont) savedDevice() *store.Device {
 	return nil
 }
 
-// La liaison : un code QR à scanner dans Signal sur le téléphone
-// (Paramètres > Appareils liés > Lier un nouvel appareil).
+// Linking: a QR code to scan in Signal on the phone
+// (Settings > Linked devices > Link new device).
 func (p *Pont) pair() {
 	p.mu.Lock()
 	if p.pairCancel != nil {
-		// Déjà en cours : on recommence avec un nouveau code.
+		// Already in progress: start over with a new code.
 		p.pairCancel()
 	}
 	ctx, cancel := context.WithCancel(p.ctx)
@@ -155,8 +155,8 @@ func (p *Pont) pair() {
 	emitState("pairing")
 	for round := 0; round < qrMaxRounds; round++ {
 		provCtx, provCancel := context.WithCancel(ctx)
-		// allowBackup=false : pas de transfert d'historique (Signal ne
-		// l'offre qu'aux appareils qui savent lire ses sauvegardes).
+		// allowBackup=false: no history transfer (Signal only
+		// offers it to devices that can read its backups).
 		ch := signalmeow.PerformProvisioning(provCtx, p.sm, deviceName, false)
 		resp, ok := <-ch
 		if !ok || resp.Err != nil || resp.State != signalmeow.StateProvisioningURLReceived {
@@ -186,7 +186,7 @@ func (p *Pont) pair() {
 		case <-ctx.Done():
 		}
 		provCancel()
-		// Vider le canal : signalmeow le ferme quand il a fini.
+		// Drain the channel: signalmeow closes it when it's done.
 		go func() {
 			for range ch {
 			}
@@ -195,7 +195,7 @@ func (p *Pont) pair() {
 			return
 		}
 		if done == nil {
-			continue // code expiré : un nouveau
+			continue // code expired: a new one
 		}
 		if done.Err != nil || done.State != signalmeow.StateProvisioningDataReceived || done.ProvisioningData == nil || done.ProvisioningData.ACI == uuid.Nil {
 			err := done.Err
@@ -214,14 +214,14 @@ func (p *Pont) pair() {
 	emitState("unpaired")
 }
 
-// La liaison a réussi : signalmeow a gardé l'appareil, on se connecte.
+// Linking succeeded: signalmeow kept the device, we connect.
 func (p *Pont) linked(data *store.DeviceData) {
 	log.Info().Stringer("aci", data.ACI).Msg("appareil lié")
 	var old string
 	p.loadKV("account", &old)
 	if old != data.ACI.String() {
-		// Un autre compte qu'avant : on repart d'un cache vide, et on oublie
-		// les anciens appareils gardés par signalmeow.
+		// A different account than before: start from an empty cache, and forget
+		// the old devices kept by signalmeow.
 		p.forgetAccount()
 		if devs, err := p.sm.GetAllDevices(p.ctx); err == nil {
 			for _, d := range devs {
@@ -245,7 +245,7 @@ func (p *Pont) linked(data *store.DeviceData) {
 	p.connect(dev, true)
 }
 
-// Les erreurs de liaison, en français (mêmes cas que le connecteur de mautrix-signal).
+// Linking errors, in French (same cases as mautrix-signal's connector).
 func explainLink(err error) error {
 	var linkErr signalmeow.DeviceLinkError
 	if errors.As(err, &linkErr) {
@@ -267,7 +267,7 @@ func explainLink(err error) error {
 	return fmt.Errorf("liaison Signal : %w", err)
 }
 
-// Ouvre les sockets de Signal et suit leur état.
+// Opens Signal's sockets and tracks their state.
 func (p *Pont) connect(dev *store.Device, justLinked bool) {
 	p.mu.Lock()
 	if p.connecting {
@@ -293,8 +293,8 @@ func (p *Pont) connect(dev *store.Device, justLinked bool) {
 		p.mu.Unlock()
 	}()
 
-	// Les contacts du téléphone (noms du carnet d'adresses, photos) : à la
-	// liaison, puis tous les trois jours (comme le connecteur de mautrix).
+	// The phone's contacts (address-book names, photos): at
+	// linking, then every three days (like mautrix's connector).
 	var lastSync time.Time
 	p.loadKV("contacts_sync", &lastSync)
 	cli.SyncContactsOnConnect = justLinked || time.Since(lastSync) > 72*time.Hour
@@ -320,7 +320,7 @@ func (p *Pont) connect(dev *store.Device, justLinked bool) {
 	}
 }
 
-// Le suivi des sockets : prêt, coupé, déconnecté par le téléphone.
+// Socket tracking: ready, cut, disconnected by the phone.
 func (p *Pont) statusLoop(ctx context.Context, cli *signalmeow.Client, ch chan signalmeow.SignalConnectionStatus) {
 	for {
 		var st signalmeow.SignalConnectionStatus
@@ -374,8 +374,8 @@ func (p *Pont) statusLoop(ctx context.Context, cli *signalmeow.Client, ch chan s
 	}
 }
 
-// Le téléphone a délié Jasette (ou le compte a été réinscrit) : il faut
-// recommencer la liaison. Le cache reste (même compte probable).
+// The phone unlinked Jasette (or the account was re-registered): linking
+// must start over. The cache stays (probably the same account).
 func (p *Pont) loggedOut() {
 	p.mu.Lock()
 	cli := p.cli
@@ -395,17 +395,17 @@ func (p *Pont) loggedOut() {
 	emitState("unpaired")
 }
 
-// Une fois connecté : mon profil, le stockage (contacts et groupes), les groupes.
+// Once connected: my profile, the storage (contacts and groups), the groups.
 func (p *Pont) afterConnect(ctx context.Context, cli *signalmeow.Client) {
 	go p.refreshMe(ctx, cli)
 	if cli.Store.MasterKey != nil {
-		// Sinon, la clé arrive du téléphone (demandée par signalmeow) et
-		// signalmeow lance alors lui-même la synchro.
+		// Otherwise, the key arrives from the phone (requested by signalmeow) and
+		// signalmeow then starts the sync itself.
 		cli.StorageSync(ctx)
 	}
 	p.refreshKnownContacts(ctx, cli)
-	// Les groupes : tout de suite, puis encore un peu plus tard (la synchro du
-	// stockage arrive après la clé envoyée par le téléphone), puis de temps en temps.
+	// Groups: right away, then again a bit later (the storage sync
+	// arrives after the key sent by the phone), then from time to time.
 	for _, wait := range []time.Duration{0, 20 * time.Second, time.Minute, 3 * time.Minute} {
 		select {
 		case <-time.After(wait):
@@ -439,7 +439,7 @@ func (p *Pont) emitAccount() {
 	emit("account", map[string]any{"service": serviceName(), "name": cmp.Or(name, cli.Store.Number, "Signal"), "id": cli.Store.ACI.String(), "email": ""})
 }
 
-// Mon nom et ma photo (mon propre profil Signal).
+// My name and photo (my own Signal profile).
 func (p *Pont) refreshMe(ctx context.Context, cli *signalmeow.Client) {
 	rctx, annule := context.WithTimeout(ctx, 30*time.Second)
 	defer annule()
@@ -457,7 +457,7 @@ func (p *Pont) refreshMe(ctx context.Context, cli *signalmeow.Client) {
 	p.myAvatarDownload()
 }
 
-// Les noms des contacts déjà connus de signalmeow (carnet, profils).
+// Names of contacts already known to signalmeow (address book, profiles).
 func (p *Pont) refreshKnownContacts(ctx context.Context, cli *signalmeow.Client) {
 	all, err := cli.Store.RecipientStore.LoadAllContacts(ctx)
 	if err != nil {
@@ -470,7 +470,7 @@ func (p *Pont) refreshKnownContacts(ctx context.Context, cli *signalmeow.Client)
 	p.markDirty()
 }
 
-// À appeler sans p.mu : garde le nom et la photo d'un contact de signalmeow.
+// Call without p.mu: keeps the name and photo of a signalmeow contact.
 func (p *Pont) updateContact(r *types.Recipient) {
 	if r == nil || r.ACI == uuid.Nil {
 		return
@@ -504,12 +504,12 @@ func (p *Pont) updateContact(r *types.Recipient) {
 	}
 }
 
-// Le nom à montrer : surnom, carnet du téléphone, profil, numéro (comme mautrix-signal).
+// The name to show: nickname, phone address book, profile, number (like mautrix-signal).
 func contactNameOf(r *types.Recipient) string {
 	return strings.TrimSpace(cmp.Or(r.Nickname, r.ContactName, r.Profile.Name, r.E164))
 }
 
-// Les groupes connus de signalmeow : leur nom, leurs membres et leur image.
+// Groups known to signalmeow: their name, members and image.
 func (p *Pont) syncGroups(ctx context.Context, cli *signalmeow.Client, onlyNew bool) {
 	ids := p.knownGroups(cli.Store.ACI.String())
 	n := 0
@@ -537,7 +537,7 @@ func (p *Pont) syncGroups(ctx context.Context, cli *signalmeow.Client, onlyNew b
 	}
 }
 
-// Relit un groupe chez Signal (nom, membres, image). Vrai s'il a pu être lu.
+// Re-reads a group from Signal (name, members, image). True if it could be read.
 func (p *Pont) refreshGroup(ctx context.Context, cli *signalmeow.Client, gid string, revision uint32) bool {
 	gctx, annule := context.WithTimeout(ctx, 30*time.Second)
 	defer annule()
@@ -560,8 +560,8 @@ func (p *Pont) refreshGroup(ctx context.Context, cli *signalmeow.Client, gid str
 	if c == nil {
 		c = &convState{}
 		p.convs[gid] = c
-		// Un groupe sans message encore : il apparaît dans la liste à partir
-		// de maintenant (Signal ne donne pas l'ancien historique).
+		// A group with no message yet: it appears in the list from
+		// now on (Signal doesn't give old history).
 		c.LastActivity = time.Now().UnixMilli()
 		c.ReadWM = c.LastActivity
 	}
@@ -577,12 +577,12 @@ func (p *Pont) refreshGroup(ctx context.Context, cli *signalmeow.Client, gid str
 	p.saveConv(gid, c)
 	p.listDirty = true
 	p.mu.Unlock()
-	// Les noms des membres que l'on ne connaît pas encore.
+	// Names of members we don't know yet.
 	go p.fetchUnknownNames(members)
 	return true
 }
 
-// Demande les profils des personnes sans nom connu.
+// Requests the profiles of people with no known name.
 func (p *Pont) fetchUnknownNames(acis []string) {
 	cli := p.client()
 	if cli == nil {
@@ -627,7 +627,7 @@ func (p *Pont) disconnect() {
 	}
 }
 
-// ---- Les fils ----
+// ---- Threads ----
 
 func (p *Pont) conv(id string) *convState {
 	p.mu.Lock()
@@ -635,12 +635,12 @@ func (p *Pont) conv(id string) *convState {
 	return p.convs[id]
 }
 
-// Les identifiants de Signal : un groupe a un identifiant de 44 caractères
-// (base64) ; une personne, son ACI (UUID), ou « PNI:<uuid> » si on ne connaît
-// que son numéro.
+// Signal's identifiers: a group has a 44-character identifier
+// (base64); a person, their ACI (UUID), or « PNI:<uuid> » if we only know
+// their number.
 func isGroupID(id string) bool { return len(id) == 44 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) getOrMakeConv(id string) *convState {
 	c := p.convs[id]
 	if c == nil {
@@ -660,7 +660,7 @@ func (p *Pont) contactName(id string) string {
 	return ""
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) convOut(id string, c *convState) Conversation {
 	me := p.me.String()
 	name := c.Name
@@ -728,7 +728,7 @@ func (p *Pont) markDirty() {
 	p.mu.Unlock()
 }
 
-// Renvoie la liste à l'interface quand elle a changé (au plus toutes les 2 s).
+// Sends the list back to the UI when it has changed (at most every 2 s).
 func (p *Pont) listLoop() {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
@@ -777,7 +777,7 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 			continue
 		}
 		co := p.convOut(id, c)
-		// Signal n'a pas d'archives synchronisées : la liste archivée reste vide.
+		// Signal has no synced archives: the archived list stays empty.
 		if co.Archived != archive || co.Time == 0 && co.Preview == "" {
 			continue
 		}
@@ -800,16 +800,16 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 	if avatars {
 		go func() {
 			p.avatars(keys)
-			// Après les images des groupes : la mosaïque de ceux qui n'en ont pas.
+			// After the group images: the mosaic for those that have none.
 			p.mosaiques(keys)
 		}()
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Tout est déjà dans le cache : Signal ne garde pas d'historique sur ses
-// serveurs (et n'en donne pas aux appareils liés).
+// Everything is already in the cache: Signal keeps no history on its
+// servers (and gives none to linked devices).
 func (p *Pont) messages(cmd Cmd) {
 	count := int(cmd.Count)
 	if count <= 0 {
@@ -839,14 +839,14 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": conv, "items": items, "older": cmd.Before != "", "more": more})
 }
 
-// À appeler avec p.mu : le format de l'interface, avec les noms à jour.
+// Call with p.mu: the UI's format, with up-to-date names.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
 	if r.SenderID != "" && !m.FromMe {
 		if n := p.contactName(r.SenderID); n != "" {
 			m.Sender = n
 		}
-		// Dans un groupe : l'auteur (ACI) et sa photo (paresseux, auteurs.go).
+		// In a group: the author (ACI) and their photo (lazy, auteurs.go).
 		if c := p.convs[m.Conv]; c != nil && c.Group && m.Kind != "admin" && r.SenderID != p.me.String() {
 			m.SenderID = r.SenderID
 			p.auteurs.noter(r.SenderID)
@@ -864,7 +864,7 @@ func (p *Pont) msgOut(r *msgRow) Message {
 	return m
 }
 
-// Le destinataire d'un fil : une personne ou un groupe.
+// A thread's recipient: a person or a group.
 func parseConv(conv string) (libsignalgo.ServiceID, types.GroupIdentifier, error) {
 	if isGroupID(conv) {
 		return libsignalgo.ServiceID{}, types.GroupIdentifier(conv), nil
@@ -873,7 +873,7 @@ func parseConv(conv string) (libsignalgo.ServiceID, types.GroupIdentifier, error
 	return sid, "", err
 }
 
-// Envoie un contenu dans un fil (personne ou groupe).
+// Sends content to a thread (person or group).
 func (p *Pont) sendContent(ctx context.Context, cli *signalmeow.Client, conv string, content *signalpb.Content) error {
 	sid, gid, err := parseConv(conv)
 	if err != nil {
@@ -902,7 +902,7 @@ func (p *Pont) sendContent(ctx context.Context, cli *signalmeow.Client, conv str
 	return nil
 }
 
-// Les erreurs d'envoi, en français.
+// Send errors, in French.
 func explainSend(err error) error {
 	switch {
 	case errors.Is(err, signalmeow.ErrUnregisteredUser):
@@ -921,8 +921,8 @@ func (p *Pont) send(cmd Cmd) {
 	p.sendCommon(cmd, text, "", "")
 }
 
-// Envoi commun texte/fichier. L'horodatage du message est aussi son
-// identifiant chez Signal (avec mon ACI).
+// Shared text/file sending. The message's timestamp is also its
+// identifier at Signal (together with my ACI).
 func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	ts := uint64(time.Now().UnixMilli())
 	tmp := cmp.Or(cmd.TmpID, fmt.Sprintf("tmp_%d", ts))
@@ -993,8 +993,8 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	emit("message", map[string]any{"item": out})
 }
 
-// Lu : les accusés de lecture partent vers les expéditeurs (et signalmeow
-// prévient mes autres appareils).
+// Read: read receipts go out to the senders (and signalmeow
+// notifies my other devices).
 func (p *Pont) markRead(cmd Cmd) {
 	c := p.conv(cmd.Conv)
 	if c == nil {
@@ -1014,7 +1014,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	if cli == nil {
 		return
 	}
-	// Accusés de lecture désactivés dans les réglages de Signal : on n'en envoie pas.
+	// Read receipts disabled in Signal's settings: we don't send any.
 	if ar := cli.Store.AccountRecord; ar != nil && !ar.GetReadReceipts() {
 		return
 	}
@@ -1036,7 +1036,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// « Est en train d'écrire » vers Signal (commande facultative de l'interface).
+// "Is typing" to Signal (optional UI command).
 func (p *Pont) sendTyping(cmd Cmd) {
 	cli := p.client()
 	if cli == nil || p.conv(cmd.Conv) == nil {
@@ -1051,8 +1051,8 @@ func (p *Pont) sendTyping(cmd Cmd) {
 
 var phoneChars = regexp.MustCompile(`[\s\-().]`)
 
-// Nouvelle conversation : un numéro (+1…), un nom d'utilisateur Signal
-// (nom.12), ou un identifiant ; sinon une recherche dans les contacts.
+// New conversation: a number (+1…), a Signal username
+// (name.12), or an identifier; otherwise a search in the contacts.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmd.Number)
 	if q == "" {
@@ -1139,11 +1139,11 @@ func isPhone(s string) bool {
 	return true
 }
 
-// Un numéro de téléphone vers un compte Signal : le carnet local d'abord,
-// puis la recherche de contacts de Signal (CDSI).
+// A phone number to a Signal account: the local address book first,
+// then Signal's contact discovery (CDSI).
 func (p *Pont) resolvePhone(ctx context.Context, cli *signalmeow.Client, number string) (libsignalgo.ServiceID, error) {
 	if !strings.HasPrefix(number, "+") {
-		// Sans indicatif : numéro nord-américain à 10 chiffres.
+		// Without a country code: 10-digit North American number.
 		if len(number) == 10 {
 			number = "1" + number
 		}
@@ -1173,9 +1173,9 @@ func (p *Pont) resolvePhone(ctx context.Context, cli *signalmeow.Client, number 
 	return libsignalgo.NewPNIServiceID(found.PNI), nil
 }
 
-// Recherche de personnes et de groupes, dans ce que le pont connaît :
-// « search{items:[{id,name,avatar}]} ». Signal n'a pas d'annuaire public :
-// pour une personne inconnue, la commande « new » avec son numéro suffit.
+// Search for people and groups, among what the bridge knows:
+// « search{items:[{id,name,avatar}]} ». Signal has no public directory:
+// for an unknown person, the « new » command with their number is enough.
 func (p *Pont) search(q string) {
 	type item struct {
 		ID     string `json:"id"`
@@ -1216,7 +1216,7 @@ func (p *Pont) search(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// Oublie le compte : cache.
+// Forgets the account: cache.
 func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}
@@ -1229,8 +1229,8 @@ func (p *Pont) forgetAccount() {
 	}
 }
 
-// Délie Jasette : l'appareil est retiré du compte (comme dans Signal >
-// Appareils liés), puis tout est oublié.
+// Unlinks Jasette: the device is removed from the account (as in Signal >
+// Linked devices), then everything is forgotten.
 func (p *Pont) unpair() {
 	p.mu.Lock()
 	if p.pairCancel != nil {

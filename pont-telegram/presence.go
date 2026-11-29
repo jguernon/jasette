@@ -1,17 +1,17 @@
 package main
 
-// La présence en ligne des contacts (PROTOCOLE.md, §5.10).
+// Contacts' online presence (PROTOCOLE.md, §5.10).
 //
-// Réglage « Afficher qui est en ligne » : JASETTE_PRESENCE=1 au lancement,
-// puis la commande {"cmd":"presence","on":true|false}. Désactivé, le pont
-// ignore les statuts.
+// « Afficher qui est en ligne » (Show who's online) setting: JASETTE_PRESENCE=1 at launch,
+// then the command {"cmd":"presence","on":true|false}. When disabled, the bridge
+// ignores statuses.
 //
-// Telegram donne le statut de chaque personne (tg.User.Status, dans les
-// listes) et en pousse les changements (updateUserStatus) : en ligne
-// (UserStatusOnline), hors ligne depuis WasOnline (UserStatusOffline), ou
-// approximatif (« récemment », « cette semaine »… : hors ligne, heure
-// inconnue). Le pont ne se déclare jamais « en ligne » lui-même
-// (account.updateStatus) : le téléphone garde ses notifications.
+// Telegram gives each person's status (tg.User.Status, in the
+// lists) and pushes changes (updateUserStatus): online
+// (UserStatusOnline), offline since WasOnline (UserStatusOffline), or
+// approximate (« récemment », « cette semaine »…: offline, time
+// unknown). The bridge never declares itself « online »
+// (account.updateStatus): the phone keeps its notifications.
 
 import (
 	"os"
@@ -36,8 +36,8 @@ func (p *Pont) setPresence(on bool) {
 	p.mu.Unlock()
 }
 
-// notePresence : à appeler avec p.mu. N'émet que les changements, pour les
-// conversations individuelles connues.
+// notePresence: call with p.mu held. Emits only changes, for known
+// one-to-one conversations.
 func (p *Pont) notePresence(k string, st tg.UserStatusClass) {
 	if !p.presenceOn || st == nil || p.convs[k] == nil || k == keyOf('u', p.me) {
 		return
@@ -55,7 +55,7 @@ func (p *Pont) notePresence(k string, st tg.UserStatusClass) {
 		return
 	}
 	if _, ok := p.presence[k]; !ok && !s.online && s.last == 0 {
-		// Rien à montrer : inutile de l'annoncer.
+		// Nothing to show: no point announcing it.
 		p.presence[k] = s
 		return
 	}

@@ -8,7 +8,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// Le classement de l'onglet Groupes (§5.13).
+// The Groups tab classification (§5.13).
 func TestClasseEspace(t *testing.T) {
 	cas := []struct {
 		nom string
@@ -31,7 +31,7 @@ func TestClasseEspace(t *testing.T) {
 }
 
 func TestMentionneMoi(t *testing.T) {
-	moi := types.NewADJID("15145550000", 0, 3) // avec un appareil
+	moi := types.NewADJID("15145550000", 0, 3) // with a device
 	lid := types.NewJID("987654321", types.HiddenUserServer)
 	if !mentionneMoi([]string{"111@s.whatsapp.net", "15145550000@s.whatsapp.net"}, moi, lid) {
 		t.Error("mon numéro mentionné non vu")
@@ -47,7 +47,7 @@ func TestMentionneMoi(t *testing.T) {
 	}
 }
 
-// Un groupe ordinaire ne change pas : aucun des nouveaux champs dans le JSON.
+// An ordinary group doesn't change: none of the new fields in the JSON.
 func TestConversationOrdinaire(t *testing.T) {
 	b, _ := json.Marshal(Conversation{ID: "1@g.us", Group: true})
 	for _, champ := range []string{"large", "kind", "announce", "parent"} {

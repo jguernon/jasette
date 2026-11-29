@@ -1,5 +1,5 @@
-// Jasette iOS — les couleurs du thème sombre (palette `sombre()` de ui/Theme.kt
-// d'Android, elle-même reprise du bureau).
+// Jasette iOS — the dark theme colors (palette `sombre()` from Android's
+// ui/Theme.kt, itself taken from the desktop app).
 
 import SwiftUI
 
@@ -12,7 +12,7 @@ extension Color {
                   opacity: alpha)
     }
 
-    /// « #rrggbb » ou « rrggbb » (couleur d'une conversation), sinon nil.
+    /// « #rrggbb » or « rrggbb » (a conversation's color), otherwise nil.
     init?(texte: String) {
         let s = texte.hasPrefix("#") ? String(texte.dropFirst()) : texte
         guard s.count == 6, let n = UInt32(s, radix: 16) else { return nil }

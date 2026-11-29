@@ -6,15 +6,15 @@ import (
 	"strings"
 )
 
-// Les règles communes de « create_group » (même fichier dans chaque pont
-// qui sait créer un groupe) : membres nettoyés, nom par défaut.
+// The shared rules for « create_group » (same file in every bridge
+// that can create a group): cleaned-up members, default name.
 
-// Un groupe créé par Jasette compte au plus ce nombre de personnes (moi en plus).
+// A group created by Jasette has at most this many people (plus me).
 const maxMembresGroupe = 50
 
-// membresGroupe : les identifiants demandés, sans espaces ni doublons, dans
-// l'ordre. Un groupe réunit au moins deux autres personnes (avec une seule,
-// c'est une conversation ordinaire : commande « new »).
+// membresGroupe: the requested identifiers, without spaces or duplicates, in
+// order. A group brings together at least two other people (with only one,
+// it is an ordinary conversation: command « new »).
 func membresGroupe(brut []string) ([]string, error) {
 	vus := map[string]bool{}
 	out := []string{}
@@ -35,8 +35,8 @@ func membresGroupe(brut []string) ([]string, error) {
 	return out, nil
 }
 
-// nomGroupe : le nom choisi, sinon les noms des membres (« Ana, Bob, Cy »),
-// coupé à max caractères (0 : sans limite) pour les services qui exigent un nom.
+// nomGroupe: the chosen name, otherwise the members' names (« Ana, Bob, Cy »),
+// cut to max characters (0: no limit) for services that require a name.
 func nomGroupe(nom string, noms []string, max int) string {
 	nom = strings.Join(strings.Fields(nom), " ")
 	if nom == "" {

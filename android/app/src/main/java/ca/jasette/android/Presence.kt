@@ -1,26 +1,26 @@
 package ca.jasette.android
 
 /**
- * La présence en ligne d'une conversation individuelle (serveur/PROTOCOLE.md,
- * §5.10) : l'événement `presence` des ponts Messenger, Instagram, WhatsApp et
- * Telegram. Gardée par [Depot.presences] ; affichée seulement si
+ * A one-to-one conversation's online presence (serveur/PROTOCOLE.md,
+ * §5.10): the `presence` event of the Messenger, Instagram, WhatsApp and
+ * Telegram bridges. Kept by [Depot.presences]; displayed only if
  * [Marques.presenceEnLigne].
  */
 data class Presence(val online: Boolean, val lastActive: Long)
 
 /**
- * Quelqu'un écrit dans une conversation (l'événement `typing`, PROTOCOLE.md
- * §5.11) : son nom (groupes, s'il est connu) et l'heure de la dernière nouvelle.
+ * Someone is typing in a conversation (the `typing` event, PROTOCOLE.md
+ * §5.11): their name (groups, if known) and the time of the last news.
  */
 data class Ecrit(val nom: String, val depuis: Long)
 
-/** Sans nouvelle depuis 6 s, les « … » s'en vont (au cas où `on:false` ne vient jamais). */
+/** No news for 6 s, the "…" go away (in case `on:false` never comes). */
 const val ECRIT_DUREE_MS = 6_000L
 
-/** Au-delà, « Actif il y a… » ne dit plus rien. */
+/** Beyond this, « Actif il y a… » no longer says anything. */
 private const val ACTIVITE_MAX_MS = 24L * 3600 * 1000
 
-/** « Actif maintenant », « Actif il y a 12 min », « Actif il y a 3 h », ou null (inconnue, plus de 24 h). */
+/** « Actif maintenant », « Actif il y a 12 min », « Actif il y a 3 h », or null (unknown, over 24 h). */
 fun texteActivite(p: Presence, maintenant: Long, anglais: Boolean = Langue.anglais): String? {
     if (p.online) return if (anglais) "Active now" else "Actif maintenant"
     if (p.lastActive <= 0) return null

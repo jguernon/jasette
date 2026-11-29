@@ -1,7 +1,7 @@
 package main
 
-// La connexion à WhatsApp (whatsmeow) : association en appareil lié,
-// connexion, événements du socket, et toutes les commandes de l'interface.
+// The connection to WhatsApp (whatsmeow): linked-device pairing,
+// connection, socket events, and all the interface's commands.
 
 import (
 	"cmp"
@@ -32,17 +32,17 @@ type Pont struct {
 	mu    sync.Mutex
 	cli   *whatsmeow.Client
 	convs map[string]*convState
-	names map[string]string // JID -> nom (carnet, nom public, entreprise)
-	lidPN map[string]string // LID -> JID du numéro
+	names map[string]string // JID -> name (address book, public name, business)
+	lidPN map[string]string // LID -> phone-number JID
 
-	pending   map[string]string // id du message envoyé -> tmp_id de l'interface
-	loaded    map[string]int64  // fil -> plus vieux message montré à l'interface
+	pending   map[string]string // sent message id -> interface tmp_id
+	loaded    map[string]int64  // thread -> oldest message shown to the UI
 	fetching  map[string]bool
-	histWait  map[string][]chan struct{}         // fil -> attentes d'une page d'historique
-	histAsked map[string]time.Time               // fil -> dernière demande d'historique
-	retryWait map[string]chan *events.MediaRetry // message -> attente d'un nouveau lien de média
-	noPic     map[string]time.Time               // JID sans photo (pour ne pas redemander sans arrêt)
-	picIDs    map[string]string                  // JID -> identifiant de la photo téléchargée
+	histWait  map[string][]chan struct{}         // thread -> waiters for a history page
+	histAsked map[string]time.Time               // thread -> last history request
+	retryWait map[string]chan *events.MediaRetry // message -> waiting for a new media link
+	noPic     map[string]time.Time               // JIDs without a photo (to avoid asking over and over)
+	picIDs    map[string]string                  // JID -> identifier of the downloaded photo
 
 	listDirty     bool
 	listCount     int
@@ -51,25 +51,25 @@ type Pont struct {
 	connecting    bool
 	pairing       bool
 	pairCancel    context.CancelFunc
-	phoneCode     bool // un code d'association par numéro a été donné : plus de QR
+	phoneCode     bool // a pairing code by phone number was given: no more QR
 	online        bool
 	lastActive    time.Time
 
-	// La présence des contacts (presence.go) : réglage, et abonnements de
-	// cette connexion.
+	// Contacts' presence (presence.go): setting, and this connection's
+	// subscriptions.
 	presenceOn bool
 	subscribed map[string]bool
 	pstats     presenceStats
 
-	// « Quoi de neuf ? » (notes.go).
+	// « Quoi de neuf ? » ("What's new?", notes.go).
 	notes *notesPont
 
-	// La photo des auteurs dans les groupes (auteurs.go, photos_auteurs.go).
+	// Author photos in groups (auteurs.go, photos_auteurs.go).
 	auteurs *photosAuteurs
 }
 
 func newPont(ctx context.Context) *Pont {
-	// Le nom montré dans « Appareils connectés » du téléphone.
+	// The name shown in the phone's « Appareils connectés » (Linked devices).
 	store.SetOSInfo("Jasette", [3]uint32{1, 0, 0})
 	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_DESKTOP.Enum()
 	p := &Pont{
@@ -102,7 +102,7 @@ func (p *Pont) client() *whatsmeow.Client {
 	return p.cli
 }
 
-// Le client, s'il est associé et connecté.
+// The client, if paired and connected.
 func (p *Pont) readyClient() (*whatsmeow.Client, error) {
 	cli := p.client()
 	if cli == nil || cli.Store.ID == nil {
@@ -125,9 +125,9 @@ func (p *Pont) newClient(dev *store.Device) *whatsmeow.Client {
 	return cli
 }
 
-// ---- Démarrage, association et connexion ----
+// ---- Startup, pairing and connection ----
 
-// Démarre avec l'appareil gardé, sinon dit à l'interface qu'il faut s'associer.
+// Starts with the stored device, otherwise tells the interface it needs pairing.
 func (p *Pont) start() {
 	dev, err := p.waStore.GetFirstDevice(p.ctx)
 	if err != nil {
@@ -143,7 +143,7 @@ func (p *Pont) start() {
 	p.connect(p.newClient(dev))
 }
 
-// Connecte un client déjà associé (avec de nouveaux essais si le réseau manque).
+// Connects an already-paired client (retrying if the network is missing).
 func (p *Pont) connect(cli *whatsmeow.Client) {
 	p.mu.Lock()
 	if p.connecting {
@@ -196,8 +196,8 @@ func (p *Pont) disconnect() {
 	}
 }
 
-// Association en appareil lié. Sans numéro : codes QR (« qr ») ; avec un
-// numéro : un code à taper sur le téléphone (« pair_code »).
+// Linked-device pairing. Without a number: QR codes (« qr »); with a
+// number: a code to type on the phone (« pair_code »).
 func (p *Pont) pair(phone string) {
 	p.mu.Lock()
 	cli := p.cli
@@ -207,7 +207,7 @@ func (p *Pont) pair(phone string) {
 		return
 	}
 	if p.pairing && cli != nil {
-		// Association déjà en cours : on donne seulement le code demandé.
+		// Pairing already in progress: just give the requested code.
 		p.mu.Unlock()
 		if phone != "" {
 			p.pairPhone(cli, phone)
@@ -254,7 +254,7 @@ func (p *Pont) pair(phone string) {
 			showQR := !p.phoneCode
 			p.mu.Unlock()
 			if showQR {
-				// « code » (ce pont) et « data » (comme le pont Google Messages).
+				// « code » (this bridge) and « data » (like the Google Messages bridge).
 				emit("qr", map[string]any{"code": item.Code, "data": item.Code})
 			}
 		case whatsmeow.QRChannelSuccess.Event:
@@ -267,7 +267,7 @@ func (p *Pont) pair(phone string) {
 		case whatsmeow.QRChannelClientOutdated.Event:
 			emitErr("pair", errors.New("association refusée : la version de WhatsApp du pont est trop vieille (mettre à jour whatsmeow)"))
 		case whatsmeow.QRChannelEventPasskeyResponse:
-			// Confirmation demandée par le téléphone : on la donne.
+			// Confirmation requested by the phone: give it.
 			if err := cli.SendPasskeyConfirmation(ctx); err != nil {
 				emitErr("pair", fmt.Errorf("association : %w", err))
 			}
@@ -280,14 +280,14 @@ func (p *Pont) pair(phone string) {
 			emitErr("pair", fmt.Errorf("association : %s", item.Event))
 		}
 	}
-	// Fin sans succès (délai, erreur ou annulation).
+	// Ended without success (timeout, error or cancellation).
 	if p.client() == cli && cli.Store.ID == nil {
 		p.disconnect()
 		emitState("unpaired")
 	}
 }
 
-// Le code d'association par numéro (huit caractères, « XXXX-XXXX »).
+// The pairing code by phone number (eight characters, « XXXX-XXXX »).
 func (p *Pont) pairPhone(cli *whatsmeow.Client, phone string) {
 	ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 	defer annule()
@@ -308,7 +308,7 @@ func (p *Pont) pairPhone(cli *whatsmeow.Client, phone string) {
 	emit("pair_code", map[string]any{"code": code})
 }
 
-// L'appareil a été délié (depuis le téléphone, ou refusé par WhatsApp).
+// The device was unlinked (from the phone, or rejected by WhatsApp).
 func (p *Pont) loggedOut(cli *whatsmeow.Client) {
 	if p.client() != cli {
 		return
@@ -323,7 +323,7 @@ func (p *Pont) loggedOut(cli *whatsmeow.Client) {
 	emitState("unpaired")
 }
 
-// Le nom et l'identifiant du compte.
+// The account's name and identifier.
 func (p *Pont) emitAccount(cli *whatsmeow.Client) {
 	if cli.Store.ID == nil {
 		return
@@ -335,7 +335,7 @@ func (p *Pont) emitAccount(cli *whatsmeow.Client) {
 	emit("account", map[string]any{"service": serviceName(), "name": name, "id": me.User, "email": ""})
 }
 
-// Juste après chaque connexion : carnet, groupes, photo, liste.
+// Right after each connection: address book, groups, photo, list.
 func (p *Pont) afterConnect(cli *whatsmeow.Client) {
 	p.reloadContacts(cli)
 	p.emitAccount(cli)
@@ -353,18 +353,18 @@ func (p *Pont) afterConnect(cli *whatsmeow.Client) {
 	presence := p.presenceOn
 	p.mu.Unlock()
 	if presence {
-		// « Afficher qui est en ligne » : disponible, et abonné aux contacts
-		// récents (WhatsApp ne donne la présence qu'à un appareil disponible).
+		// « Afficher qui est en ligne » (Show who's online): available, and subscribed to recent
+		// contacts (WhatsApp only gives presence to an available device).
 		go p.presenceUp(cli)
 	} else {
-		// Hors ligne par défaut : le téléphone garde ses notifications.
+		// Offline by default: the phone keeps its notifications.
 		_ = cli.SendPresence(context.WithoutCancel(p.ctx), types.PresenceUnavailable)
 	}
 	p.emitList()
 	go p.myAvatarDownload(cli)
 }
 
-// ---- Les événements de whatsmeow ----
+// ---- whatsmeow events ----
 
 func (p *Pont) onEvent(cli *whatsmeow.Client, raw any) {
 	defer func() {
@@ -377,10 +377,10 @@ func (p *Pont) onEvent(cli *whatsmeow.Client, raw any) {
 	}
 	switch evt := raw.(type) {
 	case *events.QR:
-		// Géré par le canal QR (pair).
+		// Handled by the QR channel (pair).
 	case *events.PairSuccess:
 		log.Info().Str("jid", evt.ID.String()).Str("plateforme", evt.Platform).Msg("appareil associé")
-		// Un autre compte qu'avant : on repart d'un cache vide.
+		// A different account than before: start over from an empty cache.
 		var old string
 		_ = jsonUnmarshal(p.loadKV("account"), &old)
 		if old != evt.ID.User {
@@ -405,8 +405,8 @@ func (p *Pont) onEvent(cli *whatsmeow.Client, raw any) {
 		p.ready = false
 		p.online = false
 		p.mu.Unlock()
-		// Juste après l'association, WhatsApp coupe et reconnecte : pas de
-		// « reconnexion » à montrer tant qu'on n'a pas été prêt.
+		// Right after pairing, WhatsApp disconnects and reconnects: no
+		// « reconnecting » to show until we've been ready.
 		if cli.Store.ID != nil && was {
 			emitState("reconnecting")
 		}
@@ -502,10 +502,10 @@ func jsonUnmarshal(b []byte, v any) error {
 	return jsonDecode(b, v)
 }
 
-// ---- Les identifiants ----
+// ---- Identifiers ----
 
-// Le JID d'un fil, tel que donné à l'interface : sans appareil, et pour une
-// personne, le numéro plutôt que le LID quand WhatsApp le connaît.
+// A thread's JID as given to the interface: without device, and for a
+// person, the number rather than the LID when WhatsApp knows it.
 func (p *Pont) canon(cli *whatsmeow.Client, jid types.JID) types.JID {
 	jid = jid.ToNonAD()
 	if jid.Server != types.HiddenUserServer {
@@ -534,7 +534,7 @@ func (p *Pont) canon(cli *whatsmeow.Client, jid types.JID) types.JID {
 	return got
 }
 
-// Les fils que l'interface ne montre pas : statuts, chaînes, listes de diffusion.
+// Threads the interface doesn't show: statuses, channels, broadcast lists.
 func skipChat(jid types.JID) bool {
 	switch jid.Server {
 	case types.BroadcastServer, types.NewsletterServer:
@@ -543,7 +543,7 @@ func skipChat(jid types.JID) bool {
 	return jid.IsEmpty() || jid.User == ""
 }
 
-// ---- Les noms ----
+// ---- Names ----
 
 func bestName(c types.ContactInfo) string {
 	return cmp.Or(c.FullName, c.FirstName, c.BusinessName, c.PushName)
@@ -579,7 +579,7 @@ func (p *Pont) refreshName(cli *whatsmeow.Client, jid types.JID) {
 	}
 }
 
-// À appeler avec p.mu : le nom d'une personne (JID texte).
+// Call with p.mu held: a person's name (JID text).
 func (p *Pont) nameOf(jid string) string {
 	if n := p.names[jid]; n != "" {
 		return n
@@ -596,7 +596,7 @@ func (p *Pont) nameOf(jid string) string {
 	return ""
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) isMe(cli *whatsmeow.Client, jid string) bool {
 	if cli == nil || cli.Store.ID == nil || jid == "" {
 		return false
@@ -604,7 +604,7 @@ func (p *Pont) isMe(cli *whatsmeow.Client, jid string) bool {
 	return jid == cli.Store.ID.ToNonAD().String() || (!cli.Store.LID.IsEmpty() && jid == cli.Store.LID.ToNonAD().String())
 }
 
-// ---- Les fils ----
+// ---- Threads ----
 
 func (p *Pont) conv(id string) *convState {
 	p.mu.Lock()
@@ -612,7 +612,7 @@ func (p *Pont) conv(id string) *convState {
 	return p.convs[id]
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) getOrMakeConv(jid types.JID) (string, *convState) {
 	id := jid.String()
 	c := p.convs[id]
@@ -636,7 +636,7 @@ func (p *Pont) setConvFlag(cli *whatsmeow.Client, jid types.JID, f func(c *convS
 	p.mu.Unlock()
 }
 
-// Un groupe (liste des groupes, ajout à un groupe).
+// A group (group list, added to a group).
 func (p *Pont) upsertGroup(cli *whatsmeow.Client, g *types.GroupInfo) {
 	if g == nil || g.JID.IsEmpty() {
 		return
@@ -678,7 +678,7 @@ func (p *Pont) upsertGroup(cli *whatsmeow.Client, g *types.GroupInfo) {
 	p.mu.Unlock()
 }
 
-// À appeler avec p.mu : suis-je administrateur du groupe ?
+// Call with p.mu held: am I an admin of the group?
 func (p *Pont) amAdmin(cli *whatsmeow.Client, g *types.GroupInfo) bool {
 	for _, m := range g.Participants {
 		if (m.IsAdmin || m.IsSuperAdmin) && (p.isMe(cli, m.JID.ToNonAD().String()) || p.isMe(cli, m.PhoneNumber.ToNonAD().String()) || p.isMe(cli, m.LID.ToNonAD().String())) {
@@ -719,10 +719,10 @@ func (p *Pont) handleGroupInfo(cli *whatsmeow.Client, evt *events.GroupInfo) {
 	p.saveConv(id, c)
 	p.listDirty = true
 	p.mu.Unlock()
-	// Annonces changées, ou groupe rattaché à une communauté (ou détaché) :
-	// on redemande le groupe (admins, parent).
+	// Announcements changed, or group attached to a community (or detached):
+	// re-request the group (admins, parent).
 	if evt.Announce != nil || evt.Link != nil || evt.Unlink != nil {
-		// Les administrateurs peuvent quand même écrire : on redemande le groupe.
+		// Admins can still write: re-request the group.
 		go func() {
 			ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 			defer annule()
@@ -733,7 +733,7 @@ func (p *Pont) handleGroupInfo(cli *whatsmeow.Client, evt *events.GroupInfo) {
 	}
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) convOut(id string, c *convState) Conversation {
 	cli := p.cli
 	name := c.Name
@@ -786,13 +786,13 @@ func (p *Pont) convOut(id string, c *convState) Conversation {
 	}
 }
 
-// Les champs de l'onglet Groupes (§5.13), vides pour un groupe ordinaire.
+// The Groups tab fields (§5.13), empty for an ordinary group.
 type espace struct {
 	Large, Announce          bool
 	Kind, Parent, ParentName string
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) grandEspace(c *convState) espace {
 	parentName := ""
 	if c.Parent != "" {
@@ -803,8 +803,8 @@ func (p *Pont) grandEspace(c *convState) espace {
 	return classeEspace(c, parentName)
 }
 
-// Une communauté (le groupe parent) ou un groupe qui y est rattaché ; les
-// autres conversations ne changent pas.
+// A community (the parent group) or a group attached to one; other
+// conversations don't change.
 func classeEspace(c *convState, parentName string) espace {
 	switch {
 	case !c.Group:
@@ -830,8 +830,8 @@ func (p *Pont) markDirty() {
 	p.mu.Unlock()
 }
 
-// Renvoie la liste à l'interface quand elle a changé (au plus toutes les 2 s),
-// et repasse « hors ligne » après trois minutes sans activité.
+// Resends the list to the interface when it has changed (at most every 2 s),
+// and goes back « offline » after three minutes without activity.
 func (p *Pont) listLoop() {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
@@ -842,7 +842,7 @@ func (p *Pont) listLoop() {
 		case <-t.C:
 			p.mu.Lock()
 			dirty := p.listDirty && p.ready
-			// Avec la présence, on reste disponible.
+			// With presence on, stay available.
 			idle := p.online && !p.presenceOn && time.Since(p.lastActive) > 3*time.Minute
 			if idle {
 				p.online = false
@@ -859,8 +859,8 @@ func (p *Pont) listLoop() {
 	}
 }
 
-// L'utilisateur est là : « en ligne », pour recevoir les « en train d'écrire »
-// (WhatsApp ne les envoie qu'aux appareils en ligne).
+// The user is here: « online », to receive « typing » events
+// (WhatsApp only sends them to online devices).
 func (p *Pont) activity() {
 	p.mu.Lock()
 	cli := p.cli
@@ -930,13 +930,13 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 	if avatars {
 		go func() {
 			p.avatars(keys)
-			// Après les images des groupes : la mosaïque de ceux qui n'en ont pas.
+			// After the group images: the mosaic for those that have none.
 			p.mosaiques(keys)
 		}()
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
 func (p *Pont) messages(cmd Cmd) {
 	p.activity()
@@ -957,7 +957,7 @@ func (p *Pont) messages(cmd Cmd) {
 	noMore := c.NoMore
 	p.mu.Unlock()
 	if len(rows) < count && !noMore && len(rows) > 0 {
-		// Plus vieux que ce qui est gardé : on le demande au téléphone.
+		// Older than what's stored: ask the phone for it.
 		if p.requestHistory(conv) {
 			rows = p.queryMsgs(conv, cmd.BeforeT, cmd.Before, count)
 			p.mu.Lock()
@@ -982,8 +982,8 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": conv, "items": items, "older": cmd.Before != "", "more": more})
 }
 
-// Demande au téléphone les messages plus vieux que le plus vieux gardé, et
-// attend sa réponse (un « history sync » à la demande). Vrai si elle est venue.
+// Asks the phone for messages older than the oldest stored one, and
+// waits for its reply (an on-demand « history sync »). True if it came.
 func (p *Pont) requestHistory(conv string) bool {
 	cli, err := p.readyClient()
 	if err != nil {
@@ -1033,14 +1033,14 @@ func (p *Pont) requestHistory(conv string) bool {
 	}
 }
 
-// À appeler avec p.mu : le format de l'interface, avec les noms à jour.
+// Call with p.mu: the UI's format, with up-to-date names.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
 	if r.SenderJID != "" && !m.FromMe {
 		if n := p.nameOf(r.SenderJID); n != "" {
 			m.Sender = n
 		}
-		// Dans un groupe : l'auteur et sa photo (paresseux, auteurs.go).
+		// In a group: the author and their photo (lazy, auteurs.go).
 		if c := p.convs[m.Conv]; c != nil && c.Group && !p.isMe(p.cli, r.SenderJID) {
 			m.SenderID = r.SenderJID
 			p.auteurs.noter(r.SenderJID)
@@ -1065,8 +1065,8 @@ func tmpOr(tmp, id string) string {
 	return "tmp_" + id
 }
 
-// Un message envoyé : WhatsApp ne renvoie pas d'écho à l'appareil qui l'a
-// envoyé, on l'annonce donc nous-mêmes.
+// A sent message: WhatsApp doesn't echo it back to the device that
+// sent it, so we announce it ourselves.
 func (p *Pont) echoSent(cli *whatsmeow.Client, conv, chat, id, tmp, text string, ts int64, atts []Attachment, reply *msgRow) {
 	me := ""
 	if cli.Store.ID != nil {
@@ -1110,7 +1110,7 @@ func (p *Pont) send(cmd Cmd) {
 	p.sendCommon(cmd, text, "", "")
 }
 
-// Envoi commun texte/fichier.
+// Shared text/file sending.
 func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	p.activity()
 	tmp := cmd.TmpID
@@ -1169,16 +1169,16 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	}
 	shown := text
 	if path != "" && len(atts) > 0 && !captionable(atts[0].Mime) {
-		shown = "" // vocal ou autocollant : la légende n'est pas partie
+		shown = "" // voice note or sticker: the caption wasn't sent
 	}
 	p.echoSent(cli, cmd.Conv, jid.String(), id, tmp, shown, ts, atts, reply)
 	if path != "" && text != "" && shown == "" {
-		// La légende part en message séparé.
+		// The caption goes out as a separate message.
 		p.sendCommon(Cmd{Conv: cmd.Conv}, text, "", "")
 	}
 }
 
-// Accusé de lecture : les messages reçus depuis la dernière lecture.
+// Read receipt: the messages received since the last read.
 func (p *Pont) markRead(cmd Cmd) {
 	p.activity()
 	c := p.conv(cmd.Conv)
@@ -1233,7 +1233,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	p.saveConv(cmd.Conv, c)
 	p.mu.Unlock()
 	if wasMarked && last != nil {
-		// Marqué « non lu » sur le téléphone : on enlève la marque partout.
+		// Marked « unread » on the phone: remove the mark everywhere.
 		chat, _ := types.ParseJID(cmp.Or(last.ChatJID, cmd.Conv))
 		sender, _ := types.ParseJID(last.SenderJID)
 		patch := appstate.BuildMarkChatAsRead(chat, true, time.UnixMilli(last.Time), cli.BuildMessageKey(chat, sender, last.ID))
@@ -1243,7 +1243,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// Archive ou désarchive un fil (état des applis, comme sur le téléphone).
+// Archives or unarchives a thread (app state, like on the phone).
 func (p *Pont) archive(cmd Cmd) {
 	c := p.conv(cmd.Conv)
 	if c == nil {
@@ -1288,7 +1288,7 @@ func (p *Pont) archive(cmd Cmd) {
 	p.markDirty()
 }
 
-// Nouvelle conversation : un numéro (vérifié sur WhatsApp), sinon une recherche.
+// New conversation: a number (checked on WhatsApp), otherwise a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmd.Number)
 	if q == "" {
@@ -1355,7 +1355,7 @@ func onlyDigits(s string) string {
 	return b.String()
 }
 
-// Recherche parmi les contacts et groupes connus : « search{items:[{id,name,avatar}]} ».
+// Search among known contacts and groups: « search{items:[{id,name,avatar}]} ».
 func (p *Pont) search(q string) {
 	type item struct {
 		ID     string `json:"id"`
@@ -1382,7 +1382,7 @@ func (p *Pont) search(q string) {
 		}
 		items = append(items, it)
 	}
-	// Les groupes et fils connus.
+	// Known groups and threads.
 	for id, c := range p.convs {
 		if c.Hidden {
 			continue
@@ -1392,7 +1392,7 @@ func (p *Pont) search(q string) {
 			add(id, co.Name)
 		}
 	}
-	// Le carnet (et les noms publics) : les personnes seulement.
+	// The address book (and public names): people only.
 	for jid, name := range p.names {
 		if !strings.HasSuffix(jid, "@"+types.DefaultUserServer) && !strings.HasSuffix(jid, "@"+types.HiddenUserServer) {
 			continue
@@ -1410,7 +1410,7 @@ func (p *Pont) search(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// Minuscules sans accents (pour la recherche).
+// Lowercase without accents (for search).
 func fold(s string) string {
 	s = strings.ToLower(s)
 	r := strings.NewReplacer("à", "a", "â", "a", "ä", "a", "á", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e",
@@ -1418,7 +1418,7 @@ func fold(s string) string {
 	return r.Replace(s)
 }
 
-// Oublie le compte : cache et état.
+// Forgets the account: cache and state.
 func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}
@@ -1440,8 +1440,8 @@ func (p *Pont) unpair() {
 		err := cli.Logout(ctx)
 		annule()
 		if err != nil {
-			// Hors ligne : on oublie l'appareil ici (il restera listé sur le
-			// téléphone jusqu'à ce qu'on l'y retire).
+			// Offline: forget the device here (it will stay listed on the
+			// phone until it's removed there).
 			log.Warn().Err(err).Msg("dissociation")
 			if derr := cli.Store.Delete(context.WithoutCancel(p.ctx)); derr != nil {
 				log.Warn().Err(derr).Msg("effacement de l'appareil")

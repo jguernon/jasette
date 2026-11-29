@@ -1,8 +1,8 @@
 package main
 
-// La connexion à Instagram (instameow) : connexion avec les cookies,
-// chargement de la boîte de réception, socket « iris », et toutes les
-// commandes de l'interface.
+// The connection to Instagram (instameow): login with the cookies,
+// inbox loading, « iris » socket, and all of the interface's
+// commands.
 
 import (
 	"cmp"
@@ -37,22 +37,22 @@ type Pont struct {
 
 	mu       sync.Mutex
 	sess     *Session
-	live     *instameow.Client // le client dont on écoute les événements
-	cli      *instameow.Client // le client prêt pour les commandes
+	live     *instameow.Client // the client whose events we listen to
+	cli      *instameow.Client // the client ready for commands
 	me       int64
 	myAvatar string
 
 	convs      map[string]*convState
 	contacts   map[int64]*contact
-	byIGID     map[string]string // id court du fil -> fil
-	byThreadID map[string]string // id long du fil -> fil
-	byUserIGID map[string]int64  // id Instagram d'une personne -> FBID
+	byIGID     map[string]string // short thread id -> thread
+	byThreadID map[string]string // long thread id -> thread
+	byUserIGID map[string]int64  // a person's Instagram id -> FBID
 
-	pending  map[string]string // otid -> tmp_id de l'interface
-	loaded   map[string]int64  // fil -> plus vieux message montré à l'interface
+	pending  map[string]string // otid -> the interface's tmp_id
+	loaded   map[string]int64  // thread -> oldest message shown to the interface
 	fetching map[string]bool
 
-	auteurs     map[int64]bool // photos d'auteurs déjà demandées (auteurs.go)
+	auteurs     map[int64]bool // author photos already requested (auteurs.go)
 	fileAuteurs chan int64
 
 	listDirty     bool
@@ -61,25 +61,25 @@ type Pont struct {
 	ready         bool
 	connecting    bool
 	loggingIn     bool
-	gotMailbox    bool // la boîte a été chargée pour cette connexion
+	gotMailbox    bool // the inbox has been loaded for this connection
 	backfilling   bool
 	lastFull      time.Time
 	connCancel    context.CancelFunc
 
-	// La présence des contacts (presence.go).
+	// Contacts' presence (presence.go).
 	presenceOn bool
 	presence   map[string]presenceState
 	flux       *fluxPresence
 
-	// « Quoi de neuf ? » (notes.go) : ma note, et les notes des contacts.
+	// « Quoi de neuf ? » (notes.go): my note, and contacts' notes.
 	notes         *notesPont
 	notesOn       bool
 	notesLues     time.Time
 	notesNow      chan struct{}
 	notesDerniere map[string]any
-	maNoteTray    string // l'id de ma note vue dans le plateau
+	maNoteTray    string // the id of my note seen in the tray
 
-	// Les stories des contacts (stories.go).
+	// Contacts' stories (stories.go).
 	stories storiesEtat
 }
 
@@ -122,9 +122,9 @@ func (p *Pont) client() *instameow.Client {
 	return p.cli
 }
 
-// ---- Démarrage et connexion ----
+// ---- Startup and login ----
 
-// Démarre avec la session gardée, sinon dit à l'interface qu'il faut se connecter.
+// Starts with the kept session, otherwise tells the interface it must log in.
 func (p *Pont) start() {
 	s := loadSession()
 	if s == nil {
@@ -138,7 +138,7 @@ func (p *Pont) start() {
 	p.connect(s, nil)
 }
 
-// Connexion avec les cookies de la fenêtre de connexion.
+// Login with the cookies from the login window.
 func (p *Pont) login(cmd Cmd) {
 	p.mu.Lock()
 	if p.loggingIn {
@@ -197,14 +197,14 @@ func (p *Pont) login(cmd Cmd) {
 	if ds := c.Get(cookies.IGCookieDSUserID); viewer.ID != "" && ds != "" && viewer.ID != ds {
 		log.Warn().Msg("connexion : le compte de la page ne correspond pas au cookie ds_user_id")
 	}
-	// Un autre compte qu'avant : on repart d'un cache vide.
+	// A different account than before: we start again from an empty cache.
 	old := loadSessionAny()
 	if old == nil || old.UserID != own {
 		p.forgetAccount()
 	}
 	s := &Session{Cookies: c, UserID: own, IGID: viewer.ID, Name: viewer.GetName(), Username: viewer.GetUsername()}
 	saveSession(s)
-	// L'état d'instameow, tout frais (la page vient d'être chargée).
+	// instameow's state, brand new (the page was just loaded).
 	if st, err := cli.DumpState(); err == nil && st != nil {
 		p.saveKVRaw("state", st)
 	}
@@ -237,7 +237,7 @@ func (p *Pont) newClient(c *cookies.Cookies) *instameow.Client {
 	return cli
 }
 
-// Les erreurs d'Instagram, en français.
+// Instagram's errors, in French.
 func explain(err error) error {
 	switch {
 	case errors.Is(err, httpclient.ErrTokenInvalidated), errors.Is(err, httpclient.ErrUserIDIsZero),
@@ -263,7 +263,7 @@ func explain(err error) error {
 	return fmt.Errorf("Instagram : %w", err)
 }
 
-// Les erreurs qui demandent une action de l'utilisateur (on arrête de réessayer).
+// Errors that require user action (we stop retrying).
 func isAuthError(err error) bool {
 	return errors.Is(err, httpclient.ErrTokenInvalidated) || errors.Is(err, httpclient.ErrUserIDIsZero) ||
 		errors.Is(err, httpclient.ErrCheckpointRequired) || errors.Is(err, httpclient.ErrChallengeRequired) ||
@@ -271,14 +271,14 @@ func isAuthError(err error) bool {
 		errors.Is(err, types.ErrPleaseLogIn) || errors.Is(err, types.ErrContentUnavailable)
 }
 
-// Seule l'invalidation de la session rend les cookies inutiles (comme igconnector) :
-// après une vérification sur instagram.com, les mêmes cookies remarchent.
+// Only session invalidation makes the cookies useless (like igconnector):
+// after a check on instagram.com, the same cookies work again.
 func isLoggedOut(err error) bool {
 	return errors.Is(err, httpclient.ErrTokenInvalidated) || errors.Is(err, httpclient.ErrUserIDIsZero) ||
 		errors.Is(err, types.ErrPleaseLogIn)
 }
 
-// Charge la boîte de réception (ou reprend l'état gardé), puis ouvre le socket.
+// Loads the inbox (or resumes the kept state), then opens the socket.
 func (p *Pont) connect(s *Session, pre *loaded) {
 	p.mu.Lock()
 	if p.connecting {
@@ -307,9 +307,9 @@ func (p *Pont) connect(s *Session, pre *loaded) {
 		cli, viewer, mailbox = pre.cli, pre.viewer, pre.mailbox
 	} else {
 		cli = p.newClient(s.Cookies)
-		// Reprise rapide (comme igconnector) : l'état de la page gardé (moins de
-		// 24 h) et la position dans le flux de deltas. Le socket rattrape alors
-		// tout ce qui s'est passé depuis, sans recharger la page.
+		// Fast resume (like igconnector): the kept page state (less than
+		// 24 h old) and the position in the delta stream. The socket then catches up
+		// on everything that happened since, without reloading the page.
 		fast := false
 		if st := p.loadKV("state"); st != nil {
 			if err := cli.LoadState(st); err != nil {
@@ -392,7 +392,7 @@ func (p *Pont) connect(s *Session, pre *loaded) {
 	go p.periodicSave(ctx)
 }
 
-// Les cookies ne marchent plus : on garde le reste (cache).
+// The cookies no longer work: we keep the rest (cache).
 func (p *Pont) dropCookies() {
 	p.mu.Lock()
 	s := p.sess
@@ -405,7 +405,7 @@ func (p *Pont) dropCookies() {
 	p.delKV("state")
 }
 
-// Les cookies changent avec les réponses d'Instagram : on les garde de temps en temps.
+// Cookies change with Instagram's replies: we save them every now and then.
 func (p *Pont) periodicSave(ctx context.Context) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
@@ -441,7 +441,7 @@ func (p *Pont) disconnect() {
 	}
 }
 
-// Recharge tout (page + boîte + socket), au plus une fois par deux minutes.
+// Reloads everything (page + inbox + socket), at most once every two minutes.
 func (p *Pont) fullReconnect(force bool) {
 	p.mu.Lock()
 	s := p.sess
@@ -456,8 +456,8 @@ func (p *Pont) fullReconnect(force bool) {
 	p.connect(s, nil)
 }
 
-// Les événements d'instameow. Une erreur rendue sur un delta fait reconnecter
-// le socket et rejouer le delta : on ne la rend que si le pont s'arrête.
+// instameow events. Returning an error on a delta makes the socket reconnect
+// and replay the delta: we only return one when the bridge is stopping.
 func (p *Pont) onIGEvent(ctx context.Context, cli *instameow.Client, raw slidetypes.ClientEvent) error {
 	p.mu.Lock()
 	current := p.live == cli
@@ -494,7 +494,7 @@ func (p *Pont) onIGEvent(ctx context.Context, cli *instameow.Client, raw slidety
 		log.Warn().Err(evt.Error).Int("échecs", evt.FailureCount).Msg("socket Instagram coupé")
 		emitState("reconnecting")
 		if evt.FailureCount > 5 && errors.Is(evt.Error, instameow.ErrMainStreamClosed) {
-			// Le socket n'arrive plus à s'abonner : on recharge tout un peu plus tard.
+			// The socket can no longer subscribe: reload everything a bit later.
 			go func() {
 				select {
 				case <-time.After(time.Minute):
@@ -534,7 +534,7 @@ func (p *Pont) onIGEvent(ctx context.Context, cli *instameow.Client, raw slidety
 	return nil
 }
 
-// ---- Les fils ----
+// ---- Threads ----
 
 func (p *Pont) conv(id string) *convState {
 	p.mu.Lock()
@@ -542,7 +542,7 @@ func (p *Pont) conv(id string) *convState {
 	return p.convs[id]
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) getOrMakeConv(key int64) *convState {
 	id := idStr(key)
 	c := p.convs[id]
@@ -553,7 +553,7 @@ func (p *Pont) getOrMakeConv(key int64) *convState {
 	return c
 }
 
-// À appeler avec p.mu : une personne vue dans un fil ou un message.
+// Call with p.mu held: a person seen in a thread or a message.
 func (p *Pont) upsertUser(u *slidetypes.User) int64 {
 	if u == nil || u.InteropMessagingUserFBID == 0 {
 		return 0
@@ -589,8 +589,8 @@ func folderOf(t *slidetypes.ThreadInfo) string {
 	return folderName(cmp.Or(t.SystemFolder, t.Folder))
 }
 
-// Les dossiers d'Instagram, dans les mots du pont Messenger : « inbox » pour
-// la boîte principale, le reste va dans les archives de l'interface.
+// Instagram folders, in the Messenger bridge's words: "inbox" for the
+// main box; the rest goes to the interface's archives.
 func folderName(f string) string {
 	switch strings.ToUpper(f) {
 	case "PENDING":
@@ -604,9 +604,9 @@ func folderName(f string) string {
 	}
 }
 
-// Range un fil (boîte de réception, page d'un fil, delta). Avec withMsgs, les
-// messages livrés avec le fil vont aussi dans le cache (fil complet) ; sinon
-// seul le plus récent sert d'aperçu (la boîte ne livre que des messages abrégés).
+// Stores a thread (inbox, thread page, delta). With withMsgs, the messages
+// delivered with the thread also go into the cache (full thread); otherwise
+// only the newest serves as preview (the inbox only delivers abridged messages).
 func (p *Pont) upsertThread(t *slidetypes.ThreadInfo, withMsgs bool) string {
 	if t == nil {
 		return ""
@@ -630,8 +630,8 @@ func (p *Pont) upsertThread(t *slidetypes.ThreadInfo, withMsgs bool) string {
 		}
 		e.Int64("fil", key).Strs("types", types).Int("accusés", len(t.SlideReadReceipts)).
 			Bool("non_lu", t.MarkedAsUnread).Str("dossier", t.SystemFolder+"/"+t.Folder).
-			// Pour reconnaître un jour les canaux de diffusion (§5.13) : instameow
-			// ne connaît que les sous-types direct, entreprise, IA et groupe.
+			// To recognize broadcast channels some day (§5.13): instameow
+			// only knows the direct, business, AI and group subtypes.
 			Str("sous_type", string(t.ThreadSubtype)).Bool("diffusion", t.CreatorBroadcastThreadData != nil).
 			Strs("champs_inconnus", extra).Msg("fil reçu")
 	}
@@ -691,7 +691,7 @@ func (p *Pont) upsertThread(t *slidetypes.ThreadInfo, withMsgs bool) string {
 			if withMsgs {
 				p.storeRow(r)
 			} else if !apercu {
-				// Du plus récent au plus vieux : le premier sert d'aperçu.
+				// Newest to oldest: the first serves as preview.
 				p.noteLast(id, r)
 				apercu = true
 			}
@@ -720,7 +720,7 @@ func (p *Pont) processMailbox(mb *slidetypes.Mailbox) {
 	p.markDirty()
 }
 
-// Les fils plus anciens que la première page de la boîte de réception.
+// Threads older than the first page of the inbox.
 func (p *Pont) threadBackfill(cli *instameow.Client) {
 	p.mu.Lock()
 	if p.backfilling {
@@ -736,8 +736,8 @@ func (p *Pont) threadBackfill(cli *instameow.Client) {
 		p.backfilling = false
 		p.mu.Unlock()
 	}()
-	// Reprise rapide : la première page n'a pas été rechargée, on la redemande
-	// pour rafraîchir noms, avatars et aperçus (sans toucher au flux de deltas).
+	// Quick resume: the first page wasn't reloaded, so we request it again
+	// to refresh names, avatars and previews (without touching the delta stream).
 	if !got {
 		ctx, annule := context.WithTimeout(p.ctx, 45*time.Second)
 		resp, err := cli.GetMailbox(ctx)
@@ -792,7 +792,7 @@ func (p *Pont) threadBackfill(cli *instameow.Client) {
 	p.emitList()
 }
 
-// L'identifiant court du fil (et le long) : demandés à Instagram s'il le faut.
+// The thread's short id (and the long one): asked from Instagram if needed.
 func (p *Pont) ensureIGID(ctx context.Context, cli *instameow.Client, conv string, c *convState) (string, string, error) {
 	p.mu.Lock()
 	igid, long := c.IGID, c.IGThreadID
@@ -821,7 +821,7 @@ func (p *Pont) contactName(id int64) string {
 
 var hiddenFolders = map[string]bool{"hidden": true, "spam": true}
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) convOut(id string, c *convState) Conversation {
 	name := c.Name
 	var members []string
@@ -876,7 +876,7 @@ func (p *Pont) markDirty() {
 	p.mu.Unlock()
 }
 
-// Renvoie la liste à l'interface quand elle a changé (au plus toutes les 2 s).
+// Sends the list back to the interface when it changed (at most every 2 s).
 func (p *Pont) listLoop() {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
@@ -949,7 +949,7 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
 func (p *Pont) messages(cmd Cmd) {
 	count := int(cmd.Count)
@@ -963,8 +963,8 @@ func (p *Pont) messages(cmd Cmd) {
 		emit("messages", map[string]any{"conv": conv, "items": []Message{}, "older": cmd.Before != "", "more": false})
 		return
 	}
-	// Première ouverture du fil depuis le démarrage : la page la plus récente,
-	// pour combler ce qui a pu arriver pendant que Jasette était fermée.
+	// First time the thread is opened since startup: the most recent page,
+	// to fill in whatever arrived while Jasette was closed.
 	p.mu.Lock()
 	_, dejaVu := p.loaded[conv]
 	p.mu.Unlock()
@@ -1003,7 +1003,7 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": conv, "items": items, "older": cmd.Before != "", "more": more})
 }
 
-// À appeler avec p.mu : le format de l'interface, avec les noms à jour.
+// Call with p.mu held: the interface format, with up-to-date names.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
 	if r.SenderID != 0 && !m.FromMe {
@@ -1021,7 +1021,7 @@ func (p *Pont) msgOut(r *msgRow) Message {
 	return m
 }
 
-// La page la plus récente d'un fil (avec les infos du fil).
+// The most recent page of a thread (with the thread's info).
 func (p *Pont) fetchLatest(conv string, c *convState) error {
 	cli := p.client()
 	if cli == nil {
@@ -1032,7 +1032,7 @@ func (p *Pont) fetchLatest(conv string, c *convState) error {
 	igid, _, err := p.ensureIGID(ctx, cli, conv, c)
 	if igid == "" {
 		if errors.Is(err, instameow.ErrThreadNotFound) {
-			// Nouvelle conversation pas encore créée chez Instagram : rien à charger.
+			// New conversation not yet created on Instagram: nothing to load.
 			return nil
 		}
 		return err
@@ -1045,7 +1045,7 @@ func (p *Pont) fetchLatest(conv string, c *convState) error {
 	return nil
 }
 
-// Demande des messages plus anciens que « beforeID » à Instagram. Vrai s'il en reste encore.
+// Asks Instagram for messages older than "beforeID". True if more remain.
 func (p *Pont) fetchOlder(conv string, c *convState, beforeID string, count int) bool {
 	cli := p.client()
 	if cli == nil {
@@ -1072,7 +1072,7 @@ func (p *Pont) fetchOlder(conv string, c *convState, beforeID string, count int)
 		}
 		return false
 	}
-	// Un message local (envoi pas encore confirmé) ne sert pas de repère.
+	// A local message (send not yet confirmed) is not used as a marker.
 	if strings.HasPrefix(beforeID, "tmp_") || strings.HasPrefix(beforeID, "local:") {
 		beforeID = ""
 		for _, r := range p.queryMsgs(conv, 0, "", 200) {
@@ -1140,7 +1140,7 @@ func tmpOr(tmp string, otid int64) string {
 	return "tmp_" + strconv.FormatInt(otid, 10)
 }
 
-// Un message envoyé : on l'annonce tout de suite (l'écho du socket peut tarder).
+// A sent message: announce it right away (the socket echo may be late).
 func (p *Pont) echoSent(conv, id, tmp, text string, ts int64, atts []Attachment) {
 	r := p.getMsg(id)
 	if r == nil {
@@ -1171,7 +1171,7 @@ func (p *Pont) send(cmd Cmd) {
 	p.sendCommon(cmd, text, "", "")
 }
 
-// Envoi commun texte/fichier.
+// Shared text/file sending.
 func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	otid := methods.GenerateEpochID()
 	tmp := tmpOr(cmd.TmpID, otid)
@@ -1234,7 +1234,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		if text == "" {
 			return
 		}
-		// La légende part en message séparé (Instagram n'a pas de légende).
+		// The caption goes as a separate message (Instagram has no captions).
 		otid = methods.GenerateEpochID()
 		tmp = "tmp_" + strconv.FormatInt(otid, 10)
 	}
@@ -1248,7 +1248,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	if igid != "" {
 		req.IGThreadIGID = &igid
 	} else {
-		// Pas encore de fil : Instagram le crée au premier message (comme igconnector).
+		// No thread yet: Instagram creates it on the first message (like igconnector).
 		req.RecipientIGIDs = []string{idStr(c.Key)}
 	}
 	p.mu.Lock()
@@ -1268,7 +1268,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": true})
 	p.echoSent(cmd.Conv, msgID, tmp, text, cmp.Or(sent.TimestampMS.UnixMilli(), time.Now().UnixMilli()), nil)
 	if igid == "" {
-		// Le fil existe maintenant : ses identifiants viendront au prochain besoin.
+		// The thread exists now: its ids will be fetched the next time they're needed.
 		go func() {
 			ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 			defer annule()
@@ -1318,7 +1318,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// Nouvelle conversation : un identifiant (chiffres) d'une personne, sinon une recherche.
+// New conversation: a person's id (digits), otherwise a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmd.Number)
 	if q == "" {
@@ -1352,7 +1352,7 @@ func (p *Pont) newChat(cmd Cmd) {
 			conv = got
 		}
 	case errors.Is(err, instameow.ErrThreadNotFound):
-		// Jamais écrit à cette personne : le fil sera créé au premier message.
+		// Never wrote to this person: the thread will be created on the first message.
 		if u, err := cli.GetUserForNewDM(ctx, id); err == nil && u.Data != nil {
 			u.Data.InteropMessagingUserFBID = cmp.Or(u.Data.InteropMessagingUserFBID, id)
 			p.mu.Lock()
@@ -1381,7 +1381,7 @@ func (p *Pont) newChat(cmd Cmd) {
 	go p.avatars([]string{conv})
 }
 
-// Recherche de personnes : « search{items:[{id,name,avatar}]} ».
+// People search: "search{items:[{id,name,avatar}]}".
 func (p *Pont) search(q string) {
 	cli := p.client()
 	if cli == nil || q == "" {
@@ -1426,7 +1426,7 @@ func (p *Pont) search(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// Oublie le compte : cache et état.
+// Forgets the account: cache and state.
 func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}

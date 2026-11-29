@@ -34,10 +34,10 @@ func lirePers(t *testing.T, c *Client) tramePersonnes {
 func TestNettoyerPersonnes(t *testing.T) {
 	l := nettoyerPersonnes([]Personne{
 		{ID: "p1", Convs: []string{"123", "m:9", "123", ""}, Principal: "m:9"},
-		{ID: "p1", Convs: []string{"w:1", "s:2"}},                 // id en double
-		{ID: "p2", Convs: []string{"m:9", "i:4"}},                 // m:9 déjà à p1 : reste une seule conv
-		{ID: "", Convs: []string{"a", "b"}},                       // sans id
-		{ID: "p3", Convs: []string{"w:1", "t:5"}, Principal: "x"}, // principal étranger
+		{ID: "p1", Convs: []string{"w:1", "s:2"}},                 // duplicate id
+		{ID: "p2", Convs: []string{"m:9", "i:4"}},                 // m:9 already in p1: a single conv remains
+		{ID: "", Convs: []string{"a", "b"}},                       // no id
+		{ID: "p3", Convs: []string{"w:1", "t:5"}, Principal: "x"}, // foreign principal
 	})
 	if len(l) != 2 || l[0].ID != "p1" || len(l[0].Convs) != 2 || l[0].Principal != "m:9" {
 		t.Fatalf("p1 : %+v", l)
@@ -54,7 +54,7 @@ func TestNettoyerPersonnes(t *testing.T) {
 func TestPersonnes(t *testing.T) {
 	s, c := serveurEssai(t)
 
-	// Un premier lien : gardé, diffusé, toujours des listes.
+	// A first link: saved, broadcast, always lists.
 	s.recevoirMarques(c, json.RawMessage(`{"head":["a"],"personnes":[{"id":"p1","convs":["123","m:9"],"principal":"123"}],"personnes_refus":[["i:4","123"]],"version":0}`))
 	tr := lirePers(t, c)
 	if tr.Marques.Version != 1 || len(tr.Marques.Personnes) != 1 || tr.Marques.Personnes[0].Principal != "123" ||
@@ -62,22 +62,22 @@ func TestPersonnes(t *testing.T) {
 		t.Fatalf("premier lien : %+v", tr.Marques)
 	}
 
-	// Un ancien client (sans `personnes`) ne les efface pas.
+	// An old client (without `personnes`) does not erase them.
 	s.recevoirMarques(c, json.RawMessage(`{"head":["a","b"],"version":1}`))
 	tr = lirePers(t, c)
 	if tr.Marques.Version != 2 || len(tr.Marques.Personnes) != 1 || len(tr.Marques.Refus) != 1 {
 		t.Fatalf("ancien client : %+v", tr.Marques)
 	}
 
-	// Un élément mal formé est sauté, pas toute la trame.
+	// A malformed element is skipped, not the whole frame.
 	s.recevoirMarques(c, json.RawMessage(`{"personnes":[{"id":"p1","convs":["123","m:9","w:15145551234@s.whatsapp.net"]},{"id":5},"x"],"version":2}`))
 	tr = lirePers(t, c)
 	if tr.Marques.Version != 3 || len(tr.Marques.Personnes) != 1 || len(tr.Marques.Personnes[0].Convs) != 3 {
 		t.Fatalf("indulgence : %+v", tr.Marques)
 	}
 
-	// Client en retard : ses personnes gagnent pour leurs ids ; celles du
-	// serveur restent, sans les conversations qu'il relie déjà ailleurs.
+	// Lagging client: its people win for their ids; the server's
+	// remain, without the conversations it already links elsewhere.
 	s.recevoirMarques(c, json.RawMessage(`{"personnes":[{"id":"p2","convs":["m:9","i:4"]}],"personnes_refus":[["s:1","t:2"]],"version":1}`))
 	tr = lirePers(t, c)
 	if tr.Marques.Version != 4 || len(tr.Marques.Personnes) != 2 {
@@ -91,27 +91,27 @@ func TestPersonnes(t *testing.T) {
 		t.Fatalf("union des refus : %+v", tr.Marques.Refus)
 	}
 
-	// Client en retard qui viderait les personnes : refusé.
+	// Lagging client that would empty the people: refused.
 	s.recevoirMarques(c, json.RawMessage(`{"personnes":[],"version":2}`))
 	tr = lirePers(t, c)
 	if tr.Marques.RefusMsg == "" || tr.Marques.Version != 4 || len(tr.Marques.Personnes) != 2 {
 		t.Fatalf("garde-fou personnes : %+v", tr.Marques)
 	}
-	// De même pour les refus.
+	// Same for refusals.
 	s.recevoirMarques(c, json.RawMessage(`{"personnes_refus":[],"version":2}`))
 	tr = lirePers(t, c)
 	if tr.Marques.RefusMsg == "" || len(tr.Marques.Refus) != 2 {
 		t.Fatalf("garde-fou refus : %+v", tr.Marques)
 	}
 
-	// Client à jour : il délie tout (liste vide exprès).
+	// Up-to-date client: it unlinks everything (empty list on purpose).
 	s.recevoirMarques(c, json.RawMessage(`{"personnes":[],"personnes_refus":[],"version":4}`))
 	tr = lirePers(t, c)
 	if tr.Marques.Version != 5 || len(tr.Marques.Personnes) != 0 || len(tr.Marques.Refus) != 0 || tr.Marques.Personnes == nil {
 		t.Fatalf("vidées : %+v", tr.Marques)
 	}
 
-	// Gardées sur disque.
+	// Saved on disk.
 	s.recevoirMarques(c, json.RawMessage(`{"personnes":[{"id":"p9","convs":["a","b"]}],"version":5}`))
 	_ = lirePers(t, c)
 	m := chargerMarques()
@@ -119,7 +119,7 @@ func TestPersonnes(t *testing.T) {
 		t.Fatalf("disque : %+v", m)
 	}
 
-	// Un message reçu qui désarchive ne perd pas les personnes.
+	// A received message that unarchives does not lose the people.
 	s.recevoirMarques(c, json.RawMessage(`{"archives":["m:77"],"version":6}`))
 	_ = lirePers(t, c)
 	s.marques.ArchivesDepuis["m:77"] = 1

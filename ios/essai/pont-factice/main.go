@@ -1,14 +1,14 @@
-// Jasette — un pont factice, pour essayer les clients (l'app iOS) contre un
-// jasette-serveur local SANS aucun compte réel. Il parle comme les vrais ponts
-// (une ligne JSON par commande et par événement) et invente quelques
-// conversations, messages, avatars et une photo.
+// Jasette — a fake bridge, to test the clients (the iOS app) against a
+// local jasette-serveur WITHOUT any real account. It talks like the real bridges
+// (one JSON line per command and per event) and makes up a few
+// conversations, messages, avatars and a photo.
 //
 //	JASETTE_PONT=…/pont-factice JASETTE_META=…/pont-factice \
 //	JASETTE_DATA=…/donnees jasette-serveur --port 47900 --ecoute 127.0.0.1 \
 //	    --services google,messenger,instagram
 //
-// Service : JASETTE_META_SERVICE (messenger, instagram), sinon google.
-// Rien ne sort de la machine : « send » répond lui-même, comme un écho.
+// Service: JASETTE_META_SERVICE (messenger, instagram), otherwise google.
+// Nothing leaves the machine: « send » answers itself, like an echo.
 package main
 
 import (
@@ -172,7 +172,7 @@ func traiter(c cmd) {
 	}
 }
 
-// inventer : quelques conversations par service, toutes fictives.
+// inventer: a few conversations per service, all fictional.
 func inventer() {
 	t := maintenant()
 	min := int64(60_000)
@@ -222,7 +222,7 @@ func inventer() {
 	}
 }
 
-// avatar : un disque dégradé, gardé sous <médias>/avatars/.
+// avatar: a gradient disc, kept under <media>/avatars/.
 func avatar(id string, i int) string {
 	p := filepath.Join(medias, "avatars", fmt.Sprintf("%s-%s.png", service, id))
 	if _, err := os.Stat(p); err == nil {
@@ -250,7 +250,7 @@ func avatar(id string, i int) string {
 	return p
 }
 
-// photo : un paysage de synthèse (ciel, soleil, collines), 800 × 600.
+// photo: a synthetic landscape (sky, sun, hills), 800 × 600.
 func photo(p string) error {
 	if _, err := os.Stat(p); err == nil {
 		return nil

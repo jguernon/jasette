@@ -3,47 +3,47 @@ package ca.jasette.android
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Une rangée de `Telephony.Sms`, telle que lue par [PontSms]. */
+/** A `Telephony.Sms` row, as read by [PontSms]. */
 data class LigneSms(
     val id: Long,
     val thread: Long,
     val adresse: String,
     val corps: String,
-    /** En millisecondes. */
+    /** In milliseconds. */
     val date: Long,
-    /** `Telephony.Sms.TYPE` : 1 reçu, 2 envoyé, 3 brouillon, 4 boîte d'envoi, 5 échec, 6 en file. */
+    /** `Telephony.Sms.TYPE`: 1 received, 2 sent, 3 draft, 4 outbox, 5 failed, 6 queued. */
     val type: Int,
-    /** `Telephony.Sms.STATUS` : -1 aucun, 0 distribué, 32 en attente, 64 échec. */
+    /** `Telephony.Sms.STATUS`: -1 none, 0 delivered, 32 pending, 64 failed. */
     val statut: Int,
 )
 
-/** Une pièce d'un MMS (`content://mms/<id>/part`), hors texte et SMIL. */
+/** An MMS part (`content://mms/<id>/part`), excluding text and SMIL. */
 data class PieceMms(val id: Long, val mime: String, val nom: String)
 
-/** Une rangée de `Telephony.Mms`, avec son texte et ses pièces. */
+/** A `Telephony.Mms` row, with its text and parts. */
 data class LigneMms(
     val id: Long,
     val thread: Long,
-    /** En secondes (c'est ainsi que les MMS sont datés). */
+    /** In seconds (that's how MMS are dated). */
     val dateSec: Long,
-    /** `Telephony.Mms.MESSAGE_BOX` : 1 reçu, 2 envoyé, 3 brouillon, 4 boîte d'envoi, 5 échec. */
+    /** `Telephony.Mms.MESSAGE_BOX`: 1 received, 2 sent, 3 draft, 4 outbox, 5 failed. */
     val boite: Int,
-    /** L'adresse de l'expéditeur (reçus seulement). */
+    /** The sender's address (received only). */
     val de: String,
     val texte: String,
     val pieces: List<PieceMms>,
 )
 
 /**
- * La conversion des SMS et MMS du téléphone vers le protocole des ponts
- * (serveur/PROTOCOLE.md, mêmes champs que `Conv` et `Msg`). Rien d'Android
- * ici : testé sur la JVM (SmsJsonTest).
+ * Conversion of the phone's SMS and MMS to the bridges' protocol
+ * (serveur/PROTOCOLE.md, same fields as `Conv` and `Msg`). Nothing Android
+ * here: tested on the JVM (SmsJsonTest).
  *
- * Les ids : « sms-<thread_id> » pour une conversation, « sms.<_id> » et
- * « mms.<_id> » pour un message, « mmspart-<_id> » pour une pièce, et
- * « smsloc-<tmp_id> » pour un envoi qu'Android n'a pas écrit dans le
- * fournisseur SMS (voir [PontSms]). Aucun ne porte un préfixe de service
- * (« m: », « s: »…) : `Service.de` les range donc avec Google Messages.
+ * The ids: "sms-<thread_id>" for a conversation, "sms.<_id>" and
+ * "mms.<_id>" for a message, "mmspart-<_id>" for a part, and
+ * "smsloc-<tmp_id>" for a send that Android didn't write to the
+ * SMS provider (see [PontSms]). None carries a service prefix
+ * ("m:", "s:"…): `Service.de` therefore files them with Google Messages.
  */
 object SmsJson {
     const val PREFIXE_CONV = "sms-"
@@ -52,21 +52,21 @@ object SmsJson {
 
     fun idConv(thread: Long) = "$PREFIXE_CONV$thread"
 
-    /** Le thread_id d'une conversation SMS, ou null. */
+    /** The thread_id of an SMS conversation, or null. */
     fun threadDe(conv: String): Long? = if (conv.startsWith(PREFIXE_CONV)) conv.removePrefix(PREFIXE_CONV).toLongOrNull() else null
 
     fun idSms(id: Long) = "sms.$id"
     fun idMms(id: Long) = "mms.$id"
     fun idPiece(id: Long) = "$PREFIXE_PIECE$id"
 
-    /** Le _id d'une pièce MMS, ou null. */
+    /** The _id of an MMS part, or null. */
     fun pieceDe(mediaId: String): Long? =
         if (mediaId.startsWith(PREFIXE_PIECE)) mediaId.removePrefix(PREFIXE_PIECE).toLongOrNull() else null
 
-    /** Un SMS envoyé (ou en cours d'envoi) par moi ? */
+    /** An SMS sent (or being sent) by me? */
     fun smsDeMoi(type: Int) = type != 1
 
-    /** Le statut du protocole d'un SMS, ou null pour un brouillon (jamais montré). */
+    /** The protocol status of an SMS, or null for a draft (never shown). */
     fun statutSms(type: Int, statut: Int): String? = when (type) {
         1 -> "INCOMING_COMPLETE"
         2 -> if (statut == 0) "OUTGOING_DELIVERED" else if (statut >= 64) "OUTGOING_FAILED" else "OUTGOING_COMPLETE"
@@ -85,11 +85,11 @@ object SmsJson {
         else -> null
     }
 
-    /** Ce qui change l'affichage d'un message déjà vu (pour l'observateur). */
+    /** What changes the display of an already seen message (for the observer). */
     fun signatureSms(l: LigneSms) = "${l.type}/${l.statut}"
     fun signatureMms(l: LigneMms) = "${l.boite}"
 
-    /** Un SMS en `Msg` du protocole ; [nom] : le nom de l'expéditeur (reçus), sinon son numéro. */
+    /** An SMS as a protocol `Msg`; [nom]: the sender's name (received), otherwise their number. */
     fun msgSms(l: LigneSms, nom: String?): JSONObject? {
         val statut = statutSms(l.type, l.statut) ?: return null
         val moi = smsDeMoi(l.type)
@@ -98,7 +98,7 @@ object SmsJson {
             .put("time", l.date).put("status", statut).put("kind", "")
     }
 
-    /** Un MMS en `Msg` : son texte, et ses pièces (images, vidéos, sons…) en `attachments`. */
+    /** An MMS as a `Msg`: its text, and its parts (images, videos, sounds…) in `attachments`. */
     fun msgMms(l: LigneMms, nom: String?): JSONObject? {
         val statut = statutMms(l.boite) ?: return null
         val moi = mmsDeMoi(l.boite)
@@ -119,7 +119,7 @@ object SmsJson {
         return o
     }
 
-    /** L'aperçu d'un MMS pour la liste (le texte, sinon la nature de sa première pièce). */
+    /** An MMS preview for the list (the text, otherwise the nature of its first part). */
     fun apercuMms(l: LigneMms): String = when {
         l.texte.isNotEmpty() -> l.texte
         l.pieces.any { it.mime.startsWith("image/") } -> "📷 Photo"
@@ -129,9 +129,9 @@ object SmsJson {
     }
 
     /**
-     * Une conversation (un fil SMS/MMS) en `Conv` du protocole. [adresses] et
-     * [noms] vont ensemble (le nom d'un contact, sinon le numéro). Un groupe
-     * est en lecture seule : l'envoi en groupe (MMS) n'est pas fait.
+     * A conversation (an SMS/MMS thread) as a protocol `Conv`. [adresses] and
+     * [noms] go together (a contact's name, otherwise the number). A group
+     * is read-only: group sending (MMS) is not done.
      */
     fun conv(
         thread: Long,
@@ -151,8 +151,8 @@ object SmsJson {
     }
 
     /**
-     * Un envoi gardé par Jasette (Android ne l'a pas écrit dans le fournisseur
-     * SMS) : un `Msg` de moi, envoyé, avec son tmp_id.
+     * A send kept by Jasette (Android didn't write it to the SMS
+     * provider): a `Msg` from me, sent, with its tmp_id.
      */
     fun msgLocal(tmp: String, thread: Long, texte: String, temps: Long): JSONObject =
         JSONObject().put("id", "$PREFIXE_LOCAL$tmp").put("conv", idConv(thread)).put("text", texte).put("media", "")
@@ -160,8 +160,8 @@ object SmsJson {
             .put("kind", "").put("tmp_id", tmp)
 
     /**
-     * Le même envoi, déjà dans le fournisseur SMS ? (de moi, même texte, à
-     * moins de 2 minutes) : alors la copie de Jasette ne sert plus.
+     * The same send, already in the SMS provider? (from me, same text, within
+     * 2 minutes): then Jasette's copy is no longer needed.
      */
     fun memeEnvoi(local: JSONObject, sms: LigneSms): Boolean =
         smsDeMoi(sms.type) && sms.corps == local.optString("text") &&

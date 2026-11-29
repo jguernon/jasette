@@ -8,7 +8,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// Les avertissements de décodage sont comptés, pas écrits ; le reste passe.
+// Decoding warnings are counted, not written; the rest passes through.
 func TestFiltreBruit(t *testing.T) {
 	var sortie bytes.Buffer
 	f := &filtreBruit{sortie: &sortie, comptes: map[string]int{}}

@@ -13,122 +13,122 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Un emoji rapide fait au plus 32 octets (un graphème, PROTOCOLE.md §5.5). */
+/** A quick emoji is at most 32 bytes (one grapheme, PROTOCOLE.md §5.5). */
 const val EMOJI_RAPIDE_MAX = 32
 
-/** Une valeur de `groupes_auto` ("codes", "promos", "rdv", "argent", "avis", "aucun") : 16 octets au plus. */
+/** A `groupes_auto` value ("codes", "promos", "rdv", "argent", "avis", "aucun"): 16 bytes at most. */
 const val GROUPE_AUTO_MAX = 16
 
 /**
- * Les crans du curseur « Cacher les conversations plus anciennes de la boîte de
- * réception », en jours : tout afficher, 7, 15, 30, 60, 90 jours, 6 mois, 1 an
- * (comme `CACHER_APRES_JOURS` du bureau).
+ * The steps of the « Cacher les conversations plus anciennes de la boîte de
+ * réception » slider (hide older inbox conversations), in days: show all, 7, 15, 30, 60, 90 days, 6 months, 1 year
+ * (like the desktop's `CACHER_APRES_JOURS`).
  */
 val CACHER_APRES_JOURS = intArrayOf(0, 7, 15, 30, 60, 90, 182, 365)
 
-/** Au-delà de dix ans, autant tout afficher (comme le serveur) ; négatif : 0. */
+/** Beyond ten years, might as well show everything (like the server); negative: 0. */
 fun bornerJours(j: Int): Int = if (j < 0 || j > 3650) 0 else j
 
 /**
- * Vrai si une conversation est trop vieille pour la boîte de réception : son
- * dernier message ([tempsMs]) date de plus de [jours] (0 : tout afficher). Une
- * épinglée ou une non lue reste toujours visible ; une heure inconnue (0) aussi.
+ * True if a conversation is too old for the inbox: its
+ * last message ([tempsMs]) is older than [jours] (0: show all). A
+ * pinned or unread one always stays visible; so does an unknown time (0).
  */
 fun tropAncienne(tempsMs: Long, nonLue: Boolean, epinglee: Boolean, jours: Int, maintenantMs: Long): Boolean =
     jours > 0 && !epinglee && !nonLue && tempsMs > 0 && maintenantMs - tempsMs > jours * 86_400_000L
 
 /**
- * Les favoris et les épingles (`etoiles`/`head` et `epingles` des réglages du
- * bureau) : des listes d'ids de conversations, dans leur ordre, gardées dans
- * les SharedPreferences privées de l'app.
+ * Favorites and pins (`etoiles`/`head` and `epingles` in the desktop
+ * settings): lists of conversation ids, in their order, kept in
+ * the app's private SharedPreferences.
  *
- * Comme au bureau, deux listes distinctes : les favoris (la vue de l'étoile
- * du rail) et le « Head » (la grille d'avatars en haut de la boîte de réception).
+ * As on desktop, two separate lists: the favorites (the rail's star
+ * view) and the "Head" (the avatar grid at the top of the inbox).
  *
- * On y garde aussi deux choix d'apparence : deux volets sur grand écran, et
- * l'heure de chaque message.
+ * Two appearance choices are kept here too: two panes on a large screen, and
+ * each message's time.
  *
- * Et les archives de Jasette : les conversations archivées par Jasette elle-même,
- * pour les services qui ne savent pas archiver (Messenger, Instagram, Signal,
- * X ; Google et WhatsApp archivent pour de vrai). Un nouveau message reçu les
- * ramène dans la boîte de réception ([desarchiverSiRecu]), sauf avec
+ * And Jasette's archives: conversations archived by Jasette itself,
+ * for services that can't archive (Messenger, Instagram, Signal,
+ * X; Google and WhatsApp archive for real). A new received message brings
+ * them back to the inbox ([desarchiverSiRecu]), except with
  * [garderArchives].
  *
- * En mode client du serveur Jasette, le serveur est la source : il garde les
- * quatre listes et les partage entre les appareils (serveur/PROTOCOLE.md,
- * §5.5, et `SuiviMarques` dans src/distant.rs, dont ceci est la traduction).
- * La copie locale garde aussi la dernière version reçue (0 : jamais
- * synchronisé avec ce serveur) et « changées ici, pas encore confirmées ».
- * Tout se passe sur le fil principal.
+ * In Jasette server client mode, the server is the source: it keeps the
+ * four lists and shares them between devices (serveur/PROTOCOLE.md,
+ * §5.5, and `SuiviMarques` in src/distant.rs, of which this is the translation).
+ * The local copy also keeps the last version received (0: never
+ * synced with this server) and "changed here, not yet confirmed".
+ * Everything happens on the main thread.
  */
 object Marques {
     private const val PREFS = "marques"
     private var prefs: SharedPreferences? = null
 
-    /** Les favoris, dans l'ordre choisi (réorganisable). */
+    /** Favorites, in the chosen order (reorderable). */
     val favoris: SnapshotStateList<String> = mutableStateListOf()
-    /** Les épinglées en haut de la liste, dans l'ordre d'épinglage. */
+    /** Pinned at the top of the list, in pinning order. */
     val epingles: SnapshotStateList<String> = mutableStateListOf()
-    /** Le Head : la grille en haut de la boîte de réception, dans l'ordre d'ajout. */
+    /** The Head: the grid at the top of the inbox, in order added. */
     val head: SnapshotStateList<String> = mutableStateListOf()
-    /** Les archives de Jasette (ids préfixés), dans l'ordre d'archivage. */
+    /** Jasette's archives (prefixed ids), in archiving order. */
     val archives: SnapshotStateList<String> = mutableStateListOf()
     /**
-     * La Liste privée (ids préfixés) : cachées partout dans l'app normale, montrées
-     * seulement dans la vue Privées ([Prive]). Partagée par le serveur comme les
-     * autres listes (`privees`) ; le code, lui, reste sur l'appareil.
+     * The Private list (prefixed ids): hidden everywhere in the normal app, shown
+     * only in the Private view ([Prive]). Shared by the server like the
+     * other lists (`privees`); the code, however, stays on the device.
      */
     val privees: SnapshotStateList<String> = mutableStateListOf()
     /**
-     * Le « Mood » de chaque conversation (id préfixé → id du mood, voir
-     * [ca.jasette.android.ui.MOODS]) : couleurs des bulles et fond du fil.
-     * Gardé ici d'abord ; partagé par le serveur Jasette s'il y en a un
-     * (champ `moods` des marques, §5.5). Ignoré en EGA.
+     * Each conversation's "Mood" (prefixed id → mood id, see
+     * [ca.jasette.android.ui.MOODS]): bubble colors and thread background.
+     * Kept here first; shared by the Jasette server if there is one
+     * (`moods` field of the marks, §5.5). Ignored in EGA.
      */
     val moods: SnapshotStateMap<String, String> = mutableStateMapOf()
     /**
-     * L'« emoji rapide » de chaque conversation (id préfixé → emoji) : un bouton
-     * rond à droite de la saisie l'envoie d'un appui. Aucun par défaut. Partagé
-     * comme les moods (champ `emojis` des marques, §5.5), en EGA aussi.
+     * Each conversation's "quick emoji" (prefixed id → emoji): a round
+     * button to the right of the input sends it in one tap. None by default. Shared
+     * like the moods (`emojis` field of the marks, §5.5), in EGA too.
      */
     val emojis: SnapshotStateMap<String, String> = mutableStateMapOf()
     /**
-     * Le regroupement automatique corrigé à la main (GroupesAuto.kt) : id
-     * préfixé → "codes", "promos", "rdv", "argent", "avis" ou "aucun". Gagne toujours sur la
-     * détection ; partagé comme les emojis rapides (champ `groupes_auto`, §5.5).
+     * Automatic grouping corrected by hand (GroupesAuto.kt): prefixed
+     * id → "codes", "promos", "rdv", "argent", "avis" or "aucun". Always wins over
+     * detection; shared like the quick emojis (`groupes_auto` field, §5.5).
      */
     val groupesAuto: SnapshotStateMap<String, String> = mutableStateMapOf()
 
     /**
-     * Les stories ouvertes depuis Jasette (`stories_ouvertes`, PROTOCOLE.md
-     * §5.15) : {id de conversation : heure (ms) de la story la plus récente
-     * ouverte}. Le cercle reste caché jusqu'à une story plus récente.
+     * Stories opened from Jasette (`stories_ouvertes`, PROTOCOLE.md
+     * §5.15): {conversation id: time (ms) of the most recent story
+     * opened}. The ring stays hidden until a more recent story.
      */
     val storiesOuvertes: SnapshotStateMap<String, Long> = mutableStateMapOf()
     /**
-     * La sourdine par conversation (Sourdine.kt, marque `sourdine`, §5.5) :
-     * id → échéance (ms), 0 = jusqu'à réactivation. Coupe seulement les
-     * notifications système de la conversation. Une échéance passée ne compte plus.
+     * Per-conversation mute (Sourdine.kt, `sourdine` mark, §5.5):
+     * id → deadline (ms), 0 = until turned back on. Only silences the
+     * conversation's system notifications. A past deadline no longer counts.
      */
     val sourdine: SnapshotStateMap<String, Long> = mutableStateMapOf()
     /**
-     * Les conversations marquées comme spam (Spam.kt, marque `spam`, §5.5) :
-     * id → heure (ms) du marquage. Hors de la boîte, jamais notifiées ; le
-     * dossier Spam est dans Réglages.
+     * Conversations marked as spam (Spam.kt, `spam` mark, §5.5):
+     * id → time (ms) of marking. Out of the inbox, never notified; the
+     * Spam folder is in Settings.
      */
     val spam: SnapshotStateMap<String, Long> = mutableStateMapOf()
     /**
-     * Depuis quand (ms, horloge du téléphone) chaque id est dans [archives], ici :
-     * seul un message reçu après cette heure la désarchive (pas une réaction
-     * ni la mise à jour d'un vieux message). Propre à l'appareil, jamais envoyé.
+     * Since when (ms, phone clock) each id has been in [archives], here:
+     * only a message received after that time unarchives it (not a reaction
+     * nor an update of an old message). Device-specific, never sent.
      */
     private val archivesDepuis = HashMap<String, Long>()
 
     /**
-     * « Garder les conversations archivées hors de la boîte de réception » :
-     * vrai, un message reçu ne désarchive plus ([desarchiverSiRecu]). Faux par
-     * défaut. Une marque comme les listes (`garder_archives`, §5.5) : partagée
-     * par le serveur Jasette s'il y en a un, gardée ici sinon.
+     * « Garder les conversations archivées hors de la boîte de réception » (keep archived out of the inbox):
+     * true, a received message no longer unarchives ([desarchiverSiRecu]). False by
+     * default. A mark like the lists (`garder_archives`, §5.5): shared
+     * by the Jasette server if there is one, kept here otherwise.
      */
     var garderArchives by mutableStateOf(false)
         private set
@@ -140,10 +140,10 @@ object Marques {
     }
 
     /**
-     * « Cacher les conversations plus anciennes de la boîte de réception », en
-     * jours (0 : tout afficher ; crans dans [CACHER_APRES_JOURS]). Seul
-     * l'affichage filtre ([tropAncienne]). Une marque (`cacher_apres_jours`,
-     * §5.5) : partagée par le serveur Jasette s'il y en a un, gardée ici sinon.
+     * « Cacher les conversations plus anciennes de la boîte de réception », in
+     * days (0: show all; steps in [CACHER_APRES_JOURS]). Only the
+     * display filters ([tropAncienne]). A mark (`cacher_apres_jours`,
+     * §5.5): shared by the Jasette server if there is one, kept here otherwise.
      */
     var cacherApresJours by mutableStateOf(0)
         private set
@@ -156,15 +156,15 @@ object Marques {
     }
 
     /**
-     * « Afficher qui est en ligne » : point vert sur les contacts actifs et
-     * « Actif il y a 12 min » (serveur/PROTOCOLE.md §5.10). Vrai par défaut.
-     * Une marque (`presence_en_ligne`, §5.5) : partagée par le serveur Jasette
-     * s'il y en a un, gardée ici sinon. [surPresence] prévient les ponts locaux.
+     * « Afficher qui est en ligne » (show who's online): green dot on active contacts and
+     * « Actif il y a 12 min » (serveur/PROTOCOLE.md §5.10). True by default.
+     * A mark (`presence_en_ligne`, §5.5): shared by the Jasette server
+     * if there is one, kept here otherwise. [surPresence] notifies the local bridges.
      */
     var presenceEnLigne by mutableStateOf(true)
         private set
 
-    /** Appelée à chaque changement de [presenceEnLigne] (ici ou par le serveur). Posée par [Depot]. */
+    /** Called at every change of [presenceEnLigne] (here or by the server). Set by [Depot]. */
     var surPresence: ((Boolean) -> Unit)? = null
 
     fun choisirPresenceEnLigne(oui: Boolean) {
@@ -175,9 +175,9 @@ object Marques {
     }
 
     /**
-     * Le jeu de sons des conversations (Sons.kt) : "bulle" (défaut), "bois",
-     * "verre" ou "aucun". Une marque (`sons_conversation`, §5.5) : partagée
-     * par le serveur Jasette s'il y en a un, gardée ici sinon.
+     * The conversation sound set (Sons.kt): "bulle" (default), "bois",
+     * "verre" or "aucun". A mark (`sons_conversation`, §5.5): shared
+     * by the Jasette server if there is one, kept here otherwise.
      */
     var sonsConversation by mutableStateOf("bulle")
         private set
@@ -190,14 +190,14 @@ object Marques {
     }
 
     /**
-     * « Afficher les notes de mes contacts » (bulles du Head, PROTOCOLE.md §5.12).
-     * Vrai par défaut. Une marque (`notes_contacts`) ; [surNotesContacts]
-     * prévient le pont Instagram local.
+     * « Afficher les notes de mes contacts » (Head bubbles, PROTOCOLE.md §5.12).
+     * True by default. A mark (`notes_contacts`); [surNotesContacts]
+     * notifies the local Instagram bridge.
      */
     var notesContacts by mutableStateOf(true)
         private set
 
-    /** Appelée à chaque changement de [notesContacts] (ici ou par le serveur). Posée par [Depot]. */
+    /** Called at every change of [notesContacts] (here or by the server). Set by [Depot]. */
     var surNotesContacts: ((Boolean) -> Unit)? = null
 
     fun choisirNotesContacts(oui: Boolean) {
@@ -208,14 +208,14 @@ object Marques {
     }
 
     /**
-     * « Afficher les stories Facebook et Instagram » (cercle autour des avatars,
-     * PROTOCOLE.md §5.15). Faux par défaut. Une marque (`stories`) ; [surStories]
-     * prévient les ponts Instagram et Messenger locaux.
+     * « Afficher les stories Facebook et Instagram » (ring around avatars,
+     * PROTOCOLE.md §5.15). False by default. A mark (`stories`); [surStories]
+     * notifies the local Instagram and Messenger bridges.
      */
     var stories by mutableStateOf(false)
         private set
 
-    /** Appelée à chaque changement de [stories] (ici ou par le serveur). Posée par [Depot]. */
+    /** Called at every change of [stories] (here or by the server). Set by [Depot]. */
     var surStories: ((Boolean) -> Unit)? = null
 
     fun choisirStories(oui: Boolean) {
@@ -225,7 +225,7 @@ object Marques {
         surStories?.invoke(oui)
     }
 
-    /** La story de [id], la plus récente à [latest], vient d'être ouverte : son cercle s'efface partout. */
+    /** The story of [id], the most recent at [latest], was just opened: its ring disappears everywhere. */
     fun storyOuverte(id: String, latest: Long) {
         val t = maxOf(latest, 1L)
         if ((storiesOuvertes[id] ?: 0L) >= t) return
@@ -237,8 +237,8 @@ object Marques {
     }
 
     /**
-     * « Partager ce que j'écoute sur Spotify » : le nom de l'appareil qui publie
-     * la musique (`notes_musique`, §5.5), "" = désactivé. Un seul appareil à la fois.
+     * « Partager ce que j'écoute sur Spotify » (share what I listen to): the name of the device that publishes
+     * the music (`notes_musique`, §5.5), "" = off. Only one device at a time.
      */
     var notesMusique by mutableStateOf("")
         private set
@@ -250,7 +250,7 @@ object Marques {
         changement()
     }
 
-    /** Ce que dit la note musicale (`notes_musique_format`) : "artiste" (défaut), "genre" ou "titre". */
+    /** What the music note says (`notes_musique_format`): "artiste" (default), "genre" or "titre". */
     var notesMusiqueFormat by mutableStateOf("artiste")
         private set
 
@@ -261,7 +261,7 @@ object Marques {
         changement()
     }
 
-    /** Les services où « Quoi de neuf ? » publie (`notes_services`) : ["tout"] ou une liste précise. */
+    /** The services where « Quoi de neuf ? » posts (`notes_services`): ["tout"] or a specific list. */
     var notesServices by mutableStateOf(listOf("tout"))
         private set
 
@@ -273,13 +273,13 @@ object Marques {
     }
 
     /**
-     * L'ordre des services choisi dans Réglages → Comptes → « Dans la boîte de
-     * réception » (leurs clés ; vide : l'ordre par défaut), appliqué partout par
-     * `Depot.services` (voir [Service.ordonnes]). Une marque (`ordre_services`,
-     * §5.5) partagée par le serveur Jasette comme l'ordre des favoris, gardée
-     * ici sinon (mode autonome, serveur d'avant la marque). L'ordre choisi avant
-     * le partage (préférences « affichage ») est repris par [charger] et envoyé
-     * une fois au serveur qui n'en a pas ([recu]).
+     * The service order chosen in Settings → Accounts → « Dans la boîte de
+     * réception » (their keys; empty: default order), applied everywhere by
+     * `Depot.services` (see [Service.ordonnes]). A mark (`ordre_services`,
+     * §5.5) shared by the Jasette server like the favorites order, kept
+     * here otherwise (standalone mode, server older than the mark). The order chosen before
+     * sharing ("affichage" preferences) is picked up by [charger] and sent
+     * once to a server that has none ([recu]).
      */
     var ordreServices by mutableStateOf<List<String>>(emptyList())
         private set
@@ -292,9 +292,9 @@ object Marques {
     }
 
     /**
-     * La fiche de la personne (Personnes.kt) : les conversations reliées à la
-     * main (marque `personnes`) et les refus « Pas la même personne » (marque
-     * `personnes_refus`), partagés par le serveur Jasette.
+     * The person's card (Personnes.kt): conversations linked by
+     * hand (`personnes` mark) and the « Pas la même personne » refusals (`personnes_refus`
+     * mark), shared by the Jasette server.
      */
     var personnes by mutableStateOf<List<Personne>>(emptyList())
         private set
@@ -302,16 +302,16 @@ object Marques {
         private set
 
     /**
-     * Le nom et la photo choisis à la main (crayon de la fiche, marque
-     * `contacts_perso`), {id: ContactPerso} ; voir ContactsPerso.kt.
+     * The name and photo chosen by hand (the card's pencil, `contacts_perso`
+     * mark), {id: ContactPerso}; see ContactsPerso.kt.
      */
     var contactsPerso by mutableStateOf<Map<String, ContactPerso>>(emptyMap())
         private set
 
-    /** Appelé après chaque réception de marques (Contacts Google d'un autre appareil). */
+    /** Called after each receipt of marks (Google Contacts from another device). */
     var surContactsPerso: ((Map<String, ContactPerso>) -> Unit)? = null
 
-    /** Le nom et la photo d'une personne viennent de changer ici (et ses liens, au besoin). */
+    /** A person's name and photo just changed here (and their links, if needed). */
     fun changerContactsPerso(c: Map<String, ContactPerso>, p: List<Personne> = personnes) {
         val nc = ContactsPerso.nettoyer(c)
         val np = Personnes.nettoyer(p)
@@ -321,7 +321,7 @@ object Marques {
         changement()
     }
 
-    /** Les liens ou refus viennent de changer ici (fiche de la personne). */
+    /** Links or refusals just changed here (person's card). */
     fun changerPersonnes(p: List<Personne>, r: List<Refus>) {
         val np = Personnes.nettoyer(p)
         val nr = Personnes.nettoyerRefus(r)
@@ -331,7 +331,7 @@ object Marques {
         changement()
     }
 
-    /** Chaque bulle montre son heure (et sa date si ce n'est pas aujourd'hui), comme `details_heures`. */
+    /** Each bubble shows its time (and its date if not today), like `details_heures`. */
     var heureChaqueMessage by mutableStateOf(true)
         private set
 
@@ -340,7 +340,7 @@ object Marques {
         prefs?.edit()?.putBoolean("heure_chaque_message", oui)?.apply()
     }
 
-    /** Deux volets (liste + fil) sur grand écran : « Automatique » (vrai, le défaut) ou « Désactivé ». */
+    /** Two panes (list + thread) on a large screen: « Automatique » (true, the default) or « Désactivé ». */
     var deuxVolets by mutableStateOf(true)
         private set
 
@@ -350,27 +350,27 @@ object Marques {
     }
 
     /**
-     * La grille du Head : le nombre de colonnes (3 à 6, 4 par défaut) ; autant
-     * de rangées qu'il faut pour tous les Head. Propre à l'appareil : jamais
-     * envoyé au serveur (pas dans [listes]).
+     * The Head grid: number of columns (3 to 6, 4 by default); as many
+     * rows as needed for all Heads. Device-specific: never
+     * sent to the server (not in [listes]).
      */
     var headGrille by mutableStateOf("4")
         private set
 
-    /** Les choix offerts dans Réglages → Apparence. */
+    /** The choices offered in Settings → Appearance. */
     val GRILLES = listOf("3", "4", "5", "6")
 
-    /** Le nombre de colonnes d'un choix ; une ancienne valeur (« auto », « 6x2 »…) devient 3 à 6. */
+    /** The column count of a choice; an old value ("auto", "6x2"…) becomes 3 to 6. */
     fun colonnes(grille: String): Int =
         grille.substringBefore('x').toIntOrNull()?.coerceIn(3, 6) ?: 4
 
-    /** commit() : écrit tout de suite, comme les listes (voir [garder]). */
+    /** commit(): writes immediately, like the lists (see [garder]). */
     fun choisirHeadGrille(grille: String) {
         headGrille = colonnes(grille).toString()
         prefs?.edit()?.putString("head_grille", headGrille)?.commit()
     }
 
-    /** La grosseur du texte des messages (1 = normal, 0,85 à 1,6). Propre à l'appareil. */
+    /** Message text size (1 = normal, 0.85 to 1.6). Device-specific. */
     var tailleMessages by mutableStateOf(1f)
         private set
 
@@ -379,10 +379,10 @@ object Marques {
         prefs?.edit()?.putFloat("taille_messages", tailleMessages)?.apply()
     }
 
-    /** Mon avatar : « google », « messenger », « instagram », « fichier », « initiale » ou vide (pas encore choisi). */
+    /** My avatar: "google", "messenger", "instagram", "fichier", "initiale" or empty (not chosen yet). */
     var avatarSource by mutableStateOf("")
         private set
-    /** L'image choisie sur le téléphone (copiée dans les fichiers privés de l'app). */
+    /** The image chosen on the phone (copied into the app's private files). */
     var avatarFichier by mutableStateOf<String?>(null)
         private set
 
@@ -392,11 +392,11 @@ object Marques {
         prefs?.edit()?.putString("avatar_source", source)?.putString("avatar_fichier", avatarFichier)?.apply()
     }
 
-    /** La dernière version des marques reçue du serveur (0 : jamais synchronisé avec lui). */
+    /** The last version of the marks received from the server (0: never synced with it). */
     private var version = 0L
-    /** Changées ici, pas encore confirmées par le serveur. */
+    /** Changed here, not yet confirmed by the server. */
     private var aEnvoyer = false
-    /** L'empreinte du serveur dont vient [version]. */
+    /** The fingerprint of the server [version] comes from. */
     private var serveurMarques = ""
 
     fun charger(ctx: Context) {
@@ -455,9 +455,9 @@ object Marques {
                 nettoyerOrdreServices(JSONArray(p.getString("ordre_services", "[]") ?: "[]").chaines())
             } catch (_: Exception) { emptyList() }
         } else {
-            // L'ordre d'avant le partage (ServicesCaches, préférences « affichage »,
-            // clés séparées par des virgules) : repris tel quel, envoyé au serveur
-            // s'il n'en a pas (voir [recu]).
+            // The order from before sharing (ServicesCaches, "affichage" preferences,
+            // comma-separated keys): taken as is, sent to the server
+            // if it has none (see [recu]).
             nettoyerOrdreServices(
                 ctx.applicationContext.getSharedPreferences("affichage", Context.MODE_PRIVATE)
                     .getString("ordre_services", "").orEmpty().split(','),
@@ -480,14 +480,14 @@ object Marques {
         majDepuis()
     }
 
-    /** Une heure d'archivage pour chaque archive (maintenant, si elle manque), aucune pour les autres. */
+    /** An archiving time for each archive (now, if missing), none for the others. */
     private fun majDepuis() {
         val maintenant = System.currentTimeMillis()
         archivesDepuis.keys.retainAll(archives.toSet())
         for (id in archives) if ((archivesDepuis[id] ?: 0L) <= 0L) archivesDepuis[id] = maintenant
     }
 
-    /** Un objet {id: mood} ; les valeurs vides ou non textuelles sont ignorées. */
+    /** A {id: mood} object; empty or non-text values are ignored. */
     private fun lireMoods(brut: String): Map<String, String> = lireObjet("moods", brut, 64)
 
     private fun lireObjet(cle: String, brut: String, max: Int): Map<String, String> = try {
@@ -498,7 +498,7 @@ object Marques {
         emptyMap()
     }
 
-    /** {id: texte} ; vides, non textuelles ou de plus de [max] octets : ignorées. */
+    /** {id: text}; empty, non-text or longer than [max] bytes: ignored. */
     private fun objetMoods(o: JSONObject?, max: Int = 64): Map<String, String> {
         val r = LinkedHashMap<String, String>()
         if (o == null) return r
@@ -514,7 +514,7 @@ object Marques {
         return try {
             JSONArray(brut).chaines().distinct()
         } catch (_: Exception) {
-            // Jamais perdu : le texte abîmé est mis de côté avant toute réécriture.
+            // Never lost: the damaged text is set aside before any rewrite.
             Log.w("jasette", "marques « $cle » illisibles : mises de côté")
             p.edit().putString("${cle}_illisible", brut).commit()
             emptyList()
@@ -522,8 +522,8 @@ object Marques {
     }
 
     /**
-     * commit(), pas apply() : écrit tout de suite sur le disque, pour qu'une
-     * mise à jour de l'app juste après un changement ne le perde pas.
+     * commit(), not apply(): writes to disk immediately, so that an
+     * app update right after a change does not lose it.
      */
     private fun garder() {
         prefs?.edit()
@@ -564,20 +564,20 @@ object Marques {
     fun estArchivee(id: String) = id in archives
     fun estPrivee(id: String) = id in privees
 
-    /** Le mood choisi pour [id] (id du mood), ou null : « Par défaut ». */
+    /** The mood chosen for [id] (mood id), or null: « Par défaut » (Default). */
     fun mood(id: String): String? = moods[id]
 
-    /** Choisit le mood de [id] ; null ou vide le retire (« Par défaut »). */
+    /** Chooses the mood of [id]; null or empty removes it (« Par défaut »). */
     fun choisirMood(id: String, mood: String?) {
         if ((moods[id] ?: "") == (mood ?: "")) return
         if (mood.isNullOrEmpty()) moods.remove(id) else moods[id] = mood
         changement()
     }
 
-    /** L'emoji rapide de [id], ou null : aucun (par défaut). */
+    /** The quick emoji of [id], or null: none (default). */
     fun emojiRapide(id: String): String? = emojis[id]?.takeIf { it.isNotEmpty() }
 
-    /** Choisit l'emoji rapide de [id] ; null ou vide le retire (« Aucun »). */
+    /** Chooses the quick emoji of [id]; null or empty removes it (« Aucun »). */
     fun choisirEmojiRapide(id: String, emoji: String?) {
         val e = emoji?.takeIf { it.isNotEmpty() && it.toByteArray().size <= EMOJI_RAPIDE_MAX }
         if (emojis[id] == e) return
@@ -585,22 +585,22 @@ object Marques {
         changement()
     }
 
-    /** La correction à la main du regroupement automatique de [id] ("codes", "promos", "rdv", "argent", "avis", "aucun"), ou null. */
+    /** The manual correction of [id]'s automatic grouping ("codes", "promos", "rdv", "argent", "avis", "aucun"), or null. */
     fun groupeAuto(id: String): String? = groupesAuto[id]
 
-    /** Corrige à la main le groupe de [id] : « Classer… » ou "aucun" (« Ce n'est pas … »). */
+    /** Corrects [id]'s group by hand: « Classer… » or "aucun" (« Ce n'est pas … »). */
     fun corrigerGroupe(id: String, valeur: String) {
         if (lireCorrection(valeur) == null || groupesAuto[id] == valeur) return
         groupesAuto[id] = valeur
         changement()
     }
 
-    /** [id] est-elle en sourdine maintenant ? (Sourdine.kt) */
+    /** Is [id] muted right now? (Sourdine.kt) */
     fun enSourdine(id: String, maintenant: Long = System.currentTimeMillis()): Boolean = sourdineActive(sourdine, id, maintenant)
 
     /**
-     * Pose ([echeance] en ms, 0 = jusqu'à réactivation) ou lève (null) la
-     * sourdine de [ids] ; les échues s'en vont au passage. Gardée et partagée.
+     * Sets ([echeance] in ms, 0 = until turned back on) or lifts (null) the
+     * mute of [ids]; expired ones go along the way. Kept and shared.
      */
     fun poserSourdine(ids: Collection<String>, echeance: Long?) {
         val avant = sourdine.toMap()
@@ -613,7 +613,7 @@ object Marques {
         changement()
     }
 
-    /** Les sourdines échues s'en vont d'ici (le serveur les élague de son côté) ; vrai si l'une est partie. */
+    /** Expired mutes go away from here (the server prunes them on its side); true if one went. */
     fun elaguerSourdine(maintenant: Long = System.currentTimeMillis()): Boolean {
         val r = nettoyerSourdine(sourdine.toMap(), maintenant)
         if (r.size == sourdine.size) return false
@@ -622,13 +622,13 @@ object Marques {
         return true
     }
 
-    /** [id] est-elle marquée comme spam ? (Spam.kt) */
+    /** Is [id] marked as spam? (Spam.kt) */
     fun estSpam(id: String): Boolean = id in spam
 
     /**
-     * « Marquer comme spam » : la marque (heure du marquage), une sourdine sans
-     * fin, et la conversation quitte le Head, les favoris et les épinglées.
-     * Gardé et partagé (le STOP éventuel part par Depot, voir Spam.kt).
+     * « Marquer comme spam »: the mark (time of marking), an endless
+     * mute, and the conversation leaves the Head, favorites and pinned.
+     * Kept and shared (any STOP goes through Depot, see Spam.kt).
      */
     fun marquerSpam(id: String, maintenant: Long = System.currentTimeMillis()) {
         spam[id] = maintenant
@@ -639,23 +639,23 @@ object Marques {
         changement()
     }
 
-    /** « Ce n'est pas du spam » : la marque s'en va, et la sourdine sans fin posée avec elle. */
+    /** « Ce n'est pas du spam »: the mark goes away, and the endless mute set with it. */
     fun pasSpam(id: String) {
         if (spam.remove(id) == null) return
         if (sourdine[id] == 0L) sourdine.remove(id)
         changement()
     }
 
-    /** Rend privée (à la fin de la liste) ou ne l'est plus ; rien si c'est déjà fait. */
+    /** Makes private (at the end of the list) or not anymore; nothing if already done. */
     fun rendrePrivee(id: String, oui: Boolean) {
         if (oui == (id in privees)) return
         if (oui) privees.add(id) else privees.remove(id)
         changement()
-        // Le partage direct : une privée n'y apparaît jamais.
+        // Direct share: a private one never appears there.
         Raccourcis.privees()
     }
 
-    /** Toutes les privées redeviennent normales (désactivation de la Liste privée). */
+    /** All private ones become normal again (Private list turned off). */
     fun remettrePrivees() {
         if (privees.isEmpty()) return
         privees.clear()
@@ -663,7 +663,7 @@ object Marques {
         Raccourcis.privees()
     }
 
-    /** Archive par Jasette (à la fin de la liste) ou désarchive ; rien si c'est déjà fait. */
+    /** Archives through Jasette (at the end of the list) or unarchives; nothing if already done. */
     fun archiver(id: String, oui: Boolean) {
         if (oui == (id in archives)) return
         if (oui) archives.add(id) else archives.remove(id)
@@ -672,14 +672,14 @@ object Marques {
     }
 
     /**
-     * Un message reçu (pas envoyé par moi) dans [id], daté de [temps] (ms) :
-     * s'il est plus récent que l'archivage, la conversation revient dans la
-     * boîte de réception. Idempotent. En mode client, le serveur fait de même
-     * et sa diffusion arrive d'habitude avant le message : rien à faire alors.
+     * A message received (not sent by me) in [id], dated [temps] (ms):
+     * if it is newer than the archiving, the conversation returns to the
+     * inbox. Idempotent. In client mode, the server does the same
+     * and its broadcast usually arrives before the message: nothing to do then.
      */
     fun desarchiverSiRecu(id: String, temps: Long) {
-        // Gardées hors de la boîte de réception : elle reste dans Archives
-        // (non lue et notifiée comme d'habitude, voir Depot.recevoirMessage).
+        // Kept out of the inbox: it stays in Archives
+        // (unread and notified as usual, see Depot.recevoirMessage).
         if (garderArchives) return
         val depuis = archivesDepuis[id] ?: return
         if (id !in archives || temps <= depuis) return
@@ -688,25 +688,25 @@ object Marques {
         changement()
     }
 
-    /** Ajoute au Head (à la fin) ou l'en retire. */
+    /** Adds to the Head (at the end) or removes from it. */
     fun basculerHead(id: String) {
         if (!head.remove(id)) head.add(id)
         changement()
     }
 
-    /** Ajoute aux favoris (à la fin) ou les en retire. */
+    /** Adds to favorites (at the end) or removes from them. */
     fun basculerFavori(id: String) {
         if (!favoris.remove(id)) favoris.add(id)
         changement()
     }
 
-    /** Épingle (à la fin des épinglées) ou désépingle. */
+    /** Pins (at the end of the pinned) or unpins. */
     fun basculerEpingle(id: String) {
         if (!epingles.remove(id)) epingles.add(id)
         changement()
     }
 
-    /** Monte (-1) ou descend (+1) un favori d'un cran (comme `deplacer_favori`). */
+    /** Moves a favorite up (-1) or down (+1) one step (like `deplacer_favori`). */
     fun deplacerFavori(id: String, sens: Int) {
         val i = favoris.indexOf(id)
         val j = i + sens
@@ -716,7 +716,7 @@ object Marques {
         changement()
     }
 
-    /** Une conversation supprimée n'est plus ni favorite, ni épinglée, ni archivée. */
+    /** A deleted conversation is no longer favorite, pinned, or archived. */
     fun oublier(id: String) {
         val a = favoris.remove(id)
         val b = epingles.remove(id)
@@ -731,9 +731,9 @@ object Marques {
         if (a || b || c || d || e || f || g || h || i) changement()
     }
 
-    // ---- La synchronisation avec le serveur Jasette (§5.5) ----
+    // ---- Syncing with the Jasette server (§5.5) ----
 
-    /** Les quatre listes, figées (head, favoris, épinglées, archives). */
+    /** The four lists, frozen (head, favorites, pinned, archives). */
     private data class Listes(
         val head: List<String>,
         val favoris: List<String>,
@@ -766,20 +766,20 @@ object Marques {
             personnes.isEmpty() && personnesRefus.isEmpty() && contactsPerso.isEmpty() && ordreServices.isEmpty() && groupesAuto.isEmpty() &&
             !stories && storiesOuvertes.isEmpty() && sourdine.isEmpty() && spam.isEmpty()
 
-        /** Chaque liste de this, dans son ordre, puis les ids de [b] qui n'y sont pas. */
+        /** Each list of this, in its order, then the ids of [b] not in it. */
         fun union(b: Listes) = Listes(
             (head + b.head).filter { it.isNotEmpty() }.distinct(),
             (favoris + b.favoris).filter { it.isNotEmpty() }.distinct(),
             (epingles + b.epingles).filter { it.isNotEmpty() }.distinct(),
             (archives + b.archives).filter { it.isNotEmpty() }.distinct(),
             (privees + b.privees).filter { it.isNotEmpty() }.distinct(),
-            // Les moods : ceux de this gagnent, puis les conversations que seul [b] a.
+            // Moods: this's win, then the conversations only [b] has.
             b.moods + moods,
-            // De même pour les emojis rapides.
+            // Same for quick emojis.
             b.emojis + emojis,
-            // Un oui/non : celui de this.
+            // A yes/no: this one's.
             garderArchives,
-            // De même pour la durée.
+            // Same for the duration.
             cacherApresJours,
             presenceEnLigne,
             sons,
@@ -787,26 +787,26 @@ object Marques {
             notesMusique,
             notesMusiqueFormat,
             notesServices,
-            // Les personnes par id (les nôtres gagnent), une conversation à une seule ; l'union des refus.
+            // People by id (ours win), a conversation to only one; the union of refusals.
             Personnes.unir(personnes, b.personnes),
             Personnes.nettoyerRefus(personnesRefus + b.personnesRefus),
-            // Comme les moods : les entrées de this gagnent.
+            // Like the moods: this's entries win.
             ContactsPerso.nettoyer(b.contactsPerso + contactsPerso),
-            // L'ordre des services : celui de this ; vide (jamais choisi), celui de [b].
+            // Service order: this one's; empty (never chosen), [b]'s.
             ordreServices.ifEmpty { b.ordreServices },
-            // Les corrections du regroupement : comme les emojis, les nôtres gagnent.
+            // Grouping corrections: like emojis, ours win.
             b.groupesAuto + groupesAuto,
-            // Un oui/non : celui de this.
+            // A yes/no: this one's.
             stories,
-            // Les stories ouvertes : l'heure la plus récente de chaque côté (comme le serveur).
+            // Opened stories: the most recent time from each side (like the server).
             unirStoriesOuvertes(storiesOuvertes, b.storiesOuvertes),
-            // La sourdine : comme les moods, les nôtres gagnent ; les échues tombent.
+            // Mute: like moods, ours win; expired ones drop.
             nettoyerSourdine(b.sourdine + sourdine),
-            // Le spam : de même, les nôtres gagnent.
+            // Spam: likewise, ours win.
             nettoyerSpam(b.spam + spam),
         )
 
-        /** Les ids de this absents de [b], liste par liste. */
+        /** This's ids absent from [b], list by list. */
         fun moins(b: Listes) = Listes(
             head - b.head.toSet(), favoris - b.favoris.toSet(), epingles - b.epingles.toSet(),
             archives - b.archives.toSet(), privees - b.privees.toSet(),
@@ -881,17 +881,17 @@ object Marques {
         ordreServices = l.ordreServices
     }
 
-    /** Envoie une trame au serveur ; faux si la connexion est coupée. Posé par [Depot] en mode client. */
+    /** Sends a frame to the server; false if the connection is down. Set by [Depot] in client mode. */
     private var envoyeur: ((JSONObject) -> Boolean)? = null
-    /** L'empreinte du serveur branché (mode client), ou vide. */
+    /** The fingerprint of the connected server (client mode), or empty. */
     private var serveurBranche = ""
-    /** Le serveur a donné son état sur cette connexion (rejeu reçu). */
+    /** The server gave its state on this connection (replay received). */
     private var synchro = false
-    /** Notre trame en attente de réponse : son id et ce qu'elle portait. */
+    /** Our frame awaiting a reply: its id and what it carried. */
     private var enVol: Pair<Long, Listes>? = null
     private var prochain = 0L
 
-    /** Mode client (ou plus de serveur si [envoi] est null) : tout recommence, on attend le rejeu. */
+    /** Client mode (or no more server if [envoi] is null): everything starts over, we wait for the replay. */
     fun brancher(empreinte: String?, envoi: ((JSONObject) -> Boolean)?) {
         serveurBranche = empreinte ?: ""
         envoyeur = envoi
@@ -936,13 +936,13 @@ object Marques {
             .put("spam", JSONObject(l.spam as Map<*, *>))
             .put("version", version).put("id", prochain)
         if (!envoi(JSONObject().put("marques", corps))) {
-            // La connexion tombe : le rejeu suivant tranchera.
+            // The connection drops: the next replay will decide.
             synchro = false
             enVol = null
         }
     }
 
-    /** Une trame `marques` du serveur, ou null : la connexion est tombée. Sur le fil principal. */
+    /** A `marques` frame from the server, or null: the connection dropped. On the main thread. */
     fun recu(m: JSONObject?) {
         if (m == null) {
             synchro = false
@@ -953,47 +953,47 @@ object Marques {
             m.optJSONArray("head").chaines().distinct(),
             m.optJSONArray("favoris").chaines().distinct(),
             m.optJSONArray("epingles").chaines().distinct(),
-            // Un serveur d'avant les archives ne les envoie pas : elles restent
-            // alors propres à cet appareil (le serveur est censé avoir les nôtres).
+            // A server older than archives doesn't send them: they stay
+            // device-specific then (the server is assumed to have ours).
             if (m.has("archives")) m.optJSONArray("archives").chaines().distinct() else archives.toList(),
-            // De même pour les privées (serveur d'avant `privees`).
+            // Same for private ones (server older than `privees`).
             if (m.has("privees")) m.optJSONArray("privees").chaines().distinct() else privees.toList(),
-            // Et pour les moods (serveur d'avant `moods`) : les nôtres restent, jamais vidés.
+            // And for moods (server older than `moods`): ours stay, never emptied.
             if (m.optJSONObject("moods") != null) objetMoods(m.optJSONObject("moods")) else moods.toMap(),
-            // Et pour les emojis rapides (serveur d'avant `emojis`).
+            // And for quick emojis (server older than `emojis`).
             if (m.optJSONObject("emojis") != null) objetMoods(m.optJSONObject("emojis"), EMOJI_RAPIDE_MAX) else emojis.toMap(),
-            // Et pour `garder_archives` (serveur d'avant ce réglage) : le nôtre reste.
+            // And for `garder_archives` (server older than this setting): ours stays.
             if (m.opt("garder_archives") is Boolean) m.optBoolean("garder_archives") else garderArchives,
-            // Et pour `cacher_apres_jours` (serveur d'avant ce réglage) : le nôtre reste.
+            // And for `cacher_apres_jours` (server older than this setting): ours stays.
             if (m.opt("cacher_apres_jours") is Number) bornerJours(m.optInt("cacher_apres_jours")) else cacherApresJours,
-            // Et pour `presence_en_ligne` (absent : le nôtre reste ; vrai par défaut).
+            // And for `presence_en_ligne` (absent: ours stays; true by default).
             if (m.opt("presence_en_ligne") is Boolean) m.optBoolean("presence_en_ligne") else presenceEnLigne,
-            // Et pour `sons_conversation` (absent : le nôtre reste) ; un booléen : vrai "bulle", faux "aucun".
+            // And for `sons_conversation` (absent: ours stays); a boolean: true "bulle", false "aucun".
             when (val j = m.opt("sons_conversation")) {
                 is Boolean -> if (j) "bulle" else "aucun"
                 is String -> jeuSons(j)
                 else -> sonsConversation
             },
-            // Les réglages de « Quoi de neuf ? » (absents : les nôtres restent).
+            // The « Quoi de neuf ? » settings (absent: ours stay).
             if (m.opt("notes_contacts") is Boolean) m.optBoolean("notes_contacts") else notesContacts,
             (m.opt("notes_musique") as? String)?.let { bornerOctets(it, 128) } ?: notesMusique,
             (m.opt("notes_musique_format") as? String)?.let { formatMusique(it) } ?: notesMusiqueFormat,
             m.optJSONArray("notes_services")?.let { servicesNotes(it.chaines()) } ?: notesServices,
-            // Et pour les personnes (serveur d'avant la fiche de la personne) : les nôtres restent.
+            // And for people (server older than the person card): ours stay.
             m.optJSONArray("personnes")?.let { Personnes.lire(it) } ?: personnes,
             m.optJSONArray("personnes_refus")?.let { Personnes.lireRefus(it) } ?: personnesRefus,
-            // Et pour les contacts perso (serveur d'avant le crayon de la fiche) : les nôtres restent.
+            // And for personal contacts (server older than the card's pencil): ours stay.
             m.optJSONObject("contacts_perso")?.let { ContactsPerso.lire(it) } ?: contactsPerso,
-            // Et pour l'ordre des services (serveur d'avant `ordre_services`) : le nôtre reste.
+            // And for the service order (server older than `ordre_services`): ours stays.
             m.optJSONArray("ordre_services")?.let { nettoyerOrdreServices(it.chaines()) } ?: ordreServices,
-            // Et pour le regroupement automatique (serveur d'avant `groupes_auto`) : les nôtres restent.
+            // And for automatic grouping (server older than `groupes_auto`): ours stay.
             m.optJSONObject("groupes_auto")?.let { objetMoods(it, GROUPE_AUTO_MAX) } ?: groupesAuto.toMap(),
-            // Et pour les stories (serveur d'avant §5.15) : les nôtres restent.
+            // And for stories (server older than §5.15): ours stay.
             if (m.opt("stories") is Boolean) m.optBoolean("stories") else stories,
             m.optJSONObject("stories_ouvertes")?.let { lireStoriesOuvertes(it) } ?: storiesOuvertes.toMap(),
-            // Et pour la sourdine (serveur d'avant elle) : la nôtre reste.
+            // And for mute (server older than it): ours stays.
             m.optJSONObject("sourdine")?.let { lireSourdine(it) } ?: nettoyerSourdine(sourdine.toMap()),
-            // Et pour le spam (serveur d'avant lui) : le nôtre reste.
+            // And for spam (server older than it): ours stays.
             m.optJSONObject("spam")?.let { lireSpam(it) } ?: spam.toMap(),
         )
         val v = m.optLong("version", -1)
@@ -1002,7 +1002,7 @@ object Marques {
         val refus = m.optString("refus", "")
         val avant = Triple(listes(), version, aEnvoyer)
         val serveurAvant = serveurMarques
-        // Un autre serveur que celui des marques locales : jamais synchronisé avec lui.
+        // A server other than the local marks' one: never synced with it.
         if (serveurBranche.isNotEmpty() && serveurMarques != serveurBranche) {
             serveurMarques = serveurBranche
             version = 0
@@ -1014,33 +1014,33 @@ object Marques {
                 enVol = null
                 version = v
                 val l = if (refus.isNotEmpty()) {
-                    // Refusée (version périmée qui aurait vidé une liste) : l'ordre du serveur, puis le nôtre.
+                    // Refused (stale version that would have emptied a list): the server's order, then ours.
                     Log.w("jasette", "marques refusées par le serveur : union avec les siennes")
                     s.union(listes())
                 } else {
-                    // Acceptée : nos changements faits depuis, plus ce que le serveur a ajouté.
+                    // Accepted: our changes made since, plus what the server added.
                     listes().union(s.moins(vol.second))
                 }
                 poser(l)
                 aEnvoyer = l != s
             }
-            // La diffusion d'un autre appareil a croisé notre trame : sa réponse tranchera.
+            // Another device's broadcast crossed our frame: its reply will decide.
             vol != null -> return
-            // Le serveur n'a encore rien : il prend nos marques.
+            // The server has nothing yet: it takes our marks.
             v == 0L -> {
                 version = 0
                 aEnvoyer = !listes().vide()
             }
-            // Rien de changé ici : le serveur est la source. Sauf l'ordre des
-            // services choisi ici avant qu'il soit partagé, quand le serveur n'en
-            // a pas encore : l'union (plus bas) le garde et l'envoie, une fois.
+            // Nothing changed here: the server is the source. Except the service
+            // order chosen here before it was shared, when the server doesn't
+            // have one yet: the union (below) keeps it and sends it, once.
             !aEnvoyer && version in 1L..v && !(s.ordreServices.isEmpty() && ordreServices.isNotEmpty()) -> {
                 poser(s)
                 version = v
             }
-            // Changé ici pendant une coupure, et personne d'autre : la copie locale part.
+            // Changed here during an outage, and nobody else: the local copy goes out.
             aEnvoyer && version == v -> {}
-            // Première synchronisation avec ce serveur, ou changé des deux côtés : union.
+            // First sync with this server, or changed on both sides: union.
             else -> {
                 val l = s.union(listes())
                 poser(l)
@@ -1055,15 +1055,15 @@ object Marques {
     }
 }
 
-/** Un jeu de sons connu, sinon "bulle" (le défaut). */
+/** A known sound set, otherwise "bulle" (the default). */
 fun jeuSons(j: String?): String = when (j) {
     "bulle", "bois", "verre", "aucun" -> j
     else -> "bulle"
 }
 
 /**
- * `notes_services` normalisé (PROTOCOLE.md §5.5) : sans doublon ni nom vide,
- * 32 noms de 32 octets au plus ; vide ou contenant "tout" : ["tout"].
+ * `notes_services` normalized (PROTOCOLE.md §5.5): no duplicates or empty names,
+ * 32 names of 32 bytes at most; empty or containing "tout": ["tout"].
  */
 fun servicesNotes(l: List<String>): List<String> {
     val n = l.filter { it.isNotEmpty() && it.toByteArray().size <= 32 }.distinct().take(32)
@@ -1071,13 +1071,13 @@ fun servicesNotes(l: List<String>): List<String> {
 }
 
 /**
- * `ordre_services` normalisé comme par le serveur (PROTOCOLE.md §5.5) : les
- * clés, sans doublon ni clé vide, 32 de 32 octets au plus ; vide : l'ordre par défaut.
+ * `ordre_services` normalized as by the server (PROTOCOLE.md §5.5): the
+ * keys, no duplicates or empty key, 32 of 32 bytes at most; empty: default order.
  */
 fun nettoyerOrdreServices(l: List<String>): List<String> =
     l.map { it.trim() }.filter { it.isNotEmpty() && it.toByteArray().size <= 32 }.distinct().take(32)
 
-/** [s] coupé à [max] octets UTF-8, sans couper un caractère. */
+/** [s] cut to [max] UTF-8 bytes, without splitting a character. */
 fun bornerOctets(s: String, max: Int): String {
     if (s.toByteArray().size <= max) return s
     var i = 0
@@ -1092,17 +1092,17 @@ fun bornerOctets(s: String, max: Int): String {
     return s.substring(0, i)
 }
 
-/** Un format de note musicale connu, sinon "artiste" (le défaut). */
+/** A known music note format, otherwise "artiste" (the default). */
 fun formatMusique(f: String?): String = when (f) {
     "artiste", "genre", "titre" -> f
     else -> "artiste"
 }
 
-/** Une story dure 24 h : une entrée de `stories_ouvertes` de plus de 48 h ne sert plus (comme le serveur). */
+/** A story lasts 24 h: a `stories_ouvertes` entry older than 48 h is no longer useful (like the server). */
 const val STORIES_OUVERTES_DUREE = 48 * 3_600_000L
 const val STORIES_OUVERTES_MAX = 2000
 
-/** `stories_ouvertes` normalisé comme par le serveur : ids propres, heures positives, rien d'échu, borné. */
+/** `stories_ouvertes` normalized as by the server: clean ids, positive times, nothing expired, bounded. */
 fun nettoyerStoriesOuvertes(m: Map<String, Long>, maintenant: Long = System.currentTimeMillis()): Map<String, Long> {
     val limite = maintenant - STORIES_OUVERTES_DUREE
     val r = m.filter { (k, v) -> k.isNotEmpty() && k.toByteArray().size <= 512 && v > limite }
@@ -1110,14 +1110,14 @@ fun nettoyerStoriesOuvertes(m: Map<String, Long>, maintenant: Long = System.curr
     return r.entries.sortedByDescending { it.value }.take(STORIES_OUVERTES_MAX).associate { it.key to it.value }
 }
 
-/** L'union de deux copies : pour chaque id, l'heure la plus récente. */
+/** The union of two copies: for each id, the most recent time. */
 fun unirStoriesOuvertes(a: Map<String, Long>, b: Map<String, Long>, maintenant: Long = System.currentTimeMillis()): Map<String, Long> {
     val r = HashMap(b)
     for ((k, v) in a) if (v > (r[k] ?: 0L)) r[k] = v
     return nettoyerStoriesOuvertes(r, maintenant)
 }
 
-/** {id: heure} d'un objet JSON ; les valeurs non numériques sont ignorées. */
+/** {id: time} from a JSON object; non-numeric values are ignored. */
 fun lireStoriesOuvertes(o: JSONObject): Map<String, Long> {
     val r = HashMap<String, Long>()
     for (k in o.keys()) {

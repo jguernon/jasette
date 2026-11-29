@@ -1,11 +1,11 @@
 package main
 
-// Pièces jointes (téléchargement / envoi) et photos de profil.
+// Attachments (download / upload) and profile photos.
 //
-// Le champ « key » d'une pièce jointe (base64 dans le JSON) contient un petit
-// JSON (mediaKey) : la partie média du message WhatsApp (protobuf, avec le
-// chemin sur le CDN et les clés de déchiffrement), plus de quoi demander au
-// téléphone de la renvoyer quand le CDN l'a oubliée.
+// An attachment's « key » field (base64 in the JSON) holds a small
+// JSON (mediaKey): the media part of the WhatsApp message (protobuf, with the
+// CDN path and the decryption keys), plus what's needed to ask the
+// phone to resend it when the CDN has forgotten it.
 
 import (
 	"bytes"
@@ -37,19 +37,19 @@ import (
 
 type mediaKey struct {
 	Kind  string `json:"kind,omitempty"`  // image, video, audio, document, sticker
-	Proto []byte `json:"proto,omitempty"` // la partie média du message (sans vignette)
+	Proto []byte `json:"proto,omitempty"` // the media part of the message (without thumbnail)
 	Mime  string `json:"mime,omitempty"`
-	// Pour redemander le média au téléphone.
+	// To re-request the media from the phone.
 	Chat   string `json:"chat,omitempty"`
 	Sender string `json:"sender,omitempty"`
 	ID     string `json:"id,omitempty"`
 	FromMe bool   `json:"from_me,omitempty"`
 }
 
-// La clé d'une pièce jointe reçue.
+// The key of a received attachment.
 func encodeMediaKey(kind string, msg proto.Message, mime string, info *types.MessageInfo) []byte {
 	c := proto.Clone(msg)
-	// Les vignettes ne servent pas au téléchargement : on ne les garde pas.
+	// Thumbnails aren't used for downloading: don't keep them.
 	switch x := c.(type) {
 	case *waE2E.ImageMessage:
 		x.JPEGThumbnail = nil
@@ -71,7 +71,7 @@ func encodeMediaKey(kind string, msg proto.Message, mime string, info *types.Mes
 	return k
 }
 
-// La partie média du message, prête pour whatsmeow.
+// The media part of the message, ready for whatsmeow.
 func (k *mediaKey) message() (whatsmeow.DownloadableMessage, error) {
 	var msg interface {
 		proto.Message
@@ -97,7 +97,7 @@ func (k *mediaKey) message() (whatsmeow.DownloadableMessage, error) {
 	return msg, nil
 }
 
-// Une pièce jointe, téléchargée une seule fois.
+// An attachment, downloaded only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -136,7 +136,7 @@ func (p *Pont) download(cmd Cmd) {
 	data, err := cli.Download(ctx, msg)
 	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) ||
 		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrNoURLPresent) {
-		// Le CDN l'a oubliée : on demande au téléphone de la renvoyer.
+		// The CDN forgot it: ask the phone to resend it.
 		if path, rerr := p.mediaRetry(ctx, cli, &k, msg.GetMediaKey()); rerr != nil {
 			err = rerr
 		} else {
@@ -175,7 +175,7 @@ func setDirectPath(msg whatsmeow.DownloadableMessage, path string) {
 	}
 }
 
-// Garde le nouveau chemin du média dans le message (pour la prochaine fois).
+// Store the media's new path in the message (for next time).
 func (p *Pont) updateMediaKey(id string, msg whatsmeow.DownloadableMessage, k *mediaKey) {
 	r := p.getMsg(id)
 	if r == nil {
@@ -194,7 +194,7 @@ func (p *Pont) updateMediaKey(id string, msg whatsmeow.DownloadableMessage, k *m
 	p.putMsg(r)
 }
 
-// Demande au téléphone de renvoyer un média sur le CDN ; rend le nouveau chemin.
+// Asks the phone to resend a media to the CDN; returns the new path.
 func (p *Pont) mediaRetry(ctx context.Context, cli *whatsmeow.Client, k *mediaKey, key []byte) (string, error) {
 	if k.ID == "" || k.Chat == "" || len(key) == 0 {
 		return "", errors.New("média expiré sur le serveur de WhatsApp")
@@ -239,7 +239,7 @@ func (p *Pont) mediaRetry(ctx context.Context, cli *whatsmeow.Client, k *mediaKe
 	}
 }
 
-// ---- Photos de profil ----
+// ---- Profile photos ----
 
 func avatarName(id string) string { return hashName("avatar:" + id) }
 
@@ -264,10 +264,10 @@ func removeAvatar(id string) {
 	}
 }
 
-// Pas de photo, ou cachée (noté pour 6 h).
+// No photo, or hidden (remembered for 6 h).
 var errPasDePhoto = errors.New("pas de photo")
 
-// La photo d'une personne ou d'un groupe (JID texte) : gardée 24 h.
+// A person's or group's photo (JID text): kept 24 h.
 func (p *Pont) fetchPic(cli *whatsmeow.Client, id string) (string, error) {
 	if path, ok := avatarFresh(id); ok {
 		return path, nil
@@ -288,7 +288,7 @@ func (p *Pont) fetchPic(cli *whatsmeow.Client, id string) (string, error) {
 	}
 	ctx, annule := context.WithTimeout(p.ctx, 20*time.Second)
 	defer annule()
-	// Avec l'identifiant de la photo déjà téléchargée : rien à refaire si elle n'a pas changé.
+	// With the identifier of the already-downloaded photo: nothing to redo if it hasn't changed.
 	if existing != "" {
 		old, _ := filepath.Glob(filepath.Join(mediaDir(), "avatars", avatarName(id)+".*"))
 		if len(old) == 0 {
@@ -305,7 +305,7 @@ func (p *Pont) fetchPic(cli *whatsmeow.Client, id string) (string, error) {
 		return "", err
 	}
 	if info == nil {
-		// Inchangée : on rafraîchit la date du fichier gardé.
+		// Unchanged: refresh the stored file's date.
 		old, _ := filepath.Glob(filepath.Join(mediaDir(), "avatars", avatarName(id)+".*"))
 		for _, o := range old {
 			if !strings.HasSuffix(o, ".tmp") {
@@ -344,7 +344,7 @@ func (p *Pont) fetchPic(cli *whatsmeow.Client, id string) (string, error) {
 	return path, nil
 }
 
-// Les photos des fils : la personne (1-à-1) ou l'image du groupe.
+// Threads' photos: the person (1-to-1) or the group image.
 func (p *Pont) avatars(convs []string) {
 	cli := p.client()
 	for _, id := range convs {
@@ -359,7 +359,7 @@ func (p *Pont) avatars(convs []string) {
 		}
 		emit("avatar", map[string]any{"conv": id, "path": path})
 		if !fresh {
-			// Doucement avec les serveurs de WhatsApp.
+			// Go easy on WhatsApp's servers.
 			time.Sleep(250 * time.Millisecond)
 		}
 	}
@@ -377,7 +377,7 @@ func (p *Pont) myAvatarDownload(cli *whatsmeow.Client) {
 	emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
 }
 
-// Une photo a changé : on la retélécharge.
+// A photo changed: download it again.
 func (p *Pont) pictureChanged(cli *whatsmeow.Client, evt *events.Picture) {
 	id := p.canon(cli, evt.JID).String()
 	removeAvatar(id)
@@ -399,7 +399,7 @@ func (p *Pont) pictureChanged(cli *whatsmeow.Client, evt *events.Picture) {
 	p.avatars([]string{id})
 }
 
-// ---- Envoi de fichiers ----
+// ---- Sending files ----
 
 func readMedia(path, mime string) ([]byte, string, error) {
 	data, err := os.ReadFile(path)
@@ -427,12 +427,12 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Les pièces jointes qui portent une légende (les vocaux et autocollants non).
+// Attachments that carry a caption (not voice notes or stickers).
 func captionable(mime string) bool {
 	return !strings.HasPrefix(mime, "audio/") && mime != "image/webp"
 }
 
-// Envoie le fichier sur le CDN de WhatsApp (chiffré) et construit le message.
+// Uploads the file to WhatsApp's CDN (encrypted) and builds the message.
 func (p *Pont) uploadMedia(ctx context.Context, cli *whatsmeow.Client, path, mime, caption string, reply *msgRow) (*waE2E.Message, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -464,7 +464,7 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *whatsmeow.Client, path, mim
 	switch kind {
 	case whatsmeow.MediaImage:
 		if base == "image/webp" {
-			// Un WebP part comme autocollant (c'est ce que fait WhatsApp).
+			// A WebP goes out as a sticker (that's what WhatsApp does).
 			msg.StickerMessage = &waE2E.StickerMessage{
 				URL: proto.String(up.URL), DirectPath: proto.String(up.DirectPath), MediaKey: up.MediaKey,
 				FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: proto.Uint64(up.FileLength),
@@ -491,7 +491,7 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *whatsmeow.Client, path, mim
 			Mimetype: proto.String(base), Caption: capt, ContextInfo: ci,
 		}
 	case whatsmeow.MediaAudio:
-		// Un Ogg/Opus part comme message vocal ; le reste comme fichier audio.
+		// An Ogg/Opus goes out as a voice message; anything else as an audio file.
 		ptt := base == "audio/ogg" || base == "audio/opus"
 		m := mime
 		if ptt {
@@ -516,7 +516,7 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *whatsmeow.Client, path, mim
 	return msg, atts, nil
 }
 
-// La pièce jointe locale d'un envoi (déjà présente : pas besoin de la télécharger).
+// The local attachment of an outgoing message (already present: no need to download it).
 func localAttachment(path, mime string, data []byte) []Attachment {
 	a := Attachment{MediaID: "local:" + hashName(path+time.Now().String()), Mime: mime, Name: filepath.Base(path), Size: int64(len(data))}
 	if strings.HasPrefix(mime, "image/") {
@@ -524,7 +524,7 @@ func localAttachment(path, mime string, data []byte) []Attachment {
 			a.W, a.H = int64(cfg.Width), int64(cfg.Height)
 		}
 	}
-	// Copie dans pieces/ : l'interface la trouve sans téléchargement.
+	// Copy into pieces/: the interface finds it without downloading.
 	dst := filepath.Join(mediaDir(), "pieces", hashName(a.MediaID)+extension(mime, data))
 	if writeWhole(dst, data) == nil {
 		key, _ := json.Marshal(mediaKey{Mime: mime})

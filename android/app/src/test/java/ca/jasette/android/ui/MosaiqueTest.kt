@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** La mosaïque des groupes sans image : mêmes places que le bureau (src/main.rs, mosaique). */
+/** The mosaic of groups without an image: same positions as desktop (src/main.rs, mosaique). */
 class MosaiqueTest {
     @Test
     fun places() {
@@ -16,14 +16,14 @@ class MosaiqueTest {
         assertEquals(0.34f, deux.places[1].first, 1e-6f)
         val trois = placesMosaique(3)
         assertEquals(3, trois.places.size)
-        assertEquals(0.23f, trois.places[0].first, 1e-6f) // centrée en haut
+        assertEquals(0.23f, trois.places[0].first, 1e-6f) // centered at the top
         assertEquals(0f, trois.places[0].second, 1e-6f)
         val quatre = placesMosaique(4)
         assertEquals(0.5f, quatre.cote, 1e-6f)
         assertEquals(listOf(0f to 0f, 0.5f to 0f, 0f to 0.5f, 0.5f to 0.5f), quatre.places)
-        // Au-delà de quatre : la grille de quatre.
+        // Beyond four: the four-grid.
         assertEquals(4, placesMosaique(7).places.size)
-        // Chaque petit avatar reste dans le grand.
+        // Each small avatar stays inside the big one.
         for (n in 1..4) {
             val p = placesMosaique(n)
             for ((x, y) in p.places) {

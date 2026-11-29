@@ -1,33 +1,33 @@
 #!/usr/bin/env bash
-# Jasette — les paquets Windows (x86_64), compilés depuis Linux, dans .cache/paquets/ :
-#   jasette-<version>-windows-x86_64.zip         portable : tout dans un dossier, à décompresser
-#   jasette-<version>-windows-x86_64-setup.exe   installateur (Inno Setup), dans le compte de
-#                                                l'utilisateur, sans droits d'administrateur
-#   version-windows.json                         la mise à jour dans l'app (src/maj_windows.rs) :
-#                                                versionCode, versionName, notes, et le zip :
-#                                                adresse, SHA-256, taille
-#   SHA256SUMS-windows                           les sommes de ces deux paquets (SHA256SUMS,
-#                                                celui de empaqueter.sh, n'est pas touché)
+# Jasette — the Windows packages (x86_64), built from Linux, into .cache/paquets/:
+#   jasette-<version>-windows-x86_64.zip         portable: everything in one folder, to unzip
+#   jasette-<version>-windows-x86_64-setup.exe   installer (Inno Setup), into the user's
+#                                                account, without administrator rights
+#   version-windows.json                         the in-app update (src/maj_windows.rs):
+#                                                versionCode, versionName, notes, and the zip:
+#                                                URL, SHA-256, size
+#   SHA256SUMS-windows                           the checksums of these two packages (SHA256SUMS,
+#                                                the one from empaqueter.sh, is not touched)
 #
-#   paquets/empaqueter-windows.sh               tout
-#   paquets/empaqueter-windows.sh --sans-setup  sans l'installateur
+#   paquets/empaqueter-windows.sh               everything
+#   paquets/empaqueter-windows.sh --sans-setup  without the installer
 #
-# Les outils (sans sudo) :
-#   - cargo-xwin (cargo install cargo-xwin) : la cible x86_64-pc-windows-msvc avec le CRT et
-#     le SDK de Windows, téléchargés une fois dans .cache/xwin (licence Microsoft acceptée
-#     par XWIN_ACCEPT_LICENSE=1) ; clang-cl, llvm-lib et llvm-rc de LLVM (/usr/lib/llvm-*) ;
-#     lld-link : rust-lld de rustup (un lien dans .cache/xwin-bin) ;
-#   - Go (GOOS=windows, CGO_ENABLED=0) pour les ponts ;
-#   - wine : fxc.exe (les shaders de GPUI, voir paquets/windows/shaders-gpui.sh) et
-#     ISCC.exe d'Inno Setup (téléchargé une fois, installé dans le préfixe .cache/wine).
+# The tools (no sudo):
+#   - cargo-xwin (cargo install cargo-xwin): the x86_64-pc-windows-msvc target with the Windows
+#     CRT and SDK, downloaded once into .cache/xwin (Microsoft license accepted
+#     by XWIN_ACCEPT_LICENSE=1); clang-cl, llvm-lib and llvm-rc from LLVM (/usr/lib/llvm-*);
+#     lld-link: rust-lld from rustup (a link in .cache/xwin-bin);
+#   - Go (GOOS=windows, CGO_ENABLED=0) for the bridges;
+#   - wine: fxc.exe (GPUI's shaders, see paquets/windows/shaders-gpui.sh) and
+#     Inno Setup's ISCC.exe (downloaded once, installed in the .cache/wine prefix).
 #
-# Pas de Signal sous Windows (libsignal en compilation croisée : pas encore), ni de
-# serveur Jasette (jasette-serveur et systemd restent sous Linux ; le mode client marche).
+# No Signal on Windows (cross-compiling libsignal: not yet), and no
+# Jasette server (jasette-serveur and systemd stay on Linux; client mode works).
 #
-# Tout ce qui est compilé ou téléchargé reste dans .cache/ (jamais ~/.cache ni /tmp) :
-# .cache/target-windows (Rust), .cache/paquets-build/windows (binaires, arborescence),
-# .cache/paquets (le résultat). Depuis un worktree git rangé dans .cache, c'est le
-# .cache du dépôt principal.
+# Everything compiled or downloaded stays in .cache/ (never ~/.cache or /tmp):
+# .cache/target-windows (Rust), .cache/paquets-build/windows (binaries, tree),
+# .cache/paquets (the result). From a git worktree kept in .cache, it is the
+# main repo's .cache.
 set -euo pipefail
 umask 022
 
@@ -44,7 +44,7 @@ CIBLE_RUST=x86_64-pc-windows-msvc
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$PROJET/Cargo.toml" | head -1)"
 [[ -n "$VERSION" ]] || { echo "version introuvable dans Cargo.toml" >&2; exit 1; }
-# Le même numéro que build.rs (10 000 + le nombre de commits).
+# The same number as build.rs (10,000 + the number of commits).
 NUMERO="$(git -C "$PROJET" rev-list --count HEAD)"
 CODE=$((10000 + NUMERO))
 NOM_VERSION="$VERSION alpha ($NUMERO)"
@@ -53,23 +53,23 @@ echo "== Jasette $NOM_VERSION — Windows x86_64"
 mkdir -p "$BIN" "$SORTIE" "$C/gotmp" "$C/xwin-bin"
 cd "$PROJET"
 
-# ---- 0. L'outillage ----
+# ---- 0. Tooling ----
 LLVM="$(ls -d /usr/lib/llvm-*/bin 2>/dev/null | sort -V | tail -1)"
 RUST_LLD="$(ls "$HOME"/.rustup/toolchains/stable-*/lib/rustlib/*/bin/rust-lld 2>/dev/null | head -1)"
 [[ -x "$C/xwin-bin/lld-link" || -z "$RUST_LLD" ]] || ln -sf "$RUST_LLD" "$C/xwin-bin/lld-link"
 export PATH="$C/xwin-bin:$HOME/.cargo/bin:${LLVM:+$LLVM:}$PATH"
 export XWIN_CACHE_DIR="$C/xwin" XWIN_ACCEPT_LICENSE=1
 export CARGO_TARGET_DIR="$C/target-windows"
-# Le CRT de Visual C++ lié dans l'exécutable : rien à installer à côté (VCRUNTIME140.dll).
+# The Visual C++ CRT linked into the executable: nothing to install alongside (VCRUNTIME140.dll).
 export RUSTFLAGS="-C target-feature=+crt-static"
 export WINEPREFIX="$C/wine" WINEDEBUG="${WINEDEBUG:-fixme-all}"
 for outil in cargo-xwin clang-cl llvm-lib llvm-rc lld-link go wine zip; do
 	command -v "$outil" >/dev/null || { echo "outil manquant : $outil" >&2; exit 1; }
 done
 
-# ---- 1. Le bureau (Rust) ----
-# gpui_windows ne précompile ses shaders que sur une machine Windows : on les
-# fabrique (fxc.exe sous wine), puis on les pose dans son OUT_DIR et on relance.
+# ---- 1. The desktop app (Rust) ----
+# gpui_windows only precompiles its shaders on a Windows machine: we
+# make them (fxc.exe under wine), then drop them into its OUT_DIR and rerun.
 GPUI_V="$(awk '/^name = "gpui-pre-windows"$/{getline; gsub(/version = |"/,""); print; exit}' Cargo.lock)"
 GPUI_SRC="$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/gpui-pre-windows-"$GPUI_V"/src 2>/dev/null | head -1 || true)"
 if [[ -z "$GPUI_SRC" ]]; then
@@ -96,13 +96,13 @@ if ! compiler_bureau; then
 fi
 cp "$CARGO_TARGET_DIR/$CIBLE_RUST/release/jasette.exe" "$BIN/jasette.exe"
 
-# ---- 2. La fenêtre de connexion (WebView2), programme à part ----
+# ---- 2. The login window (WebView2), a separate program ----
 echo "== jasette-connexion.exe"
 (cd connexion/windows && CARGO_TARGET_DIR="$C/target-connexion-windows" \
 	cargo xwin build --release --target "$CIBLE_RUST" 2>&1 | grep -E '^error' -A5 || true)
 cp "$C/target-connexion-windows/$CIBLE_RUST/release/jasette-connexion.exe" "$BIN/"
 
-# ---- 3. Les ponts (Go) ----
+# ---- 3. The bridges (Go) ----
 export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
@@ -115,7 +115,7 @@ done
 EXECUTABLES=(jasette jasette-connexion jasette-pont jasette-meta jasette-ig jasette-wa jasette-x jasette-telegram \
 	jasette-bluesky jasette-discord jasette-reddit jasette-linkedin)
 
-# ---- 4. Le zip portable ----
+# ---- 4. The portable zip ----
 echo "== .zip"
 NOM="jasette-$VERSION-windows-x86_64"
 ARBRE="$TRAVAIL/arbre/$NOM"
@@ -145,10 +145,10 @@ Code source (AGPL-3.0) : https://github.com/jguernon/jasette
 EOF
 ZIP="$SORTIE/$NOM.zip"
 rm -f "$ZIP"
-# Sans attributs Unix (-X), dossiers inclus : maj_windows.rs lit exactement ce format.
+# No Unix attributes (-X), folders included: maj_windows.rs reads exactly this format.
 (cd "$TRAVAIL/arbre" && TZ=UTC zip -X -9 -q -r "$ZIP" "$NOM")
 
-# ---- 5. L'installateur (Inno Setup sous wine) ----
+# ---- 5. The installer (Inno Setup under wine) ----
 SETUP_EXE=""
 if [[ $SETUP == 1 ]]; then
 	echo "== installateur (Inno Setup)"
@@ -167,7 +167,7 @@ if [[ $SETUP == 1 ]]; then
 	[[ -f "$SETUP_EXE" ]] || { echo "l'installateur n'a pas été produit" >&2; exit 1; }
 fi
 
-# ---- 6. version-windows.json : la mise à jour dans l'app ----
+# ---- 6. version-windows.json: the in-app update ----
 BASE_URL="https://jonathanguernon.net/jasette/telecharger"
 python3 -I - "$SORTIE/version-windows.json" "$CODE" "$NOM_VERSION" "$ICI/notes-maj.json" \
 	"$BASE_URL/$(basename "$ZIP")?v=$CODE" "$ZIP" \
@@ -197,7 +197,7 @@ chmod 644 "$SORTIE/version-windows.json" "$ZIP" ${SETUP_EXE:+"$SETUP_EXE"}
 echo "== version-windows.json"
 cat "$SORTIE/version-windows.json"
 
-# ---- 7. Les sommes des paquets Windows ----
+# ---- 7. The Windows package checksums ----
 cd "$SORTIE"
 sha256sum -- "$(basename "$ZIP")" ${SETUP_EXE:+"$(basename "$SETUP_EXE")"} > SHA256SUMS-windows
 chmod 644 SHA256SUMS-windows

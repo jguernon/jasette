@@ -58,9 +58,9 @@ func TestCompteFils(t *testing.T) {
 	}
 }
 
-// Un fil chiffré connu seulement par sa ligne « hybride » (date de la
-// bascule, vieille) prend la date de la première page du groupe 95, et
-// passe devant les vieux fils ouverts.
+// An encrypted thread known only by its "hybrid" row (old switchover
+// date) takes the date from group 95's first page, and
+// moves ahead of old open threads.
 func TestFilChiffreRemonte(t *testing.T) {
 	p := pontDeTest(t)
 	now := time.Now().UnixMilli()
@@ -76,8 +76,8 @@ func TestFilChiffreRemonte(t *testing.T) {
 	if c := p.convs["50"]; c == nil || c.LastActivity != now-900*jour {
 		t.Fatalf("fil hybride : %+v", c)
 	}
-	// La première page des fils chiffrés (groupe 95), avec un nouveau fil
-	// chiffré inconnu jusque-là et le dossier « e2ee_cutover ».
+	// The first page of encrypted threads (group 95), with a new encrypted
+	// thread unknown until now and the "e2ee_cutover" folder.
 	p.handleTable(&table.LSTable{
 		LSDeleteThenInsertThread: []*table.LSDeleteThenInsertThread{
 			{ThreadKey: 50, ThreadType: table.ENCRYPTED_OVER_WA_ONE_TO_ONE, LastActivityTimestampMs: now - 7*jour, FolderName: "inbox"},
@@ -102,8 +102,8 @@ func TestFilChiffreRemonte(t *testing.T) {
 	}
 }
 
-// Une vieille ligne du fil ouvert remplacé ne prend pas le nom, l'aperçu ni
-// le dossier du fil chiffré ; une ligne plus récente, si.
+// An old row of the replaced open thread doesn't take the name, preview or
+// folder of the encrypted thread; a more recent row does.
 func TestAncienFilOuvertNeRemplacePas(t *testing.T) {
 	p := pontDeTest(t)
 	p.threadMap[500] = 50
@@ -145,8 +145,8 @@ func TestContactsManquants(t *testing.T) {
 	}
 }
 
-// Toutes les lignes de fils comptent, celles de LSUpdateOrInsertThread
-// aussi (le flux du socket en envoie surtout de cette sorte).
+// All thread rows count, LSUpdateOrInsertThread ones
+// too (the socket stream mostly sends that kind).
 func TestCompteurFils(t *testing.T) {
 	p := pontDeTest(t)
 	now := time.Now().UnixMilli()
@@ -199,8 +199,8 @@ func TestLigneDouteuse(t *testing.T) {
 	}
 }
 
-// Un fil chiffré sans aperçu de Meta : le dernier message connu ici,
-// sinon un aperçu neutre ; un fil normal sans aperçu reste vide.
+// An encrypted thread without a Meta preview: the last message known here,
+// otherwise a neutral preview; a normal thread without a preview stays empty.
 func TestApercuChiffre(t *testing.T) {
 	p := &Pont{convs: map[string]*convState{}, contacts: map[int64]*contact{}, me: 1}
 	c := &convState{Key: 70, Type: table.ENCRYPTED_OVER_WA_ONE_TO_ONE, Folder: "inbox", LastActivity: 100}

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Réponses de la forme lue par ws3-fca, fbchat-v2 et FB-Notes-Extended
-// (données inventées).
+// Replies in the shape read by ws3-fca, fbchat-v2 and FB-Notes-Extended
+// (made-up data).
 func TestReponsesNoteFB(t *testing.T) {
 	id, err := analyserNoteCreee([]byte(`for (;;);{"data":{"xfb_rich_status_create":{"status":{"id":"1234567890","description":"Salut","note_type":"TEXT_NOTE","expiration_time":1764246400}}}}`))
 	if err != nil || id != "1234567890" {

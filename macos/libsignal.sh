@@ -1,8 +1,8 @@
 #!/bin/bash
-# libsignal-ffi (Rust, bibliothèque statique) pour le pont Signal sur macOS,
-# comme pont-signal/build.sh sous Linux. Lancé par macos/construire.sh avec
-# les cibles Rust voulues (aarch64-apple-darwin, x86_64-apple-darwin).
-# Tout reste dans ~/Developer/jasette-macos (outils/, cache/).
+# libsignal-ffi (Rust, static library) for the Signal bridge on macOS,
+# like pont-signal/build.sh on Linux. Run by macos/construire.sh with
+# the wanted Rust targets (aarch64-apple-darwin, x86_64-apple-darwin).
+# Everything stays in ~/Developer/jasette-macos (outils/, cache/).
 set -euo pipefail
 ICI="$(cd "$(dirname "$0")" && pwd)"
 SRC="$(dirname "$ICI")"
@@ -11,12 +11,12 @@ OUTILS="$BASE/outils"
 C="$BASE/cache"
 mkdir -p "$OUTILS" "$C"
 
-# La version de libsignal que demande signalmeow.
+# The libsignal version that signalmeow requires.
 SIGNAL_MOD="$(cd "$SRC/pont-signal" && go list -m -f '{{.Dir}}' go.mau.fi/mautrix-signal)"
 VERSION="$(sed -n 's/^const Version = "\(.*\)"/\1/p' "$SIGNAL_MOD/pkg/libsignalgo/signalversion/version.go")"
 echo "== libsignal $VERSION"
 
-# protoc et cmake : les archives officielles, dans outils/ (pas de Homebrew).
+# protoc and cmake: the official archives, in outils/ (no Homebrew).
 if [[ ! -x "$OUTILS/protoc/bin/protoc" ]]; then
 	mkdir -p "$OUTILS/protoc"
 	curl -sSL -o "$OUTILS/protoc/protoc.zip" https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-osx-universal_binary.zip
@@ -35,7 +35,7 @@ elif [[ "$(git -C "$C/libsignal" describe --tags 2>/dev/null)" != "$VERSION" ]];
 	git -C "$C/libsignal" checkout -q "$VERSION"
 fi
 
-# protobuf-parse cherche protoc dans le PATH (PROTOC ne suffit pas).
+# protobuf-parse looks for protoc in the PATH (PROTOC is not enough).
 export PATH="$OUTILS/protoc/bin:$OUTILS/cmake/CMake.app/Contents/bin:$PATH"
 for t in "$@"; do
 	echo "== libsignal-ffi ($t)"

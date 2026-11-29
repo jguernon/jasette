@@ -1,36 +1,36 @@
-// Les sons des conversations, comme Messenger (marque `sons_conversation`,
-// serveur/PROTOCOLE.md §5.5) : un jeu (Bulle, Bois, Verre) pour l'envoi et la
-// réception, plus « écrit » (les « … ») et l'émoji rapide, communs aux jeux.
+// Conversation sounds, like Messenger (mark `sons_conversation`,
+// serveur/PROTOCOLE.md §5.5): a set (Bulle, Bois, Verre) for sending and
+// receiving, plus « écrit » (the « … ») and the quick emoji, shared by all sets.
 //
-// Seulement dans la conversation ouverte et visible, Jasette au premier plan.
-// Les mp3 sont dans l'exécutable (assets/sons) ; rodio (MIT ou Apache-2.0)
-// les décode avec symphonia à la première lecture et les joue par cpal (ALSA,
-// donc PulseAudio ou PipeWire). Sans sortie audio : rien, sans erreur ni
-// blocage (tout se passe dans un fil à part).
+// Only in the open, visible conversation, with Jasette in the foreground.
+// The mp3s are in the executable (assets/sons); rodio (MIT or Apache-2.0)
+// decodes them with symphonia on first play and plays them through cpal (ALSA,
+// so PulseAudio or PipeWire). Without audio output: nothing, no error or
+// blocking (everything happens on a separate thread).
 use super::*;
 use std::sync::mpsc;
 
-/// Le volume au cran 100 % (1 : celui des fichiers).
+/// The volume at the 100 % step (1: the files' own).
 const VOLUME: f32 = 0.5;
-/// Les crans du curseur de volume (Réglages > Sons), en % du volume d'avant
-/// le curseur : 100 % le garde ; jusqu'à 200 % pour monter (Bulle, Bois et
-/// Verre ont été égalisés plus bas), 0 % coupe tout sans oublier le jeu.
+/// The volume slider's steps (Settings > Sounds), in % of the volume before
+/// the slider: 100 % keeps it; up to 200 % to go louder (Bulle, Bois and
+/// Verre were normalized lower), 0 % mutes everything without forgetting the set.
 pub(crate) const CRANS_VOLUME: [u32; 9] = [0, 25, 50, 75, 100, 125, 150, 175, 200];
-/// Le cran par défaut.
+/// The default step.
 pub(crate) fn volume_defaut() -> u32 {
     100
 }
-/// La crête permise après le gain : -1 dBFS. Un son qui la dépasserait est
-/// baissé juste assez (un limiteur de crête par son : jamais de saturation).
+/// The peak allowed after gain: -1 dBFS. A sound that would exceed it is
+/// lowered just enough (a per-sound peak limiter: never clipping).
 const CRETE_MAX: f32 = 0.891;
-/// Au plus un son de réception par 400 ms.
+/// At most one receive sound per 400 ms.
 const ECART_RECU: Duration = Duration::from_millis(400);
-/// Les « … » ne resonnent que s'ils avaient disparu depuis au moins 3 s.
+/// The « … » only sound again if they had been gone for at least 3 s.
 const ECART_ECRIT: Duration = Duration::from_secs(3);
-/// Un message plus vieux n'est pas « nouveau » (synchro, rattrapage).
+/// An older message is not “new” (sync, catch-up).
 const RECU_RECENT_MS: i64 = 120_000;
 
-/// Les jeux, dans l'ordre des Réglages : (id, nom).
+/// The sets, in Settings order: (id, name).
 pub(crate) const JEUX: [(&str, &str); 4] = [("bulle", "Bulle"), ("bois", "Bois"), ("verre", "Verre"), ("aucun", "Aucun son")];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,7 +50,7 @@ const RECU_VERRE: &[u8] = include_bytes!("../assets/sons/recu-verre.mp3");
 const ECRIT: &[u8] = include_bytes!("../assets/sons/ecrit.mp3");
 const EMOJI: &[u8] = include_bytes!("../assets/sons/emoji.mp3");
 
-/// Le fichier d'un son dans un jeu ("aucun" : rien ; inconnu : "bulle").
+/// A sound's file in a set ("aucun": nothing; unknown: "bulle").
 fn fichier(jeu: &str, son: Son) -> Option<&'static [u8]> {
     Some(match (jeu, son) {
         ("aucun", _) => return None,
@@ -65,7 +65,7 @@ fn fichier(jeu: &str, son: Son) -> Option<&'static [u8]> {
     })
 }
 
-/// Le jeu rangé dans les réglages ("" : le défaut, "bulle").
+/// The set stored in the settings ("": the default, "bulle").
 pub(crate) fn jeu(reglage: &str) -> &str {
     match reglage {
         "bois" | "verre" | "aucun" => reglage,
@@ -73,27 +73,27 @@ pub(crate) fn jeu(reglage: &str) -> &str {
     }
 }
 
-/// Le gain d'un cran de volume (en %), sur une courbe au carré, proche de
-/// l'oreille : 25 % ≈ -24 dB, 50 % ≈ -12 dB, 75 % ≈ -5 dB, 100 % : le volume
-/// d'avant, 150 % ≈ +7 dB, 200 % ≈ +12 dB.
+/// A volume step's gain (in %), on a squared curve, close to
+/// the ear: 25 % ≈ -24 dB, 50 % ≈ -12 dB, 75 % ≈ -5 dB, 100 %: the previous
+/// volume, 150 % ≈ +7 dB, 200 % ≈ +12 dB.
 pub(crate) fn gain(volume: u32) -> f32 {
     let r = volume.min(200) as f32 / 100.;
     VOLUME * r * r
 }
 
-/// Le gain, plafonné pour qu'un son de crête `crete` (0 à 1) ne sature pas.
+/// The gain, capped so that a sound with peak `crete` (0 to 1) doesn't clip.
 fn gain_limite(gain: f32, crete: f32) -> f32 {
     if crete > 0. { gain.min(CRETE_MAX / crete) } else { gain }
 }
 
-/// Le cran le plus proche d'un volume (une valeur venue d'ailleurs).
+/// The step closest to a volume (a value from elsewhere).
 pub(crate) fn cran_volume(volume: u32) -> usize {
     CRANS_VOLUME.iter().enumerate().min_by_key(|(_, v)| v.abs_diff(volume)).map(|(i, _)| i).unwrap_or(4)
 }
 
-/// Joue un son du jeu au `volume` (un cran, en %), sans attendre. Le fil
-/// audio s'ouvre à la première demande ; s'il n'y a pas de sortie, les
-/// demandes se perdent.
+/// Plays a sound from the set at `volume` (a step, in %), without waiting. The audio
+/// thread opens on the first request; if there is no output, the
+/// requests are dropped.
 pub(crate) fn jouer(jeu: &str, son: Son, volume: u32) {
     let Some(octets) = fichier(jeu, son) else { return };
     if volume == 0 {
@@ -108,7 +108,7 @@ pub(crate) fn jouer(jeu: &str, son: Son, volume: u32) {
     let _ = fil.lock().unwrap_or_else(|e| e.into_inner()).send((octets, gain(volume)));
 }
 
-/// Le fil audio : la sortie par défaut, et chaque son décodé une fois (avec sa crête).
+/// The audio thread: the default output, and each sound decoded once (with its peak).
 fn lecteur(rx: mpsc::Receiver<(&'static [u8], f32)>) {
     use rodio::Source;
     let sortie = match rodio::DeviceSinkBuilder::from_default_device()
@@ -120,7 +120,7 @@ fn lecteur(rx: mpsc::Receiver<(&'static [u8], f32)>) {
         }
         Err(e) => {
             eprintln!("sons : pas de sortie audio ({e})");
-            // Les demandes suivantes se perdent sans bruit.
+            // Later requests are silently dropped.
             for _ in rx {}
             return;
         }
@@ -148,36 +148,36 @@ fn lecteur(rx: mpsc::Receiver<(&'static [u8], f32)>) {
     }
 }
 
-/// Ce qu'il faut retenir entre deux sons.
+/// What to remember between two sounds.
 #[derive(Default)]
 pub(crate) struct Memoire {
     dernier_recu: Option<Instant>,
-    /// Quand les « … » de chaque conversation ont disparu.
+    /// When each conversation's « … » disappeared.
     ecrit_parti: HashMap<String, Instant>,
-    /// Le bouton du curseur de volume est tenu (l'aperçu part au relâché).
+    /// The volume slider's knob is held (the preview plays on release).
     volume_tenu: bool,
 }
 
 impl Jasette {
-    /// Le jeu choisi ("aucun" : silence).
+    /// The chosen set ("aucun": silence).
     pub(crate) fn jeu_sons(&self) -> &str {
         jeu(&self.reglages.sons_conversation)
     }
 
-    /// La conversation `conv` est-elle ouverte et visible, Jasette au premier plan ?
+    /// Is conversation `conv` open and visible, with Jasette in the foreground?
     fn sons_ici(&self, conv: &str) -> bool {
         self.active && self.section.is_none() && self.choisie.as_deref() == Some(conv) && self.jeu_sons() != "aucun"
             && self.reglages.volume_sons > 0
     }
 
-    /// Mon message part (envoi local) ; `emoji` : l'émoji rapide.
+    /// My message is leaving (local send); `emoji`: the quick emoji.
     pub(crate) fn son_envoi(&mut self, conv: &str, emoji: bool) {
         if self.sons_ici(conv) {
             jouer(self.jeu_sons(), if emoji { Son::Emoji } else { Son::Envoye }, self.reglages.volume_sons);
         }
     }
 
-    /// Un nouveau message reçu (pas l'historique, ni une réaction) d'heure `temps` (ms).
+    /// A new received message (not history, nor a reaction) at time `temps` (ms).
     pub(crate) fn son_recu(&mut self, conv: &str, temps: i64) {
         if !self.sons_ici(conv) || temps < maintenant_ms() - RECU_RECENT_MS {
             return;
@@ -189,7 +189,7 @@ impl Jasette {
         jouer(self.jeu_sons(), Son::Recu, self.reglages.volume_sons);
     }
 
-    /// Les « … » apparaissent dans `conv`.
+    /// The « … » appear in `conv`.
     pub(crate) fn son_ecrit(&mut self, conv: &str) {
         let recent = self.memoire_sons.ecrit_parti.get(conv).is_some_and(|t| t.elapsed() < ECART_ECRIT);
         if self.sons_ici(conv) && !recent {
@@ -197,15 +197,15 @@ impl Jasette {
         }
     }
 
-    /// Les « … » de `conv` viennent de disparaître.
+    /// The « … » of `conv` just disappeared.
     pub(crate) fn ecrit_parti(&mut self, conv: &str) {
         let m = &mut self.memoire_sons.ecrit_parti;
         m.retain(|_, t| t.elapsed() < ECART_ECRIT);
         m.insert(conv.to_string(), Instant::now());
     }
 
-    /// Réglages > Sons : choisir un jeu le fait entendre (l'envoi, puis la
-    /// réception une demi-seconde après), même ici.
+    /// Settings > Sounds: choosing a set plays it (send, then
+    /// receive half a second later), even here.
     pub(crate) fn choisir_sons(&mut self, j: &str, cx: &mut Context<Self>) {
         self.reglages.sons_conversation = if j == "bulle" { String::new() } else { j.to_string() };
         self.reglages.garder();
@@ -223,9 +223,9 @@ impl Jasette {
         cx.notify();
     }
 
-    /// Réglages > Sons : poser le cran `i` du volume (vrai s'il a changé).
-    /// Un réglage de cet appareil (gardé dans reglages.json, jamais partagé :
-    /// les haut-parleurs du PC et du téléphone diffèrent).
+    /// Settings > Sounds: set volume step `i` (true if it changed).
+    /// A setting of this device (kept in reglages.json, never shared:
+    /// PC and phone speakers differ).
     fn poser_volume(&mut self, i: usize) -> bool {
         self.memoire_sons.volume_tenu = true;
         let v = CRANS_VOLUME[i.min(CRANS_VOLUME.len() - 1)];
@@ -236,7 +236,7 @@ impl Jasette {
         true
     }
 
-    /// Le bouton du volume relâché : gardé, et l'aperçu (le son reçu du jeu).
+    /// The volume knob released: saved, and the preview (the set's receive sound).
     fn relacher_volume(&mut self) {
         if !std::mem::take(&mut self.memoire_sons.volume_tenu) {
             return;
@@ -245,8 +245,8 @@ impl Jasette {
         jouer(self.jeu_sons(), Son::Recu, self.reglages.volume_sons);
     }
 
-    /// Le curseur de volume : un haut-parleur, la piste aimantée aux crans
-    /// avec ses encoches dessous (0, 100 et 200 marqués), la valeur à droite.
+    /// The volume slider: a speaker, the track snapping to steps
+    /// with its notches below (0, 100 and 200 marked), the value on the right.
     fn curseur_volume(&self, cx: &mut Context<Self>) -> Div {
         let volume = self.reglages.volume_sons;
         let choisi = cran_volume(volume);
@@ -271,7 +271,7 @@ impl Jasette {
             let gauche = if i == 0 { vide } else if i <= choisi { th().accent } else { th().trait_fin };
             let droite = if i + 1 == n { vide } else if plein { th().accent } else { th().trait_fin };
             let majeur = v % 100 == 0;
-            // L'encoche : un trait fin, ou un bloc de pixels en EGA ; plus longue aux centaines.
+            // The notch: a thin line, or a block of pixels in EGA; longer at hundreds.
             let encoche = div()
                 .w(px(if ega { 4. } else { 2. }))
                 .h(px(if majeur { 8. } else { 4. }))
@@ -357,7 +357,7 @@ impl Jasette {
             )
     }
 
-    /// Réglages > Sons : un bouton radio par jeu.
+    /// Settings > Sounds: one radio button per set.
     pub(crate) fn reglages_sons(&self, cx: &mut Context<Self>) -> AnyElement {
         let choisi = self.jeu_sons().to_string();
         let carre = th().ega || retro::retro();
@@ -432,7 +432,7 @@ mod essais {
         assert_eq!(fichier("bois", Son::Envoye), Some(ENVOYE_BOIS));
         assert_eq!(fichier("bulle", Son::Ecrit), Some(ECRIT));
         assert_eq!(fichier("verre", Son::Emoji), Some(EMOJI));
-        // Le volume : 100 % garde l'ancien, la courbe monte au carré, le plafond tient.
+        // Volume: 100 % keeps the old one, the curve rises squared, the cap holds.
         assert_eq!(gain(volume_defaut()), VOLUME);
         assert_eq!(gain(0), 0.);
         assert_eq!(gain(200), VOLUME * 4.);
@@ -441,7 +441,7 @@ mod essais {
         assert_eq!(gain_limite(0.5, 0.1), 0.5);
         assert_eq!(cran_volume(110), 4);
         assert_eq!(CRANS_VOLUME[cran_volume(999)], 200);
-        // Chaque mp3 se décode.
+        // Each mp3 decodes.
         for o in [ENVOYE_BULLE, RECU_BULLE, ENVOYE_BOIS, RECU_BOIS, ENVOYE_VERRE, RECU_VERRE, ECRIT, EMOJI] {
             let d = rodio::Decoder::new_mp3(std::io::Cursor::new(o)).expect("mp3");
             assert!(d.count() > 1000);

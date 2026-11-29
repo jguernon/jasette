@@ -1,14 +1,14 @@
 package main
 
-// La recherche dans tous les messages gardés (commande « search_messages »).
+// Search across all stored messages (« search_messages » command).
 //
-// Le cache SQLite garde chaque message en JSON (jasette_msg.data) : la
-// recherche lit son texte avec json_extract, le plie (sans accents ni
-// majuscules) par une fonction SQL à nous, et le compare avec LIKE. Seuls les
-// résultats (au plus « limit ») remontent en mémoire, les plus récents d'abord.
+// The SQLite cache stores each message as JSON (jasette_msg.data): the
+// search reads its text with json_extract, folds it (no accents or
+// capitals) with our own SQL function, and compares it with LIKE. Only the
+// results (at most « limit ») come up into memory, most recent first.
 //
-// Ce fichier est le même dans tous les ponts qui ont ce cache (pont-meta,
-// pont-ig, pont-wa, pont-signal, pont-x) ; seul texteSQL change pour WhatsApp.
+// This file is the same in every bridge that has this cache (pont-meta,
+// pont-ig, pont-wa, pont-signal, pont-x); only texteSQL changes for WhatsApp.
 
 import (
 	"database/sql"
@@ -19,11 +19,11 @@ import (
 	"modernc.org/sqlite"
 )
 
-// Le texte d'un message dans la base (le JSON est gardé en BLOB : on le relit en texte).
+// A message's text in the database (the JSON is stored as a BLOB: we read it back as text).
 const texteSQL = "json_extract(CAST(data AS TEXT), '$.text')"
 
 func init() {
-	// jasette_plier(texte) : le texte sans accents ni majuscules, pour LIKE.
+	// jasette_plier(texte): the text without accents or capitals, for LIKE.
 	_ = sqlite.RegisterDeterministicScalarFunction("jasette_plier", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 		switch v := args[0].(type) {
 		case string:
@@ -35,7 +35,7 @@ func init() {
 	})
 }
 
-// plier : minuscules, sans accents (comme `plier` de l'interface).
+// plier: lowercase, without accents (like the UI's `plier`).
 func plier(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -70,14 +70,14 @@ func plier(s string) string {
 	return b.String()
 }
 
-// Échappe les jokers de LIKE (% et _) et le caractère d'échappement lui-même.
+// Escapes LIKE's wildcards (% and _) and the escape character itself.
 func motifLike(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 	return "%" + r.Replace(s) + "%"
 }
 
-// searchMessages répond « search_messages » : les messages dont le texte
-// contient « text », les plus récents d'abord, au plus « limit ».
+// searchMessages answers « search_messages »: messages whose text
+// contains « text », most recent first, at most « limit ».
 func (p *Pont) searchMessages(text string, limit int) {
 	items := []map[string]any{}
 	defer func() {
@@ -109,7 +109,7 @@ func (p *Pont) searchMessages(text string, limit int) {
 		}
 		items = append(items, map[string]any{
 			"conv": conv, "id": id, "text": texte.String, "sender": sender.String, "time": t,
-			// « from_me » comme partout ailleurs ; « fromMe » tel que demandé par le protocole.
+			// « from_me » like everywhere else; « fromMe » as requested by the protocol.
 			"from_me": moi.Int64 != 0, "fromMe": moi.Int64 != 0,
 		})
 	}

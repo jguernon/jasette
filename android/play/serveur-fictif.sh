@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Jasette — un serveur Jasette rempli de conversations INVENTÉES, pour prendre
-# les captures du Play Store sur un téléphone ou une tablette sans montrer de
-# vraies données.
+# Jasette — a Jasette server filled with MADE-UP conversations, to take
+# the Play Store screenshots on a phone or tablet without showing
+# real data.
 #
-#   android/play/serveur-fictif.sh [fr|en]       lance le serveur (Ctrl+C pour l'arrêter)
-#   android/play/serveur-fictif.sh --jumeler     dans un 2e terminal : le code de jumelage
+#   android/play/serveur-fictif.sh [fr|en]       starts the server (Ctrl+C to stop it)
+#   android/play/serveur-fictif.sh --jumeler     in a 2nd terminal: the pairing code
 #
-# Il réutilise les faux ponts des captures du bureau (.cache/captures/faux-*,
-# faux-pont.py, avatars/) : aucun réseau, aucun compte. Ses données restent
-# dans .cache/serveur-fictif/ (effaçable). Port 47801, pour ne pas gêner un
-# vrai serveur Jasette sur 47800.
+# It reuses the fake bridges from the desktop screenshots (.cache/captures/faux-*,
+# faux-pont.py, avatars/): no network, no account. Its data stays
+# in .cache/serveur-fictif/ (erasable). Port 47801, so as not to disturb a
+# real Jasette server on 47800.
 #
-# Sur l'appareil : Jasette en mode « Client », adresse <IP de ce PC>:47801, le
-# code de --jumeler. Fais-le dans un profil invité ou un 2e utilisateur
-# Android (ou sur une tablette) pour ne pas toucher à tes vrais comptes.
+# On the device: Jasette in « Client » mode, address <this PC's IP>:47801, the
+# code from --jumeler. Do it in a guest profile or a 2nd Android
+# user (or on a tablet) so as not to touch your real accounts.
 set -euo pipefail
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(cd "$ICI/../.." && pwd)"
@@ -22,7 +22,7 @@ D="$PROJET/.cache/serveur-fictif"
 SRV="$D/jasette-serveur"
 [[ -x "$CAP/faux-google" ]] || { echo "Faux ponts absents : $CAP" >&2; exit 1; }
 mkdir -p "$D/data" "$D/media"
-# Toujours recompilé depuis serveur/ (le cache de Go rend ça instantané).
+# Always rebuilt from serveur/ (Go's cache makes it instant).
 (cd "$PROJET/serveur" && GOCACHE="$PROJET/.cache/gocache" GOMODCACHE="$PROJET/.cache/gomod" \
     GOPATH="$PROJET/.cache/gopath" go build -o "$SRV" .)
 export JASETTE_DATA="$D/data" JASETTE_MEDIA="$D/media" JASETTE_SERVEUR_PORT=47801

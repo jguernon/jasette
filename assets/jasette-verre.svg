@@ -60,34 +60,34 @@
     <clipPath id="cArriere"><use href="#bulleArriere"/></clipPath>
   </defs>
 
-  <!-- ombre portée de la tuile -->
+  <!-- the tile's drop shadow -->
   <use href="#tuile" transform="translate(0 10)" fill="#1b1442" opacity="0.35" filter="url(#fOmbreTuile)"/>
 
-  <!-- tuile -->
+  <!-- tile -->
   <use href="#tuile" fill="url(#gTuile)"/>
   <g clip-path="url(#cTuile)">
     <rect width="512" height="512" fill="url(#gLueurTeal)"/>
     <rect width="512" height="512" fill="url(#gLueurPeche)"/>
     <rect width="512" height="260" fill="url(#gReflet)"/>
 
-    <!-- ombres des bulles sur la tuile -->
+    <!-- the bubbles' shadows on the tile -->
     <use href="#bulleArriere" transform="translate(4 14)" fill="#1a1055" opacity="0.35" filter="url(#fOmbreBulle)"/>
     <use href="#bulleAvant" transform="translate(4 14)" fill="#1a1055" opacity="0.35" filter="url(#fOmbreBulle)"/>
   </g>
   <use href="#tuile" fill="none" stroke="url(#gBord)" stroke-width="3" transform="translate(256 256) scale(0.9935) translate(-256 -256)"/>
 
-  <!-- bulle arrière (teal) -->
+  <!-- back bubble (teal) -->
   <use href="#bulleArriere" fill="url(#gArriere)"/>
   <g clip-path="url(#cArriere)">
     <ellipse cx="314" cy="192" rx="135" ry="50" fill="url(#gSpec)" opacity="0.55"/>
-    <!-- ombre de la bulle avant sur l'arrière -->
+    <!-- the front bubble's shadow on the back one -->
     <use href="#bulleAvant" transform="translate(5 8)" fill="#0b3560" opacity="0.55" filter="url(#fOmbreProche)"/>
   </g>
   <use href="#bulleArriere" fill="none" stroke="#fff" stroke-opacity="0.7" stroke-width="3"/>
 
-  <!-- bulle avant (verre givré) -->
+  <!-- front bubble (frosted glass) -->
   <g clip-path="url(#cAvant)">
-    <!-- réfraction : l'arrière vu à travers le verre, décalé et plus saturé -->
+    <!-- refraction: the back seen through the glass, offset and more saturated -->
     <use href="#bulleArriere" transform="translate(-8 -6)" fill="url(#gArriereRefr)" opacity="0.7"/>
   </g>
   <use href="#bulleAvant" fill="url(#gAvant)"/>
@@ -96,7 +96,7 @@
   </g>
   <use href="#bulleAvant" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="3"/>
 
-  <!-- trois points : plusieurs comptes -->
+  <!-- three dots: several accounts -->
   <circle cx="154" cy="211" r="23" fill="#3b82f6"/>
   <circle cx="218" cy="211" r="23" fill="#8b5cf6"/>
   <circle cx="282" cy="211" r="23" fill="#ff9a66"/>

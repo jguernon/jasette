@@ -1,13 +1,13 @@
 package main
 
-// La boucle /sync : le direct. Sans filtre (Reddit omet les réactions et
-// les profils dès qu'il y en a un), set_presence=offline (le pont ne se
-// déclare jamais en ligne). La réponse a une section propre à Reddit,
-// rooms.peek : les demandes de message en aperçu.
+// The /sync loop: live events. No filter (Reddit omits reactions and
+// profiles as soon as there is one), set_presence=offline (the bridge never
+// declares itself online). The response has a Reddit-specific section,
+// rooms.peek: message requests in preview.
 //
-// /sync ne liste que 20 salons rejoints et 20 invitations au plus : après
-// la première synchronisation, /joined_rooms (une fois) dit lesquels
-// manquent, et le pont lit leur état, lentement (reconcilier).
+// /sync lists at most 20 joined rooms and 20 invitations: after
+// the first sync, /joined_rooms (once) tells which ones are
+// missing, and the bridge reads their state, slowly (reconcilier).
 
 import (
 	"context"
@@ -53,7 +53,7 @@ type syncResp struct {
 	} `json:"rooms"`
 }
 
-// syncOnce : une requête /sync (au plus 30 s d'attente côté serveur).
+// syncOnce: one /sync request (at most 30 s of server-side waiting).
 func (p *Pont) syncOnce(ctx context.Context, cli *mautrix.Client, since string, timeout int) (*syncResp, error) {
 	q := map[string]string{"timeout": itoa(timeout), "set_presence": "offline"}
 	if since != "" {
@@ -100,8 +100,8 @@ func (p *Pont) syncLoop(ctx context.Context, gen int, fromLogin bool) {
 					echecs++
 				}
 			case estLimite(err):
-				// Reddit délest /sync par courtes rafales de 429 : réessayer
-				// sans compter d'échec avant une minute de suite.
+				// Reddit sheds /sync load with short bursts of 429: retry
+				// without counting a failure until it lasts a full minute.
 				if limiteDepuis.IsZero() {
 					limiteDepuis = time.Now()
 				}
@@ -178,7 +178,7 @@ func erreurCourte(err error) string {
 	return s
 }
 
-// chargerProfil : mon nom d'utilisateur (profil Matrix : le nom Reddit).
+// chargerProfil: my username (Matrix profile: the Reddit name).
 func (p *Pont) chargerProfil(ctx context.Context, cli *mautrix.Client) {
 	cctx, annule := context.WithTimeout(ctx, 20*time.Second)
 	defer annule()
@@ -191,12 +191,12 @@ func (p *Pont) chargerProfil(ctx context.Context, cli *mautrix.Client) {
 	p.mu.Unlock()
 }
 
-// traiterSync : une réponse /sync. direct : les messages sont nouveaux
-// (sinon c'est la première synchronisation : rien n'est annoncé un par un,
-// la liste suit).
+// traiterSync: a /sync response. direct: the messages are new
+// (otherwise it's the first sync: nothing is announced one by one,
+// the list follows).
 func (p *Pont) traiterSync(r *syncResp, direct bool) {
-	// Les demandes en aperçu, puis les invitations : leurs données de compte
-	// (salon caché) d'abord, une demande cachée pouvant être dans les deux.
+	// Previewed requests, then invitations: their account data
+	// (hidden room) first, since a hidden request may be in both.
 	for rid, room := range r.Rooms.Peek {
 		p.traiterSalon(rid, room, true, direct)
 	}
@@ -219,7 +219,7 @@ func (p *Pont) traiterSync(r *syncResp, direct bool) {
 	}
 }
 
-func (p *Pont) salonDe(rid string) *salon { // à appeler avec p.mu
+func (p *Pont) salonDe(rid string) *salon { // call with p.mu held
 	s := p.salons[rid]
 	if s == nil {
 		s = &salon{ID: rid, Members: map[string]*membre{}}
@@ -247,7 +247,7 @@ func (p *Pont) traiterInvitation(rid string, room *syncRoom, direct bool) {
 	}
 }
 
-// traiterSalon : un salon rejoint (ou en aperçu, peek : une demande).
+// traiterSalon: a joined room (or previewed, peek: a request).
 func (p *Pont) traiterSalon(rid string, room *syncRoom, peek, direct bool) {
 	var aEmettre []Message
 	var typing []map[string]any
@@ -313,7 +313,7 @@ func (p *Pont) traiterSalon(rid string, room *syncRoom, peek, direct bool) {
 	if changed {
 		p.sale = true
 	}
-	// Un salon caché revient avec un nouveau message des autres (comme Reddit).
+	// A hidden room comes back with a new message from others (like Reddit).
 	revient := false
 	if s.Hidden && direct {
 		for _, m := range aEmettre {
@@ -342,8 +342,8 @@ func (p *Pont) traiterSalon(rid string, room *syncRoom, peek, direct bool) {
 	}
 }
 
-// noterType : un type de salon inconnu est noté une fois au journal (sans
-// contenu), pour ajuster le classement des chats de subreddit. À appeler avec p.mu.
+// noterType: an unknown room type is logged once (without
+// content), to tune the classification of subreddit chats. Call with p.mu held.
 func (p *Pont) noterType(s *salon) {
 	t := s.Type
 	switch t {
@@ -357,8 +357,8 @@ func (p *Pont) noterType(s *salon) {
 	log.Info().Str("type", t).Str("subreddit", s.Subreddit).Str("classe", s.sorte()).Msg("type de salon Reddit peu connu")
 }
 
-// evenement : un événement de la chronologie d'un salon. Rend le message à
-// annoncer (ok), et si la conversation a changé. À appeler avec p.mu.
+// evenement: an event from a room's timeline. Returns the message to
+// announce (ok), and whether the conversation changed. Call with p.mu held.
 func (p *Pont) evenement(s *salon, ev mxEvent) (Message, bool, bool) {
 	conv := s.ID
 	switch ev.Type {
@@ -398,7 +398,7 @@ func (p *Pont) evenement(s *salon, ev mxEvent) (Message, bool, bool) {
 	return Message{}, false, false
 }
 
-// completer : réponse (texte cité, à moi ?) et mention. À appeler avec p.mu.
+// completer: reply (quoted text, to me?) and mention. Call with p.mu held.
 func (p *Pont) completer(s *salon, m *Message) {
 	if m.ReplyTo != "" {
 		if old := p.recalled(s.ID, m.ReplyTo); old != nil {
@@ -414,11 +414,11 @@ func (p *Pont) completer(s *salon, m *Message) {
 	}
 }
 
-func (p *Pont) nomDe(s *salon, uid string) string { // à appeler avec p.mu
+func (p *Pont) nomDe(s *salon, uid string) string { // call with p.mu held
 	return firstOf(s.nomDe(uid), p.noms[uid], nomCompte(uid))
 }
 
-// reaction : une réaction reçue (ou la mienne, renvoyée par /sync).
+// reaction: a received reaction (or mine, echoed back by /sync).
 func (p *Pont) reaction(s *salon, ev mxEvent) (Message, bool, bool) {
 	c := parseContent(ev.Content)
 	cible, cle := c.cibleReaction()
@@ -444,7 +444,7 @@ func (p *Pont) reaction(s *salon, ev mxEvent) (Message, bool, bool) {
 	return m, true, false
 }
 
-// redaction : un message ou une réaction retirés.
+// redaction: a removed message or reaction.
 func (p *Pont) redaction(s *salon, ev mxEvent) (Message, bool, bool) {
 	cible := firstOf(ev.Redacts, parseContent(ev.Content).Redacts)
 	if cible == "" {
@@ -487,7 +487,7 @@ func (p *Pont) redaction(s *salon, ev mxEvent) (Message, bool, bool) {
 	return m, true, ch
 }
 
-// profil : com.reddit.profile, le nom et la photo de l'auteur du message visé.
+// profil: com.reddit.profile, the name and photo of the target message's author.
 func (p *Pont) profil(s *salon, ev mxEvent) (Message, bool, bool) {
 	c := parseContent(ev.Content)
 	cible := ""
@@ -527,7 +527,7 @@ func (p *Pont) profil(s *salon, ev mxEvent) (Message, bool, bool) {
 	return Message{}, false, ch
 }
 
-// sansRequete : l'adresse d'une photo sans sa signature (qui change à chaque fois).
+// sansRequete: a photo's address without its signature (which changes every time).
 func sansRequete(u string) string {
 	if i := strings.IndexByte(u, '?'); i >= 0 {
 		u = u[:i]
@@ -538,7 +538,7 @@ func sansRequete(u string) string {
 	return u
 }
 
-// noteRecu : mes accusés de lecture (lus ailleurs : le salon devient lu).
+// noteRecu: my read receipts (read elsewhere: the room becomes read).
 func (p *Pont) noteRecu(s *salon, ev mxEvent) bool {
 	var c map[string]map[string]map[string]struct {
 		TS int64 `json:"ts"`
@@ -576,8 +576,8 @@ func (p *Pont) noteRecu(s *salon, ev mxEvent) bool {
 	return ch
 }
 
-// noteTyping : m.typing donne la liste de qui écrit ; on en tire les
-// débuts et les fins. Rien pour les salons de communauté (trop de bruit).
+// noteTyping: m.typing gives the list of who is typing; we derive the
+// starts and stops from it. Nothing for community rooms (too noisy).
 func (p *Pont) noteTyping(s *salon, ev mxEvent) []map[string]any {
 	var c struct {
 		UserIDs []string `json:"user_ids"`

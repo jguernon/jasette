@@ -1,11 +1,11 @@
 package ca.jasette.android.ui
 
 /**
- * La mosaïque d'un groupe sans image (`avatars_groupe`, PROTOCOLE.md §5.13),
- * comme `mosaique()` du bureau : deux photos en diagonale, trois en triangle,
- * quatre en grille. Logique pure (MosaiqueTest), sans Compose : le côté [cote]
- * de chaque petit avatar et la place (x, y) de son coin haut gauche, en
- * fractions du côté de l'avatar entier.
+ * The mosaic of a group without an image (`avatars_groupe`, PROTOCOLE.md §5.13),
+ * like the desktop's `mosaique()`: two photos diagonally, three in a triangle,
+ * four in a grid. Pure logic (MosaiqueTest), without Compose: the side [cote]
+ * of each small avatar and the position (x, y) of its top-left corner, as
+ * fractions of the whole avatar's side.
  */
 class PlacesMosaique(val cote: Float, val places: List<Pair<Float, Float>>)
 
@@ -17,7 +17,7 @@ fun placesMosaique(n: Int): PlacesMosaique = when (n.coerceAtMost(4)) {
     else -> 0.5f.let { d -> PlacesMosaique(d, listOf(0f to 0f, (1 - d) to 0f, 0f to (1 - d), (1 - d) to (1 - d))) }
 }
 
-/** Les initiales d'un membre (deux lettres au plus, comme le bureau) ; null pour un numéro ou un nom vide. */
+/** A member's initials (two letters at most, like desktop); null for a number or an empty name. */
 fun initialesMembre(nom: String): String? {
     val l = nom.split(Regex("\\s+")).mapNotNull { m -> m.firstOrNull { it.isLetterOrDigit() } }.take(2)
         .joinToString("").uppercase()

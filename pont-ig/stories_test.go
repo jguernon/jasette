@@ -2,8 +2,8 @@ package main
 
 import "testing"
 
-// Le plateau : sourdine et entrées sans nom écartées, « vue » quand seen
-// atteint la story la plus récente, échéance de 24 h par défaut.
+// The tray: muted and nameless entries dropped, "seen" when seen
+// reaches the newest story, 24 h expiry by default.
 func TestAnalyserReelsTray(t *testing.T) {
 	corps := []byte(`{"status":"ok","tray":[
 		{"latest_reel_media":1764160000,"expiring_at":1764246400,"seen":0,"user":{"pk":1784,"username":"camille.t"}},

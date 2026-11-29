@@ -71,30 +71,30 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Phone
 import kotlinx.coroutines.launch
 
-/** Les écrans de l'app (pas de bibliothèque de navigation : une pile toute simple). */
+/** The app's screens (no navigation library: a very simple stack). */
 sealed interface Ecran {
-    /** La liste, avec la conversation ouverte (`ouverte` dans [App]) en plein écran ou à droite. */
+    /** The list, with the open conversation (`ouverte` in [App]) full screen or on the right. */
     data object Liste : Ecran
     data object Reglages : Ecran
-    /** Réglages → Serveur Jasette (aussi ouvert par « Client » à l'accueil). */
+    /** Settings → Jasette server (also opened by « Client » on the welcome screen). */
     data object Serveur : Ecran
-    /** La fenêtre de connexion d'un service ; [plateforme] : messenger, facebook ou instagram. */
+    /** A service's login window; [plateforme]: messenger, facebook or instagram. */
     data class Connexion(val service: Service, val plateforme: String) : Ecran
 }
 
-/** Ce que montre la liste (`enum Vue` du bureau). */
+/** What the list shows (the desktop's `enum Vue`). */
 sealed interface Vue {
     data object Tout : Vue
     data object Favoris : Vue
     data object Archives : Vue
-    /** L'onglet Groupes : serveurs, canaux et communautés (PROTOCOLE.md §5.13 ; Groupes.kt). */
+    /** The Groups tab: servers, channels and communities (PROTOCOLE.md §5.13; Groupes.kt). */
     data object Groupes : Vue
     data class DuService(val service: Service) : Vue
-    /** La Liste privée : seulement dans [ca.jasette.android.PriveActivity], déverrouillée. */
+    /** The Private list: only in [ca.jasette.android.PriveActivity], unlocked. */
     data object Privees : Vue
 }
 
-/** Écran large (Fold déplié, tablette) : le rail à gauche plutôt que la barre du bas. */
+/** Wide screen (unfolded Fold, tablet): the rail on the left rather than the bottom bar. */
 const val LARGEUR_RAIL = 600
 
 @Composable
@@ -104,11 +104,11 @@ fun App(activite: Activity, prive: Boolean = false) {
     ServicesCaches.charger(activite)
     var pile by remember { mutableStateOf(listOf<Ecran>(Ecran.Liste)) }
     var vue by remember { mutableStateOf<Vue>(if (prive) Vue.Privees else Vue.Tout) }
-    // La conversation ouverte : à droite en deux volets, sinon en plein écran.
-    // Elle survit au pliage ou au dépliage (l'activité n'est pas recréée).
+    // The open conversation: on the right with two panes, otherwise full screen.
+    // It survives folding or unfolding (the activity is not recreated).
     var ouverte by remember { mutableStateOf<String?>(null) }
-    // Liste privée : une conversation devenue privée (ici ou par synchro) quitte
-    // l'app normale ; dans la vue Privées, celle qui ne l'est plus la quitte.
+    // Private list: a conversation that became private (here or by sync) leaves
+    // the normal app; in the Private view, one that no longer is leaves it.
     val horsVue = ouverte?.let { Marques.estPrivee(it) != prive } == true
     LaunchedEffect(horsVue) { if (horsVue) ouverte = null }
     val ecran = pile.last()
@@ -118,7 +118,7 @@ fun App(activite: Activity, prive: Boolean = false) {
     fun aller(e: Ecran) {
         pile = pile + e
     }
-    // La section des Réglages à ouvrir d'emblée (null : la liste des sections).
+    // The Settings section to open directly (null: the section list).
     var sectionReglages by remember { mutableStateOf<SectionReglages?>(null) }
     fun ouvrirReglages(s: SectionReglages?) {
         sectionReglages = s
@@ -129,20 +129,20 @@ fun App(activite: Activity, prive: Boolean = false) {
     }
     BackHandler(enabled = pile.size > 1 || (ouverte != null && !volets)) { retour() }
 
-    // Les contacts du téléphone : relus à chaque retour au premier plan (sans
-    // jamais demander la permission ici ; seulement s'elle est déjà accordée).
+    // The phone's contacts: reread at each return to the foreground (without
+    // ever asking for the permission here; only if it is already granted).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
         Contacts.auPremierPlan(activite)
     }
 
-    // « Afficher » sous la boîte de réception : les conversations plus anciennes
-    // que Marques.cacherApresJours sont montrées jusqu'à ce qu'on quitte la vue
-    // (gardé ici : ouvrir une conversation sur téléphone ne les recache pas).
+    // « Afficher » under the inbox: conversations older
+    // than Marques.cacherApresJours are shown until the view is left
+    // (kept here: opening a conversation on a phone doesn't hide them again).
     var anciennesMontrees by remember { mutableStateOf(false) }
     LaunchedEffect(vue) { if (vue != Vue.Tout) anciennesMontrees = false }
 
-    // Groupes : l'espace parent ouvert (son id préfixé, unique entre services :
-    // « d:g123 », « w:4101@g.us »), ou null : la liste des services. Gardé ici : il survit à l'ouverture d'un salon sur téléphone.
+    // Groups: the open parent space (its prefixed id, unique across services:
+    // "d:g123", "w:4101@g.us"), or null: the list of services. Kept here: it survives opening a room on a phone.
     var espaceGroupes by remember { mutableStateOf<String?>(null) }
 
     fun choisirVue(v: Vue) {
@@ -152,7 +152,7 @@ fun App(activite: Activity, prive: Boolean = false) {
         if (!volets) ouverte = null
     }
 
-    // Une notification touchée (ou une nouvelle conversation) : on ouvre le fil.
+    // A notification tapped (or a new conversation): open the thread.
     val aOuvrir = Depot.aOuvrir
     LaunchedEffect(aOuvrir) {
         if (prive) return@LaunchedEffect
@@ -160,8 +160,8 @@ fun App(activite: Activity, prive: Boolean = false) {
             Depot.aOuvrir = null
         } else if (aOuvrir != null) {
             pile = listOf(Ecran.Liste)
-            // Un grand espace (§5.13) s'ouvre depuis l'onglet Groupes, dans son
-            // espace parent s'il en a un : il n'est jamais dans la boîte de réception.
+            // A large space (§5.13) opens from the Groups tab, in its
+            // parent space if it has one: it is never in the inbox.
             val espace = Depot.convs.firstOrNull { it.id == aOuvrir && it.large }
             vue = if (espace != null) Vue.Groupes else Vue.Tout
             espaceGroupes = espace?.let { espaceDe(it, Depot.groupes) }
@@ -196,8 +196,8 @@ fun App(activite: Activity, prive: Boolean = false) {
         )
     }
 
-    // L'état du flou (Haze) partagé par toute l'app ; le fond de la fenêtre en est la
-    // première source (aplat et halos du verre, sous les barres floutées).
+    // The blur (Haze) state shared by the whole app; the window background is its
+    // first source (flat fill and glass halos, under the blurred bars).
     val flou = dev.chrisbanes.haze.rememberHazeState()
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().sourceFlou(flou, FLOU_FOND, z = 0f).fondFenetre())
@@ -222,11 +222,11 @@ fun App(activite: Activity, prive: Boolean = false) {
                     val id = ouverte
                     when {
                         volets -> Box(Modifier.fillMaxSize()) {
-                          // La liste au milieu (320 à 380 dp), le fil prend le reste.
+                          // The list in the middle (320 to 380 dp), the thread takes the rest.
                           val l = (largeur * 0.4f).coerceIn(320f, 380f).dp
-                          // Le fond d'ambiance du Mood de la conversation ouverte (Mood.kt) : sous
-                          // les deux volets, dessiné AVANT eux. Ses taches débordent sous la liste
-                          // (transparente), qui reste nette par-dessus ; le fil ne le redessine pas.
+                          // The ambient background of the open conversation's Mood (Mood.kt): under
+                          // both panes, drawn BEFORE them. Its blobs spill under the list
+                          // (transparent), which stays sharp on top; the thread doesn't redraw it.
                           val mood = id?.let { moodDeConv(it) }
                           if (mood != null) {
                               Box(Modifier.matchParentSize().fondMood(mood, P.clair, gauche = l + 1.dp).sourceFlou(flou, FLOU_MOOD, z = 0.5f))
@@ -234,7 +234,7 @@ fun App(activite: Activity, prive: Boolean = false) {
                           Row(Modifier.fillMaxSize()) {
                             Box(Modifier.width(l).fillMaxHeight()) { liste() }
                             VerticalDivider(color = P.traitFin)
-                            // Avec un Mood, le volet laisse voir le fond d'ambiance posé dessous.
+                            // With a Mood, the pane lets the ambient background underneath show.
                             Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(if (mood != null) androidx.compose.ui.graphics.Color.Transparent else P.fil)) {
                                 if (id != null) {
                                     key(id) {
@@ -261,22 +261,22 @@ fun App(activite: Activity, prive: Boolean = false) {
                     serveur = { aller(Ecran.Serveur) },
                     section = sectionReglages,
                     choisir = { sectionReglages = it },
-                    // Le dossier Spam (SpamUi.kt) : la conversation s'ouvre comme d'habitude.
+                    // The Spam folder (SpamUi.kt): the conversation opens as usual.
                     ouvrirConv = { id ->
                         pile = listOf(Ecran.Liste)
                         ouverte = id
                     },
                 )
                 Ecran.Serveur -> ServeurJasette(retour = ::retour)
-                // WhatsApp et Signal : code QR ou code à taper ; les autres : la fenêtre web (X : puis son code).
-                // Telegram : numéro et code, ou code QR (Telegram.kt).
+                // WhatsApp and Signal: QR code or code to type; the others: the web window (X: then its code).
+                // Telegram: number and code, or QR code (Telegram.kt).
                 is Ecran.Connexion -> if (ecran.service == Service.TELEGRAM) {
                     AssociationTelegram(fini = ::retour)
                 } else if (ecran.service == Service.BLUESKY) {
-                    // Bluesky : identifiant et mot de passe d'app (Bluesky.kt).
+                    // Bluesky: handle and app password (Bluesky.kt).
                     AssociationBluesky(fini = ::retour)
                 } else if (ecran.service == Service.DISCORD) {
-                    // Discord : code QR ou jeton (Discord.kt).
+                    // Discord: QR code or token (Discord.kt).
                     AssociationDiscord(fini = ::retour)
                 } else if (ecran.service == Service.WHATSAPP || ecran.service == Service.SIGNAL) {
                     Association(ecran.service, ecran.plateforme, fini = ::retour)
@@ -290,7 +290,7 @@ fun App(activite: Activity, prive: Boolean = false) {
     }
 }
 
-/** Sous la boîte de réception : « N conversations plus anciennes cachées · Afficher ». */
+/** Under the inbox: « N conversations plus anciennes cachées · Afficher ». */
 @Composable
 private fun LigneAnciennes(n: Int, afficher: () -> Unit) {
     val texte = if (n == 1) t("1 conversation plus ancienne cachée") else "$n ${t("conversations plus anciennes cachées")}"
@@ -307,7 +307,7 @@ private fun LigneAnciennes(n: Int, afficher: () -> Unit) {
     }
 }
 
-/** Le volet de droite sans conversation ouverte. */
+/** The right pane with no conversation open. */
 @Composable
 private fun VoletVide() {
     Column(
@@ -342,12 +342,12 @@ private fun Liste(
 ) {
     var reorganiser by remember { mutableStateOf(false) }
     var filtre by remember { mutableStateOf("") }
-    // Le groupe automatique ouvert (Codes, Promotions, Avis), dans la boîte de réception.
+    // The open automatic group (Codes, Promotions, Reviews), in the inbox.
     var groupeOuvert by remember { mutableStateOf<ca.jasette.android.GroupeAuto?>(null) }
-    // La recherche, cachée au repos : on tire la liste vers le bas (depuis le haut) pour
-    // la faire glisser en place, ou on touche la loupe. Voir [tirerPourChercher].
+    // Search, hidden at rest: pull the list down (from the top) to
+    // slide it into place, or tap the magnifier. See [tirerPourChercher].
     var rechercheOuverte by remember { mutableStateOf(false) }
-    // Le champ prend le focus (clavier) seulement s'il est ouvert par la loupe.
+    // The field takes focus (keyboard) only if opened by the magnifier.
     var focaliser by remember { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun fermerRecherche() {
@@ -356,20 +356,20 @@ private fun Liste(
         focaliser = false
         filtre = ""
     }
-    // La vue d'un service : le retour arrière revient à « Tout » (déclaré avant celui de la
-    // recherche : la recherche ouverte se referme d'abord).
+    // A service's view: back returns to « Tout » (declared before the search's
+    // back handler: an open search closes first).
     BackHandler(enabled = vue is Vue.DuService) { choisirVue(Vue.Tout) }
-    // Retour à la boîte de réception (retour arrière) : la recherche se referme, vidée.
+    // Back to the inbox (back): the search closes, emptied.
     BackHandler(enabled = rechercheOuverte || filtre.isNotEmpty()) { fermerRecherche() }
-    // Deux volets : la conversation de droite refermée referme aussi la recherche. (Sur
-    // téléphone, la liste quitte l'écran pendant la conversation et revient refermée.)
+    // Two panes: closing the right conversation also closes the search. (On a
+    // phone, the list leaves the screen during the conversation and comes back closed.)
     val choisieAvant = remember { arrayOfNulls<String>(1) }
     LaunchedEffect(choisie) {
         if (choisie == null && choisieAvant[0] != null) fermerRecherche()
         choisieAvant[0] = choisie
     }
     var nouveau by remember { mutableStateOf(false) }
-    // La barre du bas des glissements : « Conversation archivée · Annuler », etc.
+    // The swipes' bottom bar: « Conversation archivée · Annuler », etc.
     val barreMessages = remember { androidx.compose.material3.SnackbarHostState() }
     val portee = androidx.compose.runtime.rememberCoroutineScope()
     fun annoncer(message: String, annuler: (() -> Unit)?) {
@@ -382,7 +382,7 @@ private fun Liste(
             if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) annuler?.invoke()
         }
     }
-    // Le retour arrière referme d'abord le groupe ouvert.
+    // Back closes the open group first.
     BackHandler(enabled = groupeOuvert != null) { groupeOuvert = null }
     LaunchedEffect(vue) {
         reorganiser = false
@@ -406,7 +406,7 @@ private fun Liste(
                     Text(titre, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 actions = {
-                    // La loupe : l'autre accès à la recherche (et pour la refermer).
+                    // The magnifier: the other access to search (and to close it).
                     IconButton(onClick = {
                         if (rechercheOuverte) {
                             fermerRecherche()
@@ -426,18 +426,18 @@ private fun Liste(
                             }
                         }
                     }
-                    // La vue Privées : un cadenas pour la refermer tout de suite.
+                    // The Private view: a padlock to close it right away.
                     if (verrouiller != null) {
                         IconButton(onClick = verrouiller) { Icon(Icons.Filled.Lock, t("Verrouiller"), tint = P.iconeBarre) }
                     } else if (!large) {
-                        // Sur grand écran, les réglages sont en bas du rail.
+                        // On a large screen, settings are at the bottom of the rail.
                         IconButton(onClick = { reglages(null) }) { Icon(Icons.Filled.Settings, t("Réglages"), tint = P.iconeBarre) }
                     }
                 },
                 colors = barreCouleurs(),
             )
         },
-        // La barre du bas flotte par-dessus la liste, floutée (voir BarreBas).
+        // The bottom bar floats over the list, blurred (see BarreBas).
         bottomBar = { if (!large && vue != Vue.Privees) BarreBas(vue, choisirVue) },
         snackbarHost = {
             androidx.compose.material3.SnackbarHost(barreMessages) { d ->
@@ -448,21 +448,21 @@ private fun Liste(
             }
         },
         floatingActionButton = {
-            // Le + en verre liquide (carré EGA en EGA), voir Flou.kt.
+            // The liquid glass + (EGA square in EGA), see Flou.kt.
             if (!reorganiser && vue != Vue.Privees) BoutonNouveau { nouveau = true }
         },
     ) { marges ->
-        // Les archives des services et celles de Jasette, ensemble ; ailleurs, sans elles.
-        // Les favoris et les épinglées sont tous montrés, chargés ou non : ceux dont la
-        // conversation est absente (service coupé, pas encore prêt) viennent du cache des marques.
-        // La barre de recherche filtre par nom, membres et aperçu (comme `correspond`).
+        // The services' archives and Jasette's, together; elsewhere, without them.
+        // Favorites and pinned are all shown, loaded or not: those whose
+        // conversation is absent (service off, not ready yet) come from the marks cache.
+        // The search bar filters by name, members and preview (like `correspond`).
         val f = ca.jasette.android.plier(filtre.trim())
         val source = when (vue) {
             Vue.Archives -> Depot.toutesArchives
             Vue.Privees -> Depot.privees
             Vue.Favoris -> Marques.favoris.map { convMarquee(it) }
-            // La boîte de réception : sans les grands espaces gardés dans Groupes (§5.13) ;
-            // la recherche, elle, les trouve aussi.
+            // The inbox: without the large spaces kept in Groups (§5.13);
+            // search, however, finds them too.
             else -> (if (f.isEmpty()) Depot.inbox else Depot.boite) + epinglesAbsentes()
         }
         val rang = { c: Conv -> Marques.epingles.indexOf(c.id).let { if (it < 0) Int.MAX_VALUE else it } }
@@ -472,18 +472,18 @@ private fun Liste(
                 is Vue.DuService -> c.service == vue.service
                 else -> true
             }
-            // Un service caché (Réglages > Comptes) : absent de la boîte, des favoris et des
-            // archives, sauf dans sa propre vue et dans la recherche. Ses marques restent.
+            // A hidden service (Settings > Accounts): absent from the inbox, favorites and
+            // archives, except in its own view and in search. Its marks remain.
             val cache = f.isEmpty() && vue !is Vue.DuService && vue != Vue.Privees && ServicesCaches.cache(c.service)
-            // Liste privée : nulle part ailleurs que dans sa vue. Le spam (Spam.kt) : nulle
-            // part dans la liste (ni favoris, ni épinglées, ni recherche) ; Réglages > Spam.
+            // Private list: nowhere but in its view. Spam (Spam.kt): nowhere
+            // in the list (no favorites, pinned, or search); Settings > Spam.
             !cache && dansVue && Marques.estPrivee(c.id) == (vue == Vue.Privees) && !Marques.estSpam(c.id) && (f.isEmpty() || ca.jasette.android.plier(c.name).contains(f) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(f) ||
                 ca.jasette.android.plier(c.preview).contains(f) ||
                 c.members.any { ca.jasette.android.plier(it).contains(f) })
         }
-        // « Cacher les conversations plus anciennes de la boîte de réception » :
-        // seulement l'Inbox, sans recherche (Favoris, Archives, services, Privées et
-        // le Head les montrent toujours). Les épinglées et les non lues restent.
+        // « Cacher les conversations plus anciennes de la boîte de réception »:
+        // only the Inbox, without search (Favorites, Archives, services, Private and
+        // the Head always show them). Pinned and unread stay.
         val jours = Marques.cacherApresJours
         val recentes = if (vue == Vue.Tout && f.isEmpty() && !anciennesMontrees && jours > 0) {
             val maintenant = System.currentTimeMillis()
@@ -492,15 +492,15 @@ private fun Liste(
             filtrees
         }
         val cachees = filtrees.size - recentes.size
-        // Les épinglées d'abord, dans l'ordre d'épinglage ; les favoris dans leur ordre.
+        // Pinned first, in pinning order; favorites in their order.
         val visibles = if (vue == Vue.Favoris) {
             filtrees.sortedBy { Marques.favoris.indexOf(it.id) }
         } else {
             recentes.sortedBy(rang)
         }
         val nbEpingles = if (vue == Vue.Favoris) 0 else visibles.count { rang(it) != Int.MAX_VALUE }
-        // Le regroupement automatique (RegroupementAuto.kt) : seulement la boîte de
-        // réception, sans recherche, et si au moins un groupe est coché (Réglages).
+        // Automatic grouping (RegroupementAuto.kt): only the
+        // inbox, without search, and if at least one group is checked (Settings).
         val regrouper = vue == Vue.Tout && f.isEmpty() && ca.jasette.android.RegroupementAuto.unActif
         val ouvert = groupeOuvert.takeIf { regrouper }
         val lignes: List<ca.jasette.android.LigneBoite> = when {
@@ -513,7 +513,7 @@ private fun Liste(
             else -> visibles.map { ca.jasette.android.LigneBoite.Conversation(it) }
         }
         val nbTete = if (ouvert != null) 0 else nbEpingles
-        // Le Head : la grille en haut de la boîte de réception, tous ses ids (chargés ou du cache).
+        // The Head: the grid at the top of the inbox, all its ids (loaded or from the cache).
         val head = if (vue == Vue.Tout && f.isEmpty() && ouvert == null) {
             Marques.head.filter { !Marques.estPrivee(it) && !Marques.estSpam(it) && !ServicesCaches.cache(Service.de(it)) }.map { convMarquee(it) }
         } else {
@@ -521,12 +521,12 @@ private fun Liste(
         }
         val reorg = reorganiser && vue == Vue.Favoris
         LaunchedEffect(f) { Depot.chercherContacts(if (f.length >= 2) filtre.trim() else "") }
-        // La liste défile sous la barre du bas (floutée) : la marge du bas devient un
-        // contentPadding, le dernier élément reste accessible. Les marges sont lues à la mesure.
+        // The list scrolls under the (blurred) bottom bar: the bottom margin becomes a
+        // contentPadding, the last item stays reachable. Margins are read at measure time.
         val margesHaut = remember(marges) { MargesPartielles(marges, haut = true, bas = false) }
         val margesBas = remember(marges) { MargesPartielles(marges, haut = false, bas = true, cotes = false) }
-        // Gardée hors de l'écran (une par vue) : au retour d'une conversation, la
-        // liste reprend où on était au lieu de remonter en haut.
+        // Kept off-screen (one per view): when returning from a conversation, the
+        // list resumes where it was instead of going back to the top.
         val etatListe = remember(vue) { PositionsListes.de(vue) }
         val tirage = tirerPourChercher(
             ouverte = rechercheOuverte,
@@ -535,7 +535,7 @@ private fun Liste(
             fermer = ::fermerRecherche,
         )
         Column(Modifier.fillMaxSize().padding(margesHaut)) {
-        // Le champ glisse sous l'en-tête (180 ms) ; en EGA et Sirène, il apparaît d'un coup comme le reste.
+        // The field slides under the header (180 ms); in EGA and Sirène, it appears at once like the rest.
         androidx.compose.animation.AnimatedVisibility(
             rechercheOuverte,
             enter = if (P.sec) androidx.compose.animation.EnterTransition.None else
@@ -550,24 +550,24 @@ private fun Liste(
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth()
                 .nestedScroll(tirage)
-                // L'ombre du haut, seulement une fois la liste défilée (Flou.kt). Le masque
-                // d'abord, la source ensuite : le flou de la barre voit les rangées intactes.
+                // The top shadow, only once the list is scrolled (Flou.kt). The mask
+                // first, the source next: the bar's blur sees the rows intact.
                 .ombreHaut(etatListe)
                 .sourceFlou(LocalFlou.current, FLOU_LISTE),
             state = etatListe,
             contentPadding = margesBas,
         ) {
-            // Les bannières (NIP Messenger, aucun service sur le serveur) mènent à Comptes.
-            // Seulement s'il y en a : un premier élément de 0 px est sauté par la
-            // LazyColumn (firstVisibleItemIndex = 1 tout en haut), et l'ombre du haut
-            // restait affichée. Favoris y échappait : sa liste, plus courte que l'écran,
-            // est recalée sur l'élément 0.
+            // Banners (Messenger PIN, no service on the server) lead to Accounts.
+            // Only if there are any: a 0 px first item is skipped by the
+            // LazyColumn (firstVisibleItemIndex = 1 at the very top), and the top shadow
+            // stayed visible. Favorites escaped it: its list, shorter than the screen,
+            // is snapped back to item 0.
             if (bannieresVisibles()) item(key = "bannieres") { Bannieres { reglages(SectionReglages.COMPTES) } }
             if (vue == Vue.Tout && ouvert == null && accueilVisible()) item { Accueil(serveur, connecter) }
-            // Les puces des services (Tout, puis chacun) : la vue par service sur écran étroit
-            // (sur grand écran, le rail a une tuile par service). Cachées au repos : elles
-            // apparaissent avec la recherche (tirer la liste vers le bas, ou la loupe), et
-            // restent tant qu'un service est choisi, pour pouvoir revenir à « Tout ».
+            // The service chips (All, then each one): the per-service view on a narrow screen
+            // (on a large screen, the rail has a tile per service). Hidden at rest: they
+            // appear with search (pull the list down, or the magnifier), and
+            // stay while a service is chosen, to be able to return to « Tout ».
             if (!large && f.isEmpty() && (rechercheOuverte || vue is Vue.DuService) &&
                 (vue == Vue.Tout || vue is Vue.DuService) && servicesConnectes().size > 1
             ) {
@@ -608,20 +608,20 @@ private fun Liste(
                 }
             }) { i, l ->
                 Column {
-                    // Un peu d'air sous les épinglées.
+                    // A bit of air below the pinned.
                     if (nbTete > 0 && i == nbTete) {
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = P.traitFin)
                     }
-                    // La rangée d'un groupe automatique : la toucher l'ouvre.
+                    // An automatic group's row: tapping it opens it.
                     if (l is ca.jasette.android.LigneBoite.Rangee) {
                         RangeeGroupe(l.groupe, l.membres) { groupeOuvert = l.groupe }
                         return@Column
                     }
                     val c = (l as ca.jasette.android.LigneBoite.Conversation).conv
-                    // Glisser à droite ou à gauche (Réglages → Gestes) ; pas en mode Réorganiser.
+                    // Swipe right or left (Settings → Gestures); not in Reorder mode.
                     RangeeGlissable(
                         c,
-                        // Pas de glissement (archiver, supprimer) sur une conversation absente.
+                        // No swipe (archive, delete) on an absent conversation.
                         actif = !reorg && Depot.conv(c.id) != null,
                         ouvrir = { ouvrir(c.id) },
                         retiree = retiree,
@@ -639,12 +639,12 @@ private fun Liste(
                     }
                 }
             }
-            // « N conversations plus anciennes cachées · Afficher » (jusqu'à ce qu'on quitte la vue).
+            // « N conversations plus anciennes cachées · Afficher » (until the view is left).
             if (cachees > 0) item(key = "anciennes") { LigneAnciennes(cachees, montrerAnciennes) }
-            // La recherche : aussi les personnes trouvées par Messenger, Instagram, WhatsApp et Signal
-            // (la liste ne contient que les conversations récentes).
+            // Search: also people found by Messenger, Instagram, WhatsApp and Signal
+            // (the list only contains recent conversations).
             if (f.length >= 2 && vue != Vue.Privees) {
-                // Les contacts du téléphone d'abord (avec leur photo), puis ceux des ponts sans doublon de numéro.
+                // The phone's contacts first (with their photo), then the bridges' ones with no duplicate number.
                 val tel = contactsTelephone(filtre)
                 val trouvees = personnesPonts(tel)
                 if (trouvees.isNotEmpty() || tel.isNotEmpty()) {
@@ -672,7 +672,7 @@ private fun Liste(
                     item { Text(t("Recherche…"), color = P.textePale, modifier = Modifier.padding(start = 16.dp, top = 8.dp)) }
                 }
             }
-            // De la place pour le bouton flottant.
+            // Room for the floating button.
             item { Spacer(Modifier.size(80.dp)) }
         }
         }
@@ -681,8 +681,8 @@ private fun Liste(
 }
 
 /**
- * Le détail d'une personne trouvée : « Contact · numéro » pour un contact du
- * téléphone (Google Messages), sinon la nouvelle conversation dans son service.
+ * The detail of a person found: « Contact · numéro » for a phone
+ * contact (Google Messages), otherwise the new conversation in its service.
  */
 private fun detailPersonne(s: Service, id: String): String = when (s) {
     Service.GOOGLE -> "${t("Contact")} · ${Depot.numerosContacts[id] ?: id}"
@@ -699,9 +699,9 @@ private fun detailPersonne(s: Service, id: String): String = when (s) {
 }
 
 /**
- * Les contacts du téléphone qui correspondent à [texte] (lus sur place, jamais
- * envoyés) : seulement si Google Messages est connecté, et sans ceux qui ont
- * déjà une conversation Google à deux.
+ * The phone's contacts matching [texte] (read on the spot, never
+ * sent): only if Google Messages is connected, and without those that
+ * already have a one-to-one Google conversation.
  */
 private fun contactsTelephone(texte: String): List<ContactTrouve> {
     if (!Contacts.permis || !Depot.etat(Service.GOOGLE).associe) return emptyList()
@@ -711,7 +711,7 @@ private fun contactsTelephone(texte: String): List<ContactTrouve> {
     return Contacts.chercher(texte).filter { it.cle !in existants }
 }
 
-/** Les personnes trouvées par les ponts, sans conversation ici ni doublon (par numéro) d'un contact du téléphone. */
+/** People found by the bridges, with no conversation here nor duplicate (by number) of a phone contact. */
 private fun personnesPonts(tel: List<ContactTrouve>, avecConvs: Boolean = false): List<Pair<String, String>> {
     val cles = tel.map { it.cle }.toSet()
     return Depot.resultatsMeta.filter { (id, _) ->
@@ -721,12 +721,12 @@ private fun personnesPonts(tel: List<ContactTrouve>, avecConvs: Boolean = false)
 }
 
 /**
- * Tirer pour chercher (comme les messageries d'iOS) : la liste déjà tout en haut,
- * tirée vers le bas au-delà de 56 dp, ouvre la recherche (petite vibration au seuil).
- * Seul le sur-défilement compte : un geste qui a d'abord fait défiler la liste n'ouvre
- * rien, et rien n'est consommé (le défilement, l'étirement du bord et les glissements
- * horizontaux des rangées restent intacts). Défiler vers le bas (24 dp) avec le champ
- * vide le referme ; avec du texte, il reste.
+ * Pull to search (like iOS messaging apps): the list already at the very top,
+ * pulled down beyond 56 dp, opens search (small vibration at the threshold).
+ * Only overscroll counts: a gesture that first scrolled the list opens
+ * nothing, and nothing is consumed (scrolling, edge stretch and the rows'
+ * horizontal swipes stay intact). Scrolling down (24 dp) with the field
+ * empty closes it; with text, it stays.
  */
 @Composable
 private fun tirerPourChercher(
@@ -747,7 +747,7 @@ private fun tirerPourChercher(
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             var tire = 0f
             var descendu = 0f
-            // Le geste en cours a fait défiler la liste : pas d'ouverture avant le prochain.
+            // The current gesture scrolled the list: no opening before the next one.
             var bloque = false
 
             override fun onPreScroll(
@@ -795,7 +795,7 @@ private fun tirerPourChercher(
                 return androidx.compose.ui.geometry.Offset.Zero
             }
 
-            // Le doigt levé (avec ou sans élan) : le prochain geste repart de zéro.
+            // Finger lifted (with or without fling): the next gesture starts from zero.
             override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
                 tire = 0f
                 descendu = 0f
@@ -806,7 +806,7 @@ private fun tirerPourChercher(
     }
 }
 
-/** La barre de recherche, sous l'en-tête quand elle est ouverte ; [focaliser] : le clavier tout de suite. */
+/** The search bar, under the header when open; [focaliser]: the keyboard right away. */
 @Composable
 internal fun ChampFiltre(texte: String, focaliser: Boolean, surSurface: Boolean = false, changer: (String) -> Unit) {
     val demande = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -838,29 +838,29 @@ internal fun ChampFiltre(texte: String, focaliser: Boolean, surSurface: Boolean 
 }
 
 /**
- * Nouveau message (`suggestions()` du bureau) : « À : » propose les
- * conversations connues, les personnes trouvées par Messenger, Instagram,
- * WhatsApp et Signal (commande `search`), et un SMS par Google Messages au numéro tapé. Chaque
- * suggestion porte le logo de son service, pour choisir quand c'est ambigu.
+ * New message (the desktop's `suggestions()`): « À : » suggests the
+ * known conversations, people found by Messenger, Instagram,
+ * WhatsApp and Signal (`search` command), and an SMS via Google Messages to the typed number. Each
+ * suggestion carries its service's logo, to choose when it is ambiguous.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
     var texte by remember { mutableStateOf("") }
-    // La puce de service, le mode groupe et les personnes choisies (NouveauGroupe.kt) :
-    // retenus seulement tant que l'écran est ouvert (toujours « Tout » à l'ouverture).
+    // The service chip, group mode and the chosen people (NouveauGroupe.kt):
+    // kept only while the screen is open (always « Tout » on opening).
     var choix by remember { mutableStateOf(ca.jasette.android.ChoixNouveau(sms = Depot.smsActif)) }
     var nomGroupe by remember { mutableStateOf("") }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    // La première ouverture propose l'accès aux contacts (avec une courte explication).
+    // The first opening offers contacts access (with a short explanation).
     val demanderContacts = rememberDemandeContacts()
     LaunchedEffect(Unit) {
         focus.requestFocus()
         Contacts.demarrer(ctx)
         if (Contacts.proposerAuNouveau()) demanderContacts()
     }
-    // La recherche dans les ponts : seulement ceux de la puce choisie.
+    // Searching in the bridges: only those of the chosen chip.
     val interroges = Depot.services.filter { choix.montre(it) }.toSet()
     LaunchedEffect(texte, interroges) {
         Depot.chercherContacts(texte, interroges.takeIf { it.size < Depot.services.size })
@@ -869,7 +869,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
         Depot.chercherContacts("")
         fermer()
     }
-    /** Mode groupe : ajoute ou enlève une personne ; le champ se vide pour chercher la suivante. */
+    /** Group mode: adds or removes a person; the field clears to search for the next one. */
     fun basculer(id: String, nom: String) {
         val apres = choix.basculer(id, nom)
         if (apres.choisis.size > choix.choisis.size) texte = ""
@@ -914,8 +914,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         }
                     }
                 }
-                // Les puces : Tout, puis chaque service connecté ; « Créer un groupe » ;
-                // les personnes choisies et « Créer » (Nouveau.kt).
+                // The chips: All, then each connected service; « Créer un groupe »;
+                // the chosen people and « Créer » (Nouveau.kt).
                 item(key = "puces") {
                     PucesServices(choix, Depot.services.filter { Depot.etat(it).associe }) { choix = choix.avecFiltre(it) }
                 }
@@ -936,8 +936,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                     }
                 }
                 if (q.isEmpty()) return@LazyColumn
-                // Les conversations qui existent déjà (pas les groupes ; pas en mode groupe :
-                // ce sont des fils, pas des personnes).
+                // Conversations that already exist (not groups; not in group mode:
+                // they are threads, not people).
                 val existantes = if (groupe) emptyList() else (Depot.convs + Depot.archives).filter { c ->
                     !c.group && choix.montre(c.service) && !Marques.estPrivee(c.id) &&
                         (ca.jasette.android.plier(c.name).contains(q) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(q) || c.members.any { ca.jasette.android.plier(it).contains(q) })
@@ -948,7 +948,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         ouvrir(c.id)
                     }
                 }
-                // Les contacts du téléphone (« Contact · numéro », avec leur photo).
+                // The phone's contacts (« Contact · numéro », with their photo).
                 val tel = if (choix.montre(Service.GOOGLE)) contactsTelephone(texte) else emptyList()
                 items(tel, key = { "t-" + it.cle }) { c ->
                     val coche = if (groupe) choix.estChoisi(c.envoi) else null
@@ -961,8 +961,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         }
                     }
                 }
-                // Les personnes trouvées par les ponts, sans doublon d'un contact du téléphone ;
-                // sans conversation ici, sauf en mode groupe (jamais un groupe, alors).
+                // People found by the bridges, with no duplicate of a phone contact;
+                // with no conversation here, except in group mode (never a group, then).
                 val trouvees = personnesPonts(tel, avecConvs = groupe).filter { (id, _) ->
                     choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id))
                 }.take(if (groupe) 12 else 8)
@@ -978,7 +978,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         }
                     }
                 }
-                // Un numéro : un SMS par Google Messages (en mode groupe : un membre).
+                // A number: an SMS via Google Messages (in group mode: a member).
                 val sms = numero && Depot.etat(Service.GOOGLE).associe && choix.montre(Service.GOOGLE)
                 if (sms) {
                     item(key = "sms") {
@@ -1017,7 +1017,7 @@ private fun Suggestion(
     s: Service,
     conv: Conv?,
     image: (@Composable () -> Unit)? = null,
-    /** Mode groupe : la personne est-elle choisie (✓) ? null hors du mode groupe. */
+    /** Group mode: is the person chosen (✓)? null outside group mode. */
     coche: Boolean? = null,
     onClick: () -> Unit,
 ) {
@@ -1029,7 +1029,7 @@ private fun Suggestion(
         if (image != null) {
             image()
         } else if (conv != null) {
-            // Le cercle d'une story (§5.15) : le toucher l'ouvre, sauf en mode groupe (on coche).
+            // A story's ring (§5.15): tapping opens it, except in group mode (we check).
             Avatar(conv, 42.dp, groupeAuto = ca.jasette.android.RegroupementAuto.groupe(conv), story = true, ouvrirStory = coche == null)
         } else {
             androidx.compose.foundation.Image(
@@ -1054,15 +1054,15 @@ fun barreCouleurs(fond: androidx.compose.ui.graphics.Color = P.barre) = TopAppBa
 )
 
 /**
- * Y a-t-il au moins un bandeau à montrer ? Les mêmes conditions que [Bannieres]
- * (un bandeau ajouté là doit l'être ici aussi).
+ * Is there at least one banner to show? The same conditions as [Bannieres]
+ * (a banner added there must be added here too).
  */
 private fun bannieresVisibles(): Boolean =
     Depot.erreur != null || Depot.emoji != null || Depot.besoinNip ||
         (ca.jasette.android.MiseAJour.carteVisible && ca.jasette.android.MiseAJour.disponible != null) ||
         (Depot.serveur != null && aucunCompte())
 
-/** Les bandeaux en haut de la liste : erreurs, association Google, NIP Messenger, aucun compte. */
+/** The banners at the top of the list: errors, Google pairing, Messenger PIN, no account. */
 @Composable
 private fun Bannieres(reglages: () -> Unit) {
     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1092,9 +1092,9 @@ private fun Bannieres(reglages: () -> Unit) {
                 )
             }
         }
-        // Une nouvelle version de Jasette (MiseAJourUi.kt).
+        // A new version of Jasette (MiseAJourUi.kt).
         CarteMiseAJour()
-        // Mode client sans aucun service connecté sur le serveur.
+        // Client mode with no service connected on the server.
         if (Depot.serveur != null && aucunCompte()) {
             Bandeau(couleur = P.accent, onClick = reglages) {
                 Text(
@@ -1124,17 +1124,17 @@ fun Bandeau(
     }
 }
 
-/** Aucun compte connecté (et tous les ponts ont dit leur état). */
+/** No account connected (and all bridges have reported their state). */
 private fun aucunCompte() =
     Depot.services.none { Depot.etat(it).associe || Depot.etat(it) == ca.jasette.android.Etat.DEMARRAGE }
 
-/** L'accueil s'affiche tant qu'aucun compte n'est connecté, hors mode client. */
+/** The welcome screen shows as long as no account is connected, outside client mode. */
 private fun accueilVisible() = Depot.serveur == null && aucunCompte()
 
 /**
- * L'accueil du premier lancement, comme au bureau : d'abord le mode (Client,
- * recommandé sur Android, ou Autonome), puis, en Autonome, le premier service.
- * Un sélecteur de langue en haut : le changer met tout l'accueil à jour.
+ * The first-launch welcome, as on desktop: first the mode (Client,
+ * recommended on Android, or Standalone), then, in Standalone, the first service.
+ * A language selector at the top: changing it updates the whole welcome screen.
  */
 @Composable
 private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
@@ -1197,7 +1197,7 @@ private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
     }
 }
 
-/** La position de défilement de chaque vue de la liste, gardée pendant qu'une conversation est ouverte. */
+/** The scroll position of each list view, kept while a conversation is open. */
 internal object PositionsListes {
     private val parVue = mutableMapOf<Any, androidx.compose.foundation.lazy.LazyListState>()
     fun de(vue: Any) = parVue.getOrPut(vue) { androidx.compose.foundation.lazy.LazyListState() }

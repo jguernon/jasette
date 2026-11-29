@@ -1,23 +1,24 @@
-# Formulaires de la Play Console : réponses prêtes
+# Play Console forms: ready-made answers
 
-Play Console › ton app › **Contenu de l'application** (*App content*, sous
-« Surveiller et améliorer › Règles et programmes »). Chaque section ci-dessous
-correspond à une carte de cette page. Les réponses visent l'app complète
-(ponts embarqués) ; pour la variante `play` décrite dans `RISQUES.md`, les
-différences sont notées.
+Play Console › your app › **App content** (under
+« Monitor and improve › Policy and programs »). Each section below
+matches a card on that page. The answers target the full app
+(embedded bridges); for the `play` variant described in `RISQUES.md`, the
+differences are noted.
 
 ---
 
-## 1. Politique de confidentialité
+## 1. Privacy policy
 
-URL : `https://jonathanguernon.net/jasette/confidentialite.html`
+URL: `https://jonathanguernon.net/jasette/confidentialite.html`
 
-⚠️ **À corriger sur la page avant l'envoi.** Elle dit « Jasette ne collecte
-aucune donnée ». Au sens courant, c'est vrai (tu ne reçois rien). Mais au sens
-du formulaire Sécurité des données, transmettre un message hors de l'appareil
-(vers WhatsApp, Meta, etc.) **est** une « collecte » (voir § 2). Google compare
-la politique et le formulaire. Une contradiction peut causer un refus. Ajoute
-ce paragraphe sous « 3. Avec qui Jasette communique » :
+⚠️ **To fix on the page before submitting.** It says « Jasette ne collecte
+aucune donnée » (Jasette collects no data). In the everyday sense, that is true (you receive nothing). But in the sense
+of the Data safety form, transmitting a message off the device
+(to WhatsApp, Meta, etc.) **is** a « collection » (see § 2). Google compares
+the policy and the form. A contradiction can cause a rejection. Add
+this paragraph under « 3. Avec qui Jasette communique » (French page; the English
+version follows it):
 
 > **Au sens de Google Play.** Le formulaire « Sécurité des données » de Google
 > Play appelle « collecte » toute donnée que l'app envoie hors de l'appareil,
@@ -40,92 +41,92 @@ ce paragraphe sous « 3. Avec qui Jasette communique » :
 
 ---
 
-## 2. Sécurité des données (*Data safety*)
+## 2. Data safety
 
-### Les définitions de Google, et ce qu'elles donnent pour Jasette
+### Google's definitions, and what they mean for Jasette
 
-Source : [Sécurité des données, aide Play Console](https://support.google.com/googleplay/android-developer/answer/10787469).
+Source: [Data safety, Play Console Help](https://support.google.com/googleplay/android-developer/answer/10787469).
 
-- **Collecter**, c'est « transmettre des données de ton app hors de l'appareil
-  de l'utilisateur ». La définition ne dépend pas de la destination. Une donnée
-  envoyée directement à un tiers compte donc aussi, même si elle n'arrive
-  **jamais** chez le développeur. Pour Jasette, un message envoyé à WhatsApp ou
-  une photo téléversée vers Messenger sont des données **collectées**.
-- **Traité seulement sur l'appareil** : une donnée qui ne quitte jamais
-  l'appareil n'a pas à être déclarée. C'est le cas des **contacts** (Jasette les
-  lit pour les photos et les noms, sans jamais les envoyer), des réglages et des
-  marques (Head, Favoris, épingles, archives) en mode Autonome.
-- **Chiffrement de bout en bout** : une donnée illisible pour tout
-  intermédiaire, *développeur compris*, est exemptée. Elle ne couvre ici
-  **que** WhatsApp, Signal et les conversations chiffrées de Messenger, et pas
-  le reste (SMS/RCS via Google, Instagram, X). On ne s'en sert donc pas pour
-  tout exempter : on déclare.
-- **Partager**, c'est transférer à un **tiers** des données collectées. Une
-  exception existe : un transfert « à la suite d'une action précise de
-  l'utilisateur, quand il s'y attend raisonnablement ». Ce n'est alors pas un
-  partage. Ici, l'utilisateur connecte lui-même chaque service et envoie
-  lui-même chaque message. → **Aucun partage.**
-- **Le serveur Jasette** appartient à l'utilisateur. Le développeur n'y a pas
-  accès. Il entre dans le même cas : un transfert voulu par l'utilisateur, qui
-  n'est pas un partage.
+- **Collecting** means « transmitting data from your app off a user's
+  device ». The definition does not depend on the destination. Data
+  sent directly to a third party therefore also counts, even if it **never**
+  reaches the developer. For Jasette, a message sent to WhatsApp or
+  a photo uploaded to Messenger is **collected** data.
+- **Processed only on the device**: data that never leaves the
+  device does not have to be declared. That is the case for **contacts** (Jasette
+  reads them for photos and names, without ever sending them), settings and
+  marks (Head, Favorites, pins, archives) in Standalone mode.
+- **End-to-end encryption**: data unreadable by any
+  intermediary, *the developer included*, is exempt. Here it covers
+  **only** WhatsApp, Signal and Messenger's encrypted conversations, not
+  the rest (SMS/RCS via Google, Instagram, X). So we do not use it to
+  exempt everything: we declare.
+- **Sharing** means transferring collected data to a **third party**. An
+  exception exists: a transfer « based on a specific user action, when the
+  user reasonably expects it ». That is then not
+  sharing. Here, the user connects each service themselves and sends
+  each message themselves. → **No sharing.**
+- **The Jasette server** belongs to the user. The developer has no
+  access to it. It falls under the same case: a transfer the user wants, which
+  is not sharing.
 
-### Réponses, écran par écran
+### Answers, screen by screen
 
-**Vue d'ensemble**
+**Overview**
 
-| Question | Réponse |
+| Question | Answer |
 |---|---|
-| Votre app collecte-t-elle ou partage-t-elle des types de données utilisateur requis ? | **Oui** |
-| Toutes les données collectées sont-elles chiffrées en transit ? | **Oui** (TLS vers les services ; TLS 1.3 épinglé vers le serveur Jasette) |
-| Quels moyens de créer un compte votre app propose-t-elle ? | **Mon app ne permet pas de créer de compte** (on se connecte aux comptes existants des services ; aucun compte Jasette) |
-| Les utilisateurs peuvent-ils demander la suppression de leurs données ? | **Oui** : Réglages › Comptes › Déconnecter efface la session d'un service ; désinstaller l'app efface tout. Aucune donnée n'est gardée par le développeur. |
-| URL de suppression des données (si demandée) | `https://jonathanguernon.net/jasette/confidentialite.html` (section 6, « Garder le contrôle ») |
+| Does your app collect or share any of the required user data types? | **Yes** |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** (TLS to the services; pinned TLS 1.3 to the Jasette server) |
+| Which of the following methods of account creation does your app support? | **My app does not allow users to create an account** (you sign in to the services' existing accounts; no Jasette account) |
+| Can users request that their data be deleted? | **Yes**: Settings › Accounts › Disconnect erases a service's session; uninstalling the app erases everything. No data is kept by the developer. |
+| Data deletion URL (if requested) | `https://jonathanguernon.net/jasette/confidentialite.html` (section 6, « Garder le contrôle ») |
 
-**Types de données à cocher**, tous avec les mêmes réponses :
-*Collectées : Oui · Partagées : Non · Traitées de manière éphémère : Non ·
-Obligatoire (pas facultative) · Finalité : Fonctionnement de l'app*.
+**Data types to check**, all with the same answers:
+*Collected: Yes · Shared: No · Processed ephemerally: No ·
+Required (not optional) · Purpose: App functionality*.
 
-| Catégorie | Type | Pourquoi |
+| Category | Type | Why |
 |---|---|---|
-| Messages | **SMS ou MMS** | Messages SMS/RCS de Google Messages, envoyés et reçus par le serveur Jasette de l'utilisateur. (Variante `play` sans Google : garder, puisque le mode Client les relaie.) |
-| Messages | **Autres messages dans l'app** | Messenger, Instagram, WhatsApp, Signal, X |
-| Photos et vidéos | **Photos**, **Vidéos** | Pièces jointes envoyées par l'utilisateur |
-| Fichiers audio | **Enregistrements vocaux ou sonores** | Messages vocaux |
-| Fichiers et documents | **Fichiers et documents** | Pièces jointes |
-| Informations personnelles | **ID utilisateur** | Identifiant et jetons de session de chaque service, transmis à ce service (et au serveur Jasette en mode Client) |
+| Messages | **SMS or MMS** | Google Messages SMS/RCS messages, sent and received by the user's Jasette server. (`play` variant without Google: keep it, since Client mode relays them.) |
+| Messages | **Other in-app messages** | Messenger, Instagram, WhatsApp, Signal, X |
+| Photos and videos | **Photos**, **Videos** | Attachments sent by the user |
+| Audio files | **Voice or sound recordings** | Voice messages |
+| Files and docs | **Files and docs** | Attachments |
+| Personal info | **User IDs** | Each service's identifier and session tokens, sent to that service (and to the Jasette server in Client mode) |
 
-**À ne pas cocher** (et pourquoi, si un examinateur pose la question) :
+**Do not check** (and why, if a reviewer asks):
 
-- **Contacts** : lus et utilisés seulement sur l'appareil. Quand l'utilisateur
-  écrit à un numéro de son carnet, ce numéro devient le destinataire d'un
-  message, déjà déclaré sous « Messages ».
-- Position, Santé, Finances, Navigation Web, Historique des appels, Agenda,
-  Identifiants publicitaires : jamais touchés.
-- Infos et performances de l'app (plantages, diagnostics) : rien n'est envoyé.
-- Activité dans l'app : les marques (Head, épingles, archives) restent sur
-  l'appareil, ou vont seulement au serveur **de l'utilisateur**. Si
-  l'examinateur insiste, ajoute « Activité dans l'app › Autres actions »,
-  avec les mêmes réponses que plus haut.
-- Le **nom de l'appareil** (« Pixel de Jonathan ») est envoyé une fois au
-  serveur Jasette de l'utilisateur pendant le jumelage. C'est un libellé choisi
-  par l'utilisateur, pas un identifiant d'appareil au sens de Google : on ne le
-  déclare pas.
+- **Contacts**: read and used only on the device. When the user
+  writes to a number from their address book, that number becomes the recipient of a
+  message, already declared under « Messages ».
+- Location, Health, Financial info, Web browsing, Call history, Calendar,
+  Advertising IDs: never touched.
+- App info and performance (crashes, diagnostics): nothing is sent.
+- App activity: marks (Head, pins, archives) stay on the
+  device, or go only to **the user's** server. If
+  the reviewer insists, add « App activity › Other actions »,
+  with the same answers as above.
+- The **device name** (« Pixel de Jonathan ») is sent once to the
+  user's Jasette server during pairing. It is a label chosen
+  by the user, not a device identifier in Google's sense: we do not
+  declare it.
 
-**Pratiques de sécurité** : « Chiffrées en transit » : Oui. « Suppression des
-données » : Oui. (Ne pas cocher « examen de sécurité indépendant », il n'y en a
-pas eu.)
+**Security practices**: « Encrypted in transit »: Yes. « Data
+deletion »: Yes. (Do not check « independent security review », there has been
+none.)
 
 ---
 
-## 3. Publicités
+## 3. Ads
 
-**Non, mon app ne contient pas de publicités.**
+**No, my app does not contain ads.**
 
-## 4. Accès à l'app (*App access*) : comment l'examinateur peut tester
+## 4. App access: how the reviewer can test
 
-Choisis **« Tout ou partie de l'application est soumis à des restrictions »**
-et donne les instructions suivantes (en anglais, les examinateurs lisent
-l'anglais) :
+Choose **« All or some functionality in my app is restricted »**
+and give the following instructions (in English, reviewers read
+English):
 
 > Jasette has no account of its own and no developer server. It is a client
 > for messaging services the user already has. Without signing in to at least
@@ -136,7 +137,7 @@ l'anglais) :
 > official login page. Conversations appear within a few seconds. Sending a
 > message, a reaction or a photo works as in the official app.
 >
-> **Test account (Instagram):** user `À REMPLIR` / password `À REMPLIR`. This
+> **Test account (Instagram):** user `TO FILL IN` / password `TO FILL IN`. This
 > dedicated test account has no two-factor authentication, and its login is
 > not tied to a phone or email you can't reach.
 >
@@ -147,86 +148,85 @@ l'anglais) :
 > your messaging services", with a **Quit** button) appears. It keeps the connections open
 > so new messages arrive while the app is closed.
 
-**Ce que Jonathan doit fournir** : un compte de test réel, qui t'appartient,
-avec un seul profil sur le service. Instagram ou Messenger est le plus simple
-(l'examinateur n'a besoin que d'un mot de passe). Désactive la double
-authentification sur ce compte, ou Google ne pourra pas entrer. Sans compte de
-test, le risque de refus « impossible d'accéder à l'app » est réel.
-⚠️ Ne crée pas de faux compte en masse : les conditions de Meta l'interdisent.
-Utilise un vrai compte secondaire à ton nom.
+**What Jonathan must provide**: a real test account, that belongs to you,
+with a single profile on the service. Instagram or Messenger is the simplest
+(the reviewer only needs a password). Disable two-factor
+authentication on that account, or Google will not be able to get in. Without a test
+account, the risk of an « unable to access the app » rejection is real.
+⚠️ Do not create fake accounts in bulk: Meta's terms forbid it.
+Use a real secondary account in your name.
 
-(Variante `play` « client seulement » : l'examinateur devrait se jumeler à un
-serveur. C'est difficile à offrir : le code de jumelage est unique et dure 10
-minutes. C'est l'une des raisons de prévoir un **mode démo**, voir
+(« Client only » `play` variant: the reviewer would have to pair with a
+server. That is hard to offer: the pairing code is single-use and lasts 10
+minutes. It is one of the reasons to plan a **demo mode**, see
 `RISQUES.md`.)
 
-## 5. Classification du contenu (questionnaire IARC)
+## 5. Content rating (IARC questionnaire)
 
-- Courriel : **À REMPLIR**
-- Catégorie : **« Utilitaire, productivité, communication ou autre »**
-  (*Utility, Productivity, Communication, or Other*). Pas « Réseaux sociaux…
-  partage de contenu généré » : Jasette n'a aucun contenu public.
+- Email: **TO FILL IN**
+- Category: **« Utility, Productivity, Communication, or Other »**.
+  Not « Social networking… user-generated content sharing »: Jasette has no public content.
 
-Réponses (Jasette ne crée aucun contenu : il affiche des messages privés que
-l'utilisateur échange avec ses contacts) :
+Answers (Jasette creates no content: it displays private messages that
+the user exchanges with their contacts):
 
-| Question | Réponse |
+| Question | Answer |
 |---|---|
-| Violence, sang, peur | Non |
-| Sexualité, nudité | Non |
-| Langage grossier | Non |
-| Substances contrôlées (drogues, alcool, tabac) | Non |
-| Jeux d'argent simulés ou réels | Non |
-| Achats numériques / intégrés | Non |
-| **Les utilisateurs peuvent-ils interagir ou échanger du contenu entre eux ?** | **Oui** (messagerie entre utilisateurs, photos, vidéos) |
-| L'app partage-t-elle la position de l'utilisateur avec d'autres ? | Non |
-| L'app permet-elle d'acheter des biens numériques ? | Non |
-| Contenu généré par les utilisateurs : y a-t-il modération ? | Non applicable : Jasette ne publie rien ; la modération et le signalement relèvent de chaque service (Jasette n'a pas de contenu public) |
-| L'app est-elle un navigateur Web ou un moteur de recherche ? | Non |
-| L'app est-elle principalement une app d'actualités ou d'éducation ? | Non |
+| Violence, blood, fear | No |
+| Sexuality, nudity | No |
+| Crude language | No |
+| Controlled substances (drugs, alcohol, tobacco) | No |
+| Simulated or real gambling | No |
+| Digital / in-app purchases | No |
+| **Can users interact or exchange content with each other?** | **Yes** (user-to-user messaging, photos, videos) |
+| Does the app share the user's location with others? | No |
+| Does the app allow buying digital goods? | No |
+| User-generated content: is there moderation? | Not applicable: Jasette publishes nothing; moderation and reporting are each service's responsibility (Jasette has no public content) |
+| Is the app a web browser or a search engine? | No |
+| Is the app primarily a news or education app? | No |
 
-Classification attendue : **Tous / 3+ (PEGI 3, ESRB Everyone)**, avec les
-éléments interactifs **« Les utilisateurs interagissent »** et **« Partage
-d'informations »**. Une messagerie peut ressortir **Teen/12+** selon le pays.
-C'est normal, rien à corriger.
+Expected rating: **Everyone / 3+ (PEGI 3, ESRB Everyone)**, with the
+interactive elements **« Users Interact »** and **« Shares
+Info »**. A messaging app may come out as **Teen/12+** depending on the country.
+That is normal, nothing to fix.
 
-## 6. Public cible et contenu
+## 6. Target audience and content
 
-| Question | Réponse |
+| Question | Answer |
 |---|---|
-| Tranches d'âge visées | **18 ans et plus** seulement (cocher aussi 16-17 est possible, mais ça ajoute des exigences ; les services reliés exigent 13+ et WhatsApp 13/16+ selon les pays) |
-| L'app pourrait-elle attirer les enfants involontairement ? | **Non** (aucun personnage, aucun jeu ; outil de messagerie) |
-| Fiche : « Conçu pour les familles » | Non |
+| Target age groups | **18 and over** only (checking 16-17 too is possible, but it adds requirements; the connected services require 13+ and WhatsApp 13/16+ depending on the country) |
+| Could the app unintentionally appeal to children? | **No** (no characters, no game; a messaging tool) |
+| Listing: « Designed for Families » | No |
 
-## 7. Applications d'actualités
+## 7. News apps
 
-**Non, mon app n'est pas une application d'actualités.**
+**No, my app is not a news app.**
 
-## 8. Applications gouvernementales
+## 8. Government apps
 
-**Non** (l'app n'est ni développée ni publiée pour le compte d'un gouvernement).
+**No** (the app is neither developed nor published on behalf of a government).
 
-## 9. Fonctionnalités financières
+## 9. Financial features
 
-**Mon app n'offre aucune fonctionnalité financière** (cocher la case « aucune »).
+**My app doesn't provide any financial features** (check the « none » box).
 
-## 10. Applications de santé
+## 10. Health apps
 
-**Non / aucune fonctionnalité de santé.**
+**No / no health features.**
 
-## 11. Traçage des contacts / statut COVID-19
+## 11. Contact tracing / COVID-19 status
 
-**Non.**
+**No.**
 
-## 12. Déclaration des permissions sensibles
+## 12. Sensitive permissions declaration
 
 ### READ_CONTACTS (Contacts)
 
-Les contacts ne sont **pas** une permission « à haut risque » de Play (contrairement
-à SMS, Journal d'appels, Accessibilité, Tous les fichiers). Il n'y a pas de
-formulaire de déclaration dédié. Le contrôle passe par le formulaire Sécurité des
-données (§ 2) et par la politique. Si un examinateur demande une justification
-(Policy › « Permissions and APIs that Access Sensitive Information ») :
+Contacts are **not** a « high-risk » Play permission (unlike
+SMS, Call log, Accessibility, All files). There is no dedicated declaration
+form. The check goes through the Data safety form (§ 2) and the policy.
+If a reviewer asks for a justification
+(Policy › « Permissions and APIs that Access Sensitive Information »):
 
 > Jasette reads the device's contacts (names, phone numbers and photos) only on
 > the device, to show each person's photo next to their conversations and to
@@ -236,27 +236,27 @@ données (§ 2) et par la politique. Si un examinateur demande une justification
 
 ### POST_NOTIFICATIONS
 
-Permission d'exécution ordinaire, sans déclaration. Elle sert à annoncer les
-nouveaux messages. Jasette la demande au premier lancement, et on peut la
-refuser.
+Ordinary runtime permission, no declaration. It is used to announce
+new messages. Jasette requests it on first launch, and it can be
+denied.
 
 ### INTERNET, ACCESS_NETWORK_STATE
 
-Permissions normales, sans déclaration.
+Normal permissions, no declaration.
 
 ### `ca.jasette.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
 
-Ajoutée par AndroidX. Elle est interne à l'app et ne demande aucune déclaration.
+Added by AndroidX. It is internal to the app and requires no declaration.
 
-## 13. Services au premier plan (*Foreground service permissions*)
+## 13. Foreground service permissions
 
-La Console exige une déclaration pour `FOREGROUND_SERVICE_REMOTE_MESSAGING`
-(type `remoteMessaging` de `PontService`) :
-[aide Play](https://support.google.com/googleplay/android-developer/answer/13392821).
+The Console requires a declaration for `FOREGROUND_SERVICE_REMOTE_MESSAGING`
+(`remoteMessaging` type of `PontService`):
+[Play help](https://support.google.com/googleplay/android-developer/answer/13392821).
 
-- **Type** : Remote messaging.
-- **Cas d'usage** (liste) : « Relay text communication to another device ».
-- **Description** :
+- **Type**: Remote messaging.
+- **Use case** (list): « Relay text communication to another device ».
+- **Description**:
 
 > Jasette is a client for the user's messaging accounts. It runs as a linked
 > device or web client of Google Messages, WhatsApp, Signal, Messenger,
@@ -268,22 +268,22 @@ La Console exige une déclaration pour `FOREGROUND_SERVICE_REMOTE_MESSAGING`
 > connected. A permanent notification shows it, and the notification has a
 > "Quit" button that stops it.
 
-- **Impact si le système diffère ou interrompt la tâche** :
+- **Impact if the system defers or interrupts the task**:
 
 > If the service is deferred or stopped, the user stops receiving new messages
 > and notifications until they reopen the app, and messages being sent may
 > fail.
 
-- **Vidéo** (obligatoire, lien YouTube non répertorié ou Drive public) :
-  20 à 40 s, filmée avec le **serveur fictif** (voir `FICHE.md`). Montre :
-  l'ouverture de Jasette ; la connexion (jumelage en mode Client) ; la
-  notification permanente ; puis, app fermée, un message qui arrive avec sa
-  notification et sa synchronisation. Pour qu'un message « arrive » pendant le
-  tournage, envoie-le depuis Jasette pour bureau, branchée au même serveur
-  fictif.
+- **Video** (required, unlisted YouTube link or public Drive):
+  20 to 40 s, filmed with the **fake server** (see `FICHE.md`). Show:
+  Jasette opening; the connection (pairing in Client mode); the
+  permanent notification; then, with the app closed, a message arriving with its
+  notification and its sync. To make a message « arrive » during
+  filming, send it from Jasette for desktop, connected to the same fake
+  server.
 
-Si Play refuse `remoteMessaging` pour ce cas d'usage, le repli est le type
-`specialUse`, avec une justification semblable. Il demande
-`FOREGROUND_SERVICE_SPECIAL_USE`, une `<property
-android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE">` dans le
-manifeste et un nouvel examen. Ne le fais qu'après un refus.
+If Play rejects `remoteMessaging` for this use case, the fallback is the
+`specialUse` type, with a similar justification. It requires
+`FOREGROUND_SERVICE_SPECIAL_USE`, a `<property
+android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE">` in the
+manifest and a new review. Only do it after a rejection.

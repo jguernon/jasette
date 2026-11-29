@@ -1,20 +1,20 @@
-# Les essais du regroupement automatique (src/groupes_auto.rs et
-# android/…/GroupesAuto.kt) : les deux côtés lisent ce fichier.
-# Champs séparés par des tabulations ; « \n » dans un texte : un saut de ligne.
+# The automatic grouping tests (src/groupes_auto.rs and
+# android/…/GroupesAuto.kt): both sides read this file.
+# Fields separated by tabs; « \n » in a text: a line break.
 #
-# M <sorte attendue : code|promo|rdv|argent|avis|autre> <texte du message>
-# X <expéditeur attendu : court|alpha|ordinaire> <nom> <numéro>
-# G <groupe attendu : codes|promos|rdv|argent|avis|aucun> <sms|autre> <court|alpha|ordinaire> <drapeaux : - ou exclue,ecrit> <sortes, du plus vieux au plus récent : c p r $ a x>
-# F <groupe final attendu> <correction à la main : - ou sa valeur> <groupe détecté>
+# M <expected kind: code|promo|rdv|argent|avis|autre> <message text>
+# X <expected sender: court|alpha|ordinaire> <name> <number>
+# G <expected group: codes|promos|rdv|argent|avis|aucun> <sms|autre> <court|alpha|ordinaire> <flags: - or exclue,ecrit> <kinds, oldest to newest: c p r $ a x>
+# F <expected final group> <manual correction: - or its value> <detected group>
 
-# Les messages : codes.
+# Messages: codes.
 M	code	Votre code est 482913
 M	code	G-123456 is your Google verification code.
 M	code	Your Uber code: 4821. Never share this code.
 M	code	Votre code de vérification Desjardins : 123 456
 M	code	Telegram code: 74219\n\nDo not give this code to anyone
 
-# Les messages : promos.
+# Messages: promos.
 M	promo	Le code promo SAVE20 donne 20 % de rabais
 M	promo	BLACK FRIDAY : jusqu'à 50% de rabais sur tout! Magasinez maintenant bit.ly/abc Répondez STOP pour vous désabonner
 M	promo	Flash sale! 30% off everything today only. Shop now: amzn.to/xyz Reply STOP to unsubscribe
@@ -23,7 +23,7 @@ M	promo	Économisez 20$ sur votre prochaine visite! Offre valide jusqu’à dima
 M	promo	Deals of the week are here! Free shipping on orders over $50. Text STOP to opt out
 M	promo	Nos soldes d'hiver commencent : jusqu'à 40 % sur les manteaux
 
-# Les messages : rendez-vous.
+# Messages: appointments.
 M	rdv	Rappel : rendez-vous chez le dentiste demain à 10 h. Répondez STOP pour ne plus recevoir de rappels.
 M	rdv	Reminder: your appointment is tomorrow at 9:30 AM
 M	rdv	Rappel : rendez-vous demain à 14 h
@@ -34,7 +34,7 @@ M	rdv	Votre réservation pour 4 personnes au Toqué est confirmée pour samedi 1
 M	rdv	Salon Coiffure Zoé : rappel de votre rendez-vous avec Julie jeudi à 15 h 30.
 M	rdv	Your booking at Spa Nordik is confirmed. See you Saturday!
 
-# Les messages : argent.
+# Messages: money.
 M	argent	Desjardins : un dépôt de 1 250,00 $ a été fait dans votre compte.
 M	argent	Alerte : achat de 42,50 $ avec votre carte se terminant par 1234.
 M	argent	Le solde de votre compte est de 312,45 $
@@ -48,7 +48,7 @@ M	argent	Your pay of $2,184.33 has been deposited. Payroll from ACME Inc.
 M	argent	You've received $20.00 USD from Bob Martin. paypal.com
 M	argent	Wealthsimple : votre virement de 500 $ a été reçu.
 
-# Les messages : avis.
+# Messages: notices.
 M	avis	Votre colis est en route. Suivi : https://www.postescanada.ca/track
 M	avis	Your package was delivered at 2:14 PM.
 M	avis	Votre facture Hydro-Québec de 84,12 $ est disponible. Échéance : 15 décembre.
@@ -56,14 +56,14 @@ M	avis	Your order #4821 has shipped
 M	avis	Rappel : votre facture Vidéotron de 95,20 $ est disponible. Relevé en ligne.
 M	avis	Alerte météo : avertissement de pluie verglaçante pour Montréal.
 
-# Les banques qui font de la pub restent des promos ; leurs codes, des codes.
+# Banks that advertise stay promos; their codes stay codes.
 M	promo	Desjardins : obtenez 5 % de remise en argent sur l'épicerie avec Odyssée. Offre d'une durée limitée.
 M	promo	RBC: Get a $300 bonus when you open a new account. Offer ends Jan 31. Reply STOP to opt out
 M	promo	Tangerine : obtenez 5 % d'intérêt promotionnel! Répondez ARRET pour vous désabonner.
 M	code	RBC : votre code de vérification est 482913. Ne le communiquez à personne.
 M	code	TD: Your one-time passcode is 739204. Never share it. We will never ask for it.
 
-# Les messages : rien de tout ça.
+# Messages: none of the above.
 M	autre	Salut! On se voit ce soir?
 M	autre	Merci pour hier, c'était super
 M	autre	Free tonight? Want to grab a bite
@@ -73,7 +73,7 @@ M	autre
 M	autre	Je te dois encore 20 $ pour la pizza
 M	autre	On se rejoint au resto à 19 h?
 
-# Les expéditeurs.
+# Senders.
 X	court	Google	72345
 X	court		2222
 X	court	123456	
@@ -86,7 +86,7 @@ X	ordinaire	Telegram
 X	ordinaire		
 X	ordinaire	12	12
 
-# Le classement.
+# Classification.
 G	codes	sms	court	-	c
 G	codes	sms	alpha	-	xc
 G	aucun	sms	ordinaire	-	c
@@ -131,7 +131,7 @@ G	argent	autre	ordinaire	-	$$$
 G	aucun	sms	ordinaire	ecrit	$$$
 G	aucun	sms	alpha	exclue	rr
 
-# La correction à la main gagne toujours.
+# The manual correction always wins.
 F	promos	promos	aucun
 F	aucun	aucun	codes
 F	codes	-	codes

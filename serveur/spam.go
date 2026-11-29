@@ -1,9 +1,9 @@
-// Le spam par conversation (marque `spam`, PROTOCOLE.md §5.5) : {id de
-// conversation : heure (ms depuis l'epoch) du marquage}. Une conversation en
-// spam quitte la boîte de réception des clients et ne notifie plus jamais ;
-// elle se range dans le dossier Spam (Réglages). Le serveur ne fait que la
-// garder et la partager : il n'envoie aucune notification et ne touche à
-// aucune conversation.
+// Per-conversation spam (mark `spam`, PROTOCOLE.md §5.5): {conversation
+// id: time (ms since the epoch) of marking}. A conversation in
+// spam leaves the clients' inbox and never notifies again;
+// it goes to the Spam folder (Réglages). The server only
+// keeps and shares it: it sends no notification and touches
+// no conversation.
 package main
 
 import (
@@ -12,11 +12,11 @@ import (
 	"unicode/utf8"
 )
 
-// spamMax : au plus tant de conversations en spam (les plus récemment
-// marquées restent).
+// spamMax: at most this many spam conversations (the most recently
+// marked remain).
 const spamMax = 5000
 
-// nettoyerSpam : ids propres, heures positives ou nulles, borné. Jamais nul.
+// nettoyerSpam: clean ids, positive or zero times, bounded. Never nil.
 func nettoyerSpam(m map[string]int64) map[string]int64 {
 	r := make(map[string]int64, len(m))
 	for id, t := range m {
@@ -43,8 +43,8 @@ func nettoyerSpam(m map[string]int64) map[string]int64 {
 	return r
 }
 
-// unirSpam : les entrées de `dabord` gagnent, `ensuite` ajoute les ids qui
-// manquent. Sert seulement pour un client en retard.
+// unirSpam: the entries of `dabord` win, `ensuite` adds the missing
+// ids. Only used for a lagging client.
 func unirSpam(dabord, ensuite map[string]int64) map[string]int64 {
 	r := make(map[string]int64, len(dabord)+len(ensuite))
 	for id, t := range ensuite {
@@ -60,7 +60,7 @@ func egalesSpam(a, b map[string]int64) bool {
 	return egalesSourdine(a, b)
 }
 
-// lireSpam : absent, null ou mal formé : rien (false).
+// lireSpam: absent, null or malformed: nothing (false).
 func lireSpam(brute json.RawMessage) (map[string]int64, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false

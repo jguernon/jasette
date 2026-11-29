@@ -1,30 +1,30 @@
-// Jasette — le pont Signal.
+// Jasette — the Signal bridge.
 //
-// Le frère des ponts Messenger (../pont-meta) et Instagram (../pont-ig) : un
-// programme sans fenêtre que l'interface lance et à qui elle parle en JSON,
-// une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// Sibling of the Messenger (../pont-meta) and Instagram (../pont-ig) bridges: a
+// windowless program that the UI launches and talks to in JSON,
+// one line per message:
+//   - standard input: the UI's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Ce pont utilise signalmeow, la bibliothèque de mautrix-signal : Jasette
-// devient un « appareil lié » du compte Signal (comme Signal Desktop). La
-// commande « pair » donne un code QR (sgnl://linkdevice?...) à scanner dans
-// Signal sur le téléphone (Paramètres > Appareils liés). Ensuite : la
-// synchro des contacts et des groupes, puis les nouveaux messages.
+// This bridge uses signalmeow, mautrix-signal's library: Jasette
+// becomes a "linked device" of the Signal account (like Signal Desktop). The
+// « pair » command gives a QR code (sgnl://linkdevice?...) to scan in
+// Signal on the phone (Settings > Linked devices). Then: the
+// sync of contacts and groups, then new messages.
 //
-// Signal ne transfère pas l'ancien historique aux appareils liés : le pont
-// garde simplement tout ce qui arrive depuis la liaison.
+// Signal does not transfer old history to linked devices: the bridge
+// simply keeps everything that arrives since linking.
 //
-// signalmeow a besoin de libsignal-ffi (Rust, lié par cgo) : voir build.sh.
+// signalmeow needs libsignal-ffi (Rust, linked via cgo): see build.sh.
 //
-// Les événements et les commandes sont exactement ceux des autres ponts :
-// l'interface utilise le même code pour tous.
+// The events and commands are exactly those of the other bridges:
+// the UI uses the same code for all of them.
 //
-// Tout l'état est gardé dans <données>/signal/ (dossier 700, fichiers 600) :
-//   - signal.db : SQLite (pur Go) avec l'état de signalmeow (clés, sessions,
-//     contacts, groupes) et le cache de Jasette (fils, contacts, messages).
+// All state is kept in <data>/signal/ (folder 700, files 600):
+//   - signal.db: SQLite (pure Go) with signalmeow's state (keys, sessions,
+//     contacts, groups) and Jasette's cache (threads, contacts, messages).
 package main
 
 import (
@@ -45,14 +45,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes out to the UI (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -60,10 +60,10 @@ type Conversation struct {
 	Members  []string `json:"members"`
 	ReadOnly bool     `json:"read_only"`
 	Archived bool     `json:"archived"`
-	// Toujours vrai sur Signal : tout est chiffré de bout en bout.
+	// Always true on Signal: everything is end-to-end encrypted.
 	E2EE bool `json:"e2ee"`
-	// Le numéro de l'autre (conversation à deux), s'il est connu (E.164) :
-	// la fiche de la personne relie ainsi Google, WhatsApp et Signal.
+	// The other person's number (one-to-one conversation), if known (E.164):
+	// the person's card thus links Google, WhatsApp and Signal.
 	Number string `json:"number,omitempty"`
 }
 
@@ -71,32 +71,32 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message ("deleted"…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	// Dans un groupe, l'ACI de l'auteur ; sa photo arrive par « sender_avatar ».
+	// In a group, the author's ACI; their photo arrives via « sender_avatar ».
 	SenderID string `json:"sender_id,omitempty"`
-	Time     int64  `json:"time"` // millisecondes
+	Time     int64  `json:"time"` // milliseconds
 	Status   string `json:"status"`
-	Kind     string `json:"kind"` // "signal" ou "admin"
+	Kind     string `json:"kind"` // "signal" or "admin"
 	TmpID    string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// Mes messages dans un groupe : qui les a lus (noms), selon les accusés.
+	// My messages in a group: who has read them (names), according to receipts.
 	ReadBy []string `json:"read_by,omitempty"`
 
-	// L'aperçu du lien, tel que Signal l'envoie (apercu.go).
+	// The link preview, as Signal sends it (apercu.go).
 	LinkPreview *LinkPreview `json:"link_preview,omitempty"`
 }
 
 type Attachment struct {
 	MediaID string `json:"media_id"`
-	Key     []byte `json:"key"` // en base64 dans le JSON : le « AttachmentPointer » de Signal (voir media.go)
+	Key     []byte `json:"key"` // base64 in the JSON: Signal's « AttachmentPointer » (see media.go)
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -108,7 +108,7 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	// L'ACI de la personne (Signal identifie les gens par un UUID).
+	// The person's ACI (Signal identifies people by a UUID).
 	Actor string `json:"actor"`
 }
 
@@ -117,7 +117,7 @@ type Cmd struct {
 	Conv    string `json:"conv"`
 	Text    string `json:"text"`
 	Count   int64  `json:"count"`
-	Limit   int64  `json:"limit"` // search_messages : nombre de résultats au plus
+	Limit   int64  `json:"limit"` // search_messages: maximum number of results
 	Before  string `json:"before"`
 	BeforeT int64  `json:"before_time"`
 	Msg     string `json:"msg"`
@@ -129,10 +129,10 @@ type Cmd struct {
 	Key     []byte `json:"key"`
 	Mime    string `json:"mime"`
 	On      bool   `json:"on"`
-	// create_group : les identifiants (ACI, PNI:… ou numéros) des membres et le nom (facultatif).
+	// create_group: the members' identifiers (ACI, PNI:… or numbers) and the name (optional).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
-	// react : le message visé et l'emoji (vide = retirer ma réaction).
+	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
 }
@@ -161,7 +161,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -175,10 +175,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours Signal.
+// The service served by this bridge: always Signal.
 func serviceName() string { return "signal" }
 
-// Tout ce qui est propre au service : <données>/signal (700).
+// Everything specific to the service: <data>/signal (700).
 func sgDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -186,7 +186,7 @@ func sgDir() string {
 	return d
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -224,17 +224,17 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « sg: » pour ne jamais
-// croiser les fichiers des autres ponts (même dossier de médias).
+// File name derived from an identifier. Prefixed « sg: » so it never
+// collides with other bridges' files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("sg:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier, puis le renomme : jamais de fichier à moitié écrit.
+// Writes a whole file, then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	// Un nom temporaire unique : deux téléchargements du même fichier peuvent se croiser.
+	// A unique temporary name: two downloads of the same file may overlap.
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -263,7 +263,7 @@ func main() {
 		level = zerolog.DebugLevel
 	}
 	log = zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr, NoColor: true}).Level(level).With().Timestamp().Str("pont", "signal").Logger()
-	// Certaines parties de signalmeow journalisent avec le journal par défaut.
+	// Some parts of signalmeow log with the default logger.
 	zerolog.DefaultContextLogger = &log
 
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
@@ -327,14 +327,14 @@ func main() {
 		case "typing":
 			go p.sendTyping(cmd)
 		case "history_pin":
-			// Propre aux fils chiffrés de Messenger : rien à faire ici (et
-			// surtout pas de réponse, l'interface la prendrait pour Messenger).
+			// Specific to Messenger's encrypted threads: nothing to do here (and
+			// above all no reply, the UI would take it for Messenger).
 		case "unpair", "logout":
 			go p.unpair()
 		default:
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// "quit" or the UI is gone: we shut down cleanly.
 	p.shutdown()
 }

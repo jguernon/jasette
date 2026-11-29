@@ -1,8 +1,8 @@
 package main
 
-// Les essais du pont LinkedIn : jamais contre linkedin.com. Un faux client
-// (liAPI) note les envois, réactions et « lu » ; les pages et le direct sont
-// fabriqués ici.
+// The LinkedIn bridge's tests: never against linkedin.com. A fake client
+// (liAPI) records sends, reactions and « lu » (read); pages and the live feed are
+// built here.
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 
 const moi = "ACoAAMOI"
 
-// ---- Le faux client ----
+// ---- The fake client ----
 
 type appel struct {
 	quoi  string
@@ -40,9 +40,9 @@ type appel struct {
 type fauxAPI struct {
 	mu       sync.Mutex
 	appels   []appel
-	pages    map[string]*pageMessage // URN de conversation → page
-	fichiers map[string][]byte       // adresse → contenu
-	refus    map[string]int          // adresse → code HTTP
+	pages    map[string]*pageMessage // conversation URN → page
+	fichiers map[string][]byte       // URL → content
+	refus    map[string]int          // URL → HTTP code
 }
 
 func (f *fauxAPI) noter(a appel) {
@@ -151,7 +151,7 @@ func (f *fauxAPI) RealtimeConnect(ctx context.Context) error { return nil }
 func (f *fauxAPI) RealtimeDisconnect()                       {}
 func (f *fauxAPI) IsLoggedIn() bool                          { return true }
 
-// ---- Outils ----
+// ---- Tools ----
 
 type sortie struct {
 	mu  sync.Mutex
@@ -183,7 +183,7 @@ func (s *sortie) brut() string {
 	return s.buf.String()
 }
 
-// essai : un pont branché sur un faux client, données dans un dossier temporaire.
+// essai: a bridge plugged into a fake client, data in a temporary folder.
 func essai(t *testing.T) (*Pont, *fauxAPI, *sortie) {
 	t.Helper()
 	d := t.TempDir()
@@ -257,7 +257,7 @@ func attendre(t *testing.T, cond func() bool) {
 	t.Fatal("délai dépassé")
 }
 
-// ---- Les essais ----
+// ---- The tests ----
 
 func TestIdsCourts(t *testing.T) {
 	u := linkedingo.NewURN(prefConv + moi + ",2-ZDhk+/ab==)")
@@ -272,7 +272,7 @@ func TestIdsCourts(t *testing.T) {
 	if court(m, moi) != "2-MSG==" || urnMsg("2-MSG==", moi).String() != m.String() {
 		t.Fatalf("message : %q", court(m, moi))
 	}
-	// La boîte d'un autre (ou un URN inconnu) : l'URN entier, qui revient tel quel.
+	// Someone else's inbox (or an unknown URN): the full URN, which comes back as is.
 	autre := linkedingo.NewURN(prefConv + "AUTRE,2-X)")
 	if court(autre, moi) != autre.String() || urnConv(autre.String(), moi).String() != autre.String() {
 		t.Fatalf("autre boîte : %q", court(autre, moi))
@@ -408,7 +408,7 @@ func TestListeEtDemande(t *testing.T) {
 	if c["id"] != "2-C" || c["name"] != "PrénomBOB Nom" || c["request"] != true || c["unread"] != true || c["preview"] != "Demande de message · Bonjour, une offre" {
 		t.Fatalf("conversation : %v", c)
 	}
-	// « Accepter » : dans la boîte, la réponse l'acceptera chez LinkedIn.
+	// « Accepter » (Accept): in the inbox, the reply will accept it at LinkedIn.
 	p.acceptRequest(Cmd{Conv: "2-C"})
 	if c := p.convs["2-C"].out(); c.Request || c.Preview != "Bonjour, une offre" {
 		t.Fatalf("acceptée : %+v", c)
@@ -440,7 +440,7 @@ func TestEnvoiAccepteLaDemande(t *testing.T) {
 	if p.convs["2-C"].Pending {
 		t.Fatal("la demande reste en attente")
 	}
-	// Le retour par le direct garde le même tmp_id, sans doublon.
+	// The echo from the live feed keeps the same tmp_id, without a duplicate.
 	echo := msgLI("2-NOUVEAU", "2-C", moi, 5000, "Merci !")
 	p.messageDirect(p.gen, echo)
 	if n := len(p.msgs["2-C"]); n != 1 || p.msgs["2-C"][0].TmpID != "tmp1" {
@@ -566,7 +566,7 @@ func TestHistoriqueNeMarquePasLu(t *testing.T) {
 	if len(f.liste("read")) != 0 || !p.convs["2-C"].Unread {
 		t.Fatal("l'historique a marqué la conversation lue")
 	}
-	// Les photos des auteurs du groupe (sender_avatar), téléchargées au CDN.
+	// The group authors' photos (sender_avatar), downloaded from the CDN.
 	f.mu.Lock()
 	f.fichiers["https://media.licdn.com/dms/image/v2/ANN/photo-shrink_200_200/0/1?e=1&t=b"] = []byte("jpeg")
 	f.mu.Unlock()
@@ -589,12 +589,12 @@ func TestDirect(t *testing.T) {
 	if !p.convs["2-C"].Unread || p.convs["2-C"].Preview != "Salut !" {
 		t.Fatalf("conversation : %+v", p.convs["2-C"])
 	}
-	// Bob a lu mon message.
+	// Bob read my message.
 	p.vu(linkedingo.SeenReceipt{Message: linkedingo.Message{EntityURN: mien.EntityURN}, SeenByParticipant: participant("BOB", "Bob", "B")})
 	if m := p.trouver("2-C", "2-M"); m.Status != "OUTGOING_READ" {
 		t.Fatalf("lu : %+v", m)
 	}
-	// Bob réagit.
+	// Bob reacts.
 	p.reactionDirect(linkedingo.RealtimeReactionSummary{ReactionAdded: true, Actor: participant("BOB", "Bob", "B"), Message: linkedingo.Message{EntityURN: mien.EntityURN},
 		ReactionSummary: linkedingo.ReactionSummary{Emoji: "👍", Count: 1}})
 	if m := p.trouver("2-C", "2-M"); len(m.Reactions) != 1 || m.Reactions[0].Actor != "BOB" || m.Reactions[0].Sender != "Bob B" {
@@ -605,17 +605,17 @@ func TestDirect(t *testing.T) {
 	if m := p.trouver("2-C", "2-M"); len(m.Reactions) != 0 {
 		t.Fatalf("réaction retirée : %+v", m.Reactions)
 	}
-	// Bob écrit.
+	// Bob is typing.
 	p.ecrit(linkedingo.RealtimeTypingIndicator{TypingParticipant: participant("BOB", "Bob", "B"), Conversation: linkedingo.Conversation{EntityURN: convLI("2-C", false).EntityURN}})
 	if e := s.evs("typing"); len(e) != 1 || e[0]["conv"] != "2-C" || e[0]["on"] != true {
 		t.Fatalf("typing : %v", e)
 	}
-	// Lu ailleurs (moi).
+	// Read elsewhere (by me).
 	p.vu(linkedingo.SeenReceipt{Message: linkedingo.Message{EntityURN: recu.EntityURN}, SeenByParticipant: participant(moi, "Jo", "Moi")})
 	if p.convs["2-C"].Unread {
 		t.Fatal("lue ailleurs, toujours non lue")
 	}
-	// Retiré.
+	// Removed.
 	retireEv := recu
 	retireEv.MessageBodyRenderFormat = linkedingo.MessageBodyRenderFormatRecalled
 	p.messageDirect(p.gen, retireEv)
@@ -629,7 +629,7 @@ func TestReactionsAnonymes(t *testing.T) {
 	if len(l) != 4 || !l[0].FromMe || l[3].Emoji != "🎉" {
 		t.Fatalf("résumés : %+v", l)
 	}
-	// Une personne nommée remplace une anonyme, au même compte.
+	// A named person replaces an anonymous one, at the same count.
 	l = appliquerReaction(l, "👍", "BOB", "Bob", false, true, 3)
 	n := 0
 	for _, r := range l {
@@ -640,7 +640,7 @@ func TestReactionsAnonymes(t *testing.T) {
 	if n != 3 {
 		t.Fatalf("compte : %+v", l)
 	}
-	// Une page plus tard garde le nom connu.
+	// A later page keeps the known name.
 	f := fusionReactions(l, reactionsDe([]linkedingo.ReactionSummary{{Emoji: "👍", Count: 3, ViewerReacted: true}}))
 	nomme := false
 	for _, r := range f {
@@ -673,7 +673,7 @@ func TestTelechargementVignetteEtOriginal(t *testing.T) {
 	if st, _ := os.Stat(e[1]["path"].(string)); st.Mode().Perm() != 0o600 {
 		t.Fatalf("droits : %v", st.Mode())
 	}
-	// Une adresse étrangère est refusée sans requête.
+	// A foreign address is refused without a request.
 	n := len(f.liste("get"))
 	p.download(Cmd{MediaID: "x#0", Key: mediaKey{URL: "https://exemple.com/a"}.bytes()})
 	if len(f.liste("get")) != n {

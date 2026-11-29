@@ -1,6 +1,6 @@
-// Jasette iOS — la boîte de réception : toutes les conversations de tous les
-// services du serveur (épinglées en tête), filtres par service, état de la
-// connexion, accès aux réglages.
+// Jasette iOS — the inbox: all the conversations from all the server's
+// services (pinned ones on top), filters by service, connection
+// status, access to settings.
 
 import SwiftUI
 

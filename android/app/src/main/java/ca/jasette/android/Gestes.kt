@@ -5,7 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Ce que fait un glissement sur une conversation de la liste. */
+/** What a swipe does on a list conversation. */
 enum class ActionGeste(val cle: String) {
     REPONDRE("repondre"),
     ARCHIVER("archiver"),
@@ -18,10 +18,10 @@ enum class ActionGeste(val cle: String) {
 }
 
 /**
- * Réglages → Gestes : l'action de chaque côté du glissement dans la liste
- * (droite = Répondre, gauche = Archiver par défaut). Gardés dans des
- * SharedPreferences privées « gestes » ; ce sont des états Compose, donc la
- * liste suit aussitôt un changement.
+ * Settings → Gestures: the action for each side of the swipe in the list
+ * (right = Reply, left = Archive by default). Kept in private
+ * "gestes" SharedPreferences; they are Compose states, so the
+ * list follows a change immediately.
  */
 object Gestes {
     private const val PREFS = "gestes"
@@ -35,12 +35,12 @@ object Gestes {
         private set
 
     /**
-     * La conversation à ouvrir le curseur dans le champ de saisie et le clavier
-     * ouvert (glissement « Répondre ») ; le fil la remet à null une fois fait.
+     * The conversation to open with the cursor in the input field and the keyboard
+     * open (« Répondre » swipe); the thread resets it to null once done.
      */
     var clavierPour by mutableStateOf<String?>(null)
 
-    /** Lit les réglages (une seule fois ; on peut l'appeler de partout). */
+    /** Reads the settings (only once; can be called from anywhere). */
     fun charger(ctx: Context) {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -61,19 +61,19 @@ object Gestes {
 }
 
 /**
- * Archiver : partout. Google Messages et WhatsApp par leur pont (commande
- * `archive`) ; les autres par les archives de Jasette (`Marques.archives`).
- * Seule exception : une conversation que Messenger ou Instagram ont eux-mêmes
- * rangée dans leurs archives (venue de leur dossier d'archives) ne se
- * désarchive que dans leur app.
- * Supprimer : Google Messages, Messenger et Instagram (commande `delete`).
- * Le menu et les glissements suivent ces deux règles.
+ * Archive: everywhere. Google Messages and WhatsApp through their bridge (`archive`
+ * command); the others through Jasette's archives (`Marques.archives`).
+ * Only exception: a conversation that Messenger or Instagram themselves
+ * put in their archives (coming from their archive folder) can only be
+ * unarchived in their app.
+ * Delete: Google Messages, Messenger and Instagram (`delete` command).
+ * The menu and the swipes follow these two rules.
  */
 val Conv.peutArchiver: Boolean get() = service.archiveNatif || !archived
 val Conv.peutSupprimer: Boolean
     get() = service == Service.GOOGLE || service == Service.MESSENGER || service == Service.INSTAGRAM
 
-/** Pourquoi archiver ou supprimer n'est pas offert pour cette conversation (null si tout l'est). */
+/** Why archiving or deleting isn't offered for this conversation (null if both are). */
 val Conv.refusArchiverSupprimer: String?
     get() = when {
         !peutArchiver -> t("Archivée par le service : désarchive-la dans son app.")
@@ -81,7 +81,7 @@ val Conv.refusArchiverSupprimer: String?
         else -> null
     }
 
-/** Le texte de la confirmation de « Supprimer la conversation », selon le service. */
+/** The text of the « Supprimer la conversation » confirmation, depending on the service. */
 val Conv.texteSuppression: String
     get() = when (service) {
         Service.MESSENGER -> t("Elle sera supprimée de Messenger, sur tous tes appareils. C'est définitif.")

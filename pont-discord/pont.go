@@ -1,7 +1,7 @@
 package main
 
-// La session Discord : la connexion à la passerelle, l'état des messages
-// privés (tenu à jour par les événements) et les commandes de l'interface.
+// The Discord session: the gateway connection, the state of private
+// messages (kept up to date by events) and the UI's commands.
 
 import (
 	"context"
@@ -16,26 +16,26 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// Au plus tant de conversations dans la liste (les plus récentes).
+// At most this many conversations in the list (the most recent).
 const maxConvs = 200
 
-// Au plus tant de messages gardés en mémoire par conversation (réactions,
-// citations, recherche).
+// At most this many messages kept in memory per conversation (reactions,
+// quotes, search).
 const maxMsgsPerConv = 200
 
-// Au plus tant de messages par page d'historique (le client web en demande 50).
+// At most this many messages per history page (the web client asks for 50).
 const maxPage = 50
 
 type chanState struct {
 	ch      *discordgo.Channel
-	lastID  string // le dernier message (snowflake)
-	readID  string // le dernier message lu (read state)
+	lastID  string // the last message (snowflake)
+	readID  string // the last read message (read state)
 	preview string
 	fromMe  bool
-	known   bool // preview et fromMe viennent d'un vrai message
+	known   bool // preview and fromMe come from a real message
 
-	// Salon de serveur (serveurs.go) : la guilde, si j'y écris, et les
-	// mentions non lues (read_state, puis les messages reçus).
+	// Server channel (serveurs.go): the guild, if I write in it, and the
+	// unread mentions (read_state, then received messages).
 	guild    string
 	canSend  bool
 	mentions int
@@ -46,23 +46,23 @@ type Pont struct {
 
 	mu        sync.Mutex
 	sess      *discordgo.Session
-	gen       int // la session en cours ; les événements d'une ancienne sont ignorés
+	gen       int // the current session; events from an old one are ignored
 	sf        *sessionFile
 	me        *discordgo.User
 	ready     bool
-	login     bool // connexion en cours depuis « pair » ou « login » : émettre paired
+	login     bool // login in progress from "pair" or "login": emit paired
 	users     map[string]*discordgo.User
-	nicks     map[string]string // surnoms d'amis
+	nicks     map[string]string // friends' nicknames
 	friends   map[string]bool
-	chans     map[string]*chanState // par id de conversation (« g<guilde>:<salon> » pour un salon de serveur)
+	chans     map[string]*chanState // by conversation id ("g<guild>:<channel>" for a server channel)
 	guilds    map[string]*guildState
-	guildChan map[string]string    // salon nu → conversation, pour les salons de serveurs
-	msgs      map[string][]Message // par conversation, du plus vieux au plus récent
-	pending   map[string]string    // nonce → tmp_id des envois en cours
+	guildChan map[string]string    // bare channel → conversation, for server channels
+	msgs      map[string][]Message // per conversation, oldest to newest
+	pending   map[string]string    // nonce → tmp_id of sends in progress
 	typing    map[string]*time.Timer
-	typed     map[string]time.Time // dernier « typing » envoyé, par conversation
-	avatars   map[string]string    // conversation → avatar déjà annoncé (adresse)
-	// Les photos d'auteurs demandées (id → adresse) et leur file.
+	typed     map[string]time.Time // last "typing" sent, per conversation
+	avatars   map[string]string    // conversation → avatar already announced (URL)
+	// The requested author photos (id → URL) and their queue.
 	auteurs     map[string]string
 	fileAuteurs chan demandeAuteur
 	pairing     context.CancelFunc
@@ -71,15 +71,15 @@ type Pont struct {
 	presence   map[string]presenceState
 
 	rest throttle // api discord.com
-	cdn  throttle // cdn.discordapp.com (images, pièces jointes)
-	// Les téléchargements de pièces jointes : au plus dlSimultanes à la
-	// fois, et un seul par fichier (media.go).
+	cdn  throttle // cdn.discordapp.com (images, attachments)
+	// Attachment downloads: at most dlSimultanes at a
+	// time, and only one per file (media.go).
 	dl      chan struct{}
-	dlEnvol map[string]bool // sous mu
+	dlEnvol map[string]bool // under mu
 
 	events chan any
 
-	// « Quoi de neuf ? » (notes.go).
+	// « Quoi de neuf ? » ("What's new?", notes.go).
 	notes *notesPont
 }
 
@@ -115,7 +115,7 @@ func newPont(ctx context.Context) *Pont {
 
 // ---- resolver (convert.go) ----
 
-func (p *Pont) userName(id string) string { // à appeler avec p.mu
+func (p *Pont) userName(id string) string { // call with p.mu held
 	if n := p.nicks[id]; n != "" {
 		return n
 	}
@@ -125,14 +125,14 @@ func (p *Pont) userName(id string) string { // à appeler avec p.mu
 	return ""
 }
 
-func (p *Pont) channelName(id string) string { // à appeler avec p.mu
+func (p *Pont) channelName(id string) string { // call with p.mu held
 	if c := p.chans[p.convFor(id)]; c != nil {
 		return p.convName(c)
 	}
 	return ""
 }
 
-func (p *Pont) meID() string { // à appeler avec p.mu
+func (p *Pont) meID() string { // call with p.mu held
 	if p.me != nil {
 		return p.me.ID
 	}
@@ -142,7 +142,7 @@ func (p *Pont) meID() string { // à appeler avec p.mu
 	return ""
 }
 
-// ---- Démarrage et connexion ----
+// ---- Startup and login ----
 
 func (p *Pont) start() {
 	sf, err := loadSession()
@@ -162,8 +162,8 @@ func (p *Pont) start() {
 	}
 }
 
-// retryLater : une nouvelle tentative après un échec de la première
-// connexion (réseau absent au lancement), avec une attente croissante.
+// retryLater: a new attempt after the first connection failed
+// (no network at launch), with an increasing wait.
 func (p *Pont) retryLater() {
 	delay := 30 * time.Second
 	for {
@@ -185,8 +185,8 @@ func (p *Pont) retryLater() {
 	}
 }
 
-// connect ouvre la passerelle avec ce jeton, comme le client web : la page
-// principale d'abord (numéro de version du client), puis IDENTIFY.
+// connect opens the gateway with this token, like the web client: the main
+// page first (client version number), then IDENTIFY.
 func (p *Pont) connect(token string, fromLogin bool) error {
 	sess, err := discordgo.New(token)
 	if err != nil {
@@ -286,7 +286,7 @@ type genEvent struct {
 	sf  *sessionFile
 }
 
-// Les événements, un à la fois et dans l'ordre (messages, réactions…).
+// Events, one at a time and in order (messages, reactions…).
 func (p *Pont) eventLoop() {
 	for {
 		select {
@@ -322,7 +322,7 @@ func (p *Pont) handle(ge genEvent) {
 		for _, ch := range evt.LazyPrivateChannels {
 			p.addChannel(ch)
 		}
-		// Mes rôles dans chaque serveur, s'ils n'étaient pas dans READY.
+		// My roles in each server, if they weren't in READY.
 		changed := false
 		if len(evt.MergedMembers) == len(evt.Guilds) {
 			for i, mg := range evt.Guilds {
@@ -482,7 +482,7 @@ func (p *Pont) onReady(r *discordgo.Ready, sf *sessionFile) {
 	}
 	p.mu.Lock()
 	if p.sf != nil && p.sf.UserID != "" && p.sf.UserID != r.User.ID {
-		// Un autre compte : on oublie tout de l'ancien.
+		// Another account: we forget everything about the old one.
 		p.chans = map[string]*chanState{}
 		p.msgs = map[string][]Message{}
 		p.avatars = map[string]string{}
@@ -502,7 +502,7 @@ func (p *Pont) onReady(r *discordgo.Ready, sf *sessionFile) {
 	for _, ch := range r.PrivateChannels {
 		p.addChannel(ch)
 	}
-	// Les serveurs et leurs salons, tels que READY les donne (aucune requête).
+	// Servers and their channels, as READY gives them (no request).
 	present := map[string]bool{}
 	for i, g := range r.Guilds {
 		var mine *discordgo.Member
@@ -521,7 +521,7 @@ func (p *Pont) onReady(r *discordgo.Ready, sf *sessionFile) {
 			present[g.ID] = true
 		}
 	}
-	// Les serveurs quittés pendant une coupure.
+	// Servers left during a disconnection.
 	for id := range p.guilds {
 		if !present[id] {
 			p.removeGuild(id)
@@ -583,7 +583,7 @@ func (p *Pont) onInvalidAuth() {
 	emitState("unpaired")
 }
 
-// forget : plus de compte (déconnexion, jeton refusé).
+// forget: no more account (logout, token refused).
 func (p *Pont) forget() {
 	removeSession()
 	p.mu.Lock()
@@ -622,8 +622,8 @@ func (p *Pont) unpair() {
 	p.ready = false
 	p.mu.Unlock()
 	if sess != nil {
-		// Comme « Déconnexion » du client web : la session disparaît aussi
-		// de la liste des appareils du compte.
+		// Like the web client's « Déconnexion » (Log Out): the session also disappears
+		// from the account's device list.
 		ctx, annule := context.WithTimeout(p.ctx, 15*time.Second)
 		if p.rest.wait(ctx) == nil {
 			if err := sess.Logout(); err != nil {
@@ -649,7 +649,7 @@ func (p *Pont) shutdown() {
 	}
 }
 
-// api : la session prête, ou une erreur lisible.
+// api: the ready session, or a readable error.
 func (p *Pont) api() (*discordgo.Session, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -659,14 +659,14 @@ func (p *Pont) api() (*discordgo.Session, error) {
 	return p.sess, nil
 }
 
-// ---- Les conversations ----
+// ---- Conversations ----
 
-// addChannel garde un fil privé (message privé ou groupe). À appeler avec p.mu.
+// addChannel keeps a private thread (private message or group). Call with p.mu held.
 func (p *Pont) addChannel(ch *discordgo.Channel) {
 	if ch == nil || ch.GuildID != "" || (ch.Type != discordgo.ChannelTypeDM && ch.Type != discordgo.ChannelTypeGroupDM) {
 		return
 	}
-	// Les destinataires : en entier (événements), ou par id (READY).
+	// The recipients: in full (events), or by id (READY).
 	if len(ch.Recipients) == 0 && len(ch.RecipientIDs) > 0 {
 		for _, id := range ch.RecipientIDs {
 			if u := p.users[id]; u != nil {
@@ -713,7 +713,7 @@ func (p *Pont) onChannel(ch *discordgo.Channel) {
 	}
 }
 
-// recipients : les autres membres du fil. À appeler avec p.mu.
+// recipients: the thread's other members. Call with p.mu held.
 func (p *Pont) recipients(c *chanState) []*discordgo.User {
 	me := p.meID()
 	var out []*discordgo.User
@@ -728,7 +728,7 @@ func (p *Pont) recipients(c *chanState) []*discordgo.User {
 	return out
 }
 
-// convName : le nom affiché d'un fil. À appeler avec p.mu.
+// convName: a thread's displayed name. Call with p.mu held.
 func (p *Pont) convName(c *chanState) string {
 	if c.ch.Name != "" {
 		return c.ch.Name
@@ -743,7 +743,7 @@ func (p *Pont) convName(c *chanState) string {
 	return strings.Join(names, ", ")
 }
 
-// unread : un message des autres plus récent que le dernier lu. À appeler avec p.mu.
+// unread: a message from others newer than the last read one. Call with p.mu held.
 func (c *chanState) unread() bool {
 	if c.lastID == "" || compareIDs(c.lastID, c.readID) <= 0 {
 		return false
@@ -751,7 +751,7 @@ func (c *chanState) unread() bool {
 	return !(c.known && c.fromMe)
 }
 
-func (p *Pont) convOut(id string, c *chanState) Conversation { // à appeler avec p.mu
+func (p *Pont) convOut(id string, c *chanState) Conversation { // call with p.mu held
 	out := Conversation{
 		ID:      id,
 		Name:    p.convName(c),
@@ -795,7 +795,7 @@ func (p *Pont) sortedConvs() []Conversation {
 	if len(list) > maxConvs {
 		list = list[:maxConvs]
 	}
-	// Les salons de serveurs ont leur propre plafond (onglet Groupes).
+	// Server channels have their own cap (Groups tab).
 	sort.Slice(salons, func(i, j int) bool { return salons[i].Time > salons[j].Time })
 	if len(salons) > maxSalons {
 		salons = salons[:maxSalons]
@@ -815,7 +815,7 @@ func (p *Pont) listConversations(archive bool) {
 	emit("conversations", map[string]any{"items": list})
 	ids := make([]string, 0, len(list))
 	for _, c := range list {
-		if !c.Large { // pas d'image pour les salons de serveurs
+		if !c.Large { // no image for server channels
 			ids = append(ids, c.ID)
 		}
 	}
@@ -844,9 +844,9 @@ func (p *Pont) emitConv(id string, open bool) {
 	emit("conversation", ev)
 }
 
-// ---- Les messages en mémoire ----
+// ---- Messages in memory ----
 
-// remember garde (ou remplace) un message. À appeler avec p.mu.
+// remember keeps (or replaces) a message. Call with p.mu held.
 func (p *Pont) remember(m Message) {
 	l := p.msgs[m.Conv]
 	i := sort.Search(len(l), func(i int) bool { return compareIDs(l[i].ID, m.ID) >= 0 })
@@ -863,7 +863,7 @@ func (p *Pont) remember(m Message) {
 	p.msgs[m.Conv] = l
 }
 
-func (p *Pont) recalled(conv, id string) *Message { // à appeler avec p.mu
+func (p *Pont) recalled(conv, id string) *Message { // call with p.mu held
 	l := p.msgs[conv]
 	i := sort.Search(len(l), func(i int) bool { return compareIDs(l[i].ID, id) >= 0 })
 	if i < len(l) && l[i].ID == id {
@@ -872,8 +872,8 @@ func (p *Pont) recalled(conv, id string) *Message { // à appeler avec p.mu
 	return nil
 }
 
-// noteLast : le dernier message d'un fil, pour son aperçu. À appeler avec p.mu.
-// Rend vrai si la conversation a changé.
+// noteLast: a thread's last message, for its preview. Call with p.mu held.
+// Returns true if the conversation changed.
 func (p *Pont) noteLast(c *chanState, m Message) bool {
 	if compareIDs(m.ID, c.lastID) < 0 {
 		return false
@@ -890,7 +890,7 @@ func (p *Pont) noteLast(c *chanState, m Message) bool {
 	return changed
 }
 
-// ---- Les événements de messages ----
+// ---- Message events ----
 
 func (p *Pont) onMessage(dm *discordgo.Message, update bool) {
 	if dm == nil {
@@ -901,12 +901,12 @@ func (p *Pont) onMessage(dm *discordgo.Message, update bool) {
 	c := p.chans[conv]
 	p.mu.Unlock()
 	if c == nil {
-		// Un salon de serveur inconnu (invisible, ou au-delà du plafond) :
-		// ignoré, sans requête.
+		// An unknown server channel (invisible, or beyond the cap):
+		// ignored, without a request.
 		if update || dm.GuildID != "" {
 			return
 		}
-		// Un message privé d'un fil encore inconnu : on le demande une fois.
+		// A private message in a thread not yet known: we ask for it once.
 		ch, err := p.fetchChannel(dm.ChannelID)
 		if err != nil || ch.GuildID != "" {
 			return
@@ -927,7 +927,7 @@ func (p *Pont) onMessage(dm *discordgo.Message, update bool) {
 	var m Message
 	old := p.recalled(conv, dm.ID)
 	if update && (dm.Author == nil || dm.Timestamp.IsZero()) {
-		// Mise à jour partielle (l'aperçu d'un lien, en général).
+		// Partial update (a link's preview, usually).
 		if old == nil {
 			p.mu.Unlock()
 			return
@@ -1003,8 +1003,8 @@ func (p *Pont) onReaction(r *discordgo.MessageReaction, add bool) {
 	p.mu.Lock()
 	old := p.recalled(p.convFor(r.ChannelID), r.MessageID)
 	if old == nil {
-		// Un message qu'on n'a pas en mémoire : rien à mettre à jour (pas de
-		// requête pour aller le chercher).
+		// A message we don't have in memory: nothing to update (no
+		// request to go fetch it).
 		p.mu.Unlock()
 		return
 	}
@@ -1072,8 +1072,8 @@ func (p *Pont) onAck(channel, id string) {
 
 func (p *Pont) onTyping(t *discordgo.TypingStart) {
 	if t.GuildID != "" {
-		// Les serveurs : pas de « … » (trop de bruit, et l'interface ne le
-		// montre que pour le fil ouvert).
+		// Servers: no "…" (too much noise, and the UI only shows it
+		// for the open thread).
 		return
 	}
 	p.mu.Lock()
@@ -1086,7 +1086,7 @@ func (p *Pont) onTyping(t *discordgo.TypingStart) {
 	if old := p.typing[k]; old != nil {
 		old.Stop()
 	}
-	// Discord n'envoie pas de fin : le « … » tombe après 10 secondes.
+	// Discord sends no end: the "…" drops after 10 seconds.
 	var timer *time.Timer
 	timer = time.AfterFunc(10*time.Second, func() {
 		p.mu.Lock()
@@ -1108,7 +1108,7 @@ func (p *Pont) onTyping(t *discordgo.TypingStart) {
 	emit("typing", ev)
 }
 
-func (p *Pont) noteRelationship(rel *discordgo.Relationship, present bool) { // à appeler avec p.mu
+func (p *Pont) noteRelationship(rel *discordgo.Relationship, present bool) { // call with p.mu held
 	if rel == nil {
 		return
 	}
@@ -1147,7 +1147,7 @@ func (p *Pont) onRelationship(rel *discordgo.Relationship, present bool) {
 	}
 }
 
-// fetchChannel : un fil inconnu (premier message d'une nouvelle personne).
+// fetchChannel: an unknown thread (first message from a new person).
 func (p *Pont) fetchChannel(id string) (*discordgo.Channel, error) {
 	sess, err := p.api()
 	if err != nil {

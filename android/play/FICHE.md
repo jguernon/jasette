@@ -1,111 +1,111 @@
-# Fiche Google Play de Jasette
+# Jasette's Google Play listing
 
-Les textes de la fiche sont rangés comme `fastlane supply` les attend : on
-peut les copier-coller à la main dans la Play Console, ou les envoyer plus tard
-avec `fastlane supply` (pas nécessaire).
+The listing texts are laid out the way `fastlane supply` expects them: they
+can be copy-pasted by hand into the Play Console, or uploaded later
+with `fastlane supply` (not required).
 
 ```
 android/play/metadata/android/
-├── fr-CA/                       français (Canada) : langue par défaut
-│   ├── title.txt                titre (30 car. max)          28
-│   ├── short_description.txt    description courte (80 max)  77
-│   ├── full_description.txt     description complète (4000)  ~2 800
-│   ├── changelogs/1000.txt      notes de version du versionCode 1000 (500 max)
+├── fr-CA/                       French (Canada): default language
+│   ├── title.txt                title (30 chars max)         28
+│   ├── short_description.txt    short description (80 max)   77
+│   ├── full_description.txt     full description (4000)      ~2,800
+│   ├── changelogs/1000.txt      release notes for versionCode 1000 (500 max)
 │   └── images/
-│       ├── icon.png             512 × 512, PNG 24 bits sans transparence
-│       ├── featureGraphic.png   1024 × 500 (bannière)
-│       ├── phoneScreenshots/    À PRENDRE (voir plus bas)
-│       ├── sevenInchScreenshots/   facultatif
-│       └── tenInchScreenshots/     facultatif
-└── en-US/                       anglais (États-Unis), même structure
+│       ├── icon.png             512 × 512, 24-bit PNG without transparency
+│       ├── featureGraphic.png   1024 × 500 (banner)
+│       ├── phoneScreenshots/    TO BE TAKEN (see below)
+│       ├── sevenInchScreenshots/   optional
+│       └── tenInchScreenshots/     optional
+└── en-US/                       English (United States), same structure
 ```
 
-## Coordonnées et classement (Play Console › Présence sur Google Play)
+## Contact details and categorization (Play Console › Store presence)
 
-| Champ | Valeur |
+| Field | Value |
 |---|---|
-| Nom de l'app | Jasette |
-| Langue par défaut | Français (Canada) – fr-CA ; traduction : English (United States) – en-US |
-| Type | Application (pas un jeu) |
-| Catégorie | **Communication** |
-| Étiquettes (tags) | Messagerie, Chat, SMS (choisir dans la liste proposée) |
-| Courriel de contact (public, obligatoire) | **À REMPLIR** (une adresse que tu veux montrer publiquement) |
-| Téléphone | (laisser vide) |
-| Site Web | https://jonathanguernon.net/jasette/ |
-| Politique de confidentialité | https://jonathanguernon.net/jasette/confidentialite.html |
-| Prix | Gratuit (une app gratuite ne peut plus devenir payante) |
-| Pays | Tous, ou au minimum Canada et États-Unis |
+| App name | Jasette |
+| Default language | French (Canada) – fr-CA; translation: English (United States) – en-US |
+| Type | App (not a game) |
+| Category | **Communication** |
+| Tags | Messaging, Chat, SMS (pick from the proposed list) |
+| Contact email (public, required) | **TO FILL IN** (an address you are willing to show publicly) |
+| Phone | (leave empty) |
+| Website | https://jonathanguernon.net/jasette/ |
+| Privacy policy | https://jonathanguernon.net/jasette/confidentialite.html |
+| Price | Free (a free app can no longer become paid) |
+| Countries | All, or at least Canada and the United States |
 
-Les noms Google Messages, Messenger, Instagram, WhatsApp, Signal et X
-n'apparaissent **ni dans le titre, ni dans l'icône, ni dans la bannière** : la
-politique « Usurpation d'identité » de Play interdit tout ce qui suggère un lien
-avec ces marques. Ils sont seulement nommés dans la description, avec la mention
-« non affilié » à la fin (voir `RISQUES.md`).
+The names Google Messages, Messenger, Instagram, WhatsApp, Signal and X
+appear **neither in the title, nor in the icon, nor in the banner**: Play's
+« Impersonation » policy forbids anything that suggests a link
+with these brands. They are only named in the description, with the
+« not affiliated » notice at the end (see `RISQUES.md`).
 
-## Visuels
+## Graphics
 
-- `icon.png` : l'icône de Jasette en carré plein (Play arrondit lui-même les
-  coins ; ne pas mettre de coins arrondis ni d'ombre dans le fichier).
-- `featureGraphic.png` : la bannière, une par langue (« Toutes tes
-  messageries. Une seule app. » / « All your messengers. One app. »), dans les
-  couleurs de la page (dégradé corail → rose → violet → bleu, police Unbounded).
-  Sources : `.cache/play-visuels/` (hors git), rendues avec Chrome sans tête.
+- `icon.png`: Jasette's icon as a full square (Play rounds the
+  corners itself; do not put rounded corners or a shadow in the file).
+- `featureGraphic.png`: the banner, one per language (« Toutes tes
+  messageries. Une seule app. » / « All your messengers. One app. »), in the
+  page's colors (coral → pink → purple → blue gradient, Unbounded font).
+  Sources: `.cache/play-visuels/` (outside git), rendered with headless Chrome.
 
-## Captures d'écran : à prendre par Jonathan
+## Screenshots: to be taken by Jonathan
 
-Je n'ai pas pu faire tourner l'app Android ici (pas de KVM, donc pas
-d'émulateur, et le téléphone est hors limites). Les captures du bureau ne
-conviennent pas : Play exige que les captures montrent **l'app Android
-elle-même** (politique « Métadonnées » : pas de visuels trompeurs). Donc :
+I could not run the Android app here (no KVM, so no
+emulator, and the phone is off limits). The desktop screenshots do not
+qualify: Play requires that screenshots show **the Android app
+itself** (« Metadata » policy: no misleading visuals). So:
 
-### Données fictives, sans toucher à tes vrais comptes
+### Fake data, without touching your real accounts
 
-`android/play/serveur-fictif.sh` lance un serveur Jasette rempli des **mêmes
-conversations inventées** que les captures du bureau (Camille Tremblay, Club de
-lecture, Pizzeria Chez Gino…), sans réseau ni compte. J'ai vérifié qu'il démarre
-les six faux ponts.
+`android/play/serveur-fictif.sh` starts a Jasette server filled with the **same
+made-up conversations** as the desktop screenshots (Camille Tremblay, Club de
+lecture, Pizzeria Chez Gino…), with no network or account. I checked that it starts
+the six fake bridges.
 
-1. Sur le PC : `android/play/serveur-fictif.sh fr` (ou `en` pour les captures
-   anglaises ; relance-le pour changer de langue).
-2. Sur le téléphone, **dans un profil invité ou un 2e utilisateur Android**
-   (Réglages › Système › Utilisateurs), pour ne pas toucher à ta vraie Jasette :
-   installe l'APK (`adb install --user <id> …` ou le fichier), choisis
-   **Client**, adresse `<IP du PC>:47801`.
-3. Dans un 2e terminal : `android/play/serveur-fictif.sh --jumeler`, entre le
-   code dans l'app, vérifie le code de vérification.
-4. Prends les captures (bouton Marche + Volume bas). Une tablette jumelée de la
-   même façon donne les captures tablette.
-5. Supprime ensuite le profil invité et `.cache/serveur-fictif/`.
+1. On the PC: `android/play/serveur-fictif.sh fr` (or `en` for the English
+   screenshots; restart it to switch language).
+2. On the phone, **in a guest profile or a 2nd Android user**
+   (Settings › System › Users), so as not to touch your real Jasette:
+   install the APK (`adb install --user <id> …` or the file), choose
+   **Client**, address `<PC IP>:47801`.
+3. In a 2nd terminal: `android/play/serveur-fictif.sh --jumeler`, enter the
+   code in the app, check the verification code.
+4. Take the screenshots (Power + Volume down). A tablet paired the
+   same way gives the tablet screenshots.
+5. Then delete the guest profile and `.cache/serveur-fictif/`.
 
-### Liste des captures (par langue, 4 à 8)
+### List of screenshots (per language, 4 to 8)
 
-1. La boîte de réception, thème Sombre, Head affiché (6 services visibles).
-2. Une conversation de groupe avec réactions et accusés de lecture.
-3. La recherche globale (un mot trouvé dans plusieurs services).
-4. Le thème Verre (une teinte pastel).
-5. Le thème EGA.
-6. Réglages › Serveur Jasette, ou l'écran « Comment utiliser Jasette ici ? ».
-7. (facultatif) Une notification avec la photo de la personne.
+1. The inbox, Dark theme, Head shown (6 services visible).
+2. A group conversation with reactions and read receipts.
+3. Global search (a word found in several services).
+4. The Glass theme (a pastel tint).
+5. The EGA theme.
+6. Settings › Serveur Jasette, or the « Comment utiliser Jasette ici ? » screen.
+7. (optional) A notification with the person's photo.
 
-Pas de capture de la page de connexion d'un service (logos et pages de tiers).
+No screenshot of a service's login page (third-party logos and pages).
 
-### Formats exigés par Play
+### Formats required by Play
 
-- PNG ou JPEG, **sans transparence**, 320 à 3840 px de côté, et le grand côté
-  ne dépasse pas **2 fois** le petit. Une capture d'un téléphone récent
-  (1080 × 2400 ou 1080 × 2520) est trop allongée : il faut la recadrer.
-- Pour être mis en avant, Play recommande 1080 × 1920 (9:16). Recadrage :
+- PNG or JPEG, **without transparency**, 320 to 3840 px per side, and the long side
+  must not exceed **2 times** the short one. A screenshot from a recent phone
+  (1080 × 2400 or 1080 × 2520) is too elongated: it has to be cropped.
+- To be featured, Play recommends 1080 × 1920 (9:16). Cropping:
 
 ```sh
 cd android/play/metadata/android/fr-CA/images/phoneScreenshots
 for f in *.png; do magick "$f" -gravity north -crop 1080x2160+0+0 +repage -resize 1080x1920! -alpha off "$f"; done
 ```
 
-  (Le recadrage `north` enlève le bas, souvent vide ; ajuste au besoin. Le
-  `-resize …!` aplatit à peine de 2160 à 1920 ; sinon, `-crop 1080x1920+0+120`.)
-- Tablette (facultatif mais conseillé) : `sevenInchScreenshots/` et
-  `tenInchScreenshots/`, même règle de proportions, au moins 1080 px de large
-  pour la mise en avant.
+  (The `north` crop removes the bottom, often empty; adjust as needed. The
+  `-resize …!` barely squashes from 2160 to 1920; otherwise, `-crop 1080x1920+0+120`.)
+- Tablet (optional but recommended): `sevenInchScreenshots/` and
+  `tenInchScreenshots/`, same proportion rule, at least 1080 px wide
+  to be featured.
 
-Nomme-les `01-boite.png`, `02-groupe.png`… : fastlane les envoie dans l'ordre
-alphabétique.
+Name them `01-boite.png`, `02-groupe.png`…: fastlane uploads them in
+alphabetical order.

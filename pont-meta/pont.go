@@ -1,7 +1,7 @@
 package main
 
-// La connexion à Meta (messagix) : connexion avec les cookies, chargement de
-// la page, socket lightspeed, et toutes les commandes de l'interface.
+// The connection to Meta (messagix): cookie login, page
+// loading, lightspeed socket, and all the interface's commands.
 
 import (
 	"cmp"
@@ -51,17 +51,17 @@ type Pont struct {
 
 	convs      map[string]*convState
 	contacts   map[int64]*contact
-	threadMap  map[int64]int64 // fil Facebook « hybride » -> fil chiffré
-	openThread map[int64]int64 // fil ouvert (ancien) -> fil chiffré qui l'a remplacé
-	recus      compteurFils    // lignes de fils reçues depuis le lancement (diagnostic, fils.go)
+	threadMap  map[int64]int64 // "hybrid" Facebook thread -> encrypted thread
+	openThread map[int64]int64 // (old) open thread -> encrypted thread that replaced it
+	recus      compteurFils    // thread rows received since launch (diagnostics, fils.go)
 
-	auteurs     map[int64]bool // photos d'auteurs déjà demandées (auteurs.go)
+	auteurs     map[int64]bool // author photos already requested (auteurs.go)
 	fileAuteurs chan int64
 
 	tableMu  sync.Mutex
-	waiters  map[string][]chan struct{} // fil -> qui attend des messages
-	pending  map[string]string          // otid -> tmp_id de l'interface
-	loaded   map[string]int64           // fil -> plus vieux message montré à l'interface
+	waiters  map[string][]chan struct{} // thread -> who's waiting for messages
+	pending  map[string]string          // otid -> the interface's tmp_id
+	loaded   map[string]int64           // thread -> oldest message shown to the interface
 	fetching map[string]bool
 
 	listDirty     bool
@@ -78,24 +78,24 @@ type Pont struct {
 	historyBackup  *securehistory.Backup
 	historyChecked bool
 
-	// La présence des contacts (presence.go).
+	// Contacts' presence (presence.go).
 	presenceOn   bool
 	presenceSeen bool
-	presence     map[int64]presenceRow // les contacts en ligne
-	presenceHors map[int64]int64       // dernière activité émise pour un contact hors ligne
+	presence     map[int64]presenceRow // online contacts
+	presenceHors map[int64]int64       // last activity emitted for an offline contact
 	flux         *fluxPresence
 
-	// « En train d'écrire » des fils chiffrés (ecrit.go).
-	e2eeDispo      bool      // l'appareil chiffré s'est déclaré disponible
-	e2eeVue        time.Time // dernière action de l'utilisateur dans un fil chiffré
-	ecritVuFB      bool      // diagnostic : un « en train d'écrire » non chiffré reçu
-	ecritVuE2EE    bool      // diagnostic : un « en train d'écrire » chiffré reçu
+	// "Typing" in encrypted threads (ecrit.go).
+	e2eeDispo      bool      // the encrypted device declared itself available
+	e2eeVue        time.Time // the user's last action in an encrypted thread
+	ecritVuFB      bool      // diagnostics: a non-encrypted "typing" received
+	ecritVuE2EE    bool      // diagnostics: an encrypted "typing" received
 	waPresenceTest func(waTypes.Presence) error
 
 	// « Quoi de neuf ? » (notes.go).
 	notes *notesPont
 
-	// Les stories Facebook des contacts (stories.go).
+	// Contacts' Facebook stories (stories.go).
 	stories storiesEtat
 }
 
@@ -140,9 +140,9 @@ func (p *Pont) waClient() *whatsmeow.Client {
 	return p.e2ee
 }
 
-// ---- Démarrage et connexion ----
+// ---- Startup and login ----
 
-// Démarre avec la session gardée, sinon dit à l'interface qu'il faut se connecter.
+// Starts with the kept session, otherwise tells the interface it must log in.
 func (p *Pont) start() {
 	s := loadSession()
 	if s == nil {
@@ -167,7 +167,7 @@ func platformFrom(name string) types.Platform {
 	}
 }
 
-// Connexion avec les cookies de la fenêtre de connexion.
+// Login with the cookies from the login window.
 func (p *Pont) login(cmd Cmd) {
 	p.mu.Lock()
 	if p.loggingIn {
@@ -219,7 +219,7 @@ func (p *Pont) login(cmd Cmd) {
 		emitState("unpaired")
 		return
 	}
-	// Un autre compte qu'avant : on repart d'un cache vide.
+	// A different account than before: we start again from an empty cache.
 	old := loadSessionAny()
 	if old == nil || old.UserID != user.GetFBID() {
 		p.forgetAccount()
@@ -252,7 +252,7 @@ func (p *Pont) newClient(c *cookies.Cookies) *messagix.Client {
 	return cli
 }
 
-// Les erreurs de Meta, en français.
+// Meta's errors, in French.
 func explain(err error) error {
 	switch {
 	case errors.Is(err, httpclient.ErrTokenInvalidated), errors.Is(err, httpclient.ErrUserIDIsZero),
@@ -281,7 +281,7 @@ func isAuthError(err error) bool {
 		errors.Is(err, types.ErrPleaseLogIn)
 }
 
-// Charge la page (fils et messages récents), puis ouvre le socket.
+// Loads the page (threads and recent messages), then opens the socket.
 func (p *Pont) connect(s *Session, cli *messagix.Client, pre *loaded) {
 	p.mu.Lock()
 	if p.connecting {
@@ -350,7 +350,7 @@ func (p *Pont) connect(s *Session, cli *messagix.Client, pre *loaded) {
 	go p.periodicSave(ctx)
 }
 
-// Les cookies ne marchent plus : on garde le reste (cache, appareil E2EE).
+// The cookies no longer work: keep the rest (cache, E2EE device).
 func (p *Pont) dropCookies() {
 	p.mu.Lock()
 	s := p.sess
@@ -362,7 +362,7 @@ func (p *Pont) dropCookies() {
 	}
 }
 
-// Les cookies changent avec les réponses de Meta : on les garde de temps en temps.
+// Cookies change with Meta's replies: we save them from time to time.
 func (p *Pont) periodicSave(ctx context.Context) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
@@ -372,7 +372,7 @@ func (p *Pont) periodicSave(ctx context.Context) {
 			return
 		case <-t.C:
 			if tour%6 == 0 {
-				p.resumeAvertissements() // une ligne par heure au plus
+				p.resumeAvertissements() // at most one line per hour
 			}
 			p.mu.Lock()
 			s := p.sess
@@ -406,7 +406,7 @@ func (p *Pont) disconnect() {
 	}
 }
 
-// Recharge tout (page + socket), au plus une fois par deux minutes.
+// Reloads everything (page + socket), at most once every two minutes.
 func (p *Pont) fullReconnect() {
 	p.mu.Lock()
 	s := p.sess
@@ -479,8 +479,8 @@ func (p *Pont) onMetaEvent(ctx context.Context, raw any) {
 	}
 }
 
-// Récupère les fils plus anciens que la première page (fils normaux puis
-// chiffrés), au rythme d'une page par seconde. Voir fils.go pour le groupe 95.
+// Fetches threads older than the first page (normal threads then
+// encrypted), at one page per second. See fils.go for group 95.
 func (p *Pont) threadBackfill() {
 	cli := p.client()
 	if cli == nil {
@@ -564,7 +564,7 @@ func (p *Pont) threadBackfill() {
 	n := p.listCount
 	p.mu.Unlock()
 	p.completerContacts(cli, n, 25)
-	// Les lignes poussées par le socket arrivent parfois après nos demandes.
+	// Rows pushed by the socket sometimes arrive after our requests.
 	select {
 	case <-time.After(2 * time.Minute):
 	case <-p.ctx.Done():
@@ -576,9 +576,9 @@ func (p *Pont) threadBackfill() {
 	}
 }
 
-// ---- Les fils ----
+// ---- Threads ----
 
-// Le fil où ranger une clé Meta (fils hybrides et anciens fils remplacés).
+// The thread to file a Meta key under (hybrid threads and old replaced threads).
 func (p *Pont) canon(k int64) int64 {
 	if t, ok := p.threadMap[k]; ok && t != 0 {
 		return t
@@ -589,7 +589,7 @@ func (p *Pont) canon(k int64) int64 {
 	return k
 }
 
-// Le fil d'origine d'un fil chiffré (pour l'historique non chiffré d'avant).
+// An encrypted thread's original thread (for the earlier non-encrypted history).
 func (p *Pont) openThreadOf(k int64) int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -607,7 +607,7 @@ func (p *Pont) conv(id string) *convState {
 	return p.convs[id]
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) getOrMakeConv(key int64, tt table.ThreadType) *convState {
 	id := idStr(key)
 	c := p.convs[id]
@@ -615,7 +615,7 @@ func (p *Pont) getOrMakeConv(key int64, tt table.ThreadType) *convState {
 		c = &convState{Key: key, Type: tt, Folder: "inbox"}
 		p.convs[id] = c
 	}
-	// Un fil chiffré le reste (le fil ouvert d'avant a souvent la même clé).
+	// An encrypted thread stays encrypted (the former open thread often has the same key).
 	if tt != table.UNKNOWN_THREAD_TYPE && (!c.Type.IsWhatsApp() || tt.IsWhatsApp()) {
 		c.Type = tt
 	}
@@ -633,12 +633,12 @@ func isGroupType(tt table.ThreadType) bool {
 	return tt != table.UNKNOWN_THREAD_TYPE && !tt.IsOneToOne()
 }
 
-// L'aperçu d'un fil chiffré dont on n'a encore aucun message.
+// The preview of an encrypted thread for which we have no message yet.
 const apercuChiffre = "🔒 Conversation chiffrée"
 
 var hiddenFolders = map[string]bool{"hidden": true, "disabled": true, "montage": true, "legacy": true, "blocked": true}
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) convOut(id string, c *convState) Conversation {
 	group := isGroupType(c.Type)
 	name := c.Name
@@ -679,8 +679,8 @@ func (p *Pont) convOut(id string, c *convState) Conversation {
 		preview, fromMe = c.LastText, c.LastFromMe
 	}
 	if preview == "" && c.Type.IsWhatsApp() {
-		// Meta ne donne pas l'aperçu d'un fil chiffré (le site le tire de
-		// ses messages déchiffrés) : sans message reçu ici, un aperçu neutre.
+		// Meta doesn't provide an encrypted thread's preview (the site derives it from
+		// its decrypted messages): with no message received here, a neutral preview.
 		preview, fromMe = apercuChiffre, false
 	}
 	t := max(c.LastActivity, c.LastTime)
@@ -689,8 +689,8 @@ func (p *Pont) convOut(id string, c *convState) Conversation {
 	archived := c.Folder != "" && c.Folder != "inbox"
 	var parent, parentName string
 	if kind != "" {
-		// Le dossier « community » n'est pas une archive : c'est la place
-		// des discussions de communauté chez Messenger.
+		// The "community" folder is not an archive: it's where
+		// Messenger puts community chats.
 		if c.Folder == "community" {
 			archived = false
 		}
@@ -720,8 +720,8 @@ func (p *Pont) convOut(id string, c *convState) Conversation {
 	}
 }
 
-// La sorte de grand espace d'un fil (§5.13), vide pour une personne ou un
-// groupe ordinaire. Les types viennent de messagix (table.ThreadType).
+// A thread's kind of large space (§5.13), empty for a person or an
+// ordinary group. The types come from messagix (table.ThreadType).
 func kindOf(tt table.ThreadType) string {
 	switch tt {
 	case table.COMMUNITY_GROUP, table.COMMUNITY_GROUP_UNJOINED, table.COMMUNITY_GROUP_INVITED_UNJOINED,
@@ -750,7 +750,7 @@ func (p *Pont) markDirty() {
 	p.mu.Unlock()
 }
 
-// Renvoie la liste à l'interface quand elle a changé (au plus toutes les 2 s).
+// Sends the list back to the interface when it changed (at most every 2 s).
 func (p *Pont) listLoop() {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
@@ -825,7 +825,7 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
 func (p *Pont) addWaiter(conv string) chan struct{} {
 	ch := make(chan struct{}, 1)
@@ -873,9 +873,9 @@ func (p *Pont) messages(cmd Cmd) {
 		emit("messages", map[string]any{"conv": conv, "items": []Message{}, "older": cmd.Before != "", "more": false})
 		return
 	}
-	// Première ouverture du fil depuis la (re)connexion : un fil chiffré a pu
-	// recevoir des messages pendant que Jasette était fermée. Le cache local
-	// ne les a pas ; la page la plus récente de l'historique chiffré, oui.
+	// First time the thread is opened since (re)connecting: an encrypted thread may
+	// have received messages while Jasette was closed. The local cache
+	// doesn't have them; the most recent page of the encrypted history does.
 	p.mu.Lock()
 	_, dejaVu := p.loaded[conv]
 	s := p.sess
@@ -912,7 +912,7 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": conv, "items": items, "older": cmd.Before != "", "more": more})
 }
 
-// À appeler avec p.mu : le format de l'interface, avec les noms à jour.
+// Call with p.mu held: the interface format, with up-to-date names.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
 	if r.SenderID != 0 && !m.FromMe {
@@ -932,7 +932,7 @@ func (p *Pont) msgOut(r *msgRow) Message {
 	return m
 }
 
-// Demande des messages plus anciens à Meta. Vrai s'il en reste encore.
+// Asks Meta for older messages. True if more remain.
 func (p *Pont) fetchHistory(conv string, c *convState, beforeT int64, beforeID string, count int) bool {
 	p.mu.Lock()
 	if p.fetching[conv] {
@@ -958,7 +958,7 @@ func (p *Pont) fetchHistory(conv string, c *convState, beforeT int64, beforeID s
 				return more
 			}
 		}
-		// L'ancien fil non chiffré, s'il y en a un.
+		// The old non-encrypted thread, if there is one.
 		open := p.openThreadOf(c.Key)
 		if open == 0 {
 			return false
@@ -968,7 +968,7 @@ func (p *Pont) fetchHistory(conv string, c *convState, beforeT int64, beforeID s
 	return p.fetchFB(conv, c.Key, beforeT, beforeID)
 }
 
-// Historique d'un fil normal : la réponse arrive par le socket (tables).
+// A normal thread's history: the reply arrives through the socket (tables).
 func (p *Pont) fetchFB(conv string, key int64, beforeT int64, beforeID string) bool {
 	cli := p.client()
 	if cli == nil {
@@ -999,7 +999,7 @@ func (p *Pont) fetchFB(conv string, key int64, beforeT int64, beforeID string) b
 	}
 	select {
 	case <-ch:
-		// D'autres morceaux peuvent suivre de près.
+		// Other pieces may follow closely.
 		deadline := time.After(1500 * time.Millisecond)
 	encore:
 		for {
@@ -1030,8 +1030,8 @@ func tmpOr(tmp string, otid int64) string {
 	return "tmp_" + strconv.FormatInt(otid, 10)
 }
 
-// Un message envoyé : on l'annonce tout de suite (Meta ne renvoie pas
-// toujours l'écho, et jamais pour les fils chiffrés).
+// A sent message: announce it right away (Meta doesn't always send back
+// the echo, and never for encrypted threads).
 func (p *Pont) echoSent(conv, id, tmp, text string, kind string, atts []Attachment) {
 	r := p.getMsg(id)
 	if r == nil {
@@ -1056,7 +1056,7 @@ func (p *Pont) send(cmd Cmd) {
 	p.sendCommon(cmd, text, "", "")
 }
 
-// Envoi commun texte/fichier vers un fil normal ou chiffré.
+// Shared text/file sending to a normal or encrypted thread.
 func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	otid := newOTID()
 	tmp := tmpOr(cmd.TmpID, otid)
@@ -1188,7 +1188,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// Nouvelle conversation : un identifiant Facebook (chiffres), sinon une recherche.
+// New conversation: a Facebook id (digits), otherwise a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmd.Number)
 	if q == "" {
@@ -1217,7 +1217,7 @@ func (p *Pont) newChat(cmd Cmd) {
 	if tbl != nil {
 		p.handleTable(tbl, false)
 	}
-	// Comme Messenger aujourd'hui : les nouvelles conversations sont chiffrées.
+	// Like Messenger today: new conversations are encrypted.
 	tt := table.ENCRYPTED_OVER_WA_ONE_TO_ONE
 	if err := p.createWhatsAppDM(ctx, cli, id); err != nil {
 		log.Warn().Err(err).Msg("fil chiffré")
@@ -1262,16 +1262,16 @@ func (p *Pont) createWhatsAppDM(ctx context.Context, cli *messagix.Client, id in
 	return nil
 }
 
-// Recherche de personnes : « search{items:[{id,name,avatar}]} ».
+// People search: "search{items:[{id,name,avatar}]}".
 func (p *Pont) search(q string) {
 	type item struct {
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Avatar string `json:"avatar,omitempty"`
 	}
-	// D'abord les contacts déjà connus (cache local), sans accents ni majuscules :
-	// une personne sans conversation récente se trouve même si la recherche de
-	// Meta ne la renvoie pas. Envoyés tout de suite, sans attendre le réseau.
+	// First the already-known contacts (local cache), ignoring accents and case:
+	// a person with no recent conversation is found even if Meta's search
+	// doesn't return them. Sent right away, without waiting for the network.
 	items := []item{}
 	vus := map[int64]bool{}
 	p.mu.Lock()
@@ -1320,7 +1320,7 @@ func (p *Pont) search(q string) {
 			continue
 		}
 		if vus[id] {
-			// Déjà trouvé dans le cache : on garde la photo de Meta.
+			// Already found in the cache: keep Meta's photo.
 			for i := range items {
 				if items[i].ID == idStr(id) && items[i].Avatar == "" {
 					items[i].Avatar = r.ProfilePicUrl
@@ -1334,7 +1334,7 @@ func (p *Pont) search(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// Oublie le compte : appareil chiffré, cache et session.
+// Forget the account: encrypted device, cache and session.
 func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}

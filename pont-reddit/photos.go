@@ -1,25 +1,25 @@
 package main
 
-// Les photos des personnes et les icônes des subreddits.
+// People's photos and subreddit icons.
 //
-// Le serveur Matrix de Reddit ne donne aucune photo : ses m.room.member
-// n'ont pas d'avatar_url, et son profil Matrix non plus. Le client web les
-// lit chez Reddit :
+// Reddit's Matrix server gives no photos: its m.room.member events
+// have no avatar_url, and neither does its Matrix profile. The web client
+// reads them from Reddit:
 //
-//   - les personnes : POST https://www.reddit.com/svc/shreddit/graphql,
-//     opération « ChatRedditors » ({"ids": ["t2_…"]}), avec le jeton CSRF
-//     et les cookies de la session ; réponse
-//     data.redditorsInfoByIds[] = {id, icon: {url}} ;
-//   - les subreddits : GET https://www.reddit.com/r/<nom>/about.json
-//     (data.community_icon, sinon data.icon_img).
+//   - people: POST https://www.reddit.com/svc/shreddit/graphql,
+//     operation « ChatRedditors » ({"ids": ["t2_…"]}), with the CSRF token
+//     and the session cookies; response
+//     data.redditorsInfoByIds[] = {id, icon: {url}};
+//   - subreddits: GET https://www.reddit.com/r/<name>/about.json
+//     (data.community_icon, otherwise data.icon_img).
 //
-// Prudence : seulement pour les personnes des conversations de la liste,
-// les auteurs des messages chargés et moi ; chaque personne au plus une
-// fois par jour (cache sur disque, <données>/reddit/photos.json, 0600, « sans
-// photo » compris) ; les personnes groupées par requête (25 au plus) ; au
-// plus 10 requêtes par minute ; après un refus, une pause qui double (5 min
-// à 1 h). Le journal (Info) donne un bilan par requête, sans adresse ni
-// jeton.
+// Caution: only for the people in the list's conversations,
+// the authors of loaded messages, and me; each person at most once
+// a day (disk cache, <data>/reddit/photos.json, 0600, « no
+// photo » included); people batched per request (25 at most); at
+// most 10 requests per minute; after a refusal, a doubling pause (5 min
+// to 1 h). The log (Info) gives a summary per request, with no address or
+// token.
 
 import (
 	"bytes"
@@ -47,15 +47,15 @@ const (
 
 func photosPath() string { return filepath.Join(rdDir(), "photos.json") }
 
-// photoConnue : l'adresse d'une photo (vide : la personne n'en a pas) et le
-// jour où Reddit l'a donnée.
+// photoConnue: a photo's address (empty: the person has none) and the
+// day Reddit gave it.
 type photoConnue struct {
 	URL  string `json:"url,omitempty"`
 	Jour string `json:"jour"`
 }
 
-// annuaire : le cache des photos et la file des demandes. Clés : l'id
-// Matrix d'une personne (« @t2_…:reddit.com »), ou « sr:<nom> » pour un
+// annuaire: the photo cache and the request queue. Keys: a person's
+// Matrix id (« @t2_…:reddit.com »), or « sr:<name> » for a
 // subreddit.
 type annuaire struct {
 	mu       sync.Mutex
@@ -63,16 +63,16 @@ type annuaire struct {
 	charge   bool
 	file     []string
 	enFile   map[string]bool
-	srNoms   map[string]string // « sr:<minuscules> » → nom tel quel
+	srNoms   map[string]string // « sr:<lowercase> » → name as is
 	reveil   chan struct{}
-	recentes []time.Time // les requêtes de la dernière minute
+	recentes []time.Time // the requests of the last minute
 	pause    time.Duration
 	reprise  time.Time
 
-	// Le bilan depuis le lancement (journal).
+	// Totals since launch (log).
 	demandees, obtenues, sansPhoto, refusees int
 
-	maintenant func() time.Time // pour les essais
+	maintenant func() time.Time // for the tests
 }
 
 func nouvelAnnuaire() *annuaire {
@@ -87,7 +87,7 @@ func nouvelAnnuaire() *annuaire {
 
 func (a *annuaire) jour() string { return a.maintenant().Format("2006-01-02") }
 
-// charger : le cache du disque, une fois. À appeler avec a.mu.
+// charger: the disk cache, once. Call with a.mu held.
 func (a *annuaire) charger() {
 	if a.charge {
 		return
@@ -105,7 +105,7 @@ func (a *annuaire) charger() {
 	}
 }
 
-// garder : le cache sur le disque (0600). À appeler avec a.mu.
+// garder: the cache on disk (0600). Call with a.mu held.
 func (a *annuaire) garder() {
 	b, err := json.Marshal(a.connues)
 	if err == nil {
@@ -113,7 +113,7 @@ func (a *annuaire) garder() {
 	}
 }
 
-// url : l'adresse connue (même d'un autre jour), et si elle est à jour.
+// url: the known address (even from another day), and whether it is current.
 func (a *annuaire) url(cle string) (string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -122,8 +122,8 @@ func (a *annuaire) url(cle string) (string, bool) {
 	return c.URL, ok && c.Jour == a.jour()
 }
 
-// demander : met en file les clés pas encore demandées aujourd'hui.
-// nomSr : le nom d'un subreddit tel qu'il s'écrit (pour « sr:… »).
+// demander: queues the keys not yet requested today.
+// nomSr: a subreddit's name as it is spelled (for « sr:… »).
 func (a *annuaire) demander(cles []string, nomSr map[string]string) int {
 	a.mu.Lock()
 	a.charger()
@@ -157,8 +157,8 @@ func (a *annuaire) demander(cles []string, nomSr map[string]string) int {
 	return n
 }
 
-// prochain : le lot suivant (des personnes, ou un subreddit), sans le
-// retirer de la file. Vide si rien n'attend.
+// prochain: the next batch (people, or one subreddit), without
+// removing it from the queue. Empty if nothing is waiting.
 func (a *annuaire) prochain() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -178,8 +178,8 @@ func (a *annuaire) prochain() []string {
 	return lot
 }
 
-// attente : combien attendre avant la prochaine requête (pause après un
-// refus, 10 par minute au plus). Note la requête si on peut y aller.
+// attente: how long to wait before the next request (pause after a
+// refusal, 10 per minute at most). Records the request if we may go.
 func (a *annuaire) attente() time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -201,8 +201,8 @@ func (a *annuaire) attente() time.Duration {
 	return 0
 }
 
-// resultat : la réponse d'un lot. trouvees : clé → adresse (vide : sans
-// photo). err : le lot reste en file, et une pause commence.
+// resultat: a batch's response. trouvees: key → address (empty: no
+// photo). err: the batch stays queued, and a pause begins.
 func (a *annuaire) resultat(lot []string, trouvees map[string]string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -248,7 +248,7 @@ func (a *annuaire) oublier() {
 	_ = os.Remove(photosPath())
 }
 
-// t2De : « @t2_abc:reddit.com » → « t2_abc » (sinon "").
+// t2De: « @t2_abc:reddit.com » → « t2_abc » (otherwise "").
 func t2De(uid string) string {
 	l := strings.TrimPrefix(uid, "@")
 	if i := strings.IndexByte(l, ':'); i > 0 {
@@ -260,11 +260,11 @@ func t2De(uid string) string {
 	return l
 }
 
-// ---- Les requêtes ----
+// ---- Requests ----
 
-// requeteWeb : une requête vers www.reddit.com avec la session (cookies,
-// agent du navigateur), au rythme REST. Les cookies renouvelés en chemin
-// sont repris.
+// requeteWeb: a request to www.reddit.com with the session (cookies,
+// browser user agent), at the REST pace. Cookies renewed along the way
+// are kept.
 func (p *Pont) requeteWeb(ctx context.Context, method, chemin string, corps []byte) ([]byte, error) {
 	p.mu.Lock()
 	if p.sf == nil {
@@ -316,7 +316,7 @@ func (p *Pont) requeteWeb(ctx context.Context, method, chemin string, corps []by
 	return b, nil
 }
 
-// iconesPersonnes : ChatRedditors pour un lot d'ids Matrix.
+// iconesPersonnes: ChatRedditors for a batch of Matrix ids.
 func (p *Pont) iconesPersonnes(ctx context.Context, lot []string) (map[string]string, error) {
 	p.mu.Lock()
 	csrf := ""
@@ -369,8 +369,8 @@ func (p *Pont) iconesPersonnes(ctx context.Context, lot []string) (map[string]st
 	return out, nil
 }
 
-// iconeSubreddit : /r/<nom>/about.json. Un subreddit privé ou banni (403,
-// 404) n'a simplement pas d'icône.
+// iconeSubreddit: /r/<name>/about.json. A private or banned subreddit (403,
+// 404) simply has no icon.
 func (p *Pont) iconeSubreddit(ctx context.Context, cle, nom string) (map[string]string, error) {
 	b, err := p.requeteWeb(ctx, http.MethodGet, "/r/"+url.PathEscape(nom)+"/about.json?raw_json=1", nil)
 	if err != nil {
@@ -395,8 +395,8 @@ func (p *Pont) iconeSubreddit(ctx context.Context, cle, nom string) (map[string]
 	return map[string]string{cle: u}, nil
 }
 
-// bouclePhotos : vide la file des photos, au rythme permis, tant que la
-// session dure.
+// bouclePhotos: drains the photo queue, at the allowed pace, as long as the
+// session lasts.
 func (p *Pont) bouclePhotos(ctx context.Context) {
 	a := p.photos
 	for {
@@ -460,8 +460,8 @@ func nonVides(m map[string]string) map[string]string {
 	return out
 }
 
-// photosArrivees : les photos obtenues vont où on les attend (conversation
-// à deux, auteur d'un groupe, moi, salons d'un subreddit).
+// photosArrivees: the photos obtained go where they are expected (one-to-one
+// conversation, group author, me, a subreddit's rooms).
 func (p *Pont) photosArrivees(ctx context.Context, trouvees map[string]string) {
 	var convs []Conversation
 	var auteurs []string
@@ -520,7 +520,7 @@ func (p *Pont) photosArrivees(ctx context.Context, trouvees map[string]string) {
 	}
 }
 
-// envoyerAuteur : la photo d'un auteur (sender_avatar), une fois par adresse.
+// envoyerAuteur: an author's photo (sender_avatar), once per address.
 func (p *Pont) envoyerAuteur(ctx context.Context, uid, u string) {
 	p.mu.Lock()
 	deja := cleImage(p.avatars["@"+uid]) == cleImage(u)

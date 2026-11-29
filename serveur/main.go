@@ -1,26 +1,26 @@
-// Jasette — le serveur.
+// Jasette — the server.
 //
-// Une machine toujours allumée détient les sessions (Google Messages n'en
-// permet qu'une à la fois) et les autres appareils de l'utilisateur s'y
-// branchent. Le serveur lance un pont par service (jasette-pont,
-// jasette-meta, jasette-ig, et s'ils sont là jasette-wa, jasette-signal,
-// jasette-x), comme le fait l'interface en mode local, et partage leurs
-// lignes JSON avec les clients jumelés, sur TLS.
+// An always-on machine holds the sessions (Google Messages only allows
+// one at a time) and the user's other devices connect to it. The
+// server launches one bridge per service (jasette-pont,
+// jasette-meta, jasette-ig, and if present jasette-wa, jasette-signal,
+// jasette-x), as the interface does in local mode, and shares their
+// JSON lines with the paired clients, over TLS.
 //
-// Usage :
+// Usage:
 //
 //	jasette-serveur [--port 47800] [--ecoute ADRESSE] [--services google,messenger,instagram,whatsapp,signal,x,telegram,bluesky,discord,reddit,linkedin] [--bin DOSSIER]
-//	jasette-serveur --jumeler         affiche un code de jumelage (10 minutes)
-//	jasette-serveur --appareils       liste les appareils jumelés
-//	jasette-serveur --revoquer NOM    retire un appareil (débranché aussitôt)
-//	jasette-serveur --empreinte       affiche l'empreinte du certificat
-//	jasette-serveur --mcp ACTION      connexion MCP pour Claude : etat, ouvrir, fermer,
+//	jasette-serveur --jumeler         shows a pairing code (10 minutes)
+//	jasette-serveur --appareils       lists the paired devices
+//	jasette-serveur --revoquer NOM    removes a device (disconnected at once)
+//	jasette-serveur --empreinte       shows the certificate fingerprint
+//	jasette-serveur --mcp ACTION      MCP connection for Claude: etat, ouvrir, fermer,
 //	                                  regenerer, envoi-oui, envoi-non (mcp.go)
-//	jasette-serveur --apercu URL      essai : l'aperçu d'un lien (apercus.go)
+//	jasette-serveur --apercu URL      test: a link's preview (apercus.go)
 //
-// Les données vivent dans <données Jasette>/serveur (JASETTE_DATA, sinon
-// ~/.local/share/jasette). Les journaux vont dans la sortie d'erreur ; on n'y
-// écrit jamais de jeton ni de cookie. Le protocole : PROTOCOLE.md.
+// Data lives in <Jasette data>/serveur (JASETTE_DATA, otherwise
+// ~/.local/share/jasette). Logs go to stderr; no token or cookie is
+// ever written there. The protocol: PROTOCOLE.md.
 package main
 
 import (

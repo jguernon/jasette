@@ -1,12 +1,12 @@
-// Jasette iOS — les services, les conversations et les messages (mêmes champs
-// que les ponts, comme Modeles.kt d'Android).
+// Jasette iOS — the services, conversations and messages (same fields
+// as the bridges, like Android's Modeles.kt).
 
 import Foundation
 
 /**
- * Les services. Les ids des services autres que Google portent un préfixe dans
- * l'interface, comme sur le bureau et Android : « m: » Messenger, « i: »
- * Instagram, « w: » WhatsApp… Le préfixe dit aussi à quel pont envoyer une commande.
+ * The services. The ids of services other than Google carry a prefix in
+ * the UI, as on desktop and Android: « m: » Messenger, « i: »
+ * Instagram, « w: » WhatsApp… The prefix also says which bridge to send a command to.
  */
 enum Service: String, CaseIterable, Identifiable {
     case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin
@@ -46,15 +46,15 @@ enum Service: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Le logo (catalogue d'images).
+    /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }
 
     private static let prefixes = allCases.filter { !$0.prefixe.isEmpty }
 
-    /// Le service d'un id d'interface (Google s'il n'a pas de préfixe connu).
+    /// The service of a UI id (Google if it has no known prefix).
     static func de(_ id: String) -> Service { prefixes.first { id.hasPrefix($0.prefixe) } ?? .google }
 
-    /// Les services de [parmi], dans l'ordre choisi (marque `ordre_services`, §5.5).
+    /// The services in [parmi], in the chosen order (`ordre_services` mark, §5.5).
     static func ordonnes(_ ordre: [String], parmi: [Service]) -> [Service] {
         var l: [Service] = []
         for c in ordre { if let s = Service(rawValue: c), parmi.contains(s), !l.contains(s) { l.append(s) } }
@@ -63,8 +63,8 @@ enum Service: String, CaseIterable, Identifiable {
     }
 
     /**
-     * Ajoute le préfixe du service aux ids d'une nouvelle de son pont (comme
-     * `prefixerMeta` d'Android) : `conv`, `media_id`, et `id` dans `item(s)`.
+     * Adds the service prefix to the ids of an event from its bridge (like
+     * Android's `prefixerMeta`): `conv`, `media_id`, and `id` in `item(s)`.
      */
     func prefixer(_ ev: [String: Any]) -> [String: Any] {
         if prefixe.isEmpty { return ev }
@@ -87,7 +87,7 @@ enum Service: String, CaseIterable, Identifiable {
         return ids(ev, dansItem: false) as? [String: Any] ?? ev
     }
 
-    /// Retire le préfixe des ids d'une commande (`conv`, `media_id`, `msg`, `id`).
+    /// Strips the prefix from a command's ids (`conv`, `media_id`, `msg`, `id`).
     func deprefixer(_ cmd: [String: Any]) -> [String: Any] {
         if prefixe.isEmpty { return cmd }
         var r = cmd
@@ -98,7 +98,7 @@ enum Service: String, CaseIterable, Identifiable {
     }
 }
 
-/// Une conversation (mêmes champs que `Conversation` des ponts).
+/// A conversation (same fields as the bridges' `Conversation`).
 struct Conv: Identifiable, Equatable {
     let id: String
     var name: String
@@ -110,7 +110,7 @@ struct Conv: Identifiable, Equatable {
     var color: String
     var readOnly: Bool
     var archived: Bool
-    /// Un grand espace (§5.13) : salon, canal, communauté… (pas dans la boîte de réception).
+    /// A large space (§5.13): room, channel, community… (not in the inbox).
     var large: Bool
     var mentions: Int
 
@@ -132,7 +132,7 @@ struct Conv: Identifiable, Equatable {
     }
 }
 
-/// Une pièce jointe. La clé (base64) est renvoyée telle quelle au pont.
+/// An attachment. The key (base64) is sent back to the bridge as is.
 struct Piece: Equatable {
     let mediaId: String
     let key: String
@@ -170,7 +170,7 @@ struct Msg: Identifiable, Equatable {
     var attachments: [Piece]
     var reactions: [Reaction]
 
-    /// Un envoi local pas encore confirmé par le pont.
+    /// A local send not yet confirmed by the bridge.
     var local: Bool { id == tmpId }
 
     init(id: String, conv: String, text: String, fromMe: Bool, time: Int64, status: String, tmpId: String) {
@@ -189,7 +189,7 @@ struct Msg: Identifiable, Equatable {
     init(_ o: [String: Any]) {
         id = o.chaine("id")
         conv = o.chaine("conv")
-        // Un message de service connu (§5.14) : son texte dans la langue de l'interface.
+        // A known service message (§5.14): its text in the UI language.
         text = texteSysteme(o.chaine("system")) ?? o.chaine("text")
         fromMe = o.booleen("from_me")
         sender = o.chaine("sender")
@@ -202,8 +202,8 @@ struct Msg: Identifiable, Equatable {
     }
 
     /**
-     * Cet envoi local est-il le même que [m], le message confirmé ? Par tmp_id,
-     * sinon : de moi, même texte, à moins de 10 minutes d'écart (comme Android).
+     * Is this local send the same as [m], the confirmed message? By tmp_id,
+     * otherwise: from me, same text, less than 10 minutes apart (like Android).
      */
     func localPour(_ m: Msg) -> Bool {
         if !local || m.local { return false }
@@ -212,7 +212,7 @@ struct Msg: Identifiable, Equatable {
     }
 }
 
-/// Le texte d'un code `system` (§5.14), ou nil.
+/// The text of a `system` code (§5.14), or nil.
 func texteSysteme(_ code: String) -> String? {
     switch code {
     case "deleted": return t("🚫 Message retiré")

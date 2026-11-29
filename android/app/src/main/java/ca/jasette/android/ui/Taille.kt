@@ -8,9 +8,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * « Liste des conversations plus grosse » (Réglages → Apparence, sous le
- * gradateur du texte des messages) : noms, aperçus, heures et titres des Head
- * un point et demi plus gros. Propre à l'appareil.
+ * « Liste des conversations plus grosse » (Settings → Appearance, under the
+ * message text slider): names, previews, times and Head titles
+ * one and a half points bigger. Device-specific.
  */
 object Taille {
     var listeGrosse by mutableStateOf(false)
@@ -28,6 +28,6 @@ object Taille {
         ctx.getSharedPreferences("affichage", Context.MODE_PRIVATE).edit().putBoolean("liste_grosse", v).apply()
     }
 
-    /** [base] grossie d'un point et demi si la liste est « plus grosse ». */
+    /** [base] enlarged by one and a half points if the list is "bigger". */
     fun liste(base: Float): TextUnit = (if (listeGrosse) base + 1.5f else base).sp
 }

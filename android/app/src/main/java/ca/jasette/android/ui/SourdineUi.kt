@@ -31,25 +31,25 @@ import ca.jasette.android.t
 import kotlinx.coroutines.delay
 
 /*
- * La sourdine côté interface (Sourdine.kt) : l'entrée de menu, la fenêtre des
- * durées et la cloche barrée.
+ * Mute on the UI side (Sourdine.kt): the menu entry, the durations
+ * window and the crossed-out bell.
  */
 
-/** L'entrée de menu pour [ids] : « Réactiver les notifications » si l'une est en sourdine, sinon « Mettre en sourdine… ». */
+/** The menu entry for [ids]: « Réactiver les notifications » if one is muted, otherwise « Mettre en sourdine… ». */
 fun texteSourdine(ids: Collection<String>): String =
     if (ids.any { Marques.enSourdine(it) }) t("Réactiver les notifications") else t("Mettre en sourdine…")
 
 /**
- * Le geste de cette entrée : réactive tout de suite, ou demande d'ouvrir la
- * fenêtre des durées ([ouvrir]).
+ * This entry's action: turns back on right away, or asks to open the
+ * durations window ([ouvrir]).
  */
 fun basculerSourdine(ids: Collection<String>, ouvrir: () -> Unit) {
     if (ids.any { Marques.enSourdine(it) }) Marques.poserSourdine(ids, null) else ouvrir()
 }
 
 /**
- * La cloche barrée d'une conversation en sourdine (rien sinon). À l'échéance,
- * la sourdine échue s'efface d'elle-même, et l'icône avec elle.
+ * The crossed-out bell of a muted conversation (nothing otherwise). At the deadline,
+ * the expired mute clears itself, and the icon with it.
  */
 @Composable
 fun IconeSourdine(id: String, taille: Dp, teinte: Color = P.textePale, modifier: Modifier = Modifier) {
@@ -65,9 +65,9 @@ fun IconeSourdine(id: String, taille: Dp, teinte: Color = P.textePale, modifier:
 }
 
 /**
- * « Mettre en sourdine » : 1 heure, 8 heures, 24 heures, 1 semaine ou
- * « Jusqu'à ce que je la réactive ». Un appui pose la sourdine de [ids]
- * (marque partagée `sourdine`) et ferme.
+ * « Mettre en sourdine »: 1 hour, 8 hours, 24 hours, 1 week or
+ * « Jusqu'à ce que je la réactive ». A tap sets the mute of [ids]
+ * (shared `sourdine` mark) and closes.
  */
 @Composable
 fun FenetreSourdine(ids: Collection<String>, nom: String, fermer: () -> Unit) {

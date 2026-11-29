@@ -1,11 +1,11 @@
-// Jasette iOS — jumelage avec un serveur Jasette (PROTOCOLE.md §3), et les
-// identifiants gardés dans le Trousseau iOS.
+// Jasette iOS — pairing with a Jasette server (PROTOCOLE.md §3), and the
+// credentials kept in the iOS Keychain.
 
 import CryptoKit
 import Foundation
 import Security
 
-/// Ce qu'on garde d'un serveur jumelé (le jeton comme un mot de passe : Trousseau).
+/// What we keep of a paired server (the token like a password: Keychain).
 struct ConfigServeur: Codable, Equatable {
     var adresse: String
     var empreinte: String
@@ -14,7 +14,7 @@ struct ConfigServeur: Codable, Equatable {
 }
 
 enum Jumelage {
-    /// Étape 1 faite : le code de vérification à faire confirmer.
+    /// Step 1 done: the verification code to have confirmed.
     struct Verification: Equatable {
         let adresse: String
         let code: String
@@ -23,8 +23,8 @@ enum Jumelage {
     }
 
     /**
-     * Étape 1 : se brancher sans épinglage, retenir l'empreinte, lire l'accueil
-     * et fermer. Rien de secret n'est envoyé.
+     * Step 1: connect without pinning, remember the fingerprint, read the greeting
+     * and close. Nothing secret is sent.
      */
     static func verifier(adresse: String, code: String) async throws -> Verification {
         let c = try normaliserCode(code)
@@ -35,7 +35,7 @@ enum Jumelage {
             codeVerification: codeVerification(code: c, empreinte: l.empreinte))
     }
 
-    /// Étape 2 : jumeler en exigeant l'empreinte vue à l'étape 1.
+    /// Step 2: pair while requiring the fingerprint seen in step 1.
     static func jumeler(_ v: Verification, nom: String) async throws -> ConfigServeur {
         let l = try await Lien.ouvrir(adresse: v.adresse, attendue: v.empreinte)
         defer { l.fermer() }
@@ -54,7 +54,7 @@ enum Jumelage {
         guard let j = r.objet("jumele"), !j.chaine("jeton").isEmpty else {
             throw ErreurLien(texte: t("réponse inattendue du serveur"))
         }
-        // Le serveur prouve à son tour qu'il connaissait le code.
+        // The server in turn proves it knew the code.
         let attendue = hmac(code: v.code, message: "\(VERSION_PROTOCOLE)/serveur|\(l.empreinte)|\(l.nonce)|\(nc)")
         guard hex(attendue) == j.chaine("preuve").lowercased() else {
             throw ErreurLien(texte: t("le serveur n'a pas prouvé qu'il connaissait le code"))
@@ -70,7 +70,7 @@ enum Jumelage {
         return c
     }
 
-    /// SHA-256("jasette/1/verification|code|empreinte") → 4 octets grand-boutistes mod 1 000 000.
+    /// SHA-256("jasette/1/verification|code|empreinte") → 4 big-endian bytes mod 1,000,000.
     static func codeVerification(code: String, empreinte: String) -> String {
         let s = Array(SHA256.hash(data: Data("\(VERSION_PROTOCOLE)/verification|\(code)|\(empreinte)".utf8)))
         let n = (UInt32(s[0]) << 24) | (UInt32(s[1]) << 16) | (UInt32(s[2]) << 8) | UInt32(s[3])
@@ -83,16 +83,16 @@ enum Jumelage {
     }
 }
 
-/// Le texte d'une trame d'erreur du serveur (§2), ou nil.
+/// The text of an error frame from the server (§2), or nil.
 func erreurDe(_ v: [String: Any]) -> String? {
     guard v["erreur"] != nil else { return nil }
     let texte = v.chaine("texte")
     return texte.isEmpty ? v.chaine("erreur") : texte
 }
 
-// MARK: - Le Trousseau
+// MARK: - The Keychain
 
-/// La configuration du serveur, dans le Trousseau (kSecAttrAccessibleAfterFirstUnlock).
+/// The server configuration, in the Keychain (kSecAttrAccessibleAfterFirstUnlock).
 enum Trousseau {
     private static let service = "ca.jasette.ios.serveur"
     private static let compte = "serveur"

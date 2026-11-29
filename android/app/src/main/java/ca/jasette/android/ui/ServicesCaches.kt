@@ -8,12 +8,12 @@ import ca.jasette.android.Marques
 import ca.jasette.android.Service
 
 /**
- * Les services cachés (Réglages > Comptes, « Dans la boîte de réception » ; au bureau,
- * `services_caches` de reglages.json) : leurs conversations quittent la boîte
- * de réception, les Head, les favoris et les archives. Rien n'est retiré des
- * marques : c'est un filtre d'affichage, et tout revient à sa place quand on
- * recoche. La vue du service et la recherche les montrent toujours ; les
- * notifications continuent. Propre à l'appareil, jamais synchronisé.
+ * Hidden services (Settings > Accounts, « Dans la boîte de réception »; on desktop,
+ * `services_caches` in reglages.json): their conversations leave the
+ * inbox, the Heads, favorites and archives. Nothing is removed from the
+ * marks: it is a display filter, and everything returns to its place when
+ * rechecked. The service's view and search always show them; the
+ * notifications continue. Device-specific, never synced.
  */
 object ServicesCaches {
     var caches by mutableStateOf(emptySet<String>())
@@ -30,18 +30,18 @@ object ServicesCaches {
     fun cache(s: Service): Boolean = s.cle in caches
 
     /**
-     * L'ordre des services (leurs clés), choisi avec les flèches de la même
-     * section ; vide : l'ordre par défaut. Appliqué partout par
-     * `Depot.services` (voir [Service.ordonnes]). Contrairement aux services
-     * cachés, partagé entre les appareils : c'est la marque `ordre_services`
-     * ([Marques.ordreServices], au bureau `ordre_services` de reglages.json).
+     * The service order (their keys), chosen with the arrows of the same
+     * section; empty: the default order. Applied everywhere by
+     * `Depot.services` (see [Service.ordonnes]). Unlike hidden
+     * services, shared between devices: it is the `ordre_services` mark
+     * ([Marques.ordreServices], on desktop `ordre_services` in reglages.json).
      */
     val ordre: List<String> get() = Marques.ordreServices
 
-    /** Tous les services, dans l'ordre de l'utilisateur. */
+    /** All services, in the user's order. */
     fun ordonnes(): List<Service> = Service.ordonnes(ordre)
 
-    /** Échange la place de deux services dans l'ordre de l'utilisateur. */
+    /** Swaps the places of two services in the user's order. */
     fun echanger(a: Service, b: Service) {
         val l = ordonnes().toMutableList()
         val i = l.indexOf(a)

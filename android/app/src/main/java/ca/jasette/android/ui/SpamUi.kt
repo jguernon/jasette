@@ -45,25 +45,25 @@ import ca.jasette.android.t
 import ca.jasette.android.texteSuppression
 
 /*
- * Le spam côté interface (Spam.kt) : l'entrée de menu, la fenêtre de
- * confirmation (avec « envoyer STOP » pour un SMS à deux) et Réglages > Spam.
+ * Spam on the UI side (Spam.kt): the menu entry, the confirmation
+ * window (with "send STOP" for a one-to-one SMS) and Settings > Spam.
  */
 
-/** L'entrée de menu : « Ce n'est pas du spam » pour une conversation marquée, sinon « Marquer comme spam ». */
+/** The menu entry: « Ce n'est pas du spam » for a marked conversation, otherwise « Marquer comme spam ». */
 fun texteSpam(id: String): String = if (Marques.estSpam(id)) t("Ce n'est pas du spam") else t("Marquer comme spam")
 
 fun iconeSpam(id: String): ImageVector = if (Marques.estSpam(id)) Icons.Filled.CheckCircle else Icones.spam
 
-/** Le geste de l'entrée : « Ce n'est pas du spam » tout de suite, sinon la confirmation ([ouvrir]). */
+/** The entry's action: « Ce n'est pas du spam » right away, otherwise the confirmation ([ouvrir]). */
 fun basculerSpam(id: String, ouvrir: () -> Unit) {
     if (Marques.estSpam(id)) Marques.pasSpam(id) else ouvrir()
 }
 
 /**
- * « Marquer comme spam » : la confirmation, avec « Marquer comme spam et
- * envoyer STOP » pour une conversation Google Messages à deux. Rien n'est
- * envoyé sans ce toucher-là. [marquee] : après le marquage (la conversation
- * ouverte se referme).
+ * « Marquer comme spam »: the confirmation, with « Marquer comme spam et
+ * envoyer STOP » for a one-to-one Google Messages conversation. Nothing is
+ * sent without that tap. [marquee]: after marking (the open conversation
+ * closes).
  */
 @Composable
 fun FenetreSpam(c: Conv, fermer: () -> Unit, marquee: () -> Unit = {}) {
@@ -118,10 +118,10 @@ fun FenetreSpam(c: Conv, fermer: () -> Unit, marquee: () -> Unit = {}) {
 }
 
 /**
- * Réglages > Spam : le dossier. Chaque conversation (avatar, nom, aperçu,
- * date du marquage) s'ouvre d'un toucher ([ouvrir]) ; « Ce n'est pas du
- * spam » ; « Supprimer » (la confirmation de « Supprimer la conversation »),
- * là où le service le permet ; « Tout vider », avec le nombre.
+ * Settings > Spam: the folder. Each conversation (avatar, name, preview,
+ * marking date) opens with a tap ([ouvrir]); « Ce n'est pas du
+ * spam »; « Supprimer » (the « Supprimer la conversation » confirmation),
+ * where the service allows it; « Tout vider », with the count.
  */
 @Composable
 fun SectionSpam(ouvrir: (String) -> Unit) {
@@ -196,7 +196,7 @@ fun SectionSpam(ouvrir: (String) -> Unit) {
         )
     }
 
-    // La même confirmation que « Supprimer la conversation » (MenuConversation).
+    // The same confirmation as « Supprimer la conversation » (MenuConversation).
     aSupprimer?.let { c ->
         AlertDialog(
             onDismissRequest = { aSupprimer = null },

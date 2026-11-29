@@ -1,23 +1,23 @@
-//! La mise à jour dans l'app, pour Windows (à la place de maj.rs, voir main.rs).
+//! In-app update, for Windows (instead of maj.rs, see main.rs).
 //!
-//! Même interface que maj.rs (main.rs ne change pas) :
-//! 1. `chercher` lit `version-windows.json` sur le site (HTTPS, seulement
-//!    https://jonathanguernon.net, sans redirection).
-//! 2. Selon `Installation` :
-//!    - dossier modifiable par l'utilisateur (le zip portable, ou l'installateur,
-//!      qui installe dans %LOCALAPPDATA%\Programs\Jasette) : `telecharger` le zip
-//!      dans `<données>\maj\`, SHA-256 vérifié, `extraire_tgz` (ici : le zip)
-//!      dans un dossier temporaire à côté (sans chemin absolu, sans `..`), puis
-//!      `remplacer` : chaque fichier en cours d'usage est renommé en
-//!      `<nom>.ancien` (Windows permet de renommer un .exe qui tourne, pas de
-//!      l'écraser), puis le nouveau prend sa place ; les `.ancien` sont effacés
-//!      au lancement suivant ;
-//!    - version de développement (dossier target de cargo) : rien d'automatique ;
-//!    - ailleurs (Program Files, sans droit d'écriture) : la page de téléchargement.
+//! Same interface as maj.rs (main.rs doesn't change):
+//! 1. `chercher` reads `version-windows.json` on the site (HTTPS, only
+//!    https://jonathanguernon.net, no redirects).
+//! 2. Depending on `Installation`:
+//!    - folder writable by the user (the portable zip, or the installer,
+//!      which installs into %LOCALAPPDATA%\Programs\Jasette): `telecharger` the zip
+//!      into `<data>\maj\`, SHA-256 checked, `extraire_tgz` (here: the zip)
+//!      into a temporary folder alongside (no absolute path, no `..`), then
+//!      `remplacer`: each file in use is renamed to
+//!      `<nom>.ancien` (Windows lets you rename a running .exe, not
+//!      overwrite it), then the new one takes its place; the `.ancien` files are deleted
+//!      at the next launch;
+//!    - development version (cargo target folder): nothing automatic;
+//!    - elsewhere (Program Files, no write access): the download page.
 //!
-//! Dans version-windows.json, le paquet est sous la clé « zip » ; il est rangé
-//! dans le champ `targz` de `VersionDispo` (le paquet de l'« archive »).
-//! Rien de téléchargé n'est exécuté avant la vérification du SHA-256.
+//! In version-windows.json, the package is under the « zip » key; it is stored
+//! in the `targz` field of `VersionDispo` (the "archive" package).
+//! Nothing downloaded is run before the SHA-256 check.
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -29,10 +29,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Le seul hôte d'où Jasette accepte une mise à jour (en HTTPS).
+/// The only host Jasette accepts an update from (over HTTPS).
 pub const HOTE: &str = "jonathanguernon.net";
 pub const ADRESSE_VERSION: &str = "https://jonathanguernon.net/jasette/telecharger/version-windows.json";
-/// La page de téléchargement, pour une installation que Jasette ne sait pas mettre à jour.
+/// The download page, for an installation Jasette can't update.
 pub const PAGE: &str = "https://jonathanguernon.net/jasette/";
 pub const INTERVALLE_MS: i64 = 6 * 3600 * 1000;
 const TAILLE_MAX: u64 = 400 << 20;
@@ -65,7 +65,7 @@ pub struct Paquet {
     pub taille: u64,
 }
 
-/// La version publiée (`version-windows.json`, écrit par paquets/empaqueter-windows.sh) :
+/// The published version (`version-windows.json`, written by paquets/empaqueter-windows.sh):
 ///
 /// ```json
 /// {"versionCode": 10123, "versionName": "1.0.1 (123)",
@@ -80,9 +80,9 @@ pub struct VersionDispo {
     pub nom: String,
     pub notes_fr: String,
     pub notes_en: String,
-    /// Toujours None sous Windows (gardé pour l'interface commune).
+    /// Always None on Windows (kept for the shared interface).
     pub deb: Option<Paquet>,
-    /// Le zip de Windows.
+    /// The Windows zip.
     pub targz: Option<Paquet>,
 }
 
@@ -172,8 +172,8 @@ impl Memoire {
     }
 }
 
-/// Vide `<données>\maj\` de ses téléchargements (etat.json reste), et efface
-/// les `.ancien` laissés à côté de l'exécutable par la dernière mise à jour.
+/// Empties `<data>\maj\` of its downloads (etat.json stays), and deletes
+/// the `.ancien` files left next to the executable by the last update.
 pub fn nettoyer(dossier: &Path) {
     if let Ok(l) = std::fs::read_dir(dossier) {
         for e in l.flatten() {
@@ -196,9 +196,9 @@ pub fn nettoyer(dossier: &Path) {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Installation {
-    /// Jamais sous Windows (gardé pour l'interface commune).
+    /// Never on Windows (kept for the shared interface).
     Deb,
-    /// Un dossier de l'utilisateur (zip ou installateur), ses binaires à côté.
+    /// A user folder (zip or installer), its binaries alongside.
     Archive(PathBuf),
     Dev,
     Autre,
@@ -326,11 +326,11 @@ pub fn telecharger(p: &Paquet, dest: &Path, recu: &AtomicU64) -> Result<(), Stri
 }
 
 // ---------------------------------------------------------------------------
-// Le zip
+// The zip
 // ---------------------------------------------------------------------------
 
-/// Un chemin d'archive sûr : relatif, sans `..`, sans lecteur ni racine. Le
-/// premier élément (le dossier « jasette-1.0.1-windows-x86_64 ») est retiré.
+/// A safe archive path: relative, no `..`, no drive or root. The
+/// first component (the « jasette-1.0.1-windows-x86_64 » folder) is stripped.
 fn chemin_sur(nom: &str) -> Result<Option<PathBuf>, String> {
     let refuse = || format!("chemin refusé dans l'archive : {nom}");
     if nom.is_empty() || nom.starts_with('/') || nom.contains('\\') || nom.contains('\0') || nom.contains(':') {
@@ -362,10 +362,10 @@ fn u32le(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 
-/// Extrait le zip dans `dest` (recréé vide), sans le dossier de tête. Lit le
-/// répertoire central ; seulement « stocké » ou « deflate », sans chiffrement
-/// ni zip64 ; chaque CRC-32 est vérifié. Rend les fichiers extraits.
-/// (Le nom vient de maj.rs : main.rs l'appelle ainsi pour l'archive.)
+/// Extracts the zip into `dest` (recreated empty), without the top folder. Reads the
+/// central directory; only "stored" or "deflate", no encryption
+/// or zip64; every CRC-32 is checked. Returns the extracted files.
+/// (The name comes from maj.rs: main.rs calls it that for the archive.)
 pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     if dest.exists() {
         std::fs::remove_dir_all(dest).map_err(|e| e.to_string())?;
@@ -373,7 +373,7 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
     creer_dossier(dest).map_err(|e| e.to_string())?;
     let mut f = std::fs::File::open(archive).map_err(|e| e.to_string())?;
     let longueur = f.metadata().map_err(|e| e.to_string())?.len();
-    // La fin du répertoire central (22 octets, plus un commentaire de 64 Ko au plus).
+    // The end of the central directory (22 bytes, plus a comment of at most 64 KB).
     let queue = longueur.min(22 + 65535);
     f.seek(SeekFrom::Start(longueur - queue)).map_err(|e| e.to_string())?;
     let mut fin = vec![0u8; queue as usize];
@@ -419,7 +419,7 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
             continue;
         }
         let c = chemin.ok_or_else(|| format!("chemin refusé dans l'archive : {nom}"))?;
-        // L'en-tête local : 30 octets, son nom et son champ supplémentaire.
+        // The local header: 30 bytes, its name and its extra field.
         let mut entete = [0u8; 30];
         f.seek(SeekFrom::Start(local)).map_err(|e| e.to_string())?;
         f.read_exact(&mut entete).map_err(|e| e.to_string())?;
@@ -466,8 +466,8 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
     Ok(fichiers)
 }
 
-/// Les fichiers à remplacer : ceux du premier niveau de `source` (jasette.exe,
-/// les ponts, jasette-connexion.exe, les notices).
+/// The files to replace: those at the top level of `source` (jasette.exe,
+/// the bridges, jasette-connexion.exe, the notices).
 fn a_remplacer(source: &Path) -> Result<Vec<String>, String> {
     let mut noms = Vec::new();
     for e in std::fs::read_dir(source).map_err(|e| e.to_string())?.flatten() {
@@ -482,8 +482,8 @@ fn a_remplacer(source: &Path) -> Result<Vec<String>, String> {
     Ok(noms)
 }
 
-/// Un nom libre pour mettre de côté `n` (un ancien .ancien peut être encore
-/// ouvert, s'il tourne toujours : on prend alors .ancien2, .ancien3…).
+/// A free name to set `n` aside (an old .ancien may still be
+/// open, if it's still running: then we take .ancien2, .ancien3…).
 fn nom_ancien(install: &Path, n: &str) -> PathBuf {
     for k in 0..20 {
         let p = install.join(if k == 0 { format!("{n}.ancien") } else { format!("{n}.ancien{k}") });
@@ -495,9 +495,9 @@ fn nom_ancien(install: &Path, n: &str) -> PathBuf {
     install.join(format!("{n}.ancien-{}", std::process::id()))
 }
 
-/// Remplace les fichiers de `install` par ceux de `source` : l'actuel est
-/// renommé en `.ancien` (permis même s'il tourne), puis le nouveau prend sa
-/// place. Au moindre échec, tout revient comme avant.
+/// Replaces the files of `install` with those of `source`: the current one is
+/// renamed to `.ancien` (allowed even while running), then the new one takes its
+/// place. On any failure, everything goes back as before.
 pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
     let noms = a_remplacer(source)?;
     let mut faits: Vec<(String, Option<PathBuf>)> = Vec::new();
@@ -544,8 +544,8 @@ pub fn installer_deb(_fichier: &Path, _sha256: &str) -> Result<(), String> {
     Err("pas de paquet .deb sous Windows".into())
 }
 
-/// Relance Jasette (le nouvel exécutable, au même chemin) dès que ce
-/// processus-ci est terminé : PowerShell attend sa fin, puis le lance.
+/// Relaunches Jasette (the new executable, same path) as soon as this
+/// process has ended: PowerShell waits for it to end, then launches it.
 pub fn relancer() -> Result<(), String> {
     let exe = chemin_exe().ok_or("exécutable introuvable")?;
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -571,7 +571,7 @@ pub fn relancer() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Pas de serveur Jasette sous Windows.
+/// No Jasette server on Windows.
 pub fn serveur_systemd_actif() -> bool {
     false
 }
@@ -588,7 +588,7 @@ pub fn redemarrer_serveur() -> Result<(), String> {
 mod essais_windows {
     use super::*;
 
-    /// Un dossier d'essai dans .cache du projet (jamais le dossier temporaire du système).
+    /// A test folder in the project's .cache (never the system temp folder).
     fn dossier(nom: &str) -> PathBuf {
         let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".cache").join("essais-maj-windows").join(nom);
         let _ = std::fs::remove_dir_all(&d);
@@ -607,7 +607,7 @@ mod essais_windows {
         assert_eq!(v.code, 10300);
         assert_eq!(v.targz.unwrap().taille, 5);
         assert!(v.deb.is_none());
-        // Une adresse hors du site est refusée.
+        // A URL outside the site is refused.
         assert!(lire(&j.replace("jonathanguernon.net", "exemple.com"), false).is_none());
     }
 
@@ -622,8 +622,8 @@ mod essais_windows {
         assert_eq!(chemin_sur("jasette-1/").unwrap(), None);
     }
 
-    /// Le vrai zip de paquets/empaqueter-windows.sh (JASETTE_ZIP_ESSAI), extrait puis
-    /// installé par-dessus une installation qui contient déjà jasette.exe.
+    /// The real zip from paquets/empaqueter-windows.sh (JASETTE_ZIP_ESSAI), extracted then
+    /// installed over an installation that already contains jasette.exe.
     #[test]
     fn extraire_et_remplacer_le_zip() {
         let Some(zip) = std::env::var_os("JASETTE_ZIP_ESSAI") else { return };

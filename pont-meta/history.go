@@ -1,13 +1,13 @@
 package main
 
-// L'historique sécurisé des conversations chiffrées (« stockage sécurisé » de
-// Messenger, protégé par un NIP à 6 chiffres). Sans lui, un nouvel appareil
-// ne voit que les messages chiffrés reçus après sa connexion.
+// Secure history of encrypted conversations (Messenger's "secure
+// storage", protected by a 6-digit PIN). Without it, a new device
+// only sees encrypted messages received after it connected.
 //
-// Événements : history_pin{needed:true}        -> l'interface demande le NIP ;
-//              history_pin{ok:true}             -> historique restauré ;
-//              history_pin{ok:false,text,attempts?} -> NIP refusé, etc.
-// Commande   : history_pin{pin:"123456"} (pin vide = ne plus demander).
+// Events:      history_pin{needed:true}        -> the interface asks for the PIN;
+//              history_pin{ok:true}             -> history restored;
+//              history_pin{ok:false,text,attempts?} -> PIN refused, etc.
+// Command:     history_pin{pin:"123456"} (empty pin = stop asking).
 
 import (
 	"cmp"
@@ -35,7 +35,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/securehistory"
 )
 
-// Après la connexion chiffrée : y a-t-il un historique à restaurer ?
+// After the encrypted connection: is there a history to restore?
 func (p *Pont) checkHistoryBackup() {
 	p.mu.Lock()
 	s, cli := p.sess, p.cli
@@ -147,8 +147,8 @@ func (p *Pont) restoreHistory(ctx context.Context, s *Session, me int64, pin []b
 	if err != nil {
 		return err
 	}
-	// Gardé avant l'ajout : si le serveur l'accepte mais que la réponse se perd,
-	// on a encore les clés.
+	// Saved before adding: if the server accepts it but the reply gets lost,
+	// we still have the keys.
 	s.HistoryDevice = enrollment.Device
 	saveSession(s)
 	device, err := history.AddDevice(ctx, enrollment)
@@ -166,7 +166,7 @@ func (p *Pont) restoreHistory(ctx context.Context, s *Session, me int64, pin []b
 	return nil
 }
 
-// Une page de l'historique chiffré d'un fil, rangée dans le cache.
+// A page of a thread's encrypted history, stored in the cache.
 func (p *Pont) fetchSecureHistory(conv string, c *convState, beforeT int64, count int) (bool, error) {
 	p.mu.Lock()
 	s, cli, me := p.sess, p.cli, p.me
@@ -243,7 +243,7 @@ func (p *Pont) decodeArchive(chat waTypes.JID, m *waArmadilloBackupMessage.Backu
 	return &decoded, nil
 }
 
-// Range un message de l'archive (avec sa dernière modification et ses réactions).
+// Stores an archive message (with its latest edit and its reactions).
 func (p *Pont) archiveMessage(chat waTypes.JID, dm *securehistory.DecryptedMessage) bool {
 	if dm == nil || dm.Message == nil || dm.Message.Message == nil {
 		return false
@@ -294,7 +294,7 @@ func (p *Pont) archiveMessage(chat waTypes.JID, dm *securehistory.DecryptedMessa
 			},
 		}
 	}
-	// Les pièces jointes de l'archive ont leur propre adresse sur le CDN.
+	// Archive attachments have their own CDN address.
 	paths := map[string]string{}
 	for _, a := range dm.Attachments {
 		if a.ObjectID != "" && a.URL != "" {
@@ -330,7 +330,7 @@ func (p *Pont) archiveMessage(chat waTypes.JID, dm *securehistory.DecryptedMessa
 	return true
 }
 
-// Remplace le chemin WhatsApp des pièces jointes par l'adresse de l'archive.
+// Replaces the attachments' WhatsApp path with the archive address.
 func (p *Pont) fixArchivePaths(r *msgRow, evt *events.FBMessage, paths map[string]string) {
 	var objectIDs []string
 	switch msg := evt.Message.(type) {
@@ -381,8 +381,8 @@ func (p *Pont) fixArchivePaths(r *msgRow, evt *events.FBMessage, paths map[strin
 	}
 }
 
-// Les messages que j'envoie dans un fil chiffré 1-à-1 sont aussi déposés dans
-// l'historique sécurisé (comme le fait Messenger), pour mes autres appareils.
+// Messages I send in a 1-to-1 encrypted thread are also stored in the
+// secure history (as Messenger does), for my other devices.
 func (p *Pont) uploadSentToHistory(chat waTypes.JID, messageID string, msg armadillo.RealMessageApplicationSub, meta *waMsgApplication.MessageApplication_Metadata) {
 	p.mu.Lock()
 	s, cli, dev, me := p.sess, p.cli, p.waDevice, p.me

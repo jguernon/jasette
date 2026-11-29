@@ -29,8 +29,8 @@ func lireTrameSourdine(t *testing.T, c *Client) trameSourdine {
 	return tr
 }
 
-// L'élagage : ids vides ou démesurés, échéances négatives ou passées
-// retirés ; 0 (« jusqu'à réactivation ») et les échéances à venir restent.
+// Pruning: empty or oversized ids, negative or past expiries
+// removed; 0 (« jusqu'à réactivation ») and future expiries remain.
 func TestNettoyerSourdine(t *testing.T) {
 	m := map[string]int64{"a": 0, "b": 2000, "c": 1000, "d": 999, "e": -5, "": 0}
 	r := nettoyerSourdineA(m, 1000)
@@ -45,9 +45,9 @@ func TestNettoyerSourdine(t *testing.T) {
 	}
 }
 
-// La marque `sourdine` : vide par défaut ; présente, c'est l'objet complet
-// (une clé absente réactive) ; absente, rien ne change ; échue, élaguée ;
-// d'un client en retard, unie sans refus.
+// The `sourdine` mark: empty by default; present, it is the full object
+// (a missing key unmutes); absent, nothing changes; expired, pruned;
+// from a lagging client, merged without refusal.
 func TestMarquesSourdine(t *testing.T) {
 	s, c := serveurEssai(t)
 	s.recevoirMarques(c, json.RawMessage(`{"version":0}`))
@@ -63,19 +63,19 @@ func TestMarquesSourdine(t *testing.T) {
 	if len(m.Sourdine) != 2 || m.Sourdine["m:1"] != 0 || m.Sourdine["w:2"] != plusTard {
 		t.Fatalf("posée : %+v", m)
 	}
-	// Un ancien client (sans `sourdine`) ne l'efface pas.
+	// An old client (without `sourdine`) does not erase it.
 	s.recevoirMarques(c, json.RawMessage(`{"version":`+itoa(m.Version)+`,"moods":{"m:1":"amour"}}`))
 	m = lireTrameSourdine(t, c).Marques
 	if len(m.Sourdine) != 2 || m.Moods["m:1"] != "amour" {
 		t.Fatalf("ancien client : %+v", m)
 	}
-	// « Réactiver les notifications » : la clé disparaît.
+	// « Réactiver les notifications » (unmute): the key disappears.
 	s.recevoirMarques(c, json.RawMessage(`{"version":`+itoa(m.Version)+`,"sourdine":{"w:2":`+pt+`}}`))
 	m = lireTrameSourdine(t, c).Marques
 	if len(m.Sourdine) != 1 || m.Sourdine["w:2"] != plusTard {
 		t.Fatalf("réactivée : %+v", m)
 	}
-	// Un client en retard qui ne l'a pas : union, rien n'est refusé ni perdu.
+	// A lagging client that lacks it: merge, nothing refused or lost.
 	s.recevoirMarques(c, json.RawMessage(`{"version":0,"sourdine":{"t:9":0}}`))
 	m = lireTrameSourdine(t, c).Marques
 	if len(m.Sourdine) != 2 || m.Sourdine["t:9"] != 0 || m.Sourdine["w:2"] != plusTard {
@@ -84,7 +84,7 @@ func TestMarquesSourdine(t *testing.T) {
 	if d := chargerMarques(); len(d.Sourdine) != 2 {
 		t.Fatalf("disque : %+v", d.Sourdine)
 	}
-	// Échue dans marques.json : élaguée au chargement et à l'envoi.
+	// Expired in marques.json: pruned on load and on send.
 	s.mu.Lock()
 	s.marques.Sourdine["w:2"] = passe
 	tr := trameMarques(s.marques, nil, "")

@@ -1,7 +1,7 @@
 package main
 
-// La session Reddit : la connexion (jeton de chat), la boucle /sync, et
-// l'état des salons et des messages en mémoire.
+// The Reddit session: the login (chat token), the /sync loop, and
+// the in-memory state of rooms and messages.
 
 import (
 	"context"
@@ -29,31 +29,31 @@ type Pont struct {
 	mu            sync.Mutex
 	sf            *sessionFile
 	cli           *mautrix.Client
-	gen           int // la session en cours ; une boucle /sync d'une ancienne s'arrête
+	gen           int // the current session; an old session's /sync loop stops
 	ready         bool
 	stop          context.CancelFunc
 	me            string // @t2_xxx:reddit.com
-	monNom        string // le nom d'utilisateur Reddit
+	monNom        string // the Reddit username
 	salons        map[string]*salon
-	msgs          map[string][]Message // par conversation, du plus vieux au plus récent
-	older         map[string]string    // conversation → jeton de la page plus ancienne
+	msgs          map[string][]Message // per conversation, oldest to newest
+	older         map[string]string    // conversation → token of the older page
 	reacts        map[string]reactionMem
-	noms          map[string]string // id Matrix → nom d'utilisateur (com.reddit.profile)
-	icones        map[string]string // id Matrix → adresse de sa photo
+	noms          map[string]string // Matrix id → username (com.reddit.profile)
+	icones        map[string]string // Matrix id → URL of their photo
 	typing        map[string]map[string]bool
-	avatars       map[string]string // conversation ou personne → adresse déjà annoncée
-	inconnus      map[string]bool   // types de salon inconnus déjà notés au journal
-	photos        *annuaire         // photos des personnes et icônes des subreddits (photos.go)
-	auteursVoulus map[string]bool   // auteurs dont on attend la photo (sender_avatar)
-	sale          bool              // salons.json à réécrire
+	avatars       map[string]string // conversation or person → address already announced
+	inconnus      map[string]bool   // unknown room types already logged
+	photos        *annuaire         // people's photos and subreddit icons (photos.go)
+	auteursVoulus map[string]bool   // authors whose photo we're waiting for (sender_avatar)
+	sale          bool              // salons.json needs rewriting
 
-	refreshMu sync.Mutex // un seul renouvellement du jeton à la fois
+	refreshMu sync.Mutex // only one token renewal at a time
 
-	rest throttle // matrix.redditspace.com et www.reddit.com
+	rest throttle // matrix.redditspace.com and www.reddit.com
 	cdn  throttle // images (i.redd.it…)
 
-	httpCli *http.Client // /sync et REST, rythmé
-	webCli  *http.Client // www.reddit.com (jeton), rythmé aussi
+	httpCli *http.Client // /sync and REST, paced
+	webCli  *http.Client // www.reddit.com (token), paced too
 }
 
 func newPont(ctx context.Context) *Pont {
@@ -78,7 +78,7 @@ func newPont(ctx context.Context) *Pont {
 	return p
 }
 
-// ---- Démarrage et connexion ----
+// ---- Startup and login ----
 
 func (p *Pont) start() {
 	sf, err := loadSession()
@@ -95,7 +95,7 @@ func (p *Pont) start() {
 	p.connect(false)
 }
 
-// login : les cookies de la fenêtre de connexion (reddit.com).
+// login: the cookies from the login window (reddit.com).
 func (p *Pont) login(raw map[string]string) {
 	cookies := cleanCookies(raw)
 	if cookies["reddit_session"] == "" && cookies["token_v2"] == "" {
@@ -117,7 +117,7 @@ func (p *Pont) login(raw map[string]string) {
 	sf := &sessionFile{Cookies: cookies, Token: tok.Token, Expires: tok.Expires, UserID: matrixUserID(tok.Info.Account)}
 	p.mu.Lock()
 	if p.sf == nil || p.sf.UserID != sf.UserID {
-		// Un autre compte : on oublie tout de l'ancien.
+		// Another account: we forget everything about the old one.
 		p.salons = map[string]*salon{}
 		p.msgs = map[string][]Message{}
 		p.reacts = map[string]reactionMem{}
@@ -134,7 +134,7 @@ func (p *Pont) login(raw map[string]string) {
 	p.connect(true)
 }
 
-// newClient : le client Matrix (mautrix-go) avec le jeton en Bearer.
+// newClient: the Matrix client (mautrix-go) with the token as Bearer.
 func (p *Pont) newClient(sf *sessionFile) (*mautrix.Client, error) {
 	cli, err := mautrix.NewClient(matrixBase, id.UserID(sf.UserID), sf.Token)
 	if err != nil {
@@ -143,12 +143,12 @@ func (p *Pont) newClient(sf *sessionFile) (*mautrix.Client, error) {
 	cli.Client = p.httpCli
 	cli.UserAgent = browserUA
 	cli.DefaultHTTPRetries = 1
-	// Les journaux de mautrix : avertissements seulement (jamais de contenu).
+	// mautrix's logs: warnings only (never any content).
 	cli.Log = log.With().Str("matrix", "client").Logger().Level(zerolog.WarnLevel)
 	return cli, nil
 }
 
-// connect : client Matrix, compte, puis la boucle /sync.
+// connect: Matrix client, account, then the /sync loop.
 func (p *Pont) connect(fromLogin bool) {
 	p.mu.Lock()
 	sf := p.sf
@@ -189,7 +189,7 @@ func (p *Pont) connect(fromLogin bool) {
 	go p.bouclePhotos(ctx)
 }
 
-// arreter : la boucle /sync en cours s'arrête.
+// arreter: the current /sync loop stops.
 func (p *Pont) arreter() {
 	p.mu.Lock()
 	if p.stop != nil {
@@ -201,10 +201,10 @@ func (p *Pont) arreter() {
 	p.mu.Unlock()
 }
 
-// ---- Le jeton ----
+// ---- The token ----
 
-// refreshToken : un jeton neuf (un seul renouvellement à la fois). « vu » :
-// le jeton que l'appelant avait ; si un autre l'a déjà remplacé, rien à faire.
+// refreshToken: a fresh token (only one renewal at a time). « vu »:
+// the token the caller had; if someone else already replaced it, nothing to do.
 func (p *Pont) refreshToken(ctx context.Context, vu string) error {
 	p.refreshMu.Lock()
 	defer p.refreshMu.Unlock()
@@ -243,7 +243,7 @@ func (p *Pont) refreshToken(ctx context.Context, vu string) error {
 	return nil
 }
 
-// boucleJeton : renouvelle le jeton une heure avant son échéance.
+// boucleJeton: renews the token one hour before it expires.
 func (p *Pont) boucleJeton(ctx context.Context, gen int) {
 	for {
 		p.mu.Lock()
@@ -276,8 +276,8 @@ func (p *Pont) boucleJeton(ctx context.Context, gen int) {
 	}
 }
 
-// sessionPerdue : les cookies ne valent plus rien → unpaired. Rend vrai si
-// c'est le cas (l'appelant s'arrête).
+// sessionPerdue: the cookies are worthless now → unpaired. Returns true if
+// so (the caller stops).
 func (p *Pont) sessionPerdue(err error) bool {
 	if !errors.Is(err, errSession) {
 		return false
@@ -290,7 +290,7 @@ func (p *Pont) sessionPerdue(err error) bool {
 	return true
 }
 
-// estErrJeton : Matrix refuse le jeton (expiré ou révoqué).
+// estErrJeton: Matrix rejects the token (expired or revoked).
 func estErrJeton(err error) bool {
 	if err == nil {
 		return false
@@ -315,7 +315,7 @@ func estLimite(err error) bool {
 	return errors.Is(err, mautrix.MLimitExceeded)
 }
 
-// ---- Compte ----
+// ---- Account ----
 
 func (p *Pont) forget() {
 	removeSession()
@@ -333,8 +333,8 @@ func (p *Pont) forget() {
 	p.photos.oublier()
 }
 
-// unpair : on oublie la session. Pas de /logout : le jeton de chat est celui
-// de la session reddit.com de l'utilisateur, qu'on ne veut pas fermer.
+// unpair: forget the session. No /logout: the chat token belongs to the
+// user's reddit.com session, which we don't want to close.
 func (p *Pont) unpair() {
 	p.arreter()
 	p.forget()
@@ -362,7 +362,7 @@ func (p *Pont) emitAccount() {
 	emit("account", map[string]any{"service": serviceName(), "name": firstOf(nom, nomCompte(me)), "id": me, "email": ""})
 }
 
-// api : le client prêt, ou une erreur lisible.
+// api: the ready client, or a readable error.
 func (p *Pont) api() (*mautrix.Client, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -378,7 +378,7 @@ func (p *Pont) isReady() bool {
 	return p.ready
 }
 
-// ---- Les conversations ----
+// ---- Conversations ----
 
 func (p *Pont) listConversations(archive bool) {
 	if archive {
@@ -404,9 +404,9 @@ func (p *Pont) emitConv(conv string) {
 	emit("conversation", map[string]any{"item": item})
 }
 
-// ---- Les messages en mémoire ----
+// ---- Messages in memory ----
 
-// remember garde (ou remplace) un message, rangé par heure. À appeler avec p.mu.
+// remember keeps (or replaces) a message, sorted by time. Call with p.mu held.
 func (p *Pont) remember(m Message) {
 	l := p.msgs[m.Conv]
 	for i := range l {
@@ -432,7 +432,7 @@ func (p *Pont) remember(m Message) {
 	p.msgs[m.Conv] = l
 }
 
-func (p *Pont) recalled(conv, id string) *Message { // à appeler avec p.mu
+func (p *Pont) recalled(conv, id string) *Message { // call with p.mu held
 	l := p.msgs[conv]
 	for i := len(l) - 1; i >= 0; i-- {
 		if l[i].ID == id {
@@ -442,7 +442,7 @@ func (p *Pont) recalled(conv, id string) *Message { // à appeler avec p.mu
 	return nil
 }
 
-// noteLast : le dernier message d'un salon, pour son aperçu. À appeler avec p.mu.
+// noteLast: a room's last message, for its preview. Call with p.mu held.
 func (p *Pont) noteLast(s *salon, m Message) bool {
 	if m.Time < s.LastTS {
 		return false
@@ -460,7 +460,7 @@ func (p *Pont) noteLast(s *salon, m Message) bool {
 	return changed
 }
 
-// jitter : un délai au hasard autour de d (±20 %).
+// jitter: a random delay around d (±20 %).
 func jitter(d time.Duration) time.Duration {
 	return d - d/5 + time.Duration(rand.Int64N(int64(d/5)*2+1))
 }

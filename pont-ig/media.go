@@ -1,10 +1,10 @@
 package main
 
-// Pièces jointes (téléchargement / envoi) et avatars.
+// Attachments (download / upload) and avatars.
 //
-// Le champ « key » d'une pièce jointe (base64 dans le JSON) contient un petit
-// JSON (mediaKey) : l'URL signée du CDN d'Instagram, plus de quoi la
-// redemander quand elle a expiré (le message et la place de la pièce).
+// An attachment's « key » field (base64 in the JSON) holds a small
+// JSON (mediaKey): the signed URL of Instagram's CDN, plus what is needed to
+// request it again when it has expired (the message and the item's position).
 
 import (
 	"bytes"
@@ -35,14 +35,14 @@ import (
 type mediaKey struct {
 	URL  string `json:"url,omitempty"`
 	Mime string `json:"mime,omitempty"`
-	// Pour redemander l'URL : le message, son fil, la pièce jointe.
+	// To request the URL again: the message, its thread, the attachment.
 	Msg   string `json:"msg,omitempty"`
 	Conv  string `json:"conv,omitempty"`
 	FBID  string `json:"fbid,omitempty"`
 	Index int    `json:"index,omitempty"`
 }
 
-// Une pièce jointe, téléchargée une seule fois.
+// An attachment, downloaded only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -71,7 +71,7 @@ func (p *Pont) download(cmd Cmd) {
 	mime := firstOf(cmd.Mime, k.Mime)
 	data, err := fetchURL(ctx, mime, k.URL)
 	if errors.Is(err, mediadl.ErrForbidden) || errors.Is(err, mediadl.ErrURLNotFound) {
-		// L'URL signée a expiré : on redemande le message à Instagram.
+		// The signed URL has expired: we request the message from Instagram again.
 		if fresh, rerr := p.refreshMediaURL(ctx, &k); rerr != nil {
 			log.Debug().Err(rerr).Msg("nouvelle URL de pièce jointe")
 			err = errors.New("lien expiré sur le serveur d'Instagram")
@@ -100,10 +100,10 @@ func fetchURL(ctx context.Context, mime, url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(r, 200<<20))
 }
 
-// Redemande le message (et ses voisins) pour avoir une URL fraîche, comme le
-// fait igconnector : la page des messages plus vieux que le suivant, ou la
-// page la plus récente s'il n'y a pas de suivant. Les messages relus vont
-// aussi dans le cache (leurs URL sont fraîches).
+// Requests the message (and its neighbours) again to get a fresh URL, as
+// igconnector does: the page of messages older than the next one, or the
+// most recent page if there is no next one. The re-read messages also
+// go into the cache (their URLs are fresh).
 func (p *Pont) refreshMediaURL(ctx context.Context, k *mediaKey) (string, error) {
 	cli := p.client()
 	if cli == nil {
@@ -204,7 +204,7 @@ func (p *Pont) fetchAvatar(id, url string) (string, error) {
 		return "", fmt.Errorf("avatar : %w", err)
 	}
 	dir := filepath.Join(mediaDir(), "avatars")
-	// Une seule image par personne/fil : on retire les anciennes.
+	// A single image per person/thread: we remove the old ones.
 	old, _ := filepath.Glob(filepath.Join(dir, hashName(id)+".*"))
 	for _, o := range old {
 		_ = os.Remove(o)
@@ -216,11 +216,11 @@ func (p *Pont) fetchAvatar(id, url string) (string, error) {
 	return path, nil
 }
 
-// Le nombre de membres d'une mosaïque (comme les groupes Google).
+// The number of members in a mosaic (like Google groups).
 const mosaiqueMax = 4
 
-// Les membres montrés dans la mosaïque d'un groupe sans image : les
-// premiers autres que moi, ceux qui ont une photo d'abord. À appeler avec p.mu.
+// The members shown in the mosaic of a group without an image: the
+// first ones other than me, those with a photo first. Call with p.mu held.
 func (p *Pont) membresMosaique(c *convState) []int64 {
 	var avec, sans []int64
 	for _, m := range c.Members {
@@ -240,10 +240,10 @@ func (p *Pont) membresMosaique(c *convState) []int64 {
 	return l
 }
 
-// Les avatars des fils : la personne (1-à-1), l'image du groupe, sinon
-// (groupe sans image) la mosaïque de ses premiers membres, événement
-// « avatars_groupe » comme le pont Google. Les photos des membres passent
-// par le même cache que celles des fils à deux (une fois par personne).
+// Thread avatars: the person (1-to-1), the group's image, otherwise
+// (group without an image) the mosaic of its first members, event
+// « avatars_groupe » like the Google bridge. Member photos go
+// through the same cache as those of one-on-one threads (once per person).
 func (p *Pont) avatars(convs []string) {
 	type demande struct{ conv, id, url string }
 	type membre struct {
@@ -336,7 +336,7 @@ func (p *Pont) myAvatarDownload() {
 	emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
 }
 
-// ---- Envoi de fichiers ----
+// ---- Sending files ----
 
 func readMedia(path, mime string) ([]byte, string, error) {
 	data, err := os.ReadFile(path)
@@ -364,8 +364,8 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Envoi sur le serveur de Meta (le même « mercury » que le web d'Instagram),
-// qui rend l'identifiant de la pièce jointe.
+// Upload to Meta's server (the same « mercury » as Instagram's web app),
+// which returns the attachment's identifier.
 func (p *Pont) uploadMedia(ctx context.Context, cli *instameow.Client, thread int64, path, mime string) (int64, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -388,7 +388,7 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *instameow.Client, thread in
 	return id, localAttachment(path, mime, data), nil
 }
 
-// La pièce jointe locale d'un envoi (déjà présente : pas besoin de la télécharger).
+// The local attachment of an upload (already present: no need to download it).
 func localAttachment(path, mime string, data []byte) []Attachment {
 	a := Attachment{MediaID: "local:" + hashName(path+time.Now().String()), Mime: mime, Name: filepath.Base(path), Size: int64(len(data))}
 	if strings.HasPrefix(mime, "image/") {
@@ -396,7 +396,7 @@ func localAttachment(path, mime string, data []byte) []Attachment {
 			a.W, a.H = int64(cfg.Width), int64(cfg.Height)
 		}
 	}
-	// Copie dans pieces/ : l'interface la trouve sans téléchargement.
+	// Copy into pieces/: the interface finds it without a download.
 	dst := filepath.Join(mediaDir(), "pieces", hashName(a.MediaID)+extension(mime, data))
 	if writeWhole(dst, data) == nil {
 		key, _ := json.Marshal(mediaKey{Mime: mime})

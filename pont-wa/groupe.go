@@ -10,12 +10,12 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// WhatsApp refuse un nom de groupe de plus de 25 caractères (whatsmeow).
+// WhatsApp refuses a group name longer than 25 characters (whatsmeow).
 const maxNomGroupeWA = 25
 
-// createGroup : un groupe WhatsApp (CreateGroup de whatsmeow). WhatsApp
-// exige un nom : sans nom choisi, ceux des membres. Le pont répond par la
-// conversation (open), ou une erreur create_group.
+// createGroup: a WhatsApp group (whatsmeow's CreateGroup). WhatsApp
+// requires a name: without a chosen one, the members' names. The bridge replies with the
+// conversation (open), or a create_group error.
 func (p *Pont) createGroup(cmd Cmd) {
 	membres, err := membresGroupe(cmd.Members)
 	if err != nil {
@@ -65,8 +65,8 @@ func (p *Pont) createGroup(cmd Cmd) {
 	go p.avatars([]string{id})
 }
 
-// jidMembre : le JID d'une personne, donné tel quel (résultat de « search »)
-// ou par son numéro (vérifié chez WhatsApp). Jamais un groupe.
+// jidMembre: a person's JID, given as is (a « search » result)
+// or by their number (checked with WhatsApp). Never a group.
 func (p *Pont) jidMembre(ctx context.Context, cli *whatsmeow.Client, m string) (types.JID, error) {
 	if strings.Contains(m, "@") {
 		jid, err := types.ParseJID(m)
@@ -91,7 +91,7 @@ func (p *Pont) jidMembre(ctx context.Context, cli *whatsmeow.Client, m string) (
 	return types.JID{}, fmt.Errorf("le +%s n'est pas sur WhatsApp", digits)
 }
 
-// prenom : le premier mot d'un nom (pour le nom de groupe par défaut, court).
+// prenom: the first word of a name (for the short default group name).
 func prenom(nom string) string {
 	if f := strings.Fields(nom); len(f) > 0 {
 		return f[0]

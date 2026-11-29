@@ -61,14 +61,14 @@ import ca.jasette.android.t
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** La flèche de réponse (« reply » de Material Symbols ; absente de material-icons-core). */
+/** The reply arrow ("reply" from Material Symbols; missing from material-icons-core). */
 private val iconeRepondre: ImageVector by lazy {
     ImageVector.Builder("reply", 24.dp, 24.dp, 24f, 24f, autoMirror = true)
         .addPath(addPathNodes("M10,9V5l-7,7 7,7v-4.1c5,0 8.5,1.6 11,5.1 -1,-5 -4,-10 -11,-11z"), fill = SolidColor(Color.Black))
         .build()
 }
 
-/** Ce qu'une action rend possible pour cette conversation (sinon : grisée, message dans la barre). */
+/** What an action allows for this conversation (otherwise: grayed, message in the bar). */
 private fun possible(a: ActionGeste, c: Conv) = when (a) {
     ActionGeste.ARCHIVER -> c.peutArchiver
     ActionGeste.SUPPRIMER -> c.peutSupprimer
@@ -76,13 +76,13 @@ private fun possible(a: ActionGeste, c: Conv) = when (a) {
 }
 
 /**
- * Une rangée de la liste qu'on peut glisser à droite ou à gauche, comme Gmail :
- * le fond révélé prend la couleur et l'icône de l'action réglée dans
- * Réglages → Gestes. Un côté réglé sur « Rien » ne glisse pas ; [actif] faux
- * (mode Réorganiser des favoris) désactive tout.
+ * A list row that can be swiped right or left, like Gmail:
+ * the revealed background takes the color and icon of the action set in
+ * Settings → Gestures. A side set to « Rien » doesn't swipe; [actif] false
+ * (favorites Reorder mode) disables everything.
  *
- * [annoncer] montre un message dans la barre du bas, avec « Annuler » si on
- * lui passe de quoi défaire.
+ * [annoncer] shows a message in the bottom bar, with « Annuler » if
+ * given something to undo.
  */
 @Composable
 fun RangeeGlissable(
@@ -91,7 +91,7 @@ fun RangeeGlissable(
     ouvrir: () -> Unit,
     retiree: (String) -> Unit,
     annoncer: (String, (() -> Unit)?) -> Unit,
-    /** Vrai dans la vue Archives : le geste désarchive toujours ; ailleurs, il archive toujours. */
+    /** True in the Archives view: the gesture always unarchives; elsewhere, it always archives. */
     dansArchives: Boolean = false,
     contenu: @Composable () -> Unit,
 ) {
@@ -107,21 +107,21 @@ fun RangeeGlissable(
     val haptique = LocalHapticFeedback.current
     val densite = LocalDensity.current
     var confirmer by remember { mutableStateOf(false) }
-    // Le seuil : un bon tiers de la largeur, pour ne rien déclencher par mégarde.
-    // Pas de rememberSwipeToDismissBoxState : il est « saveable », et la liste
-    // le restaurait en position « glissée » quand la rangée revenait (archivée
-    // puis désarchivée) : le geste se redéclenchait tout seul, en boucle.
-    // Un état neuf à chaque apparition, toujours au repos.
+    // The threshold: a good third of the width, so nothing triggers by accident.
+    // No rememberSwipeToDismissBoxState: it is "saveable", and the list
+    // restored it in the "swiped" position when the row came back (archived
+    // then unarchived): the gesture retriggered on its own, in a loop.
+    // A fresh state at each appearance, always at rest.
     val etat = remember(c.id, dansArchives) {
         SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, densite, positionalThreshold = { it * 0.38f })
     }
-    // Vrai seulement pendant un vrai geste du doigt (pas une restauration).
+    // True only during a real finger gesture (not a restore).
     var aGlisse by remember(c.id, dansArchives) { mutableStateOf(false) }
     LaunchedEffect(etat) {
         snapshotFlow { etat.dismissDirection }.collect { if (it != SwipeToDismissBoxValue.Settled) aGlisse = true }
     }
 
-    // Un petit coup au moment où le seuil est franchi (pas au retour en deçà).
+    // A small buzz when the threshold is crossed (not when going back under it).
     LaunchedEffect(etat) {
         snapshotFlow { etat.targetValue }.collect {
             if (it != SwipeToDismissBoxValue.Settled) haptique.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
@@ -148,11 +148,11 @@ fun RangeeGlissable(
                     Depot.archiver(c.id, !deja)
                     retiree(c.id)
                     annoncer(if (deja) t("Conversation désarchivée") else t("Conversation archivée")) {
-                        // Annuler : la commande inverse.
+                        // Undo: the reverse command.
                         Depot.archiver(c.id, deja)
                     }
                 }
-                // La rangée quitte la liste ; si elle reste (refus), elle revient en place.
+                // The row leaves the list; if it stays (refused), it comes back in place.
                 remettre()
             }
             ActionGeste.SUPPRIMER -> {
@@ -187,7 +187,7 @@ fun RangeeGlissable(
                 SwipeToDismissBoxValue.Settled -> null
             }
             val decalage = abs(runCatching { etat.requireOffset() }.getOrDefault(0f))
-            // L'icône grossit un peu une fois le seuil franchi.
+            // The icon grows a bit once the threshold is crossed.
             val echelle by animateFloatAsState(
                 if (etat.targetValue != SwipeToDismissBoxValue.Settled) 1.2f else 1f,
                 if (P.sec) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(), label = "echelle",
@@ -198,7 +198,7 @@ fun RangeeGlissable(
                 val (couleur, icone, teinte) = apparence(a, dansArchives, ok)
                 val largeur = with(densite) { decalage.toDp() }
                 Box(Modifier.fillMaxSize(), contentAlignment = if (debut) Alignment.CenterStart else Alignment.CenterEnd) {
-                    // Seule la partie découverte est peinte (le verre laisse voir au travers).
+                    // Only the uncovered part is painted (the glass lets things show through).
                     Box(
                         Modifier.fillMaxHeight().width(largeur).padding(vertical = 2.dp).clip(forme(12.dp)).background(couleur),
                         contentAlignment = if (debut) Alignment.CenterStart else Alignment.CenterEnd,
@@ -223,7 +223,7 @@ fun RangeeGlissable(
     if (confirmer) ConfirmerSuppression(c, fermer = { confirmer = false }, retiree = retiree)
 }
 
-/** La couleur du fond, l'icône et sa teinte d'une action ; grise si l'action est impossible ici. */
+/** An action's background color, icon and its tint; gray if the action is impossible here. */
 @Composable
 private fun apparence(a: ActionGeste, archivee: Boolean, ok: Boolean): Triple<Color, ImageVector, Color> {
     val gris = if (P.ega) Color(0xFF555555) else Color(0xFF8E8E93)
@@ -232,7 +232,7 @@ private fun apparence(a: ActionGeste, archivee: Boolean, ok: Boolean): Triple<Co
         ActionGeste.ARCHIVER -> Triple(
             if (ok) P.succes else gris,
             if (archivee) Icones.desarchiver else Icones.archive,
-            // Le vert vif de l'EGA porte mieux une icône noire.
+            // EGA's bright green carries a black icon better.
             if (ok && P.ega) Color.Black else Color.White,
         )
         ActionGeste.SUPPRIMER -> Triple(if (ok) P.danger else gris, Icons.Filled.Delete, Color.White)
@@ -240,7 +240,7 @@ private fun apparence(a: ActionGeste, archivee: Boolean, ok: Boolean): Triple<Co
     }
 }
 
-/** La même confirmation que « Supprimer la conversation » du menu. */
+/** The same confirmation as the menu's « Supprimer la conversation ». */
 @Composable
 private fun ConfirmerSuppression(c: Conv, fermer: () -> Unit, retiree: (String) -> Unit) {
     AlertDialog(
@@ -264,9 +264,9 @@ private fun ConfirmerSuppression(c: Conv, fermer: () -> Unit, retiree: (String) 
     )
 }
 
-// ---- Réglages → Gestes ----
+// ---- Settings → Gestures ----
 
-/** Réglages → Gestes : l'action de chaque côté, quatre choix par côté. */
+/** Settings → Gestures: the action for each side, four choices per side. */
 @Composable
 fun ChoixGestes() {
     val ctx = LocalContext.current
@@ -296,7 +296,7 @@ private fun ChoixUnGeste(choisi: ActionGeste, choisir: (ActionGeste) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // Une pastille aux couleurs du fond révélé, pour reconnaître l'action.
+                    // A chip in the revealed background's colors, to recognize the action.
                     Box(
                         Modifier.size(34.dp).clip(formeRonde).background(if (a == ActionGeste.RIEN) Color.Transparent else couleur),
                         contentAlignment = Alignment.Center,

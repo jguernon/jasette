@@ -1,10 +1,10 @@
 package main
 
-// Supprimer une conversation (commande « delete »), comme « Supprimer la
-// discussion » de Messenger : le fil disparaît de mes boîtes, sur tous mes
-// appareils ; les autres participants le gardent. Pour un groupe, on ne le
-// quitte pas (mautrix-meta le quitte d'abord, parce qu'une salle Matrix
-// supprimée vaut un départ ; ici, non).
+// Delete a conversation (« delete » command), like Messenger's « Supprimer la
+// discussion » (delete chat): the thread vanishes from my inboxes on all my
+// devices; other participants keep it. For a group, we don't leave
+// it (mautrix-meta leaves first, because a deleted Matrix room
+// amounts to leaving; not here).
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/socket"
 )
 
-// Le fil Facebook d'origine d'un fil chiffré « hybride » (0 s'il n'y en a pas).
-// À appeler avec p.mu.
+// The original Facebook thread of a « hybrid » encrypted thread (0 if none).
+// Call with p.mu held.
 func (p *Pont) fbKeyOf(cle int64) int64 {
 	for fb, chiffre := range p.threadMap {
 		if chiffre == cle && fb != cle {
@@ -26,16 +26,16 @@ func (p *Pont) fbKeyOf(cle int64) int64 {
 	return 0
 }
 
-// deleteConv : DeleteThreadTask, avec les valeurs de mautrix-meta
-// (connector/handlematrix.go, HandleMatrixDeleteChat) : RemoveType 0 ; groupe
-// de synchronisation 1 pour un fil ordinaire, 95 avec la clé du fil Facebook
-// d'origine pour un fil chiffré (canal WhatsApp). Un fil chiffré sans fil
-// Facebook connu ne peut pas être supprimé par ce canal : erreur claire.
+// deleteConv: DeleteThreadTask, with mautrix-meta's values
+// (connector/handlematrix.go, HandleMatrixDeleteChat): RemoveType 0; sync
+// group 1 for an ordinary thread, 95 with the original Facebook thread's
+// key for an encrypted thread (WhatsApp channel). An encrypted thread with no
+// known Facebook thread can't be deleted this way: clear error.
 //
-// Réussite : la conversation est cachée ici (comme à la réception d'un
-// LSDeleteThread), l'événement {"ev":"deleted","conv":"<id>"} part, puis la
-// liste renouvelée. Échec : {"ev":"error","where":"delete",…} et la liste
-// renouvelée (la conversation y revient si l'interface l'avait retirée).
+// Success: the conversation is hidden here (as when receiving an
+// LSDeleteThread), the event {"ev":"deleted","conv":"<id>"} is sent, then the
+// refreshed list. Failure: {"ev":"error","where":"delete",…} and the
+// refreshed list (the conversation comes back if the UI had removed it).
 func (p *Pont) deleteConv(cmd Cmd) {
 	cli := p.client()
 	c := p.conv(cmd.Conv)

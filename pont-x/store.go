@@ -1,9 +1,9 @@
 package main
 
-// La session (session.json) et la base SQLite (x.db) : les clés des
-// conversations XChat, la position dans le flux XChat, et le cache local des
-// fils, contacts et messages. L'interface lit dans ce cache ; X le complète à
-// la demande (pages d'historique) et en direct (socket XChat, API REST).
+// The session (session.json) and the SQLite database (x.db): the XChat
+// conversation keys, the position in the XChat stream, and the local cache of
+// threads, contacts and messages. The UI reads from this cache; X fills it in
+// on demand (history pages) and live (XChat socket, REST API).
 
 import (
 	"context"
@@ -14,21 +14,21 @@ import (
 	"path/filepath"
 	"strconv"
 
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure Go SQLite (driver « sqlite »)
 )
 
-// ---- La session ----
+// ---- The session ----
 
 type Session struct {
-	// Les cookies de x.com, au format d'un en-tête « Cookie ».
+	// x.com's cookies, in « Cookie » header format.
 	Cookies  string `json:"cookies"`
 	UserID   string `json:"user_id"`
 	Name     string `json:"name,omitempty"`
 	Username string `json:"username,omitempty"`
 	Avatar   string `json:"avatar,omitempty"`
-	// Les clés XChat du compte, récupérées avec le code d'accès (login.go) :
-	// SecretKey déchiffre les clés des conversations, SigningKey signe les
-	// messages envoyés. Base64 de scalaires P-256 de 32 octets.
+	// The account's XChat keys, retrieved with the passcode (login.go):
+	// SecretKey decrypts the conversation keys, SigningKey signs
+	// sent messages. Base64 of 32-byte P-256 scalars.
 	SecretKey         string `json:"secret_key,omitempty"`
 	SigningKey        string `json:"signing_key,omitempty"`
 	SigningKeyVersion string `json:"signing_key_version,omitempty"`
@@ -44,7 +44,7 @@ func (s *Session) loggedIn() bool {
 
 func sessionPath() string { return filepath.Join(xDir(), "session.json") }
 
-// La session gardée, même si elle ne permet plus de se connecter.
+// The saved session, even if it can no longer be used to log in.
 func loadSessionAny() *Session {
 	b, err := os.ReadFile(sessionPath())
 	if err != nil {
@@ -58,7 +58,7 @@ func loadSessionAny() *Session {
 	return &s
 }
 
-// La session gardée, si elle permet de se connecter.
+// The saved session, if it can be used to log in.
 func loadSession() *Session {
 	s := loadSessionAny()
 	if !s.loggedIn() {
@@ -81,7 +81,7 @@ func saveSession(s *Session) {
 	}
 }
 
-// ---- La base ----
+// ---- The database ----
 
 func dbPath() string { return filepath.Join(xDir(), "x.db") }
 
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS x_conv_token (conv TEXT PRIMARY KEY, token TEXT NOT N
 
 func (p *Pont) openStore() error {
 	path := dbPath()
-	// Créé d'avance en 600 : SQLite garde ensuite ces droits (et pour -wal / -shm).
+	// Created beforehand as 600: SQLite then keeps these permissions (also for -wal / -shm).
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 		_ = f.Close()
 	}
@@ -115,27 +115,27 @@ func (p *Pont) openStore() error {
 	return nil
 }
 
-// ---- Le cache en mémoire (fils et contacts), écrit aussi dans la base ----
+// ---- The in-memory cache (threads and contacts), also written to the database ----
 
 type convState struct {
-	ID      string   `json:"id"` // l'identifiant XChat : « a:b » (1-à-1) ou « g… » (groupe)
+	ID      string   `json:"id"` // the XChat id: « a:b » (1-to-1) or « g… » (group)
 	Group   bool     `json:"group,omitempty"`
-	Name    string   `json:"name,omitempty"`    // nom donné au fil (groupes)
-	Picture string   `json:"picture,omitempty"` // image du groupe (chiffrée si pas sur twimg.com)
-	PicKey  string   `json:"pic_key,omitempty"` // version de la clé qui chiffre l'image
+	Name    string   `json:"name,omitempty"`    // name given to the thread (groups)
+	Picture string   `json:"picture,omitempty"` // group image (encrypted if not on twimg.com)
+	PicKey  string   `json:"pic_key,omitempty"` // version of the key that encrypts the image
 	Members []string `json:"members,omitempty"`
-	// Demande de message pas encore acceptée (XChat « non fiable » ou REST).
+	// Message request not yet accepted (XChat « untrusted » or REST).
 	Request bool `json:"request,omitempty"`
 	Muted   bool `json:"muted,omitempty"`
-	// Le fil vit dans XChat (jeton ou clé connus) ; sinon, seulement dans
-	// l'ancienne API REST (demandes de messages, vieux groupes).
+	// The thread lives in XChat (token or key known); otherwise, only in
+	// the old REST API (message requests, old groups).
 	XChat        bool  `json:"xchat,omitempty"`
 	LastActivity int64 `json:"last_activity,omitempty"`
 	ReadWM       int64 `json:"read_wm,omitempty"`
 	Hidden       bool  `json:"hidden,omitempty"`
 	ReadOnly     bool  `json:"read_only,omitempty"`
-	NoMore       bool  `json:"no_more,omitempty"` // le début du fil est atteint
-	// Le dernier message connu (pour l'aperçu).
+	NoMore       bool  `json:"no_more,omitempty"` // the start of the thread has been reached
+	// The last known message (for the preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
 	LastTime   int64  `json:"last_time,omitempty"`
@@ -201,7 +201,7 @@ func (p *Pont) saveKV(k string, v any) {
 	}
 }
 
-// Lit une valeur gardée dans « v ». Faux si elle n'existe pas.
+// Reads a value stored in « v ». False if it doesn't exist.
 func (p *Pont) loadKV(k string, v any) bool {
 	var raw []byte
 	if p.db.QueryRowContext(context.WithoutCancel(p.ctx), "SELECT v FROM jasette_kv WHERE k=$1", k).Scan(&raw) != nil {
@@ -214,14 +214,14 @@ func (p *Pont) delKV(k string) {
 	_, _ = p.db.ExecContext(context.WithoutCancel(p.ctx), "DELETE FROM jasette_kv WHERE k=$1", k)
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Ce qui est gardé pour un message : le format de l'interface, plus de quoi
-// recalculer l'expéditeur et retrouver l'envoi d'origine.
+// What's kept for a message: the UI format, plus what's needed to
+// recompute the sender and find the original send.
 type msgRow struct {
 	Message
 	SenderID  string `json:"sender_id,omitempty"`
-	RequestID string `json:"request_id,omitempty"` // l'identifiant donné à l'envoi (UUID)
+	RequestID string `json:"request_id,omitempty"` // the id given at send time (UUID)
 }
 
 func (p *Pont) putMsg(r *msgRow) {
@@ -259,7 +259,7 @@ func scanRows(rows *sql.Rows) []*msgRow {
 	return res
 }
 
-// Les messages d'un fil, du plus vieux au plus récent, avant « before » (ms) si non nul.
+// A thread's messages, oldest to newest, before "before" (ms) if non-zero.
 func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) []*msgRow {
 	var rows *sql.Rows
 	var err error
@@ -273,15 +273,15 @@ func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) 
 		return nil
 	}
 	res := scanRows(rows)
-	// Du plus vieux au plus récent.
+	// Oldest to newest.
 	for i, j := 0, len(res)-1; i < j; i, j = i+1, j-1 {
 		res[i], res[j] = res[j], res[i]
 	}
 	return res
 }
 
-// Le plus vieux message d'un fil dont l'identifiant est un numéro de séquence
-// XChat (ou un identifiant REST) : le repère pour demander l'historique.
+// The oldest message of a thread whose id is an XChat sequence number
+// (or a REST id): the marker for requesting history.
 func (p *Pont) oldestServerMsg(conv string) *msgRow {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE conv=$1 ORDER BY time ASC LIMIT 50", conv)
 	if err != nil {
@@ -295,7 +295,7 @@ func (p *Pont) oldestServerMsg(conv string) *msgRow {
 	return nil
 }
 
-// Mes messages envoyés récents d'un fil (pour les accusés de lecture).
+// My recent sent messages in a thread (for read receipts).
 func (p *Pont) myRecentMsgs(conv string, upTo int64, limit int) []*msgRow {
 	rows := p.queryMsgs(conv, upTo, "", limit)
 	var res []*msgRow
@@ -307,7 +307,7 @@ func (p *Pont) myRecentMsgs(conv string, upTo int64, limit int) []*msgRow {
 	return res
 }
 
-// Le dernier message reçu d'un fil avec un identifiant du serveur (pour l'accusé de lecture).
+// The last message received in a thread with a server id (for the read receipt).
 func (p *Pont) lastIncoming(conv string) *msgRow {
 	rows := p.queryMsgs(conv, 0, "", 30)
 	for i := len(rows) - 1; i >= 0; i-- {

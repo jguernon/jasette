@@ -1,6 +1,6 @@
-// Jasette iOS — le jumelage avec un serveur (PROTOCOLE.md §3.3) : adresse et
-// code, puis le code de vérification à comparer avant d'envoyer quoi que ce
-// soit qui dépende du code.
+// Jasette iOS — pairing with a server (PROTOCOLE.md §3.3): address and
+// code, then the verification code to compare before sending anything
+// that depends on the code.
 
 import SwiftUI
 import UIKit

@@ -1,7 +1,7 @@
 package main
 
-// La session (session.json, 0600), le transport HTTP et l'espacement des
-// requêtes.
+// The session (session.json, 0600), the HTTP transport and request
+// spacing.
 
 import (
 	"context"
@@ -59,10 +59,10 @@ func removeSession() {
 	_ = os.Remove(salonsPath())
 }
 
-// ---- L'espacement des requêtes ----
+// ---- Request spacing ----
 
-// throttle : au plus une requête par « gap » (plus un peu de hasard), pour
-// ne jamais envoyer de rafale à Reddit. Chaque appel attend son tour.
+// throttle: at most one request per « gap » (plus a bit of randomness), so
+// as to never send Reddit a burst. Each call waits its turn.
 type throttle struct {
 	mu   sync.Mutex
 	next time.Time
@@ -92,10 +92,10 @@ func (t *throttle) wait(ctx context.Context) error {
 	return nil
 }
 
-// ---- Le transport ----
+// ---- The transport ----
 
-// transportPoli : le User-Agent du navigateur sur chaque requête, et le
-// rythme REST (sauf /sync, qui attend lui-même jusqu'à 30 secondes).
+// transportPoli: the browser User-Agent on every request, and the
+// REST pace (except /sync, which itself waits up to 30 seconds).
 type transportPoli struct {
 	base http.RoundTripper
 	rest *throttle

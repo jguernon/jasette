@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** La conversion des rangées SMS et MMS vers le protocole des ponts (SmsJson, pour PontSms). */
+/** Converting SMS and MMS rows to the bridges' protocol (SmsJson, for PontSms). */
 class SmsJsonTest {
     private fun sms(type: Int, statut: Int = -1, corps: String = "Salut", date: Long = 1_700_000_000_000) =
         LigneSms(id = 42, thread = 7, adresse = "+15145551234", corps = corps, date = date, type = type, statut = statut)
@@ -40,7 +40,7 @@ class SmsJsonTest {
         val moi = SmsJson.msgSms(sms(2), "Camille")!!
         assertTrue(moi.getBoolean("from_me"))
         assertEquals("", moi.getString("sender"))
-        // Les statuts tombent sur les coches de l'interface.
+        // Statuses map to the UI's check marks.
         assertEquals(Coche.DISTRIBUE, coche(Msg.de(SmsJson.msgSms(sms(2, 0), null)!!)))
         assertEquals(Coche.ECHEC, coche(Msg.de(SmsJson.msgSms(sms(5), null)!!)))
     }
@@ -78,7 +78,7 @@ class SmsJsonTest {
         assertFalse(c.group)
         assertFalse(c.readOnly)
         assertEquals(7L, SmsJson.threadDe(c.id))
-        // Pas de préfixe de service : rangée avec Google Messages.
+        // No service prefix: filed with Google Messages.
         assertNull(Service.prefixeDe(c.id))
     }
 
@@ -96,7 +96,7 @@ class SmsJsonTest {
         val local = SmsJson.msgLocal("jasette_1_1", 7, "Allo", 1_700_000_000_000)
         val m = Msg.de(local)
         assertEquals("jasette_1_1", m.tmpId)
-        assertFalse(m.local) // id ≠ tmp_id : ce n'est plus une bulle « Envoi… »
+        assertFalse(m.local) // id ≠ tmp_id: it's no longer a « Envoi… » bubble
         assertEquals(Coche.ENVOYE, coche(m))
         assertTrue(SmsJson.memeEnvoi(local, sms(2, corps = "Allo", date = 1_700_000_030_000)))
         assertFalse(SmsJson.memeEnvoi(local, sms(1, corps = "Allo", date = 1_700_000_030_000)))

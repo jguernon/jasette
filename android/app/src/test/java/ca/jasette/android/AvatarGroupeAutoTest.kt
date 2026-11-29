@@ -14,9 +14,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * L'avatar d'un expéditeur automatique (RegroupementAuto.groupe) : la
- * détection tourne même quand les trois cases sont décochées, avec les mêmes
- * exclusions, et la correction à la main gagne ; l'image des notifications
+ * An automatic sender's avatar (RegroupementAuto.groupe): the
+ * detection runs even when the three boxes are unchecked, with the same
+ * exclusions, and the manual correction wins; the notifications image
  * (Raccourcis.kt, `imageGroupe`).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 class AvatarGroupeAutoTest {
     private val ctx: Application get() = RuntimeEnvironment.getApplication()
 
-    // Un numéro court de Google Messages (SMS) : un seul code suffit.
+    // A Google Messages short code (SMS): a single code is enough.
     private fun conv(id: String, preview: String, fromMe: Boolean = false) = Conv(
         id = id, name = id, preview = preview, fromMe = fromMe, time = 1000, unread = true, group = false, rcs = false,
         color = "", members = emptyList(), readOnly = false, archived = false, e2ee = false, number = id,
@@ -43,24 +43,24 @@ class AvatarGroupeAutoTest {
         for (g in GroupeAuto.entries) RegroupementAuto.choisir(ctx, g, false)
         val c = conv("72345", "Votre code est 482913")
         assertFalse(RegroupementAuto.unActif)
-        // Rien n'est regroupé, mais l'avatar connaît son groupe.
+        // Nothing is grouped, but the avatar knows its group.
         assertNull(RegroupementAuto.groupeActif(c))
         assertEquals(GroupeAuto.CODES, RegroupementAuto.groupe(c))
-        // Une conversation où j'ai écrit, ou un message ordinaire : rien.
+        // A conversation where I wrote, or an ordinary message: nothing.
         assertNull(RegroupementAuto.groupe(conv("72346", "Votre code est 482913", fromMe = true)))
         assertNull(RegroupementAuto.groupe(conv("72346", "Salut, on se voit demain?")))
-        // La correction à la main gagne, case cochée ou non.
+        // The manual correction wins, box checked or not.
         Marques.corrigerGroupe(c.id, "aucun")
         assertNull(RegroupementAuto.groupe(c))
         Marques.corrigerGroupe(c.id, "avis")
         assertEquals(GroupeAuto.AVIS, RegroupementAuto.groupe(c))
-        // Un favori n'est jamais classé, même corrigé.
+        // A favorite is never classified, even corrected.
         Marques.basculerFavori(c.id)
         assertTrue(RegroupementAuto.horsClassement(c))
         assertNull(RegroupementAuto.groupe(c))
         Marques.basculerFavori(c.id)
         assertEquals(GroupeAuto.AVIS, RegroupementAuto.groupe(c))
-        // Case cochée : regroupée.
+        // Box checked: grouped.
         RegroupementAuto.choisir(ctx, GroupeAuto.AVIS, true)
         assertEquals(GroupeAuto.AVIS, RegroupementAuto.groupeActif(c))
         RegroupementAuto.choisir(ctx, GroupeAuto.AVIS, false)
@@ -72,11 +72,11 @@ class AvatarGroupeAutoTest {
             val b = imageGroupe(g, ega)
             assertEquals(256, b.width)
             assertEquals(256, b.height)
-            // Gardée : la même image la fois suivante.
+            // Kept: the same image the next time.
             assertSame(b, imageGroupe(g, ega))
-            // Les pixels ne se vérifient pas ici : le rendu natif de Robolectric ne se
-            // charge pas depuis ce disque (l'espace du chemin) ; seulement que le
-            // dessin passe et que l'image est gardée.
+            // The pixels aren't checked here: Robolectric's native rendering doesn't
+            // load from this disk (the space in the path); only that the
+            // drawing goes through and the image is kept.
         }
     }
 }

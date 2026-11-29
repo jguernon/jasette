@@ -1,17 +1,17 @@
 package ca.jasette.android.ui
 
 /**
- * Le débordement des services dans le rail (écran large) : combien de tuiles
- * de service montrer, et faut-il le bouton « ••• ». Logique pure (testée dans
- * RailTuilesTest), sans Compose.
+ * Services overflowing the rail (wide screen): how many service tiles
+ * to show, and whether the "•••" button is needed. Pure logic (tested in
+ * RailTuilesTest), without Compose.
  *
- * [n] : les services connectés ; [hauteur] : la place réelle entre le trait
- * sous Archives et l'engrenage (dp) ; [tuile] : la hauteur d'une tuile, écart
- * compris ; [marge] : l'air gardé au-dessus de l'engrenage.
+ * [n]: the connected services; [hauteur]: the real space between the line
+ * under Archives and the gear (dp); [tuile]: a tile's height, gap
+ * included; [marge]: the space kept above the gear.
  *
- * Tout tient : tous les services, pas de « ••• ». Sinon, autant de tuiles
- * qu'il en tient moins une, et la dernière place va au « ••• » (qui ouvre la
- * liste de tous les services).
+ * Everything fits: all services, no "•••". Otherwise, as many tiles
+ * as fit minus one, and the last slot goes to the "•••" (which opens the
+ * list of all services).
  */
 data class TuilesRail(val montres: Int, val plus: Boolean)
 
@@ -22,5 +22,5 @@ fun tuilesRail(n: Int, hauteur: Float, tuile: Float, marge: Float): TuilesRail {
     return TuilesRail((places - 1).coerceAtLeast(0), true)
 }
 
-/** Les non-lus des services cachés par le débordement (la pastille du « ••• »). */
+/** The unread counts of the services hidden by the overflow (the "•••" badge). */
 fun nonLusCaches(nonLus: List<Int>, montres: Int): Int = nonLus.drop(montres).sum()

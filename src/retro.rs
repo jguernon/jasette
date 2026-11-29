@@ -1,27 +1,27 @@
-// Live et Sirène : les deux thèmes clairs « années 2000 » du bureau. Android
-// a les mêmes (ui/Retro.kt et ui/Theme.kt) : mêmes couleurs, mêmes choix.
+// Live and Sirène: the desktop's two light « années 2000 » (2000s) themes. Android
+// has the same ones (ui/Retro.kt and ui/Theme.kt): same colors, same choices.
 //
-// - Live (maquette Main.dc.html) : une barre de titre bleue brillante, coupée
-//   net au milieu ; des volets bleu pâle accolés ; les photos dans un cadre
-//   vert brillant ; des boutons en pilule blanc → bleu pâle ; l'état en bonhomme.
-// - Sirène (maquette Sirene.dc.html) : Windows 2000. Gris #d4d0c8, reliefs
-//   (clair en haut à gauche, sombre en bas à droite) et creux (l'inverse) faits
-//   d'ombres intérieures nettes, barre de titre verte, coins carrés, sélection
-//   bleu marine, barre de menu et barre d'état, aucune animation fluide ;
-//   l'état en goutte.
-// - Dans les deux, la liste a des groupes « En ligne » et « Hors ligne »
-//   (selon l'état du service de la conversation) qui se replient, avec une
-//   pastille d'état et une rangée compacte. Le fil est une zone d'historique
-//   encadrée, sans bulles : un en-tête par suite de messages (« Camille dit
-//   (19:24) : » en Live, le nom en rouge ou en bleu puis l'heure en Sirène),
-//   le texte en retrait. Les grandes photos (l'autre en haut, moi en bas) à
-//   droite, la barre d'outils, puis la zone d'écriture encadrée. Le Mood ne
-//   fait que teinter discrètement le fond de l'historique.
-// - Aucune marque : ni logo ni nom des messageries d'origine.
+// - Live (mockup Main.dc.html): a glossy blue title bar, cut
+//   sharply in the middle; adjoining pale-blue panes; photos in a glossy
+//   green frame; white → pale-blue pill buttons; status as a buddy figure.
+// - Sirène (mockup Sirene.dc.html): Windows 2000. Gray #d4d0c8, raised bevels
+//   (light top-left, dark bottom-right) and sunken ones (the reverse) made
+//   of crisp inner shadows, green title bar, square corners, navy-blue
+//   selection, menu bar and status bar, no smooth animation;
+//   status as a drop.
+// - In both, the list has « En ligne » and « Hors ligne » groups
+//   (based on the state of the conversation's service) that collapse, with a
+//   status dot and a compact row. The thread is a framed history
+//   area, without bubbles: one header per run of messages (« Camille dit
+//   (19:24) : » in Live, the name in red or blue then the time in Sirène),
+//   the text indented. The large photos (the other person on top, me below) on the
+//   right, the toolbar, then the framed writing area. The Mood only
+//   subtly tints the history background.
+// - No branding: neither logo nor name of the original messaging apps.
 use super::*;
 
 impl Palette {
-    /// Live : texte #1d2f4a, noms #12335e, liserés bleus, blanc pour les champs.
+    /// Live: text #1d2f4a, names #12335e, blue borders, white for fields.
     pub(crate) fn live() -> Self {
         Palette {
             sombre: false,
@@ -67,7 +67,7 @@ impl Palette {
         }
     }
 
-    /// Sirène : noir sur gris #d4d0c8 et sur blanc, accent vert.
+    /// Sirène: black on gray #d4d0c8 and on white, green accent.
     pub(crate) fn sirene() -> Self {
         Palette {
             sombre: false,
@@ -114,23 +114,23 @@ impl Palette {
     }
 }
 
-/// Le gris des fenêtres Windows 2000 (Sirène).
+/// The gray of Windows 2000 windows (Sirène).
 pub(crate) const GRIS_2000: u32 = 0xd4d0c8;
-/// La sélection de Sirène : bleu marine, texte blanc.
+/// Sirène's selection: navy blue, white text.
 const MARINE: u32 = 0x0a246a;
 
-/// Live ou Sirène.
+/// Live or Sirène.
 pub(crate) fn retro() -> bool {
     th().live || th().sirene
 }
 
-/// Le relief de Windows 2000 en ombres intérieures nettes de 2 px : en relief,
-/// clair en haut à gauche et sombre en bas à droite ; en creux, l'inverse.
+/// The Windows 2000 bevel as crisp 2 px inner shadows: raised,
+/// light top-left and dark bottom-right; sunken, the reverse.
 pub(crate) fn relief(enfonce: bool) -> Vec<BoxShadow> {
     if enfonce { relief_de(0x808080, 0xffffff, 2.) } else { relief_de(0xffffff, 0x404040, 2.) }
 }
 
-/// Un relief aux couleurs données : `hg` en haut à gauche, `bd` en bas à droite.
+/// A bevel in the given colors: `hg` top-left, `bd` bottom-right.
 pub(crate) fn relief_de(hg: u32, bd: u32, e: f32) -> Vec<BoxShadow> {
     let bande = |couleur: u32, d: f32| BoxShadow {
         color: c(couleur),
@@ -142,9 +142,9 @@ pub(crate) fn relief_de(hg: u32, bd: u32, e: f32) -> Vec<BoxShadow> {
     vec![bande(hg, e), bande(bd, -e)]
 }
 
-/// Le reflet brillant de Live : la moitié haute d'un parent `relative`, d'un
-/// dégradé à lui. Avec le dégradé du parent dessous, la coupure au milieu est
-/// nette. GPUI ne découpe pas les enfants : le reflet prend les coins `r`.
+/// Live's glossy highlight: the top half of a `relative` parent, with its own
+/// gradient. With the parent's gradient beneath, the cut in the middle is
+/// sharp. GPUI doesn't clip children: the highlight takes the `r` corners.
 pub(crate) fn reflet(haut: u32, bas: u32, r: f32) -> Div {
     div()
         .absolute()
@@ -156,7 +156,7 @@ pub(crate) fn reflet(haut: u32, bas: u32, r: f32) -> Div {
         .bg(linear_gradient(180., linear_color_stop(c(haut), 0.), linear_color_stop(c(bas), 1.)))
 }
 
-/// Le fond de la barre de titre : la moitié basse (Live) ou le vert (Sirène).
+/// The title bar background: the bottom half (Live) or the green (Sirène).
 pub(crate) fn fond_titre() -> gpui::Background {
     if th().live {
         linear_gradient(180., linear_color_stop(c(0x2a6fcf), 0.5), linear_color_stop(c(0x4d97ea), 1.))
@@ -165,12 +165,12 @@ pub(crate) fn fond_titre() -> gpui::Background {
     }
 }
 
-/// La moitié haute de la barre de titre de Live (rien en Sirène).
+/// The top half of Live's title bar (nothing in Sirène).
 pub(crate) fn reflet_titre() -> Option<Div> {
     th().live.then(|| reflet(0x7db6f2, 0x3a86e0, 0.))
 }
 
-// ---- L'état : bonhomme (Live) ou goutte (Sirène) ----
+// ---- Status: buddy figure (Live) or drop (Sirène) ----
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Niveau {
@@ -181,7 +181,7 @@ pub(crate) enum Niveau {
 }
 
 impl Niveau {
-    /// (tête, corps, trait) du bonhomme ; (remplissage, trait) de la goutte.
+    /// (head, body, stroke) of the buddy; (fill, stroke) of the drop.
     fn couleurs(self) -> (&'static str, &'static str, &'static str, &'static str, &'static str) {
         match self {
             Niveau::Vert => ("#bff0a8", "#7fd45f", "#2f8a22", "#5fd06a", "#0b4a15"),
@@ -192,8 +192,8 @@ impl Niveau {
     }
 }
 
-/// Le niveau d'un état de service : connecté (vert), coupé (rouge), arrêté
-/// (gris), en route (orange).
+/// The level of a service state: connected (green), cut off (red), stopped
+/// (gray), starting (orange).
 pub(crate) fn niveau(e: Etat) -> Niveau {
     match e {
         Etat::Pret => Niveau::Vert,
@@ -203,8 +203,8 @@ pub(crate) fn niveau(e: Etat) -> Niveau {
     }
 }
 
-/// La pastille d'état, en SVG couleur (GPUI dessine un SVG à sa taille propre :
-/// une copie par taille).
+/// The status dot, as a color SVG (GPUI draws an SVG at its own size:
+/// one copy per size).
 pub(crate) fn pastille(n: Niveau, taille: f32) -> impl IntoElement {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<(bool, Niveau, u32), Arc<gpui::Image>>>> = std::sync::OnceLock::new();
     let live = th().live;
@@ -230,8 +230,8 @@ pub(crate) fn pastille(n: Niveau, taille: f32) -> impl IntoElement {
     img(image).size(px(taille)).flex_none()
 }
 
-/// Le cadre d'un avatar de `taille` : vert brillant aux coins arrondis (Live),
-/// carré en creux (Sirène). `contenu` dessine l'avatar à la taille intérieure.
+/// The frame of an avatar of `taille`: glossy green with rounded corners (Live),
+/// sunken square (Sirène). `contenu` draws the avatar at the inner size.
 pub(crate) fn cadre_avatar(taille: f32, contenu: impl FnOnce(f32) -> AnyElement) -> AnyElement {
     if th().live {
         let marge = (taille * 0.055).max(2.).round();
@@ -261,12 +261,12 @@ pub(crate) fn cadre_avatar(taille: f32, contenu: impl FnOnce(f32) -> AnyElement)
         .p(px(e))
         .bg(c(0xffffff))
         .child(contenu(taille - 2. * e))
-        // Le creux par-dessus la photo (les ombres intérieures passent sous les enfants).
+        // The sunken bevel over the photo (inner shadows go under children).
         .child(div().absolute().top_0().left_0().right_0().bottom_0().shadow(relief_de(0x808080, 0xffffff, e)))
         .into_any_element()
 }
 
-/// L'aperçu de Live dans Réglages > Apparence : le ciel, une barre brillante, un cadre vert.
+/// Live's preview in Settings > Appearance: the sky, a glossy bar, a green frame.
 pub(crate) fn apercu_live() -> Div {
     div()
         .relative()
@@ -293,7 +293,7 @@ fn fond_titre_live() -> gpui::Background {
     linear_gradient(180., linear_color_stop(c(0x2a6fcf), 0.5), linear_color_stop(c(0x4d97ea), 1.))
 }
 
-/// L'aperçu de Sirène : une fenêtre grise en relief, barre de titre verte, liste en creux.
+/// Sirène's preview: a raised gray window, green title bar, sunken list.
 pub(crate) fn apercu_sirene() -> Div {
     div()
         .relative()
@@ -325,7 +325,7 @@ pub(crate) fn apercu_sirene() -> Div {
         )
 }
 
-/// Un bouton d'outil : pilule blanc → bleu pâle (Live), gris en relief (Sirène).
+/// A tool button: white → pale-blue pill (Live), raised gray (Sirène).
 pub(crate) fn bouton_outil(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
     let d = div().id(id).flex().flex_row().items_center().justify_center().gap(px(5.)).flex_none().cursor_pointer();
     if th().live {
@@ -349,7 +349,7 @@ pub(crate) fn bouton_outil(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div
     }
 }
 
-/// Le bouton Envoyer : bleu brillant (Live), vert en relief (Sirène).
+/// The Send button: glossy blue (Live), raised green (Sirène).
 pub(crate) fn bouton_envoi(id: impl Into<gpui::ElementId>, texte: &'static str) -> gpui::Stateful<Div> {
     let d = div().id(id).relative().flex_none().flex().items_center().justify_center().cursor_pointer();
     let etiquette = div().relative().font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(texte);
@@ -373,19 +373,19 @@ pub(crate) fn bouton_envoi(id: impl Into<gpui::ElementId>, texte: &'static str) 
 }
 
 impl Jasette {
-    /// L'état d'un service (Google a le sien à part).
+    /// A service's state (Google has its own, separate).
     pub(crate) fn etat_service(&self, s: Service) -> Etat {
         if s == Service::GoogleMessages { self.etat } else { self.meta(s).etat }
     }
 
-    /// Les services connectés, et ceux qui sont là (connus ou en route).
+    /// The connected services, and those that are present (known or starting).
     fn services_connectes(&self) -> usize {
         let google = (self.etat == Etat::Pret) as usize;
         google + SERVICES_META.into_iter().filter(|s| self.meta(*s).etat == Etat::Pret).count()
     }
 
-    /// Mon nom pour le fil et la liste : celui d'un compte (pas une adresse ni
-    /// un numéro), sinon celui de la session.
+    /// My name for the thread and the list: an account's (not an address or
+    /// a number), otherwise the session's.
     pub(crate) fn mon_nom(&self) -> Option<String> {
         let bon = |n: &str| {
             let n = n.trim();
@@ -407,7 +407,7 @@ impl Jasette {
             .to_string()
     }
 
-    /// Le bandeau « moi » en haut de la liste : ma photo, mon nom et mon état.
+    /// The « moi » banner at the top of the list: my photo, my name and my status.
     pub(crate) fn moi_retro(&self) -> (Div, f32) {
         let n = self.services_connectes();
         let etat = if n > 0 { t("En ligne") } else { t("Hors ligne") };
@@ -462,9 +462,9 @@ impl Jasette {
         (d, 40.)
     }
 
-    /// La liste façon années 2000 : « En ligne », puis « Hors ligne » (selon
-    /// l'état du service), chaque groupe repliable, une rangée compacte par
-    /// conversation avec sa pastille d'état.
+    /// The 2000s-style list: « En ligne », then « Hors ligne » (based on
+    /// the service state), each group collapsible, one compact row per
+    /// conversation with its status dot.
     pub(crate) fn lignes_retro(
         &self,
         mut col: gpui::Stateful<Div>,
@@ -604,14 +604,14 @@ impl Jasette {
                                 .flex_row()
                                 .items_center()
                                 .gap(px(4.))
-                                // En sourdine (src/sourdine.rs) : la cloche barrée.
+                                // Muted (src/sourdine.rs): the crossed-out bell.
                                 .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(11. + plus, c(0x4d6c92))))
                                 .child(heure(conv.time, true)),
                         )
                         .when(badge, |d| d.child(logo(svc, 14.))),
                 );
         }
-        // Sirène : une ligne, bleu marine et texte blanc quand elle est choisie.
+        // Sirène: one line, navy blue and white text when selected.
         let (texte, pale) = if choisie {
             (c(0xffffff), c(0xdde4f5))
         } else if n == Niveau::Gris {
@@ -642,7 +642,7 @@ impl Jasette {
                 d.child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12. + plus)).child(texte_emoji(apercu, pale, None)))
             })
             .when(conv.unread, |d| {
-                // L'enveloppe jaune d'un nouveau message.
+                // The yellow envelope of a new message.
                 d.child(div().flex_none().w(px(14.)).h(px(11.)).bg(c(0xffe26a)).border_1().border_color(c(0x8a6d00)))
             })
             .when(badge, |d| d.child(logo(svc, 14.)))
@@ -650,8 +650,8 @@ impl Jasette {
             .child(div().flex_none().text_size(px(11. + plus)).text_color(pale).child(heure(conv.time, true)))
     }
 
-    /// L'en-tête d'une suite de messages : « Camille dit (19:24) : » (Live),
-    /// ou le nom en rouge (l'autre) ou en bleu (moi) puis l'heure (Sirène).
+    /// The header of a run of messages: « Camille dit (19:24) : » (Live),
+    /// or the name in red (the other) or blue (me) then the time (Sirène).
     pub(crate) fn entete_retro(&self, m: &Msg, nom_conv: &str, flou: bool) -> AnyElement {
         let quand = if self.details_heures {
             format!("{} · {}", jour(m.time), heure(m.time, false))
@@ -697,15 +697,15 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Le fil façon années 2000 : en-tête, historique encadré (le Mood en
-    /// teinte le fond) et grandes photos à droite, barre d'outils, zone d'écriture.
+    /// The 2000s-style thread: header, framed history (the Mood
+    /// tints its background) and large photos on the right, toolbar, writing area.
     pub(crate) fn panneau_fil_retro(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let live = th().live;
         let choisie = self.choisie.as_ref().and_then(|id| self.conv(id)).cloned();
         let service = self.choisie.as_deref().map(service_de).unwrap_or(Service::GoogleMessages);
         let mood = self.mood_fil();
 
-        // L'en-tête : le nom, le service et les boutons de la conversation.
+        // The header: the name, the service and the conversation's buttons.
         let mut entete = div().flex().flex_row().items_center().gap(px(10.)).flex_none();
         entete = if live {
             entete
@@ -729,7 +729,7 @@ impl Jasette {
             let detail = if conv.group {
                 format!("{} · {} participants", service.nom(), conv.members.len() + 1)
             } else if self.ecrit(&conv.id).is_some() {
-                // Quelqu'un écrit (src/ecrit.rs).
+                // Someone is typing (src/ecrit.rs).
                 if live { format!("<{}> · {}", service.nom(), t("écrit…")) } else { format!("{} · {}", service.nom(), t("écrit…")) }
             } else if let Some(a) = self.activite(&conv) {
                 // « Actif il y a 12 min » (src/presence.rs).
@@ -744,7 +744,7 @@ impl Jasette {
             let video = if service == Service::GoogleMessages { None } else { appel.clone() };
             let conv_medias = self.choisie.clone();
             let conv_mood = conv.id.clone();
-            // À deux : toucher le nom ou l'avatar ouvre la fiche de la personne.
+            // One-on-one: tapping the name or avatar opens the person card.
             let a_fiche = !conv.group && !conv.large;
             let (id_a, id_b) = (conv.id.clone(), conv.id.clone());
             entete = entete
@@ -823,7 +823,7 @@ impl Jasette {
                 })));
         }
 
-        // L'historique, encadré : bordé de bleu à reflet (Live), en creux (Sirène).
+        // The history, framed: glossy blue border (Live), sunken (Sirène).
         let fil = self.fil(cx);
         let mut historique = div().relative().flex_1().min_w(px(0.)).h_full().overflow_hidden();
         historique = match (mood, live) {
@@ -838,11 +838,11 @@ impl Jasette {
         };
         historique = historique.child(div().absolute().top(px(2.)).bottom(px(2.)).left(px(2.)).right(px(2.)).child(fil));
         if !live {
-            // Le creux par-dessus les messages qui défilent.
+            // The sunken bevel over the scrolling messages.
             historique = historique.child(div().absolute().top_0().left_0().right_0().bottom_0().shadow(relief(true)));
         }
 
-        // Les grandes photos : l'autre en haut, moi en bas.
+        // The large photos: the other person on top, me below.
         let photos = choisie.as_ref().map(|conv| {
             div()
                 .flex_none()
@@ -862,7 +862,7 @@ impl Jasette {
                 })
                 .when(!live, |d| d.ml(px(6.)))
                 .child({
-                    // La grande photo de l'autre ouvre aussi sa fiche.
+                    // The other person's large photo also opens their card.
                     let id = conv.id.clone();
                     div()
                         .id("photo-personne")
@@ -891,7 +891,7 @@ impl Jasette {
             .children(photos);
 
         let composeur = self.composeur_retro(choisie.as_ref(), cx);
-        // Le sélecteur d'emojis s'ouvre juste au-dessus de la barre d'outils.
+        // The emoji picker opens just above the toolbar.
         let haut_composeur = if live { 114. } else { 164. };
 
         let panneau = if live {
@@ -939,7 +939,7 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// La barre d'outils (emoji, fichier, vocal, emoji rapide) et la zone d'écriture encadrée.
+    /// The toolbar (emoji, file, voice, quick emoji) and the framed writing area.
     fn composeur_retro(&self, conv: Option<&Conv>, cx: &mut Context<Self>) -> Div {
         let live = th().live;
         let bas = div().flex_none().flex().flex_col();
@@ -1052,7 +1052,7 @@ impl Jasette {
         }
     }
 
-    /// La barre de menu de Sirène : chaque menu ouvre sa partie de Jasette.
+    /// Sirène's menu bar: each menu opens its part of Jasette.
     pub(crate) fn barre_menu_sirene(&self, cx: &mut Context<Self>) -> Div {
         let menu = |id: &'static str, texte: &'static str| {
             let mut lettres = texte.chars();
@@ -1105,7 +1105,7 @@ impl Jasette {
             })))
     }
 
-    /// La barre d'état de Sirène : les services connectés, le dernier message.
+    /// Sirène's status bar: the connected services, the last message.
     pub(crate) fn barre_etat_sirene(&self) -> Div {
         let n = self.services_connectes();
         let dernier = self.convs.iter().map(|c| c.time).max().filter(|t| *t > 0);
@@ -1131,7 +1131,7 @@ impl Jasette {
     }
 }
 
-/// Le texte d'un message sans bulle : bleu foncé pour moi en Live, noir en Sirène.
+/// The text of a message without a bubble: dark blue for me in Live, black in Sirène.
 pub(crate) fn texte_ligne(moi: bool) -> Hsla {
     if th().live {
         if moi { c(0x0b3c8a) } else { c(0x1d2f4a) }
@@ -1140,15 +1140,15 @@ pub(crate) fn texte_ligne(moi: bool) -> Hsla {
     }
 }
 
-/// Le côté de la photo réduite (en pixels d'époque), et l'agrandissement au plus
-/// proche voisin : chaque pixel devient un bloc de 16 × 16, assez grand pour que
-/// GPUI, qui lisse en réduisant, garde des blocs nets à toutes les tailles.
+/// The side of the shrunk photo (in period pixels), and nearest-neighbor
+/// upscaling: each pixel becomes a 16 × 16 block, big enough that
+/// GPUI, which smooths when downscaling, keeps crisp blocks at every size.
 const COTE_PIXEL: u32 = 32;
 const BLOC_PIXEL: u32 = 16;
 
-/// Une photo de profil pixelisée (Live et Sirène) : recadrée au carré, réduite
-/// à 32 × 32, puis agrandie sans lissage. Gardée en mémoire par fichier et par
-/// date de modification : calculée une fois, pas à chaque image.
+/// A pixelated profile photo (Live and Sirène): cropped square, shrunk
+/// to 32 × 32, then enlarged without smoothing. Cached in memory per file and per
+/// modification date: computed once, not on every frame.
 pub(crate) fn photo_pixel(chemin: &std::path::Path) -> Option<Arc<gpui::Image>> {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<(PathBuf, Option<std::time::SystemTime>), Option<Arc<gpui::Image>>>>> =
         std::sync::OnceLock::new();
@@ -1169,7 +1169,7 @@ fn pixeliser(chemin: &std::path::Path) -> Option<Arc<gpui::Image>> {
     let (w, h) = (source.width(), source.height());
     let cote = w.min(h).max(1);
     let carre = source.crop_imm((w - cote) / 2, (h - cote) / 2, cote, cote);
-    // La réduction fait la moyenne des pixels ; l'agrandissement les répète.
+    // Downscaling averages the pixels; upscaling repeats them.
     let petite = carre.resize_exact(COTE_PIXEL, COTE_PIXEL, FilterType::Triangle);
     let grande = petite.resize_exact(COTE_PIXEL * BLOC_PIXEL, COTE_PIXEL * BLOC_PIXEL, FilterType::Nearest);
     let mut png = Vec::new();

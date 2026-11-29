@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Le crayon de la fiche : la marque `contacts_perso` (mêmes cas que src/personne.rs) et le choix du contact Google visé. */
+/** The card's pencil: the `contacts_perso` mark (same cases as src/personne.rs) and the choice of the target Google contact. */
 class ContactsPersoTest {
     private val w = "w:14185551234@s.whatsapp.net"
 
@@ -18,9 +18,9 @@ class ContactsPersoTest {
         )
         assertEquals(2, m.size)
         assertEquals(ContactPerso("Maman", "/srv/media/contacts/ab.jpg", true), m["123"])
-        // Un nom à saut de ligne est vidé ; la photo reste.
+        // A name with a line break is emptied; the photo stays.
         assertEquals(ContactPerso("", "/p.jpg"), m["s:1"])
-        // Aller-retour : seuls les champs utiles partent.
+        // Round trip: only the useful fields go out.
         val o = ContactsPerso.json(m)
         val e = o.getJSONObject("123")
         assertEquals(listOf("Maman", "/srv/media/contacts/ab.jpg", true), listOf(e.get("nom"), e.get("photo"), e.get("google")))
@@ -34,38 +34,38 @@ class ContactsPersoTest {
         var perso = emptyMap<String, ContactPerso>()
         val p = listOf(Personne("p1", listOf("123", w, "m:9"), principal = w))
         val g = listOf("123", w)
-        // Rien encore : la clé est la principale.
+        // Nothing yet: the key is the main one.
         assertNull(ContactsPerso.de(perso, p, "123"))
         assertEquals(w, ContactsPerso.cle(perso, p, g))
-        // Posée sur la principale : vaut pour toutes les conversations de la personne, pas pour les autres.
+        // Set on the main one: applies to all of the person's conversations, not to the others.
         perso = ContactsPerso.poser(perso, w, "  Maman ", null, false)
         assertEquals("Maman", perso[w]?.nom)
         for (id in listOf("123", w, "m:9")) assertEquals(id, w, ContactsPerso.de(perso, p, id)?.first)
         assertNull(ContactsPerso.de(perso, p, "i:4"))
-        // Une entrée sur la conversation elle-même l'emporte.
+        // An entry on the conversation itself wins.
         assertEquals("Steph", ContactsPerso.de(perso + ("m:9" to ContactPerso("Steph")), p, "m:9")?.second?.nom)
-        // La clé existante est gardée, même depuis une autre conversation.
+        // The existing key is kept, even from another conversation.
         assertEquals(w, ContactsPerso.cle(perso, p, listOf("m:9")))
-        // Une photo ; vider le nom la garde ; sans rien, l'entrée part.
+        // A photo; emptying the name keeps it; with nothing, the entry goes.
         perso = ContactsPerso.poser(perso, w, "Maman", "/m/contacts/a.jpg", true)
         perso = ContactsPerso.poser(perso, w, "", null, true)
         assertEquals(ContactPerso("", "/m/contacts/a.jpg", true), perso[w])
         assertTrue(ContactsPerso.poser(perso, w, "", "", false).isEmpty())
-        // « Rétablir » : plus rien pour la fiche, même si deux entrées la touchent.
+        // « Rétablir »: nothing left for the card, even if two entries touch it.
         val deux = perso + ("123" to ContactPerso("Mon Amour"))
         assertTrue(ContactsPerso.retablir(deux, p, g).isEmpty())
-        // Sans personne ni principale : l'ancre.
+        // No person or main one: the anchor.
         assertEquals("123", ContactsPerso.cle(emptyMap(), emptyList(), g))
     }
 
     @Test
     fun relierLaFiche() {
-        // Même numéro : reliées à la main, sans principale.
+        // Same number: linked by hand, without a main one.
         val p = ContactsPerso.relierFiche(emptyList(), listOf("123", w), "p1")
         assertEquals(listOf(Personne("p1", listOf("123", w))), p)
-        // Seule : rien à relier.
+        // Alone: nothing to link.
         assertTrue(ContactsPerso.relierFiche(emptyList(), listOf("m:9"), "p2").isEmpty())
-        // Une personne existante gagne les conversations libres, garde sa principale.
+        // An existing person gains the free conversations, keeps its main one.
         val r = ContactsPerso.relierFiche(listOf(Personne("p3", listOf("123", "m:7"), "m:7")), listOf("123", w), "p4")
         assertEquals(listOf(Personne("p3", listOf("123", "m:7", w), "m:7")), r)
     }
@@ -89,14 +89,14 @@ class ContactsPersoTest {
             ContactTel(3, "Mon Amour", listOf(num("418-555-1234")), null, null),
             ContactTel(9, "Marc", listOf(num("+15145550000")), null, null),
         )
-        // Sans numéro : rien dans le carnet.
+        // No number: nothing in the address book.
         assertEquals(CibleContact.SansNumero, ContactsGoogle.cible(emptyList(), contacts, "Maman", "moi@gmail.com"))
-        // Deux contacts portent le numéro : celui qui a déjà ce nom, sinon le plus ancien.
+        // Two contacts carry the number: the one that already has this name, otherwise the oldest.
         assertEquals(CibleContact.Existant(3, "Mon Amour"), ContactsGoogle.cible(listOf("+14185551234"), contacts, "mon amour", null))
         assertEquals(CibleContact.Existant(3, "Mon Amour"), ContactsGoogle.cible(listOf("+14185551234"), contacts, "Maman", null))
-        // Le premier numéro qu'un contact porte gagne.
+        // The first number a contact carries wins.
         assertEquals(CibleContact.Existant(9, "Marc"), ContactsGoogle.cible(listOf("+33612345678", "+15145550000"), contacts, "M", null))
-        // Personne : un nouveau contact, pour le premier numéro, dans le compte donné.
+        // Nobody: a new contact, for the first number, in the given account.
         assertEquals(CibleContact.Nouveau("+33612345678", "moi@gmail.com"), ContactsGoogle.cible(listOf("+33612345678"), contacts, "Zoé", "moi@gmail.com"))
     }
 
@@ -108,7 +108,7 @@ class ContactsPersoTest {
             large = false, announce = false,
         )
         val convs = listOf(conv("m:9"), conv("123", "(418) 555-1234"), conv(w), conv("s:+15145550000")).associateBy { it.id }
-        // Messenger n'en a pas ; Google et WhatsApp, le même (une seule fois) ; Signal, le sien.
+        // Messenger has none; Google and WhatsApp, the same one (only once); Signal, its own.
         assertEquals(listOf("+14185551234", "+15145550000"), ContactsGoogle.numeros(listOf("m:9", "123", w, "s:+15145550000", "i:inconnue")) { convs[it] })
         assertTrue(ContactsGoogle.numeros(listOf("m:9")) { convs[it] }.isEmpty())
     }
@@ -119,13 +119,13 @@ class ContactsPersoTest {
         assertEquals("a@gmail.com", ContactsGoogle.comptePrincipal(mapOf("b@gmail.com" to 0, "a@gmail.com" to 0)))
         assertNull(ContactsGoogle.comptePrincipal(emptyMap()))
         val perso = mapOf("123" to ContactPerso("Maman", "", true), "m:9" to ContactPerso("Steph"))
-        // Seules les entrées « google » pas encore appliquées.
+        // Only "google" entries not yet applied.
         assertEquals(listOf("123"), ContactsGoogle.aAppliquer(perso, emptySet()).map { it.first })
         val faite = ContactsGoogle.signature("123", perso.getValue("123"))
         assertTrue(ContactsGoogle.aAppliquer(perso, setOf(faite)).isEmpty())
-        // Un nouveau nom : à réappliquer.
+        // A new name: to reapply.
         assertEquals(1, ContactsGoogle.aAppliquer(mapOf("123" to ContactPerso("Mamie", "", true)), setOf(faite)).size)
-        // Le groupe d'une clé : sa personne, la clé d'abord.
+        // A key's group: its person, the key first.
         assertEquals(listOf(w, "123", "m:9"), ContactsGoogle.groupeDe(w, listOf(Personne("p1", listOf("123", w, "m:9"), w))))
         assertEquals(listOf("123"), ContactsGoogle.groupeDe("123", emptyList()))
     }

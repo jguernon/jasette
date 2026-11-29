@@ -1,17 +1,17 @@
-//! La fiche de la personne : toucher le nom ou l'avatar dans l'en-tête d'une
-//! conversation à deux ouvre une feuille avec son grand avatar, sa pensée
-//! (la note de « Quoi de neuf ? »), et les autres services où cette même
-//! personne existe ; toucher une ligne ouvre la conversation de ce service.
+//! The person profile: touching the name or avatar in the header of a
+//! one-on-one conversation opens a sheet with their large avatar, their thought
+//! (the « Quoi de neuf ? » note), and the other services where this same
+//! person exists; touching a row opens that service's conversation.
 //!
-//! La correspondance se fait ici, localement, sans aucune requête aux
-//! services (serveur/PROTOCOLE.md §5.5, « Règle des personnes ») :
-//! - **sûre** : le même numéro de téléphone (Google, WhatsApp, Signal,
-//!   Telegram) ;
-//! - **suggérée** : un nom très proche, ou le nom exact d'un contact du
-//!   téléphone qui porte le numéro d'une conversation de la personne.
+//! Matching is done here, locally, without any request to the
+//! services (serveur/PROTOCOLE.md §5.5, « Règle des personnes »):
+//! - **sure**: the same phone number (Google, WhatsApp, Signal,
+//!   Telegram);
+//! - **suggested**: a very close name, or the exact name of a phone
+//!   contact that carries the number of one of the person's conversations.
 //!
-//! Les liens faits à la main (marque `personnes`) et les refus (marque
-//! `personnes_refus`) sont partagés par le serveur Jasette.
+//! Links made by hand (`personnes` mark) and refusals (`personnes_refus`
+//! mark) are shared by the Jasette server.
 
 use super::*;
 use pont::{ContactPerso, Personne};
@@ -22,16 +22,16 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-// La correspondance (sans interface : testée plus bas)
+// Matching (no UI: tested below)
 // ---------------------------------------------------------------------------
 
-/// Un numéro en E.164, à la nord-américaine pour les numéros sans indicatif :
-/// `(418) 555-1234`, `418-555-1234` → `+14185551234` ; `1-418-555-1234`,
-/// `+1 418 555 1234` → `+14185551234` ; `+33 6 12 34 56 78` → `+33612345678`.
-/// None sous 7 chiffres (numéros courts, adresses) ou au-delà de 15.
+/// A number in E.164, North American style for numbers without a country code:
+/// `(418) 555-1234`, `418-555-1234` → `+14185551234`; `1-418-555-1234`,
+/// `+1 418 555 1234` → `+14185551234`; `+33 6 12 34 56 78` → `+33612345678`.
+/// None under 7 digits (short numbers, addresses) or beyond 15.
 pub(crate) fn e164(s: &str) -> Option<String> {
     let s = s.trim();
-    // Pas un numéro : des lettres (hors « @… » d'un id WhatsApp, déjà retiré).
+    // Not a number: letters (apart from a WhatsApp id's « @… », already removed).
     if s.chars().any(|c| c.is_alphabetic()) {
         return None;
     }
@@ -52,8 +52,8 @@ pub(crate) fn e164(s: &str) -> Option<String> {
     })
 }
 
-/// Un numéro E.164 à lire : `+14185551234` → `+1 418-555-1234` (Amérique
-/// du Nord) ; les autres pays restent tels quels.
+/// An E.164 number made readable: `+14185551234` → `+1 418-555-1234` (North
+/// America); other countries stay as is.
 pub(crate) fn numero_lisible(e164: &str) -> String {
     let c: String = e164.chars().filter(char::is_ascii_digit).collect();
     if c.len() == 11 && c.starts_with('1') {
@@ -63,15 +63,15 @@ pub(crate) fn numero_lisible(e164: &str) -> String {
     }
 }
 
-/// La clé de comparaison d'un numéro : son E.164.
+/// A number's comparison key: its E.164.
 pub(crate) fn cle_tel(s: &str) -> Option<String> {
     e164(s)
 }
 
-/// Le numéro (E.164) d'une conversation à deux, s'il est connu sans rien
-/// demander : Google (`number`, sinon le membre ou le nom s'ils sont un
-/// numéro), WhatsApp (l'id `<numéro>@s.whatsapp.net`), Signal et Telegram
-/// (`number` du pont ; Signal : un id `+…`). Les autres services n'en ont pas.
+/// The number (E.164) of a one-on-one conversation, if known without asking
+/// anything: Google (`number`, otherwise the member or the name if they are a
+/// number), WhatsApp (the id `<numéro>@s.whatsapp.net`), Signal and Telegram
+/// (the bridge's `number`; Signal: an id `+…`). Other services have none.
 pub(crate) fn numero_de(id: &str, numero: &str, membre: Option<&str>, nom: &str) -> Option<String> {
     let svc = service_de(id);
     let brut = &id[svc.prefixe().len()..];
@@ -86,8 +86,8 @@ pub(crate) fn numero_de(id: &str, numero: &str, membre: Option<&str>, nom: &str)
     }
 }
 
-/// Les mots d'un nom, pliés (sans accents ni casse), sans ponctuation,
-/// rangés (l'ordre prénom/nom ne compte pas).
+/// The words of a name, folded (no accents or case), without punctuation,
+/// sorted (first/last name order doesn't matter).
 pub(crate) fn mots(nom: &str) -> Vec<String> {
     let plie: String = plier(nom).chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
     let mut m: Vec<String> = plie.split_whitespace().map(str::to_string).collect();
@@ -95,7 +95,7 @@ pub(crate) fn mots(nom: &str) -> Vec<String> {
     m
 }
 
-/// La distance d'édition (Levenshtein), en caractères.
+/// The edit distance (Levenshtein), in characters.
 fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut ligne: Vec<usize> = (0..=b.len()).collect();
@@ -111,11 +111,11 @@ fn distance(a: &str, b: &str) -> usize {
     ligne[b.len()]
 }
 
-/// Deux noms très proches ? Mêmes mots (accents, casse, ponctuation et
-/// ordre ignorés) ; ou, pour deux noms d'au moins deux mots, un mot abrégé
-/// (« Steph » pour « Stephanie », 4 lettres au moins) ou une faute de frappe
-/// (une lettre par tranche de 8). Un nom trop court (moins de 4 lettres) ou
-/// un numéro ne se compare pas.
+/// Two very close names? Same words (accents, case, punctuation and
+/// order ignored); or, for two names of at least two words, an abbreviated word
+/// (« Steph » for « Stephanie », at least 4 letters) or a typo
+/// (one letter per 8). A name that is too short (under 4 letters) or
+/// a number is not compared.
 pub(crate) fn noms_proches(a: &str, b: &str) -> bool {
     if est_numero(a) || est_numero(b) {
         return false;
@@ -131,8 +131,8 @@ pub(crate) fn noms_proches(a: &str, b: &str) -> bool {
     if ma.len() < 2 || ma.len() != mb.len() {
         return false;
     }
-    // Un mot abrégé : chaque mot de l'un est égal à un mot de l'autre, ou
-    // en est le début (4 lettres au moins), et au moins un est égal.
+    // An abbreviated word: each word of one equals a word of the other, or
+    // is its start (at least 4 letters), and at least one is equal.
     let abrege = |x: &[String], y: &[String]| {
         let mut restants: Vec<&String> = y.iter().collect();
         let mut egaux = 0;
@@ -156,38 +156,38 @@ pub(crate) fn noms_proches(a: &str, b: &str) -> bool {
     tolere >= 1 && distance(&ja, &jb) <= tolere
 }
 
-/// Une conversation candidate : à deux, pas un grand espace.
+/// A candidate conversation: one-on-one, not a large space.
 #[derive(Clone, Debug)]
 pub(crate) struct Candidat {
     pub id: String,
     pub nom: String,
-    /// Son numéro (E.164), s'il est connu.
+    /// Its number (E.164), if known.
     pub numero: Option<String>,
 }
 
-/// Pourquoi une conversation est sur la fiche.
+/// Why a conversation is on the profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Lien {
-    /// La conversation d'où la fiche est ouverte.
+    /// The conversation the profile was opened from.
     Ancre,
-    /// Reliée à la main (marque `personnes`).
+    /// Linked by hand (`personnes` mark).
     Main,
-    /// Le même numéro de téléphone : sûr.
+    /// The same phone number: sure.
     Numero,
 }
 
-/// Pourquoi une conversation est suggérée.
+/// Why a conversation is suggested.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Raison {
-    /// Le nom exact d'un contact du téléphone qui porte le numéro d'une
-    /// conversation de la personne.
+    /// The exact name of a phone contact that carries the number of one of the
+    /// person's conversations.
     Contact,
-    /// Un nom très proche.
+    /// A very close name.
     Nom,
 }
 
-/// La personne autour d'une conversation : ses conversations (l'ancre
-/// d'abord) et les suggestions.
+/// The person around a conversation: their conversations (the anchor
+/// first) and the suggestions.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Groupe {
     pub membres: Vec<(String, Lien)>,
@@ -204,16 +204,16 @@ fn refuse(refus: &[(String, String)], a: &str, b: &str) -> bool {
     refus.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a))
 }
 
-/// Au plus tant de suggestions.
+/// At most this many suggestions.
 const SUGGESTIONS_MAX: usize = 6;
 
-/// La personne de `ancre`, parmi `cands` : les liens à la main d'abord, puis
-/// le même numéro, de proche en proche ; une conversation refusée avec une
-/// des conversations déjà prises n'entre pas. Puis les suggestions : les
-/// autres conversations (hors de toute autre personne faite à la main) au
-/// nom très proche d'une conversation de la personne, ou au nom exact d'un
-/// contact du téléphone (`contacts` : nom, numéro E.164) qui porte un de ses
-/// numéros.
+/// The person of `ancre`, among `cands`: hand-made links first, then
+/// the same number, step by step; a conversation refused with one
+/// of the conversations already taken does not get in. Then the suggestions: the
+/// other conversations (outside any other hand-made person) whose
+/// name is very close to one of the person's conversations, or is the exact name of a
+/// phone contact (`contacts`: name, E.164 number) that carries one of their
+/// numbers.
 pub(crate) fn regrouper(
     ancre: &str,
     cands: &[Candidat],
@@ -245,11 +245,11 @@ pub(crate) fn regrouper(
             g.membres.push((y, lien));
         }
     }
-    // Les suggestions.
+    // The suggestions.
     let pris = |id: &str| g.membres.iter().any(|(m, _)| m == id);
     let numeros: Vec<&String> = g.membres.iter().filter_map(|(m, _)| cand(m)?.numero.as_ref()).collect();
     let noms: Vec<&str> = g.membres.iter().filter_map(|(m, _)| cand(m).map(|c| c.nom.as_str())).collect();
-    // Les noms des contacts du téléphone qui portent un numéro de la personne.
+    // The names of phone contacts that carry one of the person's numbers.
     let noms_contacts: Vec<Vec<String>> =
         contacts.iter().filter(|(_, n)| numeros.contains(&n)).map(|(nom, _)| mots(nom)).filter(|m| !m.is_empty()).collect();
     let mut sugg: Vec<(String, Raison)> = Vec::new();
@@ -273,7 +273,7 @@ pub(crate) fn regrouper(
     g
 }
 
-/// Un id neuf de personne : « p », l'heure en ms, et un peu de hasard.
+/// A new person id: « p », the time in ms, and a bit of randomness.
 pub(crate) fn nouvel_id() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -285,10 +285,10 @@ fn ranger(a: &str, b: &str) -> (String, String) {
     if b < a { (b.to_string(), a.to_string()) } else { (a.to_string(), b.to_string()) }
 }
 
-/// « Lier » (ou « Oui » sur une suggestion) : `x` rejoint la personne de la
-/// fiche (`groupe` : ses conversations, l'ancre d'abord). Retirée de toute
-/// autre personne ; la personne est créée au besoin ; les refus entre `x` et
-/// la fiche sont effacés.
+/// « Lier » (link; or « Oui » on a suggestion): `x` joins the profile's
+/// person (`groupe`: its conversations, the anchor first). Removed from any
+/// other person; the person is created if needed; refusals between `x` and
+/// the profile are cleared.
 pub(crate) fn lier(personnes: &mut Vec<Personne>, refus: &mut Vec<(String, String)>, groupe: &[String], x: &str, id_neuf: String) {
     let Some(ancre) = groupe.first() else { return };
     if groupe.iter().any(|g| g == x) {
@@ -305,9 +305,9 @@ pub(crate) fn lier(personnes: &mut Vec<Personne>, refus: &mut Vec<(String, Strin
     *personnes = pont::nettoyer_personnes(std::mem::take(personnes));
 }
 
-/// « Délier » `x` de la fiche : retirée de sa personne, et un refus entre
-/// elle et chaque autre conversation de la fiche (un même numéro ne la
-/// ramène pas).
+/// « Délier » (unlink) `x` from the profile: removed from its person, and a refusal between
+/// it and each other conversation of the profile (a shared number does not
+/// bring it back).
 pub(crate) fn delier(personnes: &mut Vec<Personne>, refus: &mut Vec<(String, String)>, groupe: &[String], x: &str) {
     for p in personnes.iter_mut() {
         p.convs.retain(|c| c != x);
@@ -316,7 +316,7 @@ pub(crate) fn delier(personnes: &mut Vec<Personne>, refus: &mut Vec<(String, Str
     refuser(refus, groupe, x);
 }
 
-/// « Pas la même personne » : un refus entre `x` et chaque conversation de la fiche.
+/// « Pas la même personne » (not the same person): a refusal between `x` and each conversation of the profile.
 pub(crate) fn refuser(refus: &mut Vec<(String, String)>, groupe: &[String], x: &str) {
     for g in groupe.iter().filter(|g| *g != x) {
         refus.push(ranger(g, x));
@@ -324,16 +324,16 @@ pub(crate) fn refuser(refus: &mut Vec<(String, String)>, groupe: &[String], x: &
     *refus = pont::nettoyer_refus(std::mem::take(refus));
 }
 
-/// La conversation principale de la personne de `id`, si un principal est
-/// choisi (et toujours lié) : son nom et sa photo valent pour toutes.
+/// The main conversation of the person of `id`, if a main one is
+/// chosen (and still linked): its name and photo apply to all.
 pub(crate) fn principal_de<'a>(personnes: &'a [Personne], id: &str) -> Option<&'a str> {
     let p = personnes.iter().find(|p| p.convs.iter().any(|c| c == id))?;
     let x = p.principal.as_str();
     (!x.is_empty() && x != id && p.convs.iter().any(|c| c == x)).then_some(x)
 }
 
-/// « Utiliser ce nom et cette photo » : `x` devient le nom principal de la personne (créée
-/// au besoin avec les conversations de la fiche qui ne sont à personne d'autre).
+/// « Utiliser ce nom et cette photo »: `x` becomes the person's main name (person created
+/// if needed with the profile's conversations that belong to no one else).
 pub(crate) fn choisir_principal(personnes: &mut Vec<Personne>, groupe: &[String], x: &str, id_neuf: String) {
     let Some(ancre) = groupe.first() else { return };
     let i = match personnes.iter().position(|p| p.convs.contains(ancre)).or_else(|| personnes.iter().position(|p| p.convs.iter().any(|c| groupe.contains(c)))) {
@@ -352,12 +352,12 @@ pub(crate) fn choisir_principal(personnes: &mut Vec<Personne>, groupe: &[String]
 }
 
 // ---------------------------------------------------------------------------
-// Le nom et la photo choisis à la main (marque `contacts_perso`)
+// The name and photo chosen by hand (`contacts_perso` mark)
 // ---------------------------------------------------------------------------
 
-/// L'entrée de `contacts_perso` qui vaut pour `id` (PROTOCOLE.md §5.5,
-/// « Règle des contacts perso ») : la sienne, sinon celle de la principale de
-/// sa personne, sinon celle d'une autre de ses conversations. Rend sa clé.
+/// The `contacts_perso` entry that applies to `id` (PROTOCOLE.md §5.5,
+/// « Règle des contacts perso »): its own, otherwise its person's main
+/// one's, otherwise that of another of its conversations. Returns its key.
 pub(crate) fn contact_perso_de<'a>(
     perso: &'a BTreeMap<String, ContactPerso>,
     personnes: &[Personne],
@@ -374,9 +374,9 @@ pub(crate) fn contact_perso_de<'a>(
         .map(|(k, c)| (k.as_str(), c))
 }
 
-/// La clé où enregistrer le nom et la photo de la fiche de `groupe` (l'ancre
-/// d'abord) : celle de l'entrée qui vaut déjà pour l'une de ses conversations,
-/// sinon la principale de sa personne, sinon l'ancre.
+/// The key under which to save the name and photo of the `groupe` profile (the anchor
+/// first): that of the entry already applying to one of its conversations,
+/// otherwise its person's main one, otherwise the anchor.
 pub(crate) fn cle_contact_perso(perso: &BTreeMap<String, ContactPerso>, personnes: &[Personne], groupe: &[String]) -> String {
     let Some(ancre) = groupe.first() else { return String::new() };
     if let Some((k, _)) = groupe.iter().find_map(|id| contact_perso_de(perso, personnes, id)) {
@@ -390,9 +390,9 @@ pub(crate) fn cle_contact_perso(perso: &BTreeMap<String, ContactPerso>, personne
         .unwrap_or_else(|| ancre.clone())
 }
 
-/// Les conversations de la fiche (même numéro compris) reliées à la main dans
-/// une personne, créée au besoin, sans toucher à sa principale : le nom choisi
-/// vaut alors pour toutes. Une conversation déjà à une autre personne y reste.
+/// The profile's conversations (same number included) linked by hand into
+/// a person, created if needed, without touching its main one: the chosen name
+/// then applies to all. A conversation already in another person stays there.
 pub(crate) fn relier_fiche(personnes: &mut Vec<Personne>, groupe: &[String], id_neuf: String) {
     let Some(ancre) = groupe.first() else { return };
     if groupe.len() < 2 {
@@ -406,9 +406,9 @@ pub(crate) fn relier_fiche(personnes: &mut Vec<Personne>, groupe: &[String], id_
     *personnes = pont::nettoyer_personnes(std::mem::take(personnes));
 }
 
-/// Enregistre le nom (vide : celui du service) sous `cle` ; la photo et la
-/// case Google restent celles de l'entrée, sauf `photo` donnée. Une entrée
-/// sans nom ni photo disparaît (comme « Rétablir »).
+/// Saves the name (empty: the service's one) under `cle`; the photo and the
+/// Google checkbox stay those of the entry, unless `photo` is given. An entry
+/// with neither name nor photo disappears (like « Rétablir »).
 pub(crate) fn poser_contact_perso(perso: &mut BTreeMap<String, ContactPerso>, cle: &str, nom: &str, photo: Option<String>, google: bool) {
     let mut e = perso.remove(cle).unwrap_or_default();
     e.nom = nom.trim().to_string();
@@ -420,8 +420,8 @@ pub(crate) fn poser_contact_perso(perso: &mut BTreeMap<String, ContactPerso>, cl
     *perso = pont::nettoyer_contacts_perso(std::mem::take(perso));
 }
 
-/// « Changer la photo » : `src` recadrée en carré au centre, réduite à 512 px
-/// (au plus), en JPEG, dans `dossier` (nommée par son contenu). Rend son chemin.
+/// « Changer la photo »: `src` cropped to a centered square, reduced to 512 px
+/// (at most), as JPEG, in `dossier` (named by its content). Returns its path.
 pub(crate) fn photo_carree(src: &std::path::Path, dossier: &std::path::Path) -> Result<PathBuf, String> {
     let img = image::open(src).map_err(|e| e.to_string())?;
     let (l, h) = (img.width(), img.height());
@@ -446,22 +446,22 @@ pub(crate) fn photo_carree(src: &std::path::Path, dossier: &std::path::Path) -> 
 }
 
 // ---------------------------------------------------------------------------
-// L'interface
+// The interface
 // ---------------------------------------------------------------------------
 
-/// La fiche ouverte : la conversation d'où on l'a ouverte, et le choix
-/// « Lier une autre conversation… » (ouvert, puce de service).
+/// The open profile: the conversation it was opened from, and the
+/// « Lier une autre conversation… » picker (open, service chip).
 #[derive(Clone, Default)]
 pub(crate) struct Fiche {
     pub ancre: String,
     pub lier: bool,
     pub filtre: Option<Service>,
-    /// La fenêtre du crayon (nom et photo), si elle est ouverte.
+    /// The pencil window (name and photo), if it is open.
     pub edition: Option<EditionPerso>,
 }
 
-/// La fenêtre du crayon : la photo choisie (déjà recadrée, pas encore
-/// enregistrée), la case « Aussi dans les Contacts Google » et une erreur.
+/// The pencil window: the chosen photo (already cropped, not yet
+/// saved), the « Aussi dans les Contacts Google » checkbox and an error.
 #[derive(Clone, Default)]
 pub(crate) struct EditionPerso {
     pub photo: Option<PathBuf>,
@@ -469,11 +469,11 @@ pub(crate) struct EditionPerso {
     pub erreur: Option<String>,
 }
 
-/// La taille du grand avatar.
+/// The size of the large avatar.
 const GRAND: f32 = 140.;
 
 impl Jasette {
-    /// La conversation principale de la personne de `conv` (jamais pour un groupe).
+    /// The main conversation of the person of `conv` (never for a group).
     pub(crate) fn principale_de(&self, conv: &Conv) -> Option<&Conv> {
         if conv.group || conv.large {
             return None;
@@ -482,7 +482,7 @@ impl Jasette {
         self.conv(x).filter(|c| !c.group)
     }
 
-    /// L'entrée `contacts_perso` qui vaut pour `conv` (jamais pour un groupe), et sa clé.
+    /// The `contacts_perso` entry that applies to `conv` (never for a group), and its key.
     pub(crate) fn contact_perso(&self, conv: &Conv) -> Option<(&str, &ContactPerso)> {
         if conv.group || conv.large {
             return None;
@@ -490,13 +490,13 @@ impl Jasette {
         contact_perso_de(&self.reglages.contacts_perso, &self.reglages.personnes, &conv.id)
     }
 
-    /// La photo choisie à la main pour `conv` (sa copie locale), s'il y en a une.
+    /// The photo chosen by hand for `conv` (its local copy), if there is one.
     pub(crate) fn photo_perso(&self, conv: &Conv) -> Option<&PathBuf> {
         let (cle, _) = self.contact_perso(conv)?;
         self.photos_perso.get(cle)
     }
 
-    /// Le pont qui passe par le serveur Jasette (mode client), s'il y en a un.
+    /// The bridge going through the Jasette server (client mode), if there is one.
     pub(crate) fn pont_distant(&self) -> Option<&pont::Pont> {
         self.pont
             .as_ref()
@@ -504,8 +504,8 @@ impl Jasette {
             .or_else(|| SERVICES_META.iter().find_map(|s| self.meta(*s).pont.as_ref().filter(|p| !p.local())))
     }
 
-    /// Les copies locales des photos de `contacts_perso` : le fichier lui-même
-    /// (mode local, ou photo choisie ici), sinon la copie reçue du serveur.
+    /// The local copies of `contacts_perso` photos: the file itself
+    /// (local mode, or photo chosen here), otherwise the copy received from the server.
     pub(crate) fn maj_photos_perso(&mut self) {
         let mut r = HashMap::new();
         for (cle, c) in &self.reglages.contacts_perso {
@@ -521,9 +521,9 @@ impl Jasette {
         self.photos_perso = r;
     }
 
-    /// Le nom montré partout pour une conversation : celui choisi à la main
-    /// (crayon de la fiche), sinon celui de la principale de sa personne,
-    /// sinon le sien. La recherche trouve aussi le nom d'origine.
+    /// The name shown everywhere for a conversation: the one chosen by hand
+    /// (the profile's pencil), otherwise that of its person's main one,
+    /// otherwise its own. Search also finds the original name.
     pub(crate) fn nom_affiche(&self, conv: &Conv) -> String {
         if let Some((_, c)) = self.contact_perso(conv).filter(|(_, c)| !c.nom.is_empty()) {
             return c.nom.clone();
@@ -533,15 +533,15 @@ impl Jasette {
         if nom.is_empty() { t("Sans nom").to_string() } else { nom.to_string() }
     }
 
-    /// L'avatar montré partout pour une conversation (voir `photo_conv`).
-    /// Cerclé si le contact a une story (src/stories.rs).
+    /// The avatar shown everywhere for a conversation (see `photo_conv`).
+    /// Circled if the contact has a story (src/stories.rs).
     pub(crate) fn avatar_affiche(&self, conv: &Conv, taille: f32) -> AnyElement {
         let nom = self.nom_affiche(conv);
         self.avatar_story(conv, taille, |t| self.avatar_conv(conv, &nom, t))
     }
 
-    /// Les conversations à deux connues (chargées, archivées ou en cache),
-    /// sans doublon ; les privées seulement dans la vue Privées.
+    /// The known one-on-one conversations (loaded, archived or cached),
+    /// without duplicates; private ones only in the Private view.
     pub(crate) fn candidats_personne(&self) -> Vec<Candidat> {
         let prive = self.vue_privee();
         let mut vus = HashSet::new();
@@ -559,12 +559,12 @@ impl Jasette {
             .collect()
     }
 
-    /// La personne de cette conversation.
+    /// The person of this conversation.
     pub(crate) fn groupe_personne(&self, ancre: &str) -> Groupe {
         regrouper(ancre, &self.candidats_personne(), &self.reglages.personnes, &self.reglages.personnes_refus, &self.contacts_tel)
     }
 
-    /// Ouvre la fiche (conversation à deux seulement).
+    /// Opens the profile (one-on-one conversation only).
     pub(crate) fn ouvrir_fiche(&mut self, id: &str) {
         if self.conv(id).is_some_and(|c| !c.group && !c.large) {
             self.menu_conv = false;
@@ -572,7 +572,7 @@ impl Jasette {
         }
     }
 
-    /// Les marques des personnes ont changé ici : gardées et partagées.
+    /// The person marks changed here: kept and shared.
     fn personnes_changees(&mut self) {
         self.marques_changees();
     }
@@ -608,13 +608,13 @@ impl Jasette {
         self.personnes_changees();
     }
 
-    /// Le numéro de la personne de la fiche (E.164), s'il est connu.
+    /// The number of the profile's person (E.164), if known.
     fn numero_fiche(&self, groupe: &Groupe) -> Option<String> {
         let ids = groupe.ids();
         self.candidats_personne().into_iter().filter(|c| ids.contains(&c.id)).find_map(|c| c.numero)
     }
 
-    /// Le crayon du grand avatar : ouvre la fenêtre, le nom choisi dans le champ.
+    /// The large avatar's pencil: opens the window, the chosen name in the field.
     fn ouvrir_edition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(f) = self.fiche.as_ref() else { return };
         let ids = self.groupe_personne(&f.ancre).ids();
@@ -629,8 +629,8 @@ impl Jasette {
         cx.notify();
     }
 
-    /// « Changer la photo » : le sélecteur de fichiers (comme les pièces
-    /// jointes), puis le recadrage carré de 512 px, hors du fil de l'interface.
+    /// « Changer la photo »: the file picker (like
+    /// attachments), then the 512 px square crop, off the UI thread.
     fn choisir_photo_perso(&mut self, cx: &mut Context<Self>) {
         let choix = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -659,8 +659,8 @@ impl Jasette {
         .detach();
     }
 
-    /// « Enregistrer » : la marque `contacts_perso` (le nom tout de suite ; la
-    /// photo aussi en mode local, sinon une fois téléversée au serveur).
+    /// « Enregistrer » (save): the `contacts_perso` mark (the name right away; the
+    /// photo too in local mode, otherwise once uploaded to the server).
     pub(crate) fn enregistrer_perso(&mut self, cx: &mut Context<Self>) {
         let Some(f) = self.fiche.as_ref() else { return };
         let Some(e) = f.edition.clone() else { return };
@@ -686,23 +686,23 @@ impl Jasette {
             if !distant {
                 photo = Some(local.to_string_lossy().into_owned());
             } else {
-                // En attendant le serveur : déjà montrée ici.
+                // While waiting for the server: already shown here.
                 self.photos_perso.insert(cle.clone(), local);
             }
         }
-        // Une photo en route vers le serveur entrera dans la marque à son arrivée
-        // (photo_perso_televersee) ; une entrée sans nom ni photo n'y est jamais.
+        // A photo on its way to the server will enter the mark when it arrives
+        // (photo_perso_televersee); an entry with neither name nor photo is never in it.
         poser_contact_perso(&mut self.reglages.contacts_perso, &cle, &nom, photo, e.google);
         if let Some(f) = self.fiche.as_mut() {
             f.edition = None;
         }
         self.marques_changees();
-        // La photo en route reste montrée jusqu'au retour du serveur.
+        // The photo on its way stays shown until the server answers.
         self.photos_perso_a_faire = false;
         cx.notify();
     }
 
-    /// La photo d'un contact perso est arrivée au serveur : son chemin va dans la marque.
+    /// A personal contact's photo reached the server: its path goes into the mark.
     pub(crate) fn photo_perso_televersee(&mut self, cle: &str, google: bool, r: Result<String, String>) {
         match r {
             Ok(distant) => {
@@ -717,7 +717,7 @@ impl Jasette {
         }
     }
 
-    /// « Rétablir » : plus de nom ni de photo choisis à la main.
+    /// « Rétablir » (restore): no more name or photo chosen by hand.
     fn retablir_perso(&mut self, cx: &mut Context<Self>) {
         let Some(f) = self.fiche.as_ref() else { return };
         let ids = self.groupe_personne(&f.ancre).ids();
@@ -731,7 +731,7 @@ impl Jasette {
         cx.notify();
     }
 
-    /// Le crayon : un petit badge rond (carré en EGA, Live et Sirène) sur le bas du grand avatar.
+    /// The pencil: a small round badge (square in EGA, Live and Sirène) on the bottom of the large avatar.
     fn crayon_avatar(&self, taille: f32, fond: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
         let carre = th().ega || retro::retro();
         let d = (taille * 0.25).max(26.);
@@ -759,8 +759,8 @@ impl Jasette {
             .child(icone("pencil", d * 0.46, if th().ega { c(EGA_NOIR) } else { blanc(1.) }))
     }
 
-    /// La fenêtre du crayon : l'aperçu, « Changer la photo », le champ Nom, la
-    /// case Google (mode serveur, personne avec un numéro) et les boutons.
+    /// The pencil window: the preview, « Changer la photo », the Name field, the
+    /// Google checkbox (server mode, person with a number) and the buttons.
     fn fenetre_edition(&self, groupe: &Groupe, ancre: &Conv, e: &EditionPerso, cx: &mut Context<Self>) -> AnyElement {
         let ids = groupe.ids();
         let existe = self.perso_fiche(&ids).is_some();
@@ -864,8 +864,8 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Le nom de la personne : celui de la conversation principale, sinon
-    /// celui de la conversation d'où la fiche est ouverte.
+    /// The person's name: that of the main conversation, otherwise
+    /// that of the conversation the profile was opened from.
     pub(crate) fn nom_personne(&self, groupe: &Groupe) -> String {
         let ids = groupe.ids();
         if let Some(n) = self.perso_fiche(&ids).map(|(_, c)| c.nom.clone()).filter(|n| !n.is_empty()) {
@@ -874,12 +874,12 @@ impl Jasette {
         self.nom_service_personne(groupe)
     }
 
-    /// L'entrée `contacts_perso` de la fiche (l'une de ses conversations), et sa clé.
+    /// The profile's `contacts_perso` entry (one of its conversations), and its key.
     pub(crate) fn perso_fiche(&self, ids: &[String]) -> Option<(&str, &ContactPerso)> {
         ids.iter().find_map(|id| contact_perso_de(&self.reglages.contacts_perso, &self.reglages.personnes, id))
     }
 
-    /// Le nom de la personne selon les services (sans le nom choisi à la main).
+    /// The person's name according to the services (without the name chosen by hand).
     fn nom_service_personne(&self, groupe: &Groupe) -> String {
         let ids = groupe.ids();
         let principal = self
@@ -893,20 +893,20 @@ impl Jasette {
         self.conv(&id).map(|c| c.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| t("Sans nom").to_string())
     }
 
-    /// La meilleure photo parmi les conversations de la personne : celle du
-    /// plus gros fichier (la plus grande, d'habitude).
+    /// The best photo among the person's conversations: the one with the
+    /// biggest file (usually the largest).
     fn meilleure_photo(&self, groupe: &Groupe) -> Option<PathBuf> {
         let ids = groupe.ids();
-        // La photo choisie à la main l'emporte.
+        // The photo chosen by hand wins.
         if let Some(p) = self.perso_fiche(&ids).and_then(|(cle, _)| self.photos_perso.get(cle)) {
             return Some(p.clone());
         }
         self.meilleure_photo_service(groupe)
     }
 
-    /// La meilleure photo selon les services (sans celle choisie à la main).
+    /// The best photo according to the services (without the one chosen by hand).
     fn meilleure_photo_service(&self, groupe: &Groupe) -> Option<PathBuf> {
-        // La photo de la principale, si elle en a une, l'emporte.
+        // The main one's photo, if it has one, wins.
         let ids = groupe.ids();
         if let Some(p) = ids.iter().filter_map(|id| self.conv(id)).find_map(|c| self.principale_de(c)).and_then(|p| self.photo_propre(p)) {
             return Some(p.clone());
@@ -919,7 +919,7 @@ impl Jasette {
             .cloned()
     }
 
-    /// La pensée de la personne : sa note (le service, le texte, le temps restant).
+    /// The person's thought: their note (the service, the text, the time left).
     fn pensee(&self, groupe: &Groupe) -> Option<(Service, String, Option<i64>)> {
         if !self.reglages.notes_contacts {
             return None;
@@ -931,7 +931,7 @@ impl Jasette {
         })
     }
 
-    /// Un petit bouton texte de la fiche.
+    /// A small text button of the profile.
     fn bouton_fiche(id: impl Into<gpui::ElementId>, texte: impl Into<SharedString>, plein: bool) -> gpui::Stateful<Div> {
         div()
             .id(id)
@@ -948,8 +948,8 @@ impl Jasette {
             .child(texte.into())
     }
 
-    /// La bulle de pensée au-dessus du grand avatar : le texte en grand, et
-    /// trois petits ronds qui descendent vers la tête.
+    /// The thought bubble above the large avatar: the text in large, and
+    /// three small circles going down toward the head.
     fn bulle_pensee(svc: Service, texte: String, reste: Option<i64>) -> Div {
         let carre = th().ega || retro::retro();
         let fond = if th().ega { c(EGA_NOIR) } else { ton(blanc(1.), th().menu_champ) };
@@ -985,7 +985,7 @@ impl Jasette {
             .child(div().pt(px(1.)).pl(px(54.)).child(rond(6.)))
     }
 
-    /// La fiche de la personne (feuille par-dessus l'app), si elle est ouverte.
+    /// The person profile (sheet over the app), if it is open.
     pub(crate) fn fiche_vue(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.fiche.clone()?;
         let ancre = self.conv(&f.ancre)?.clone();
@@ -1013,12 +1013,12 @@ impl Jasette {
             }))
             .child(icone("x", 16., th().texte_pale));
 
-        // Le haut : la pensée, le grand avatar, le nom et les noms par service.
-        // Pendant « Lier une autre conversation… », l'avatar se fait plus petit.
+        // The top: the thought, the large avatar, the name and the names per service.
+        // During « Lier une autre conversation… », the avatar gets smaller.
         let grand_t = if f.lier { 72. } else { GRAND };
         let crayon = (!f.lier).then(|| self.crayon_avatar(grand_t, fond_feuille, cx));
-        // La story d'un des comptes de la personne (src/stories.rs) : un cercle
-        // autour du grand avatar (le crayon garde son geste) et « Voir la story ».
+        // The story of one of the person's accounts (src/stories.rs): a circle
+        // around the large avatar (the pencil keeps its gesture) and « Voir la story ».
         let story = groupe
             .membres
             .iter()
@@ -1035,7 +1035,7 @@ impl Jasette {
             .child(grand_avatar)
             .children(crayon)
             .when(en_ligne, |d| {
-                // Le point vert, à la taille du grand avatar (carré en EGA, Live et Sirène).
+                // The green dot, at the large avatar's scale (square in EGA, Live and Sirène).
                 let carre = th().ega || retro::retro();
                 d.child(
                     div()
@@ -1062,7 +1062,7 @@ impl Jasette {
                 .text_center()
                 .child(texte_emoji(nom.clone(), th().texte_fort, Some(FontWeight::BOLD))),
         );
-        // En sourdine (src/sourdine.rs) : la cloche barrée et jusqu'à quand.
+        // Muted (src/sourdine.rs): the crossed-out bell and until when.
         if let Some(fin) = sourdine::echeance_de(&self.reglages.sourdine, &groupe.ids(), maintenant_ms()).filter(|_| !f.lier) {
             haut = haut.child(
                 div()
@@ -1117,8 +1117,8 @@ impl Jasette {
             );
         }
 
-        // Les numéros de téléphone (très utile) : « +1 418-555-1234 sur Google
-        // Messages, WhatsApp », un par numéro distinct.
+        // Phone numbers (very useful): « +1 418-555-1234 sur Google
+        // Messages, WhatsApp », one per distinct number.
         let mut numeros: Vec<(String, Vec<Service>)> = Vec::new();
         for (id, _) in &groupe.membres {
             let Some(c) = self.conv(id) else { continue };
@@ -1175,8 +1175,8 @@ impl Jasette {
         Some(
             div()
                 .id("fiche-voile")
-                // Bloque la souris (et la molette) pour ce qui est derrière :
-                // seule la fiche défile.
+                // Blocks the mouse (and the wheel) for what's behind:
+                // only the profile scrolls.
                 .occlude()
                 .absolute()
                 .top_0()
@@ -1198,13 +1198,13 @@ impl Jasette {
         )
     }
 
-    /// Un titre de section de la fiche.
+    /// A section title of the profile.
     fn titre_fiche(texte: &'static str) -> Div {
         div().pt(px(4.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(th().texte_pale).child(texte)
     }
 
-    /// La ligne d'une conversation (sur la fiche ou dans le choix à lier) :
-    /// avatar et badge du service, nom, dernier message et date, non-lu, présence.
+    /// A conversation's row (on the profile or in the link picker):
+    /// avatar and service badge, name, last message and date, unread, presence.
     fn ligne_conv_fiche(&self, conv: &Conv, active: bool, detail: Option<String>, boutons: Option<Div>) -> Div {
         let svc = service_de(&conv.id);
         let nom = if conv.name.is_empty() { t("Sans nom").to_string() } else { conv.name.clone() };
@@ -1227,7 +1227,7 @@ impl Jasette {
                 div()
                     .relative()
                     .flex_none()
-                    // Chaque ligne de la fiche garde le nom et la photo propres à son service.
+                    // Each row of the profile keeps its own service's name and photo.
                     .child(match self.story_de(conv).filter(|(id, _)| *id == conv.id) {
                         Some((_, s)) => stories::anneau_story(s.sorte, 40., |t| avatar(&nom, &conv.color, false, self.photo_propre(conv), t)),
                         None => avatar(&nom, &conv.color, false, self.photo_propre(conv), 40.),
@@ -1297,7 +1297,7 @@ impl Jasette {
             .when(conv.unread, |d| d.child(div().flex_none().size(px(10.)).when(!th().ega, |d| d.rounded(px(5.))).bg(th().accent)))
     }
 
-    /// Les lignes de la fiche : « Même personne sur », les suggestions, « Lier… ».
+    /// The profile's rows: « Même personne sur », the suggestions, « Lier… ».
     fn fiche_lignes(&self, groupe: &Groupe, nom: &str, cx: &mut Context<Self>) -> Div {
         let choisie = self.choisie.clone().unwrap_or_default();
         let mut col = div().flex().flex_col().gap(px(4.)).child(Self::titre_fiche(tr("Même personne sur", "Same person on")));
@@ -1313,8 +1313,8 @@ impl Jasette {
             let (a, b, c) = (id.clone(), id.clone(), id.clone());
             let mut boutons = div().flex_none().flex().flex_row().gap(px(6.));
             let mut des_boutons = false;
-            // Offert sur toute ligne qui n'est pas déjà la principale : même avec un
-            // nom pareil (« Genevieve » / « Geneviève »), la photo peut différer.
+            // Offered on every row that is not already the main one: even with a
+            // similar name (« Genevieve » / « Geneviève »), the photo may differ.
             let est_principale = self.reglages.personnes.iter().any(|p| p.principal == *id && p.convs.iter().any(|c| c == id));
             if !seule && !est_principale {
                 des_boutons = true;
@@ -1342,7 +1342,7 @@ impl Jasette {
                     .rounded(rayon(14.))
                     .cursor_pointer()
                     .hover(|s| s.bg(th().survol))
-                    // « Changer de service » : ouvrir cette conversation.
+                    // « Changer de service » (switch service): open this conversation.
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.fiche = None;
                         this.choisir(a.clone());
@@ -1360,7 +1360,7 @@ impl Jasette {
                     .child(tr("Aucune autre conversation trouvée pour cette personne.", "No other conversation found for this person.")),
             );
         }
-        // Les suggestions : « Est-ce la même personne ? Oui / Non ».
+        // The suggestions: « Est-ce la même personne ? Oui / Non ».
         if !groupe.suggestions.is_empty() {
             col = col.child(div().h(px(8.))).child(Self::titre_fiche(tr("Est-ce la même personne ?", "Is this the same person?")));
             for (i, (id, raison)) in groupe.suggestions.iter().enumerate() {
@@ -1437,8 +1437,8 @@ impl Jasette {
         .child(self.fiche_sourdine(groupe, nom, cx))
     }
 
-    /// « Mettre en sourdine… » / « Réactiver les notifications » : pour
-    /// toutes les conversations de la personne (src/sourdine.rs).
+    /// « Mettre en sourdine… » / « Réactiver les notifications »: for
+    /// all of the person's conversations (src/sourdine.rs).
     fn fiche_sourdine(&self, groupe: &Groupe, nom: &str, cx: &mut Context<Self>) -> impl IntoElement {
         let ids = groupe.ids();
         let (ic, texte) = self.entree_sourdine(&ids);
@@ -1464,8 +1464,8 @@ impl Jasette {
             .child(texte)
     }
 
-    /// « Lier une autre conversation… » : une recherche, des puces par
-    /// service, et les conversations à deux qui ne sont pas déjà sur la fiche.
+    /// « Lier une autre conversation… »: a search, chips per
+    /// service, and one-on-one conversations not already on the profile.
     fn fiche_choix_lier(&self, groupe: &Groupe, cx: &mut Context<Self>) -> Div {
         let filtre = self.fiche.as_ref().and_then(|f| f.filtre);
         let q = plier(self.fiche_recherche.read(cx).value().trim());
@@ -1584,7 +1584,7 @@ impl Jasette {
     }
 }
 
-/// Le texte de la pensée, émojis compris (police des émojis).
+/// The thought's text, emojis included (emoji font).
 fn texto_emoji(texte: String) -> gpui::StyledText {
     texte_emoji(texte, th().texte_fort, None)
 }
@@ -1652,13 +1652,13 @@ mod essais {
         let g = regrouper("123", &base(), &[], &[], &[]);
         assert_eq!(g.ids(), vec!["123".to_string(), "w:14185551234@s.whatsapp.net".into()]);
         assert_eq!(g.membres[1].1, Lien::Numero);
-        // Aucun nom proche de « Mon Amour » ou « Steph 💕 » : pas de suggestion.
+        // No name close to « Mon Amour » or « Steph 💕 »: no suggestion.
         assert!(g.suggestions.is_empty());
-        // Un contact du téléphone « Stephanie Legendre » porte ce numéro : suggestion.
+        // A phone contact « Stephanie Legendre » carries this number: suggestion.
         let contacts = vec![("Stephanie Legendre".to_string(), "+14185551234".to_string())];
         let g = regrouper("123", &base(), &[], &[], &contacts);
         assert_eq!(g.suggestions, vec![("m:99".to_string(), Raison::Contact), ("i:42".to_string(), Raison::Contact)]);
-        // Depuis Messenger : Instagram au nom très proche est suggéré.
+        // From Messenger: Instagram with a very close name is suggested.
         let g = regrouper("m:99", &base(), &[], &[], &[]);
         assert_eq!(g.ids(), vec!["m:99".to_string()]);
         assert_eq!(g.suggestions, vec![("i:42".to_string(), Raison::Nom)]);
@@ -1668,31 +1668,31 @@ mod essais {
     fn lier_delier_refuser() {
         let cands = base();
         let (mut p, mut r) = (Vec::new(), Vec::new());
-        // Lier Messenger à « Mon Amour » à la main.
+        // Link Messenger to « Mon Amour » by hand.
         let g = regrouper("123", &cands, &p, &r, &[]).ids();
         lier(&mut p, &mut r, &g, "m:99", "p1".into());
         assert_eq!(p, vec![Personne { id: "p1".into(), convs: vec!["123".into(), "m:99".into()], principal: String::new() }]);
         let g = regrouper("m:99", &cands, &p, &r, &[]);
-        // Depuis Messenger : Google (à la main), WhatsApp (même numéro que Google).
+        // From Messenger: Google (by hand), WhatsApp (same number as Google).
         assert_eq!(g.ids(), vec!["m:99".to_string(), "123".into(), "w:14185551234@s.whatsapp.net".into()]);
         assert_eq!(g.membres[1].1, Lien::Main);
         assert_eq!(g.membres[2].1, Lien::Numero);
-        // Instagram au nom proche de Messenger : suggéré ; « Pas la même personne ».
+        // Instagram with a name close to Messenger: suggested; « Pas la même personne ».
         assert_eq!(g.suggestions, vec![("i:42".to_string(), Raison::Nom)]);
         refuser(&mut r, &g.ids(), "i:42");
         assert_eq!(r.len(), 3);
         assert!(regrouper("m:99", &cands, &p, &r, &[]).suggestions.is_empty());
-        // Délier WhatsApp : le même numéro ne le ramène plus.
+        // Unlink WhatsApp: the same number no longer brings it back.
         let g = regrouper("123", &cands, &p, &r, &[]).ids();
         delier(&mut p, &mut r, &g, "w:14185551234@s.whatsapp.net");
         assert_eq!(regrouper("123", &cands, &p, &r, &[]).ids(), vec!["123".to_string(), "m:99".into()]);
-        // Le relier à la main efface ses refus.
+        // Relinking it by hand clears its refusals.
         let g = regrouper("123", &cands, &p, &r, &[]).ids();
         lier(&mut p, &mut r, &g, "w:14185551234@s.whatsapp.net", "p2".into());
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].convs.len(), 3);
         assert_eq!(regrouper("w:14185551234@s.whatsapp.net", &cands, &p, &r, &[]).ids().len(), 3);
-        // Délier Messenger, la personne garde Google et WhatsApp.
+        // Unlink Messenger, the person keeps Google and WhatsApp.
         let g = regrouper("123", &cands, &p, &r, &[]).ids();
         delier(&mut p, &mut r, &g, "m:99");
         assert_eq!(p[0].convs, vec!["123".to_string(), "w:14185551234@s.whatsapp.net".into()]);
@@ -1703,20 +1703,20 @@ mod essais {
     fn principal_affiche() {
         let w = "w:14185551234@s.whatsapp.net";
         let mut p = vec![Personne { id: "p1".into(), convs: vec!["105".into(), w.into(), "m:2005".into()], principal: String::new() }];
-        // Sans principal : chacune garde le sien.
+        // No main one: each keeps its own.
         assert_eq!(principal_de(&p, w), None);
         p[0].principal = "105".into();
         assert_eq!(principal_de(&p, w), Some("105"));
         assert_eq!(principal_de(&p, "m:2005"), Some("105"));
         assert_eq!(principal_de(&p, "105"), None);
         assert_eq!(principal_de(&p, "i:3005"), None);
-        // Délier rend à la conversation son nom et sa photo.
+        // Unlinking gives the conversation back its name and photo.
         let mut refus = Vec::new();
         let g: Vec<String> = p[0].convs.clone();
         delier(&mut p, &mut refus, &g, "m:2005");
         assert_eq!(principal_de(&p, "m:2005"), None);
         assert_eq!(principal_de(&p, w), Some("105"));
-        // La principale déliée : plus de principal pour les autres.
+        // The main one unlinked: no more main one for the others.
         delier(&mut p, &mut refus, &g, "105");
         assert_eq!(principal_de(&p, w), None);
     }
@@ -1725,7 +1725,7 @@ mod essais {
     fn nom_principal() {
         let cands = base();
         let mut p = Vec::new();
-        // Pas encore de personne : elle est créée avec la fiche (Google + WhatsApp).
+        // No person yet: it is created with the profile (Google + WhatsApp).
         let g = regrouper("123", &cands, &p, &[], &[]).ids();
         choisir_principal(&mut p, &g, "w:14185551234@s.whatsapp.net", "p1".into());
         assert_eq!(p[0].principal, "w:14185551234@s.whatsapp.net");
@@ -1738,30 +1738,30 @@ mod essais {
         let mut perso: BTreeMap<String, ContactPerso> = BTreeMap::new();
         let mut p = vec![Personne { id: "p1".into(), convs: vec!["123".into(), w.into(), "m:9".into()], principal: w.into() }];
         let g: Vec<String> = vec!["123".into(), w.into()];
-        // Rien encore : la clé est la principale.
+        // Nothing yet: the key is the main one.
         assert!(contact_perso_de(&perso, &p, "123").is_none());
         assert_eq!(cle_contact_perso(&perso, &p, &g), w);
-        // Posée sur la principale : vaut pour toutes les conversations de la personne.
+        // Set on the main one: applies to all of the person's conversations.
         poser_contact_perso(&mut perso, w, "  Maman ", None, false);
         assert_eq!(perso[w].nom, "Maman");
         for id in ["123", w, "m:9"] {
             assert_eq!(contact_perso_de(&perso, &p, id).map(|(k, _)| k), Some(w), "{id}");
         }
-        // Pas pour une conversation d'une autre personne.
+        // Not for a conversation of another person.
         assert!(contact_perso_de(&perso, &p, "i:4").is_none());
-        // Une entrée sur la conversation elle-même l'emporte.
+        // An entry on the conversation itself wins.
         perso.insert("m:9".into(), ContactPerso { nom: "Steph".into(), ..Default::default() });
         assert_eq!(contact_perso_de(&perso, &p, "m:9").map(|(_, c)| c.nom.as_str()), Some("Steph"));
         perso.remove("m:9");
-        // La clé existante est gardée, même ouverte depuis une autre conversation.
+        // The existing key is kept, even when opened from another conversation.
         assert_eq!(cle_contact_perso(&perso, &p, &["m:9".to_string()]), w);
-        // Une photo : le nom reste ; vider le nom garde la photo ; sans rien, l'entrée part.
+        // A photo: the name stays; emptying the name keeps the photo; with nothing, the entry goes.
         poser_contact_perso(&mut perso, w, "Maman", Some("/m/contacts/a.jpg".into()), true);
         poser_contact_perso(&mut perso, w, "", None, true);
         assert_eq!((perso[w].nom.as_str(), perso[w].photo.as_str(), perso[w].google), ("", "/m/contacts/a.jpg", true));
         poser_contact_perso(&mut perso, w, "", Some(String::new()), false);
         assert!(perso.is_empty());
-        // Sans personne ni principale : l'ancre.
+        // No person nor main one: the anchor.
         p.clear();
         assert_eq!(cle_contact_perso(&perso, &p, &g), "123");
     }
@@ -1770,17 +1770,17 @@ mod essais {
     fn relier_la_fiche() {
         let cands = base();
         let mut p = Vec::new();
-        // Même numéro (Google + WhatsApp) : reliées à la main, sans principale.
+        // Same number (Google + WhatsApp): linked by hand, without a main one.
         let g = regrouper("123", &cands, &p, &[], &[]).ids();
         relier_fiche(&mut p, &g, "p1".into());
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].convs, g);
         assert_eq!(p[0].principal, "");
-        // Seule : rien à relier.
+        // Alone: nothing to link.
         let mut q = Vec::new();
         relier_fiche(&mut q, &["m:9".to_string()], "p2".into());
         assert!(q.is_empty());
-        // Une personne existante gagne les conversations libres de la fiche.
+        // An existing person gains the profile's free conversations.
         let mut r = vec![Personne { id: "p3".into(), convs: vec!["123".into(), "m:7".into()], principal: "m:7".into() }];
         relier_fiche(&mut r, &g, "p4".into());
         assert_eq!(r.len(), 1);
@@ -1799,10 +1799,10 @@ mod essais {
         let p = photo_carree(&src, &dir.join("contacts")).expect("photo");
         let img = image::open(&p).unwrap();
         assert_eq!((img.width(), img.height()), (512, 512));
-        // Le centre : les bandes rouges des côtés sont coupées.
+        // The center: the red bands on the sides are cut off.
         let px = img.to_rgb8();
         assert!(px.get_pixel(2, 256)[2] > 200 && px.get_pixel(509, 256)[2] > 200);
-        // Petite : gardée à sa taille, carrée.
+        // Small: kept at its size, square.
         let petite = dir.join("petite.png");
         image::RgbImage::new(100, 300).save(&petite).unwrap();
         let q = image::open(photo_carree(&petite, &dir.join("contacts")).unwrap()).unwrap();

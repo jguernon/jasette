@@ -1,26 +1,26 @@
-//! La mise à jour dans l'app, pour le bureau Linux (comme MiseAJour.kt d'Android).
+//! In-app updates, for the Linux desktop (like Android's MiseAJour.kt).
 //!
-//! 1. `chercher` lit `version-linux.json` sur le site (HTTPS, seulement
-//!    https://jonathanguernon.net, sans redirection) au démarrage (au plus une
-//!    fois toutes les 6 heures) ou par Réglages > À propos.
-//! 2. Selon `Installation` (le chemin de l'exécutable et `dpkg -S`) :
-//!    - paquet .deb (/usr/…) : `telecharger` le .deb dans `<données>/maj/`
-//!      (0600), SHA-256 vérifié, puis `installer_deb` : `pkexec apt-get install`
-//!      (ou `pkexec dpkg -i`) ; c'est la fenêtre du système qui demande le mot
-//!      de passe, jamais Jasette ;
-//!    - archive .tar.gz (dossier de l'utilisateur, comme ~/.local/lib/jasette) :
-//!      `telecharger` l'archive, SHA-256 vérifié, `extraire_tgz` dans un dossier
-//!      temporaire à côté (sans chemin absolu, sans `..`, sans lien), puis
-//!      `remplacer` : chaque exécutable remplacé par renommage atomique,
-//!      l'ancien gardé en `<nom>.ancien` ;
-//!    - version de développement (dossier target de cargo) : rien d'automatique.
+//! 1. `chercher` reads `version-linux.json` from the site (HTTPS, only
+//!    https://jonathanguernon.net, no redirects) at startup (at most once
+//!    every 6 hours) or via Settings > About.
+//! 2. Depending on `Installation` (the executable's path and `dpkg -S`):
+//!    - .deb package (/usr/…): `telecharger` the .deb into `<data>/maj/`
+//!      (0600), SHA-256 checked, then `installer_deb`: `pkexec apt-get install`
+//!      (or `pkexec dpkg -i`); the system's window asks for the
+//!      password, never Jasette;
+//!    - .tar.gz archive (user's folder, like ~/.local/lib/jasette):
+//!      `telecharger` the archive, SHA-256 checked, `extraire_tgz` into a temporary
+//!      folder next to it (no absolute path, no `..`, no link), then
+//!      `remplacer`: each executable replaced by atomic rename,
+//!      the old one kept as `<nom>.ancien`;
+//!    - development build (cargo target folder): nothing automatic.
 //!
-//! Rien de téléchargé n'est exécuté ni installé avant la vérification du SHA-256.
+//! Nothing downloaded is run or installed before the SHA-256 is checked.
 //!
-//! Pour les essais (version debug seulement, ignoré en release) :
-//! `JASETTE_MAJ_URL` remplace l'adresse de version-linux.json et permet aussi
-//! un serveur local en HTTP sur 127.0.0.1 ; `JASETTE_MAJ_INSTALL=deb` force le
-//! cas .deb et `JASETTE_MAJ_PKEXEC` remplace pkexec (un faux, pour les essais).
+//! For tests (debug build only, ignored in release):
+//! `JASETTE_MAJ_URL` replaces the version-linux.json address and also allows
+//! a local HTTP server on 127.0.0.1; `JASETTE_MAJ_INSTALL=deb` forces the
+//! .deb case and `JASETTE_MAJ_PKEXEC` replaces pkexec (a fake, for tests).
 
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -33,20 +33,20 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Le seul hôte d'où Jasette accepte une mise à jour (en HTTPS).
+/// The only host from which Jasette accepts an update (over HTTPS).
 pub const HOTE: &str = "jonathanguernon.net";
 #[cfg(not(target_os = "macos"))]
 pub const ADRESSE_VERSION: &str = "https://jonathanguernon.net/jasette/telecharger/version-linux.json";
-/// macOS : version-macos.json (paquets/empaqueter-macos.sh), avec le .dmg sous « dmg ».
+/// macOS: version-macos.json (paquets/empaqueter-macos.sh), with the .dmg under « dmg ».
 #[cfg(target_os = "macos")]
 pub const ADRESSE_VERSION: &str = "https://jonathanguernon.net/jasette/telecharger/version-macos.json";
-/// La page de téléchargement, pour une installation que Jasette ne sait pas mettre à jour.
+/// The download page, for an install Jasette can't update.
 pub const PAGE: &str = "https://jonathanguernon.net/jasette/";
 pub const INTERVALLE_MS: i64 = 6 * 3600 * 1000;
 const TAILLE_MAX: u64 = 400 << 20;
 const EXTRAIT_MAX: u64 = 1 << 30;
 
-/// Le numéro de cette version (10 000 + le nombre de commits, voir build.rs).
+/// This version's number (10,000 + the commit count, see build.rs).
 pub fn code_installe() -> u64 {
     env!("JASETTE_CODE").parse().unwrap_or(0)
 }
@@ -56,12 +56,12 @@ pub fn nom_installe() -> &'static str {
     env!("JASETTE_NOM")
 }
 
-/// Les réglages d'essai, lus seulement dans une version debug.
+/// The test settings, read only in a debug build.
 fn essai(var: &str) -> Option<String> {
     if cfg!(debug_assertions) { std::env::var(var).ok().filter(|v| !v.is_empty()) } else { None }
 }
 
-/// Un serveur local (http://127.0.0.1) est-il permis ? Seulement en debug, avec JASETTE_MAJ_URL.
+/// Is a local server (http://127.0.0.1) allowed? Only in debug, with JASETTE_MAJ_URL.
 pub fn local_permis() -> bool {
     essai("JASETTE_MAJ_URL").is_some()
 }
@@ -74,7 +74,7 @@ pub fn adresse_version() -> String {
 // version-linux.json
 // ---------------------------------------------------------------------------
 
-/// Un paquet publié : son adresse, son SHA-256 et sa taille (octets).
+/// A published package: its address, its SHA-256 and its size (bytes).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Paquet {
     pub url: String,
@@ -82,7 +82,7 @@ pub struct Paquet {
     pub taille: u64,
 }
 
-/// La version publiée (`version-linux.json`, écrit par paquets/empaqueter.sh) :
+/// The published version (`version-linux.json`, written by paquets/empaqueter.sh):
 ///
 /// ```json
 /// {"versionCode": 10123, "versionName": "1.0.0 (123)",
@@ -103,7 +103,7 @@ pub struct VersionDispo {
 }
 
 impl VersionDispo {
-    /// Les notes dans la langue voulue (l'autre si celle-là manque).
+    /// The notes in the wanted language (the other one if it's missing).
     pub fn notes(&self, anglais: bool) -> &str {
         let (a, b) = if anglais { (&self.notes_en, &self.notes_fr) } else { (&self.notes_fr, &self.notes_en) };
         if a.trim().is_empty() { b } else { a }
@@ -114,9 +114,9 @@ fn hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// HTTPS seulement, et seulement sur jonathanguernon.net (pas de sous-domaine,
-/// de port ni d'identifiants). `local` : accepte aussi http://127.0.0.1:<port>/
-/// (les essais d'une version debug).
+/// HTTPS only, and only on jonathanguernon.net (no subdomain,
+/// port or credentials). `local`: also accepts http://127.0.0.1:<port>/
+/// (a debug build's tests).
 pub fn adresse_sure(url: &str, local: bool) -> bool {
     if url.len() > 2048 || url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
         return false;
@@ -140,16 +140,16 @@ fn lire_paquet(v: Option<&Value>, local: bool) -> Option<Paquet> {
     (adresse_sure(&url, local) && hex64(&sha256) && taille <= TAILLE_MAX).then_some(Paquet { url, sha256, taille })
 }
 
-/// Lit `version-linux.json` ; None s'il est illisible ou douteux (pas de
-/// versionCode positif, aucun paquet valable : adresse hors du site, SHA-256
-/// qui n'a pas 64 chiffres hexadécimaux, taille démesurée).
+/// Reads `version-linux.json`; None if it's unreadable or dubious (no
+/// positive versionCode, no valid package: address off the site, SHA-256
+/// without 64 hex digits, oversized size).
 pub fn lire(json: &str, local: bool) -> Option<VersionDispo> {
     let v: Value = serde_json::from_str(json).ok()?;
     let code = v.get("versionCode")?.as_u64().filter(|c| *c > 0)?;
     let deb = lire_paquet(v.get("deb"), local);
     let targz = lire_paquet(v.get("targz"), local);
-    // macOS : le seul paquet est le .dmg (gardé dans `targz`, jamais installé
-    // par l'app : `detecter` rend Autre, la carte envoie vers le site).
+    // macOS: the only package is the .dmg (kept in `targz`, never installed
+    // by the app: `detecter` returns Autre, the card points to the site).
     #[cfg(target_os = "macos")]
     let (deb, targz): (Option<Paquet>, _) = {
         let _ = (deb, targz);
@@ -170,24 +170,24 @@ pub fn lire(json: &str, local: bool) -> Option<VersionDispo> {
     })
 }
 
-/// La version publiée est-elle plus récente que celle installée ? (le versionCode seul compte)
+/// Is the published version newer than the installed one? (only versionCode counts)
 pub fn plus_recente(publiee: Option<&VersionDispo>, installee: u64) -> bool {
     publiee.is_some_and(|p| p.code > installee)
 }
 
 // ---------------------------------------------------------------------------
-// Ce qui est gardé entre deux lancements : <données>/maj/etat.json
+// What is kept between two launches: <data>/maj/etat.json
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Memoire {
-    /// La dernière vérification réussie (ms).
+    /// The last successful check (ms).
     #[serde(default)]
     pub derniere_verif: i64,
-    /// Le versionCode remis à plus tard : sa carte reste cachée.
+    /// The versionCode postponed: its card stays hidden.
     #[serde(default)]
     pub ignoree: u64,
-    /// Le dernier version-linux.json lu.
+    /// The last version-linux.json read.
     #[serde(default)]
     pub json: String,
 }
@@ -214,7 +214,7 @@ impl Memoire {
     }
 }
 
-/// Vide `<données>/maj/` de ses téléchargements (etat.json reste).
+/// Empties `<data>/maj/` of its downloads (etat.json stays).
 pub fn nettoyer(dossier: &Path) {
     if let Ok(l) = std::fs::read_dir(dossier) {
         for e in l.flatten() {
@@ -227,23 +227,23 @@ pub fn nettoyer(dossier: &Path) {
 }
 
 // ---------------------------------------------------------------------------
-// Comment Jasette est installé
+// How Jasette is installed
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Installation {
-    /// Le paquet .deb (dpkg connaît l'exécutable).
+    /// The .deb package (dpkg knows the executable).
     Deb,
-    /// L'archive .tar.gz, dans un dossier de l'utilisateur (ses binaires à côté).
+    /// The .tar.gz archive, in a user folder (its binaries next to it).
     Archive(PathBuf),
-    /// Compilé par cargo (un dossier target) : mise à jour par git et cargo.
+    /// Built by cargo (a target folder): updated via git and cargo.
     Dev,
-    /// Ailleurs (dossier non modifiable, /usr hors paquet) : le site seulement.
+    /// Elsewhere (read-only folder, /usr outside a package): the site only.
     Autre,
 }
 
-/// Le chemin de l'exécutable, lu une seule fois (au démarrage) : après un
-/// remplacement, /proc/self/exe se termine par « (deleted) ».
+/// The executable's path, read only once (at startup): after a
+/// replacement, /proc/self/exe ends with « (deleted) ».
 pub fn chemin_exe() -> Option<PathBuf> {
     static EXE: OnceLock<Option<PathBuf>> = OnceLock::new();
     EXE.get_or_init(|| {
@@ -274,15 +274,15 @@ fn inscriptible(dossier: &Path) -> bool {
     ok
 }
 
-/// Un exécutable compilé par cargo : sous un dossier « target… », ou à côté
-/// des dossiers de cargo (.fingerprint, deps).
+/// An executable built by cargo: under a « target… » folder, or next to
+/// cargo's folders (.fingerprint, deps).
 fn dans_cargo(exe: &Path) -> bool {
     let dir = exe.parent().unwrap_or(Path::new("/"));
     exe.components().any(|c| matches!(c, Component::Normal(n) if n.to_string_lossy().starts_with("target")))
         || (dir.join(".fingerprint").is_dir() && dir.join("deps").is_dir())
 }
 
-/// Le cas d'installation d'un exécutable (`dpkg` : dpkg -S le connaît-il ?).
+/// The install case of an executable (`dpkg`: does dpkg -S know it?).
 pub fn detecter_chemin(exe: &Path, dpkg: impl Fn(&Path) -> bool) -> Installation {
     if dans_cargo(exe) {
         return Installation::Dev;
@@ -297,8 +297,8 @@ pub fn detecter_chemin(exe: &Path, dpkg: impl Fn(&Path) -> bool) -> Installation
 }
 
 pub fn detecter() -> Installation {
-    // macOS : Jasette.app se remplace en glissant le nouveau .dmg dans
-    // Applications ; l'app ne se modifie pas elle-même (signature du paquet).
+    // macOS: Jasette.app is replaced by dragging the new .dmg into
+    // Applications; the app doesn't modify itself (package signature).
     #[cfg(target_os = "macos")]
     return match chemin_exe() {
         Some(exe) if dans_cargo(&exe) => Installation::Dev,
@@ -314,7 +314,7 @@ pub fn detecter() -> Installation {
 }
 
 // ---------------------------------------------------------------------------
-// Le réseau
+// The network
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
@@ -333,14 +333,14 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(8))
         .timeout_read(Duration::from_secs(30))
-        // Aucune redirection : rien ne quitte https://jonathanguernon.net.
+        // No redirects: nothing leaves https://jonathanguernon.net.
         .redirects(0)
         .user_agent(&format!("Jasette-Linux/{}", nom_installe()))
         .try_proxy_from_env(false)
         .build()
 }
 
-/// Lit version-linux.json : la version et son texte (gardé dans etat.json).
+/// Reads version-linux.json: the version and its text (kept in etat.json).
 pub fn chercher() -> Result<(VersionDispo, String), String> {
     let local = local_permis();
     let adresse = adresse_version();
@@ -381,9 +381,9 @@ pub fn sha256_fichier(p: &Path) -> Result<String, String> {
     Ok(hex(ctx.finish().as_ref()))
 }
 
-/// Télécharge `p` dans `dest` (fichier 0600, dossier 0700) en calculant son
-/// SHA-256 ; `recu` suit les octets reçus. Le fichier n'existe sous son nom
-/// qu'une fois le SHA-256 (et la taille) vérifiés ; sinon il est effacé.
+/// Downloads `p` into `dest` (file 0600, folder 0700) computing its
+/// SHA-256; `recu` tracks the bytes received. The file exists under its name
+/// only once the SHA-256 (and size) are checked; otherwise it is deleted.
 pub fn telecharger(p: &Paquet, dest: &Path, recu: &AtomicU64) -> Result<(), String> {
     if !adresse_sure(&p.url, local_permis()) {
         return Err("adresse refusée".into());
@@ -439,12 +439,12 @@ pub fn telecharger(p: &Paquet, dest: &Path, recu: &AtomicU64) -> Result<(), Stri
 }
 
 // ---------------------------------------------------------------------------
-// L'archive .tar.gz
+// The .tar.gz archive
 // ---------------------------------------------------------------------------
 
-/// Un chemin d'archive sûr : relatif, sans `..`, sans racine. Le premier
-/// élément (le dossier « jasette-1.0.0-linux-x86_64 ») est retiré ; None pour
-/// ce dossier lui-même ou un chemin refusé (voir `extraire_tgz`).
+/// A safe archive path: relative, no `..`, no root. The first
+/// component (the « jasette-1.0.0-linux-x86_64 » folder) is stripped; None for
+/// that folder itself or a refused path (see `extraire_tgz`).
 fn chemin_sur(nom: &str) -> Result<Option<PathBuf>, String> {
     if nom.is_empty() || nom.starts_with('/') || nom.contains('\\') || nom.contains('\0') {
         return Err(format!("chemin refusé dans l'archive : {nom}"));
@@ -481,10 +481,10 @@ fn texte_nul(champ: &[u8]) -> String {
     String::from_utf8_lossy(&champ[..fin]).into_owned()
 }
 
-/// Extrait l'archive dans `dest` (recréé vide, 0700), sans le dossier de tête.
-/// Seulement des fichiers et des dossiers : liens, périphériques, en-têtes
-/// étendus, chemins absolus ou avec `..` font échouer toute l'extraction.
-/// Rend les fichiers extraits (chemins relatifs à `dest`).
+/// Extracts the archive into `dest` (recreated empty, 0700), without the top folder.
+/// Only files and folders: links, devices, extended
+/// headers, absolute paths or ones with `..` make the whole extraction fail.
+/// Returns the extracted files (paths relative to `dest`).
 pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     if dest.exists() {
         std::fs::remove_dir_all(dest).map_err(|e| e.to_string())?;
@@ -497,7 +497,7 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
     let mut entete = [0u8; 512];
     loop {
         if let Err(e) = gz.read_exact(&mut entete) {
-            // Une archive sans les blocs nuls de fin s'arrête ici.
+            // An archive without the trailing null blocks stops here.
             if e.kind() == std::io::ErrorKind::UnexpectedEof && !fichiers.is_empty() {
                 break;
             }
@@ -506,7 +506,7 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
         if entete.iter().all(|&b| b == 0) {
             break;
         }
-        // La somme de contrôle de l'en-tête (le champ compté comme des espaces).
+        // The header checksum (the field counted as spaces).
         let attendu = octal(&entete[148..156])?;
         let somme: u64 = entete.iter().enumerate().map(|(i, &b)| if (148..156).contains(&i) { 32 } else { b as u64 }).sum();
         if somme != attendu {
@@ -539,7 +539,7 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
                 if let Some(p) = cible.parent() {
                     creer_dossier(p).map_err(|e| e.to_string())?;
                 }
-                // Les droits de l'archive, sans setuid ni écriture pour les autres.
+                // The archive's permissions, without setuid or write for others.
                 let droits = (mode & 0o755) | 0o600;
                 let mut sortie = std::fs::OpenOptions::new()
                     .write(true)
@@ -556,7 +556,7 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
             }
             t => return Err(format!("entrée refusée dans l'archive ({}) : {nom}", t as char)),
         }
-        // Le contenu est complété à 512 octets.
+        // The content is padded to 512 bytes.
         let reste = (512 - taille % 512) % 512;
         if type_ != b'0' && type_ != 0 && taille > 0 {
             return Err("archive douteuse (dossier avec contenu)".into());
@@ -566,9 +566,9 @@ pub fn extraire_tgz(archive: &Path, dest: &Path) -> Result<Vec<PathBuf>, String>
     Ok(fichiers)
 }
 
-/// Les fichiers à remplacer : les exécutables du premier niveau de `source`
-/// (jasette, jasette-serveur, les ponts, les scripts de connexion) qui
-/// existent déjà dans `install` ou dont le nom commence par « jasette ».
+/// The files to replace: the top-level executables of `source`
+/// (jasette, jasette-serveur, the bridges, the login scripts) that
+/// already exist in `install` or whose name starts with « jasette ».
 fn a_remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
     let mut noms = Vec::new();
     for e in std::fs::read_dir(source).map_err(|e| e.to_string())?.flatten() {
@@ -585,13 +585,13 @@ fn a_remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
     Ok(noms)
 }
 
-/// Remplace les exécutables de `install` par ceux de `source` (même système de
-/// fichiers) : l'ancien est d'abord lié en `<nom>.ancien`, puis le nouveau
-/// prend sa place par un renommage (atomique). Au moindre échec, tout revient
-/// comme avant. Rend les noms remplacés.
+/// Replaces the executables of `install` with those of `source` (same
+/// filesystem): the old one is first linked as `<nom>.ancien`, then the new one
+/// takes its place by a (atomic) rename. On the slightest failure, everything goes
+/// back as before. Returns the replaced names.
 pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
     let noms = a_remplacer(source, install)?;
-    // 1. Les copies .ancien.
+    // 1. The .ancien copies.
     for n in &noms {
         let actuel = install.join(n);
         if actuel.is_file() {
@@ -602,7 +602,7 @@ pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
             }
         }
     }
-    // 2. Les renommages ; en cas d'échec, retour en arrière.
+    // 2. The renames; on failure, roll back.
     let mut faits: Vec<(String, bool)> = Vec::new();
     for n in &noms {
         let cible = install.join(n);
@@ -622,8 +622,8 @@ pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
     Ok(noms)
 }
 
-/// Le dossier temporaire d'extraction : à côté du dossier d'installation (même
-/// système de fichiers, pour des renommages atomiques), sinon dedans.
+/// The temporary extraction folder: next to the install folder (same
+/// filesystem, for atomic renames), otherwise inside it.
 pub fn dossier_extraction(install: &Path, code: u64) -> PathBuf {
     match install.parent() {
         Some(p) if inscriptible(p) => p.join(format!(".jasette-maj-{code}")),
@@ -632,11 +632,11 @@ pub fn dossier_extraction(install: &Path, code: u64) -> PathBuf {
 }
 
 // ---------------------------------------------------------------------------
-// Le paquet .deb
+// The .deb package
 // ---------------------------------------------------------------------------
 
-/// La commande d'installation, devant `pkexec` : apt-get (qui règle les
-/// dépendances), sinon dpkg -i.
+/// The install command, after `pkexec`: apt-get (which resolves the
+/// dependencies), otherwise dpkg -i.
 pub fn commande_deb(fichier: &Path) -> Vec<String> {
     let f = fichier.display().to_string();
     if Path::new("/usr/bin/apt-get").is_file() {
@@ -646,9 +646,9 @@ pub fn commande_deb(fichier: &Path) -> Vec<String> {
     }
 }
 
-/// Installe le .deb vérifié par `pkexec` : la fenêtre d'authentification du
-/// système demande le mot de passe (jamais Jasette). Le SHA-256 est revérifié
-/// juste avant, et le paquet doit s'appeler « jasette ».
+/// Installs the checked .deb via `pkexec`: the system's authentication window
+/// asks for the password (never Jasette). The SHA-256 is re-checked
+/// just before, and the package must be named « jasette ».
 pub fn installer_deb(fichier: &Path, sha256: &str) -> Result<(), String> {
     if sha256_fichier(fichier)? != sha256 {
         return Err("SHA-256 différent : fichier refusé".into());
@@ -679,11 +679,11 @@ pub fn installer_deb(fichier: &Path, sha256: &str) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// Après l'installation
+// After installation
 // ---------------------------------------------------------------------------
 
-/// Relance Jasette (le nouvel exécutable, au même chemin) dès que ce
-/// processus-ci est terminé ; à l'appelant de quitter ensuite.
+/// Restarts Jasette (the new executable, at the same path) as soon as this
+/// process has exited; it's up to the caller to quit afterwards.
 pub fn relancer() -> Result<(), String> {
     use std::os::unix::process::CommandExt;
     let exe = chemin_exe().ok_or("exécutable introuvable")?;
@@ -703,7 +703,7 @@ pub fn relancer() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Le serveur Jasette tourne-t-il comme service systemd de l'utilisateur ?
+/// Is the Jasette server running as a user systemd service?
 pub fn serveur_systemd_actif() -> bool {
     Command::new("systemctl")
         .args(["--user", "is-active", "--quiet", "jasette-serveur"])
@@ -714,7 +714,7 @@ pub fn serveur_systemd_actif() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// Un processus jasette-serveur tourne-t-il (service ou lancé à la main) ?
+/// Is a jasette-serveur process running (service or started by hand)?
 pub fn serveur_tourne() -> bool {
     Command::new("pgrep")
         .args(["-x", "jasette-serveur"])
@@ -750,7 +750,7 @@ mod essais {
         )
     }
 
-    /// Un dossier d'essai dans .cache du projet (jamais /tmp).
+    /// A test folder in the project's .cache (never /tmp).
     fn dossier(nom: &str) -> PathBuf {
         let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".cache/essais-maj").join(nom);
         let _ = std::fs::remove_dir_all(&d);
@@ -778,13 +778,13 @@ mod essais {
         let deb = v.deb.unwrap();
         assert_eq!(deb.taille, 1234);
         assert_eq!(deb.sha256, SHA);
-        // Le SHA-256 en majuscules est ramené en minuscules.
+        // An uppercase SHA-256 is lowercased.
         assert_eq!(v.targz.unwrap().sha256, SHA);
         assert!(lire("pas du json", false).is_none());
         assert!(lire(r#"{"versionCode": 0, "deb": {}}"#, false).is_none());
-        // Un SHA-256 trop court : le paquet est refusé, et sans paquet, la version aussi.
+        // A too-short SHA-256: the package is refused, and with no package, the version too.
         assert!(lire(r#"{"versionCode": 5, "deb": {"url": "https://jonathanguernon.net/a.deb", "sha256": "abc"}}"#, false).is_none());
-        // Le version.json d'Android (url, pas de deb ni targz) n'est pas une version Linux.
+        // Android's version.json (url, no deb or targz) is not a Linux version.
         assert!(lire(&format!(r#"{{"versionCode": 5, "url": "https://jonathanguernon.net/a.apk", "sha256": "{SHA}"}}"#), false).is_none());
     }
 
@@ -809,12 +809,12 @@ mod essais {
         }
         assert!(adresse_sure("https://jonathanguernon.net/jasette/telecharger/a.deb?v=3", false));
         assert!(adresse_sure("HTTPS://JonathanGuernon.net/jasette/a.deb", false));
-        // Les essais (debug) : 127.0.0.1 en HTTP, rien d'autre.
+        // Tests (debug): 127.0.0.1 over HTTP, nothing else.
         assert!(adresse_sure("http://127.0.0.1:8000/version-linux.json", true));
         assert!(!adresse_sure("http://127.0.0.1.evil.com:8000/x", true));
         assert!(!adresse_sure("http://127.0.0.1:80@evil.com/x", true));
         assert!(!adresse_sure("http://localhost:8000/x", true));
-        // Un version-linux.json qui pointe ailleurs : le paquet est refusé.
+        // A version-linux.json pointing elsewhere: the package is refused.
         let v = lire(&json("https://evil.com/jasette_1.0.0_amd64.deb"), false).unwrap();
         assert!(v.deb.is_none() && v.targz.is_some());
         assert!(lire(&json("http://127.0.0.1:8000/a.deb"), false).unwrap().deb.is_none());
@@ -832,7 +832,7 @@ mod essais {
         assert_eq!(detecter_chemin(&d.join("jasette"), non), Installation::Archive(d.clone()));
     }
 
-    /// Un en-tête tar (ustar) à la main, pour fabriquer des archives piégées.
+    /// A hand-made tar (ustar) header, to build booby-trapped archives.
     fn entete(nom: &str, taille: usize, type_: u8, mode: u32) -> [u8; 512] {
         let mut h = [0u8; 512];
         h[..nom.len()].copy_from_slice(nom.as_bytes());
@@ -878,7 +878,7 @@ mod essais {
         let f = extraire_tgz(&bonne, &sortie).unwrap();
         assert_eq!(f.len(), 4);
         assert_eq!(std::fs::read(sortie.join("jasette")).unwrap(), b"#!nouveau");
-        // Ni setuid ni écriture pour les autres.
+        // Neither setuid nor write for others.
         assert_eq!(std::fs::metadata(sortie.join("jasette")).unwrap().permissions().mode() & 0o7777, 0o755);
         assert_eq!(std::fs::metadata(sortie.join("LICENSE")).unwrap().permissions().mode() & 0o7777, 0o644);
         assert!(sortie.join("icons/16x16/apps/jasette.png").is_file());

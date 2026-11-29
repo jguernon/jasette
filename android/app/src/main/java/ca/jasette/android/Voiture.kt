@@ -32,23 +32,23 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 
 /*
- * L'écran Jasette dans Android Auto (Car App Library, catégorie MESSAGING,
- * Car API 7 pour ConversationItem). La voiture fournit elle-même, pour chaque
- * ConversationItem, la lecture à voix haute, « Répondre » par la voix et le
- * marquage comme lu ; aucune saisie au clavier. Les envois prennent le chemin
- * normal (Depot.envoyer), comme les réponses des notifications (NotifAuto.kt).
+ * The Jasette screen in Android Auto (Car App Library, MESSAGING category,
+ * Car API 7 for ConversationItem). The car itself provides, for each
+ * ConversationItem, reading aloud, voice "Reply" and
+ * marking as read; no keyboard input. Sends take the normal
+ * path (Depot.envoyer), like the notification replies (NotifAuto.kt).
  *
- * Un écran = un modèle : ConversationItem ne va que dans une liste
- * (ListTemplate), et une grille (GridTemplate) ne contient que des GridItem.
- * L'accueil est donc une liste (le dernier message reçu, puis les récentes),
- * et la grille des visages du Head est un écran à part, à un toucher
- * (bouton « Head » en haut).
+ * One screen = one template: ConversationItem only goes in a list
+ * (ListTemplate), and a grid (GridTemplate) only contains GridItems.
+ * The home screen is therefore a list (the last received message, then the recent ones),
+ * and the Head faces grid is a separate screen, one tap away
+ * (« Head » button at the top).
  */
 
-/** Le service que lance Android Auto. */
+/** The service that Android Auto launches. */
 class JasetteVoitureService : CarAppService() {
     override fun createHostValidator(): HostValidator =
-        // Version de développement : tout hôte (le Desktop Head Unit) ; sinon les hôtes de Google.
+        // Development build: any host (the Desktop Head Unit); otherwise Google's hosts.
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
         else HostValidator.Builder(applicationContext)
             .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
@@ -59,7 +59,7 @@ class JasetteVoitureService : CarAppService() {
 
 class SessionVoiture : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
-        // Les ponts doivent tourner : le service au premier plan démarre le dépôt.
+        // The bridges must be running: the foreground service starts the store.
         if (!Depot.demarre) try {
             PontService.lancer(carContext)
         } catch (_: Exception) {
@@ -68,9 +68,9 @@ class SessionVoiture : Session() {
     }
 }
 
-/** Ce que les écrans de la voiture montrent d'une conversation. */
+/** What the car screens show of a conversation. */
 object ConvVoiture {
-    /** Au plus 5 messages par conversation (recommandation de Google). */
+    /** At most 5 messages per conversation (Google's recommendation). */
     const val MAX_MESSAGES = 5
 
     val moi: Person get() = Person.Builder().setName(t("Moi")).setKey("moi").build()
@@ -80,8 +80,8 @@ object ConvVoiture {
     }
 
     /**
-     * L'avatar rond, comme dans les notifications : l'icône du groupe d'un
-     * expéditeur automatique, sinon la photo du contact, du service, ou la mosaïque du groupe.
+     * The round avatar, as in the notifications: the group icon of an
+     * automatic sender, otherwise the contact's photo, the service's, or the group mosaic.
      */
     fun image(ctx: Context, c: Conv): Bitmap? {
         RegroupementAuto.groupe(c)?.let { return imageGroupe(it, ca.jasette.android.ui.P.ega) }
@@ -95,21 +95,21 @@ object ConvVoiture {
 
     fun icone(ctx: Context, c: Conv): CarIcon? = image(ctx, c)?.let { CarIcon.Builder(IconCompat.createWithBitmap(it)).build() }
 
-    /** Les conversations qu'on montre dans la voiture : la boîte de réception, sans grands espaces, privées ni promotions regroupées. */
+    /** The conversations shown in the car: the inbox, without large spaces, private ones or grouped promotions. */
     fun recentes(): List<Conv> =
         Depot.boite.filter { dansBoiteDeReception(it) && !RegroupementAuto.promo(it) }.sortedByDescending { it.time }
 
-    /** La conversation du dernier message reçu (non lue de préférence), mise en avant ; jamais une conversation en sourdine (Sourdine.kt). */
+    /** The conversation of the last received message (unread preferably), highlighted; never a muted conversation (Sourdine.kt). */
     fun dernierRecu(): Conv? = recentes().filter { notificationPermise(it.id) }
         .let { l -> l.firstOrNull { it.unread && !it.fromMe } ?: l.firstOrNull { !it.fromMe } }
 
-    /** Le Head (marque `head`), ou les favoris si le Head est vide. */
+    /** The Head (`head` mark), or favorites if the Head is empty. */
     fun visages(): List<Conv> {
         val ids = Marques.head.toList().ifEmpty { Marques.favoris.toList() }
         return ids.filter { !Marques.estPrivee(it) && !Marques.estSpam(it) }.mapNotNull { Depot.conv(it) }.filter { !it.large }
     }
 
-    /** Les messages pour la voiture, du plus ancien au plus récent ; l'aperçu de la liste s'ils ne sont pas chargés. */
+    /** Messages for the car, oldest to newest; the list preview if they aren't loaded. */
     fun messages(c: Conv, moi: Person): List<CarMessage> {
         val nom = nomAffiche(c).ifEmpty { Service.de(c.id).court }
         val personne = { m: Msg ->
@@ -131,7 +131,7 @@ object ConvVoiture {
                     .build(),
             )
         }
-        // Non lus : les messages reçus après mon dernier, si la conversation est non lue.
+        // Unread: messages received after my last one, if the conversation is unread.
         val dernierAMoi = liste.indexOfLast { it.fromMe }
         return liste.mapIndexed { i, m ->
             CarMessage.Builder()
@@ -143,7 +143,7 @@ object ConvVoiture {
         }
     }
 
-    /** Un ConversationItem : la voiture y met Lire, Répondre (voix) et Marquer comme lu. */
+    /** A ConversationItem: the car adds Read, Reply (voice) and Mark as read. */
     fun item(ctx: Context, c: Conv): ConversationItem {
         val moi = moi
         val b = ConversationItem.Builder(
@@ -156,7 +156,7 @@ object ConvVoiture {
 
     fun rappels(ctx: Context, id: String) = object : ConversationCallback {
         override fun onMarkAsRead() {
-            // Comme ouvrir la conversation dans l'app : le « lu » part au service.
+            // Like opening the conversation in the app: the "read" goes to the service.
             AutoRecepteur.quandPret(ctx, id) { Depot.marquerLu(id) }
             NotifAuto.retirer(ctx, id)
         }
@@ -172,7 +172,7 @@ object ConvVoiture {
         }
     }
 
-    /** Un visage de la grille : l'avatar rond (ou l'icône des visages), le nom, « Nouveau » si non lue. */
+    /** A grid face: the round avatar (or the faces icon), the name, « Nouveau » if unread. */
     fun visage(ctx: Context, c: Conv, ouvrir: () -> Unit): GridItem {
         val icone = icone(ctx, c) ?: CarIcon.Builder(IconCompat.createWithResource(ctx, R.drawable.ic_visages)).build()
         val g = GridItem.Builder().setTitle(nomAffiche(c).ifEmpty { Service.de(c.id).court })
@@ -182,7 +182,7 @@ object ConvVoiture {
         return g.build()
     }
 
-    /** Le nombre d'éléments permis par l'hôte (ConstraintManager), [defaut] si inconnu. */
+    /** The number of items allowed by the host (ConstraintManager), [defaut] if unknown. */
     fun limite(ctx: CarContext, type: Int, defaut: Int): Int = try {
         ctx.getCarService(ConstraintManager::class.java).getContentLimit(type)
     } catch (_: Exception) {
@@ -191,8 +191,8 @@ object ConvVoiture {
 }
 
 /**
- * Un écran qui se redessine quand l'état de l'app change (nouveaux messages,
- * envois), pendant qu'il est à l'écran, au plus une fois par seconde.
+ * A screen that redraws when the app state changes (new messages,
+ * sends), while it is on screen, at most once per second.
  */
 abstract class EcranVivant(ctx: CarContext) : Screen(ctx) {
     private val principal = Handler(Looper.getMainLooper())
@@ -218,7 +218,7 @@ abstract class EcranVivant(ctx: CarContext) : Screen(ctx) {
     }
 }
 
-/** L'accueil : le dernier message reçu, puis les conversations récentes. */
+/** Home: the last received message, then the recent conversations. */
 class EcranAccueil(ctx: CarContext) : EcranVivant(ctx) {
     override fun onGetTemplate(): Template {
         val limite = ConvVoiture.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_LIST, 6)
@@ -261,7 +261,7 @@ class EcranAccueil(ctx: CarContext) : EcranVivant(ctx) {
     }
 }
 
-/** La grille des visages du Head (ou des favoris), avatars ronds. */
+/** The grid of Head faces (or favorites), round avatars. */
 class EcranVisages(ctx: CarContext) : EcranVivant(ctx) {
     override fun onGetTemplate(): Template {
         val limite = ConvVoiture.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_GRID, 6)
@@ -280,10 +280,10 @@ class EcranVisages(ctx: CarContext) : EcranVivant(ctx) {
     }
 }
 
-/** Une conversation : ses derniers messages ; la voiture offre Lire et Répondre par la voix. */
+/** A conversation: its last messages; the car offers Read and voice Reply. */
 class EcranConversation(ctx: CarContext, private val id: String) : EcranVivant(ctx) {
     init {
-        // Les derniers messages, s'ils ne sont pas encore là (ne marque rien comme lu).
+        // The last messages, if they aren't there yet (marks nothing as read).
         Depot.prechargerFil(id)
     }
 

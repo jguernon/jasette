@@ -4,16 +4,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Les services. Les ids des services autres que Google portent un préfixe dans
- * l'interface, comme sur le bureau : « m: » pour Messenger, « i: » pour
- * Instagram, « w: » pour WhatsApp, « s: » pour Signal, « x: » pour X, « t: »
- * pour Telegram, « b: » pour Bluesky, « d: » pour Discord, « r: » pour Reddit,
- * « l: » pour LinkedIn. Le
- * préfixe dit aussi à quel pont envoyer une commande.
+ * The services. Ids of services other than Google carry a prefix in
+ * the UI, as on desktop: "m:" for Messenger, "i:" for
+ * Instagram, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
+ * for Telegram, "b:" for Bluesky, "d:" for Discord, "r:" for Reddit,
+ * "l:" for LinkedIn. The
+ * prefix also tells which bridge to send a command to.
  *
- * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn : leurs ponts tournent sur le serveur Jasette, ou
- * sur le téléphone (mode « Sur cet appareil ») quand l'APK les embarque
- * (voir [serveurSeulement] et Depot.services).
+ * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn: their bridges run on the Jasette server, or
+ * on the phone (« Sur cet appareil » mode) when the APK embeds them
+ * (see [serveurSeulement] and Depot.services).
  */
 enum class Service(val titre: String, val court: String, val prefixe: String, val cle: String) {
     GOOGLE("Google Messages", "Google Messages", "", "google"),
@@ -28,77 +28,77 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     REDDIT("Reddit", "Reddit", "r:", "reddit"),
     LINKEDIN("LinkedIn", "LinkedIn", "l:", "linkedin");
 
-    /** Un service préfixé (tous sauf Google) : ses nouvelles passent par `nouvelleMeta`. */
+    /** A prefixed service (all but Google): its news goes through `nouvelleMeta`. */
     val meta get() = this != GOOGLE
 
     /**
-     * Le service archive lui-même (commande `archive` de son pont) : Google
-     * Messages, WhatsApp et Telegram. Les autres passent par les archives de Jasette
-     * (`Marques.archives`, partagées par le serveur), comme les SMS du
-     * téléphone (le fournisseur SMS n'a pas d'archives).
+     * The service archives by itself (its bridge's `archive` command): Google
+     * Messages, WhatsApp and Telegram. The others go through Jasette's archives
+     * (`Marques.archives`, shared by the server), like the phone's
+     * SMS (the SMS provider has no archives).
      */
     val archiveNatif get() = (this == GOOGLE && !Depot.smsActif) || this == WHATSAPP || this == TELEGRAM
 
     /**
-     * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit ou LinkedIn : servi par le serveur Jasette, ou sur cet appareil
-     * seulement si son pont a été compilé dans l'APK (sinon, service absent).
+     * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit or LinkedIn: served by the Jasette server, or on this device
+     * only if its bridge was compiled into the APK (otherwise, service absent).
      */
     val serveurSeulement get() = this == WHATSAPP || this == SIGNAL || this == X || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN
 
-    /** « Nouveau message » interroge-t-il ce pont (commande `search`) ? */
+    /** Does « Nouveau message » query this bridge (`search` command)? */
     val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN
 
-    /** Un numéro tapé se cherche-t-il aussi dans ce pont ? (pas chez Meta) */
+    /** Is a typed number also searched in this bridge? (not at Meta) */
     val chercheNumeros get() = this == GOOGLE || this == WHATSAPP || this == SIGNAL
 
     /**
-     * La taille d'envoi maximale d'un fichier (octets) : environ 100 Mo pour
-     * Google Messages (RCS), WhatsApp, Signal et Telegram, 10 Mo pour Discord
-     * (compte sans Nitro), 25 Mo pour les autres.
+     * The maximum send size of a file (bytes): about 100 MB for
+     * Google Messages (RCS), WhatsApp, Signal and Telegram, 10 MB for Discord
+     * (account without Nitro), 25 MB for the others.
      */
     val limiteEnvoi: Long get() = when {
         this == GOOGLE || this == WHATSAPP || this == SIGNAL || this == TELEGRAM -> 100L shl 20
         this == DISCORD -> 10L shl 20
-        // Reddit : des images seulement, 20 Mo (100 Mo pour un GIF, vérifié par le pont).
+        // Reddit: images only, 20 MB (100 MB for a GIF, checked by the bridge).
         this == REDDIT -> 100L shl 20
-        // LinkedIn : 20 Mo (vérifié par le pont).
+        // LinkedIn: 20 MB (checked by the bridge).
         this == LINKEDIN -> 20L shl 20
         else -> 25L shl 20
     }
 
     /**
-     * Le service prend-il des fichiers ? Bluesky refuse les pièces jointes en
-     * message privé ; les SMS du téléphone n'envoient pas encore de MMS.
+     * Does the service take files? Bluesky refuses attachments in
+     * direct messages; the phone's SMS doesn't send MMS yet.
      */
     val fichiers get() = this != BLUESKY && !(this == GOOGLE && Depot.smsActif)
 
-    /** Le texte peut-il partir avec un fichier (champ `text` de `send_media`) ? */
+    /** Can the text go with a file (`text` field of `send_media`)? */
     val texteAvecFichier get() = meta
 
     companion object {
-        /** Les services servis par le pont Meta (une copie du pont par service). */
+        /** The services served by the Meta bridge (one copy of the bridge per service). */
         val META = listOf(MESSENGER, INSTAGRAM)
 
-        /** Les services dont le pont tourne aussi sur le téléphone (mode « Sur cet appareil »). */
+        /** The services whose bridge also runs on the phone (« Sur cet appareil » mode). */
         val LOCAUX = listOf(GOOGLE, MESSENGER, INSTAGRAM)
 
-        /** Les services préfixés, pour reconnaître un id. */
+        /** The prefixed services, to recognize an id. */
         private val PREFIXES = entries.filter { it.prefixe.isNotEmpty() }
 
         fun de(id: String): Service = PREFIXES.firstOrNull { id.startsWith(it.prefixe) } ?: GOOGLE
 
-        /** Le service d'une clé (« google », « whatsapp »…), ou null. */
+        /** The service for a key ("google", "whatsapp"…), or null. */
         fun deCle(cle: String): Service? = entries.firstOrNull { it.cle == cle }
 
-        /** Le service préfixé d'un id, ou null (Google ou id sans préfixe connu). */
+        /** The prefixed service of an id, or null (Google or id with no known prefix). */
         fun prefixeDe(id: String): Service? = PREFIXES.firstOrNull { id.startsWith(it.prefixe) }
 
         /**
-         * Les services de [parmi] dans l'ordre choisi par l'utilisateur ([ordre],
-         * leurs clés ; Réglages → Comptes → « Dans la boîte de réception ») :
-         * ceux de la liste d'abord, puis ceux qui n'y sont pas (un service
-         * ajouté plus tard) dans l'ordre de [parmi]. Une clé inconnue ou répétée
-         * est ignorée. Comme `ordonner_services` du bureau.
+         * The services of [parmi] in the order chosen by the user ([ordre],
+         * their keys; Settings → Accounts → « Dans la boîte de réception »):
+         * those in the list first, then those not in it (a service
+         * added later) in [parmi]'s order. An unknown or repeated key
+         * is ignored. Like the desktop's `ordonner_services`.
          */
         fun ordonnes(ordre: List<String>, parmi: List<Service> = entries): List<Service> {
             val l = ArrayList<Service>(parmi.size)
@@ -112,7 +112,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     }
 }
 
-/** Une conversation (mêmes champs que `Conversation` des ponts). */
+/** A conversation (same fields as the bridges' `Conversation`). */
 data class Conv(
     val id: String,
     val name: String,
@@ -127,41 +127,41 @@ data class Conv(
     val readOnly: Boolean,
     val archived: Boolean,
     val e2ee: Boolean,
-    /** Le numéro de l'autre (Google, conversation à deux) : pour appeler. */
+    /** The other person's number (Google, one-to-one conversation): to call. */
     val number: String,
     /**
-     * Un grand espace (PROTOCOLE.md §5.13) : salon d'un serveur Discord, canal
-     * ou supergroupe Telegram, communauté ou chaîne WhatsApp, canal de
-     * diffusion… Il va dans l'onglet Groupes ; dans la boîte de réception,
-     * seulement selon [dansBoiteDeReception]. Seul ce champ décide du classement.
+     * A large space (PROTOCOLE.md §5.13): a Discord server room, Telegram channel
+     * or supergroup, WhatsApp community or channel, broadcast
+     * channel… It goes in the Groups tab; in the inbox,
+     * only according to [dansBoiteDeReception]. Only this field decides the classification.
      */
     val large: Boolean = false,
-    /** La sorte de grand espace (`kind` : server, channel, supergroup, community…), ou "". */
+    /** The kind of large space (`kind`: server, channel, supergroup, community…), or "". */
     val kind: String = "",
-    /** Seuls les administrateurs y écrivent (groupe d'annonces, salon d'annonces). */
+    /** Only admins write there (announcement group, announcement room). */
     val announce: Boolean = false,
-    /** L'id, sans préfixe, de l'espace qui le contient (serveur Discord `g<guild>`, communauté WhatsApp), ou "". */
+    /** The id, unprefixed, of the space containing it (Discord server `g<guild>`, WhatsApp community), or "". */
     val parent: String = "",
-    /** Le nom de cet espace parent. */
+    /** The name of that parent space. */
     val parentName: String = "",
-    /** La catégorie du salon (Discord), sa position, et la position du salon dans sa catégorie. */
+    /** The room's category (Discord), its position, and the room's position within its category. */
     val section: String = "",
     val sectionOrder: Int = 0,
     val order: Int = 0,
-    /** Les non-lus qui me mentionnent, quand le service les compte lui-même. */
+    /** Unread messages mentioning me, when the service counts them itself. */
     val mentions: Int = 0,
-    /** Une demande de message pas encore acceptée (Reddit, LinkedIn) : « Accepter » ou « Ignorer ». */
+    /** A message request not yet accepted (Reddit, LinkedIn): « Accepter » or « Ignorer ». */
     val request: Boolean = false,
 ) {
     val service get() = Service.de(id)
 
-    /** Les mêmes champs que ceux du pont (pour le cache sur disque, relu par [de]). */
+    /** The same fields as the bridge's (for the disk cache, read back by [de]). */
     fun json(): JSONObject {
         val o = JSONObject().put("id", id).put("name", name).put("preview", preview)
             .put("from_me", fromMe).put("time", time).put("unread", unread).put("group", group).put("rcs", rcs)
             .put("color", color).put("members", JSONArray(members)).put("read_only", readOnly)
             .put("archived", archived).put("e2ee", e2ee).put("number", number)
-        // Les champs des grands espaces (§5.13), seulement s'ils sont là.
+        // The large-space fields (§5.13), only if present.
         if (large) o.put("large", true)
         if (kind.isNotEmpty()) o.put("kind", kind)
         if (announce) o.put("announce", true)
@@ -205,7 +205,7 @@ data class Conv(
     }
 }
 
-/** Une pièce jointe. La clé (base64) est renvoyée telle quelle au pont. */
+/** An attachment. The key (base64) is sent back to the bridge as is. */
 data class Piece(
     val mediaId: String,
     val key: String,
@@ -249,22 +249,22 @@ data class Msg(
     val tmpId: String,
     val attachments: List<Piece>,
     val reactions: List<Reaction>,
-    /** L'aperçu du lien fourni par le service (`link_preview`, PROTOCOLE.md §5.9). */
+    /** The link preview provided by the service (`link_preview`, PROTOCOLE.md §5.9). */
     val apercu: LienApercu? = null,
-    /** Le message me mentionne (`mentions_me`, §5.13). */
+    /** The message mentions me (`mentions_me`, §5.13). */
     val mentionsMe: Boolean = false,
-    /** Il répond à un de mes messages (`reply_to_me`, §5.13). */
+    /** It replies to one of my messages (`reply_to_me`, §5.13). */
     val replyToMe: Boolean = false,
-    /** L'id de l'auteur chez le service, sans préfixe (`sender_id`, §5.13) ; sa photo : Depot.avatarsAuteurs. */
+    /** The author's id at the service, unprefixed (`sender_id`, §5.13); their photo: Depot.avatarsAuteurs. */
     val senderId: String = "",
 ) {
-    /** Un envoi local pas encore confirmé par le pont. */
+    /** A local send not yet confirmed by the bridge. */
     val local get() = id == tmpId
 
     /**
-     * Cet envoi local est-il le même que [m], le message confirmé ? Par tmp_id,
-     * sinon (le service ne renvoie pas toujours notre tmp_id, ex. RCS) : de moi,
-     * même texte, même nombre de pièces, à moins de 10 minutes d'écart.
+     * Is this local send the same as [m], the confirmed message? By tmp_id,
+     * otherwise (the service doesn't always send our tmp_id back, e.g. RCS): from me,
+     * same text, same number of attachments, less than 10 minutes apart.
      */
     fun localPour(m: Msg): Boolean {
         if (!local || m.local) return false
@@ -273,7 +273,7 @@ data class Msg(
             kotlin.math.abs(m.time - time) < 10 * 60 * 1000L
     }
 
-    /** Les mêmes champs que ceux du pont (pour le cache sur disque, relu par [de]). */
+    /** The same fields as the bridge's (for the disk cache, read back by [de]). */
     fun json(): JSONObject {
         val o = JSONObject().put("id", id).put("conv", conv).put("text", text).put("media", media)
             .put("from_me", fromMe).put("sender", sender).put("time", time).put("status", status).put("kind", kind)
@@ -292,7 +292,7 @@ data class Msg(
         return o
     }
 
-    /** L'aperçu dans la liste ou une notification. */
+    /** The preview in the list or a notification. */
     fun apercu(): String = when {
         text.isNotEmpty() -> text
         attachments.any { it.estImage } -> t("📷 Photo")
@@ -308,8 +308,8 @@ data class Msg(
             return Msg(
                 id = o.chaine("id"),
                 conv = o.chaine("conv"),
-                // Un message de service connu (`system`, PROTOCOLE.md §5.14) : son
-                // texte français de référence, traduit à l'affichage (traduirePont).
+                // A known service message (`system`, PROTOCOLE.md §5.14): its
+                // French reference text, translated at display time (traduirePont).
                 text = texteSysteme(o.chaine("system")) ?: o.chaine("text"),
                 media = o.chaine("media"),
                 fromMe = o.optBoolean("from_me"),
@@ -332,7 +332,7 @@ data class Msg(
     }
 }
 
-/** Le statut d'un message, en mots (comme `statut()` du bureau). */
+/** A message's status, in words (like the desktop's `statut()`). */
 fun statut(s: String): String = when {
     s == "ENVOI" -> t("Envoi…")
     s == "ÉCHEC" -> t("Échec")
@@ -344,17 +344,17 @@ fun statut(s: String): String = when {
     else -> ""
 }
 
-/** La coche d'un de mes messages (comme WhatsApp). */
+/** The check mark of one of my messages (like WhatsApp). */
 enum class Coche { AUCUNE, ENVOI, ENVOYE, DISTRIBUE, LU, ECHEC }
 
 /**
- * Le `status` d'un message, tel que les ponts l'écrivent, ramené à une coche.
- * Google Messages : noms de `MessageStatusType` (OUTGOING_COMPLETE, _DELIVERED,
- * _DISPLAYED pour lu, _FAILED_*, _SENDING, _YET_TO_SEND, _RESENDING…).
- * Les autres ponts : OUTGOING_SENDING, _COMPLETE, _DELIVERED, _READ, et
- * INCOMING_* pour les messages reçus. Un service qui ne signale pas la
- * distribution passe de ✓ à ✓✓ accent : jamais de faux ✓✓ gris.
- * Dans un groupe, le pont passe à « lu » dès qu'une personne a lu.
+ * A message's `status`, as the bridges write it, reduced to a check mark.
+ * Google Messages: `MessageStatusType` names (OUTGOING_COMPLETE, _DELIVERED,
+ * _DISPLAYED for read, _FAILED_*, _SENDING, _YET_TO_SEND, _RESENDING…).
+ * The other bridges: OUTGOING_SENDING, _COMPLETE, _DELIVERED, _READ, and
+ * INCOMING_* for received messages. A service that doesn't report
+ * delivery goes from ✓ to accent ✓✓: never a false gray ✓✓.
+ * In a group, the bridge switches to "read" as soon as one person has read.
  */
 fun coche(m: Msg): Coche {
     if (!m.fromMe) return Coche.AUCUNE
@@ -372,7 +372,7 @@ fun coche(m: Msg): Coche {
     }
 }
 
-/** L'état d'un pont, tel qu'annoncé par ses nouvelles « state ». */
+/** A bridge's state, as announced by its "state" news. */
 enum class Etat(private val fr: String) {
     DEMARRAGE("Démarrage"),
     NON_ASSOCIE("Non connecté"),
@@ -383,7 +383,7 @@ enum class Etat(private val fr: String) {
     RECONNEXION("Reconnexion…"),
     ARRETE("Pont arrêté");
 
-    /** En mots, dans la langue de l'interface. */
+    /** In words, in the UI language. */
     val texte get() = t(fr)
 
     val associe get() = this == CONNEXION || this == PRET || this == TELEPHONE_HORS_LIGNE || this == RECONNEXION
@@ -401,7 +401,7 @@ enum class Etat(private val fr: String) {
     }
 }
 
-/** Une chaîne d'un objet JSON : "" si absente ou null (optString rendrait « null »). */
+/** A string from a JSON object: "" if absent or null (optString would return "null"). */
 fun JSONObject.chaine(k: String): String {
     val v = opt(k)
     return if (v == null || v == JSONObject.NULL) "" else v.toString()
@@ -409,7 +409,7 @@ fun JSONObject.chaine(k: String): String {
 
 fun JSONArray?.chaines(): List<String> = if (this == null) emptyList() else (0 until length()).mapNotNull { i -> opt(i).takeIf { it != null && it != JSONObject.NULL }?.toString() }
 
-/** Ajoute le préfixe du service aux ids d'une nouvelle de son pont Meta (comme `prefixer_meta`). */
+/** Adds the service prefix to the ids of a news item from its Meta bridge (like `prefixer_meta`). */
 fun prefixerMeta(v: JSONObject, service: Service) {
     val prefixe = service.prefixe
     fun ids(x: Any?, dansItem: Boolean) {
@@ -429,7 +429,7 @@ fun prefixerMeta(v: JSONObject, service: Service) {
     ids(v, false)
 }
 
-/** Le service préfixé d'une commande (et on retire alors les préfixes), ou null pour Google. */
+/** The prefixed service of a command (and the prefixes are then removed), or null for Google. */
 fun deprefixerMeta(v: JSONObject): Service? {
     var service: Service? = null
     for (k in listOf("conv", "media_id", "msg", "id")) {
@@ -441,12 +441,12 @@ fun deprefixerMeta(v: JSONObject): Service? {
     return service
 }
 
-/** Un numéro de téléphone tapé (comme `est_numero` du bureau). */
+/** A typed phone number (like the desktop's `est_numero`). */
 fun estNumero(s: String): Boolean {
     val chiffres = s.count { it.isDigit() }
     return chiffres >= 3 && s.all { it.isDigit() || it in " +-()." }
 }
 
-/** Pour chercher : minuscules et sans accents (comme `plier` du bureau). */
+/** For searching: lowercase and without accents (like the desktop's `plier`). */
 fun plier(s: String): String =
     java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")

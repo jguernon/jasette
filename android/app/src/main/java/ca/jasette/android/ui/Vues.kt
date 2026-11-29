@@ -85,14 +85,14 @@ import ca.jasette.android.refusArchiverSupprimer
 import ca.jasette.android.texteSuppression
 
 /**
- * Une action à faire dans le fil qui s'ouvre, demandée par le menu d'une
- * conversation de la liste : (id, "medias" ou "recherche").
+ * An action to do in the thread being opened, requested by the menu of a
+ * conversation in the list: (id, "medias" or "recherche").
  */
 object DemandeFil {
     var action by mutableStateOf<Pair<String, String>?>(null)
 }
 
-/** Le menu de la liste : Médias et Rechercher ouvrent d'abord le fil. */
+/** The list menu: Media and Search open the thread first. */
 @Composable
 fun MenuDeListe(c: Conv, ouvert: Boolean, fermer: () -> Unit, retiree: (String) -> Unit, ouvrir: () -> Unit) {
     MenuConversation(
@@ -108,27 +108,27 @@ fun MenuDeListe(c: Conv, ouvert: Boolean, fermer: () -> Unit, retiree: (String) 
     )
 }
 
-/** Le nombre de conversations non lues d'une vue (la pastille du rail). */
+/** The number of unread conversations in a view (the rail badge). */
 fun nonLus(v: Vue): Int = when (v) {
-    // Les services cachés (Réglages > Comptes) ne comptent pas, sauf sur leur propre icône.
-    // L'Inbox ne compte que ce qu'elle montre (pas les grands espaces gardés dans Groupes).
-    // Les promotions regroupées (RegroupementAuto.kt) ne comptent pas.
+    // Hidden services (Settings > Accounts) don't count, except on their own icon.
+    // The Inbox only counts what it shows (not the large spaces kept in Groups).
+    // Grouped promotions (RegroupementAuto.kt) don't count.
     Vue.Tout -> Depot.inbox.count { it.unread && !ServicesCaches.cache(it.service) && !ca.jasette.android.RegroupementAuto.promo(it) }
     Vue.Favoris -> Marques.favoris.count { id ->
         !Marques.estPrivee(id) && !Marques.estSpam(id) && !ServicesCaches.cache(Service.de(id)) && Depot.conv(id)?.unread == true
     }
-    // « Pastille sur l'onglet Archives » / « … Canaux » décochée (Réglages → Apparence) : aucune.
+    // « Pastille sur l'onglet Archives » / « … Canaux » unchecked (Settings → Appearance): none.
     Vue.Archives -> if (!Pastilles.archives) 0 else Depot.toutesArchives.count { it.unread && !ServicesCaches.cache(it.service) }
     is Vue.DuService -> Depot.inbox.count { it.service == v.service && it.unread }
-    // Groupes : les grands espaces non lus (PROTOCOLE.md §5.13).
+    // Groups: unread large spaces (PROTOCOLE.md §5.13).
     Vue.Groupes -> if (!Pastilles.canaux) 0 else Depot.groupes.count { it.unread }
     Vue.Privees -> Depot.privees.count { it.unread }
 }
 
-/** Les services connectés, dans l'ordre du rail du bureau. */
+/** The connected services, in the desktop rail's order. */
 fun servicesConnectes(): List<Service> = Depot.services.filter { Depot.etat(it).associe }
 
-/** Une icône avec la pastille du nombre de non-lus. */
+/** An icon with the unread count badge. */
 @Composable
 private fun AvecPastille(n: Int, contenu: @Composable () -> Unit) {
     BadgedBox(badge = {
@@ -136,7 +136,7 @@ private fun AvecPastille(n: Int, contenu: @Composable () -> Unit) {
     }) { contenu() }
 }
 
-/** La pastille d'un nombre (non-lus) : l'accent plein, texte blanc ; carrée en EGA. */
+/** A count badge (unread): filled accent, white text; square in EGA. */
 @Composable
 fun Pastille(texte: String) {
     Box(
@@ -147,8 +147,8 @@ fun Pastille(texte: String) {
 }
 
 /**
- * L'icône d'un élément du rail ou de la barre du bas. En EGA, l'indicateur de
- * Material (une pilule) est remplacé par un rectangle bleu, carré comme le reste.
+ * The icon of a rail or bottom bar item. In EGA, Material's
+ * indicator (a pill) is replaced by a blue rectangle, square like the rest.
  */
 @Composable
 private fun IconeNav(choisi: Boolean, contenu: @Composable () -> Unit) {
@@ -160,12 +160,12 @@ private fun IconeNav(choisi: Boolean, contenu: @Composable () -> Unit) {
     ) { contenu() }
 }
 
-/** Les couleurs du rail : l'indicateur de Material, sauf en EGA (voir [IconeNav]). */
+/** The rail's colors: Material's indicator, except in EGA (see [IconeNav]). */
 private fun indicateur() = if (P.ega) androidx.compose.ui.graphics.Color.Transparent else P.selection
 
 /**
- * Le logo d'un service. [gris] : un service caché de la boîte de réception,
- * désaturé à 40 % d'opacité ; en EGA, gris et opaque (pas de transparence).
+ * A service's logo. [gris]: a service hidden from the inbox,
+ * desaturated at 40% opacity; in EGA, gray and opaque (no transparency).
  */
 @Composable
 fun LogoService(s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, gris: Boolean = false) {
@@ -182,8 +182,8 @@ fun LogoService(s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modif
 }
 
 /**
- * Le rail de gauche sur grand écran (`fn rail` du bureau) : Inbox, Favoris,
- * Archives, un trait, une tuile par service connecté, et Réglages en bas.
+ * The left rail on a large screen (the desktop's `fn rail`): Inbox, Favorites,
+ * Archives, a line, a tile per connected service, and Settings at the bottom.
  */
 @Composable
 fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> Unit) {
@@ -211,10 +211,10 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
             )
         }
         HorizontalDivider(Modifier.width(32.dp).padding(vertical = 8.dp), color = P.choisi)
-        // Les services : autant qu'il en tient dans la hauteur réelle (rotation, Fold
-        // plié ou déplié), l'engrenage et mon avatar toujours visibles en bas, sans
-        // défilement. Quand tout ne tient pas, les derniers laissent leur place à
-        // « ••• », qui ouvre la liste de tous les services (RailTuiles.kt).
+        // The services: as many as fit in the real height (rotation, Fold
+        // folded or unfolded), the gear and my avatar always visible at the bottom, no
+        // scrolling. When not everything fits, the last ones give their place to
+        // "•••", which opens the list of all services (RailTuiles.kt).
         val services = servicesConnectes()
         var feuilleServices by remember { mutableStateOf(false) }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -239,7 +239,7 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
                 }
                 if (calcul.plus) {
                     val caches = services.drop(calcul.montres)
-                    // La vue d'un service caché est ouverte : le « ••• » est choisi.
+                    // A hidden service's view is open: the "•••" is selected.
                     val choisi = !enReglages && caches.any { vue == Vue.DuService(it) }
                     NavigationRailItem(
                         selected = choisi,
@@ -267,18 +267,18 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
             icon = { IconeNav(enReglages) { Icon(Icons.Filled.Settings, t("Réglages")) } },
             colors = couleurs,
         )
-        // Mon avatar, en bas à gauche comme au bureau.
+        // My avatar, at the bottom left as on desktop.
         BoutonAvatarMoi(36.dp)
         Spacer(Modifier.height(8.dp))
     }
 }
 
-/** La hauteur d'une tuile du rail (NavigationRailItem sans étiquette, 56 dp) et son écart. */
+/** The height of a rail tile (NavigationRailItem without label, 56 dp) and its gap. */
 private const val TUILE_RAIL = 60f
-/** L'air gardé entre la dernière tuile et l'engrenage. */
+/** The space kept between the last tile and the gear. */
 private const val MARGE_RAIL = 12f
 
-/** Le « ••• » du rail : une tuile de la taille des logos, dans le style du thème. */
+/** The rail's "•••": a tile the size of the logos, in the theme's style. */
 @Composable
 private fun TuilePlus(taille: androidx.compose.ui.unit.Dp) {
     Box(
@@ -291,9 +291,9 @@ private fun TuilePlus(taille: androidx.compose.ui.unit.Dp) {
 }
 
 /**
- * Tous les services connectés, dans une feuille du bas (le « ••• » du rail) :
- * comme Réglages > Comptes, logo, nom, compte, état et non-lus. Toucher un
- * service ouvre sa vue, comme sa tuile du rail.
+ * All connected services, in a bottom sheet (the rail's "•••"):
+ * like Settings > Accounts, logo, name, account, state and unread. Tapping a
+ * service opens its view, like its rail tile.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -338,10 +338,10 @@ private fun FeuilleServices(vue: Vue?, choisir: (Vue) -> Unit, fermer: () -> Uni
 }
 
 /**
- * La barre du bas sur écran étroit (Fold plié) : Inbox, Favoris, Groupes,
- * Archives et Moi. Les vues par service se choisissent par les puces en haut
- * de la boîte de réception ([PucesInbox]) ; cacher un service de la boîte se
- * fait dans Réglages > Comptes (« Dans la boîte de réception »).
+ * The bottom bar on a narrow screen (folded Fold): Inbox, Favorites, Groups,
+ * Archives and Me. Per-service views are chosen by the chips at the top
+ * of the inbox ([PucesInbox]); hiding a service from the inbox is
+ * done in Settings > Accounts (« Dans la boîte de réception »).
  */
 @Composable
 fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
@@ -349,12 +349,12 @@ fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
         selectedIconColor = P.surSelection, unselectedIconColor = P.icone,
         selectedTextColor = P.texteFort, unselectedTextColor = P.textePale, indicatorColor = indicateur(),
     )
-    // Elle flotte par-dessus la liste, qui défile dessous : un flou de ce qui passe derrière,
-    // teinté du thème (fond semi-opaque sous l'API 31). En EGA : l'aplat noir, opaque.
+    // It floats over the list, which scrolls underneath: a blur of what passes behind,
+    // tinted with the theme (semi-opaque background below API 31). In EGA: the flat black, opaque.
     NavigationBar(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         tonalElevation = 0.dp,
-        // Live et Sirène : leur panneau du bas, opaque (dégradé bleu pâle, gris en relief).
+        // Live and Sirène: their bottom panel, opaque (pale blue gradient, embossed gray).
         modifier = if (P.retro) Modifier.fondPanneauBas() else Modifier.barreFloutee(SELECTION_LISTE, opaque = P.liste),
     ) {
         val fixes = listOf(
@@ -364,7 +364,7 @@ fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
             Triple(Vue.Archives, Icones.archive, t("Archives")),
         )
         for ((v, ic, nom) in fixes) {
-            // La vue d'un service fait partie de l'Inbox (ses puces).
+            // A service's view is part of the Inbox (its chips).
             val choisi = vue == v || (v == Vue.Tout && vue is Vue.DuService)
             NavigationBarItem(
                 selected = choisi,
@@ -374,7 +374,7 @@ fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
                 colors = couleurs,
             )
         }
-        // Mon avatar, en bas à droite.
+        // My avatar, at the bottom right.
         var menuAvatar by remember { mutableStateOf(false) }
         NavigationBarItem(
             selected = false,
@@ -388,10 +388,10 @@ fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
 }
 
 /**
- * Les puces en haut de la boîte de réception (écran étroit, plus d'un service
- * connecté) : Tout, puis chaque service connecté avec ses non-lus. Elles
- * remplacent l'ancienne feuille Services de la barre du bas ; elles défilent
- * avec la liste. Un service caché de la boîte (Réglages > Comptes) a son logo grisé.
+ * The chips at the top of the inbox (narrow screen, more than one service
+ * connected): All, then each connected service with its unread. They
+ * replace the old Services sheet of the bottom bar; they scroll
+ * with the list. A service hidden from the inbox (Settings > Accounts) has its logo grayed.
  */
 @Composable
 fun PucesInbox(vue: Vue, choisir: (Vue) -> Unit) {
@@ -419,39 +419,39 @@ fun PucesInbox(vue: Vue, choisir: (Vue) -> Unit) {
 }
 
 /**
- * Le « Head » : la grille des favoris en haut de la boîte de réception.
+ * The "Head": the grid of favorites at the top of the inbox.
  *
- * La grille (Réglages → Apparence, `Marques.headGrille`) : 3 à 6 colonnes,
- * autant de rangées qu'il faut. Les cases se partagent la largeur et les
- * avatars rapetissent au besoin jusqu'à un minimum lisible.
+ * The grid (Settings → Appearance, `Marques.headGrille`): 3 to 6 columns,
+ * as many rows as needed. Cells share the width and the
+ * avatars shrink if needed down to a readable minimum.
  *
- * Tous les ids du Head y sont, chargés ou non : une conversation absente
- * (service coupé ou pas encore prêt) vient de [ca.jasette.android.CacheMarques],
- * grisée, avec « déconnecté » ou « chargement… » (voir [absence]).
+ * All the Head's ids are there, loaded or not: an absent conversation
+ * (service off or not ready yet) comes from [ca.jasette.android.CacheMarques],
+ * grayed, with « déconnecté » or « chargement… » (see [absence]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Head(favoris: List<Conv>, choisie: String?, ouvrir: (String) -> Unit, retiree: (String) -> Unit) {
     val colonnes = ca.jasette.android.Marques.colonnes(ca.jasette.android.Marques.headGrille)
-    // Les notes Instagram des contacts (§5.12) : relues au plus toutes les 15 minutes (Notes.demanderListe).
+    // Contacts' Instagram notes (§5.12): reread at most every 15 minutes (Notes.demanderListe).
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) {
             ca.jasette.android.Notes.demanderListe()
             kotlinx.coroutines.delay(60_000L)
         }
     }
-    // Une note dans le Head : toutes les cases gardent la place de sa bulle (rangées alignées).
+    // A note in the Head: all cells keep room for its bubble (aligned rows).
     val espaceNote = favoris.any { ca.jasette.android.Notes.deContact(it.id) != null }
     Column {
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
-            // La case : la largeur partagée, jamais moins que le minimum lisible.
+            // The cell: the shared width, never less than the readable minimum.
             val case = maxOf(maxWidth / colonnes, CASE_HEAD_MIN)
-            // L'avatar suit la case (54 dp pour 80 dp), entre 30 et 54 dp.
+            // The avatar follows the cell (54 dp for 80 dp), between 30 and 54 dp.
             val avatar = (case * (54f / 80f)).coerceIn(30.dp, 54.dp)
             val police = Taille.liste(if (case < 64.dp) 10f else if (case < 76.dp) 11f else 12f)
-            // Autant de rangées qu'il faut : tous les Head sont montrés.
+            // As many rows as needed: all Heads are shown.
             Column {
                 for (rangee in favoris.chunked(colonnes)) {
                     Row {
@@ -464,10 +464,10 @@ fun Head(favoris: List<Conv>, choisie: String?, ouvrir: (String) -> Unit, retire
     }
 }
 
-/** La plus petite case du Head (avatar de 30 dp et prénom en 10 sp encore lisibles). */
+/** The smallest Head cell (30 dp avatar and 10 sp first name still readable). */
 private val CASE_HEAD_MIN = 46.dp
 
-/** Une case du Head : l'avatar (point si non lu) et le prénom ; appui long, le menu. */
+/** A Head cell: the avatar (dot if unread) and the first name; long press, the menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CaseHead(
@@ -483,10 +483,10 @@ private fun CaseHead(
     var menu by remember { mutableStateOf(false) }
     val absente = absence(c.id)
     val note = ca.jasette.android.Notes.deContact(c.id)
-    // Jamais vue (ni chargée, ni en cache) : pas de nom, seulement l'avatar générique et le logo.
+    // Never seen (neither loaded nor cached): no name, only the generic avatar and the logo.
     val nom = if (c.name.isEmpty() && absente != null) "" else nomAffiche(c).ifEmpty { t("Sans nom") }
     val prenom = if (c.group) nom else nom.split(Regex("\\s+")).firstOrNull() ?: nom
-    // Le point des non-lus suit la taille de l'avatar (13 dp pour 54 dp).
+    // The unread dot follows the avatar's size (13 dp for 54 dp).
     val point = (avatar * (13f / 54f)).coerceAtLeast(9.dp)
     Box {
         Column(
@@ -497,8 +497,8 @@ private fun CaseHead(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box {
-                // Toucher le cercle d'une story l'ouvre (§5.15) ; le reste de la case ouvre la conversation,
-                // et l'appui long garde son menu, même sur l'avatar.
+                // Tapping a story's ring opens it (§5.15); the rest of the cell opens the conversation,
+                // and long press keeps its menu, even on the avatar.
                 Avatar(c, avatar, grise = absente.grise(), presence = true, story = true, ouvrirStory = true, appuiLong = { menu = true })
                 if (c.unread) {
                     Box(
@@ -522,7 +522,7 @@ private fun CaseHead(
                 )
             }
         }
-        // La note Instagram du contact, en petite bulle au-dessus de l'avatar, comme dans Instagram.
+        // The contact's Instagram note, in a small bubble above the avatar, as in Instagram.
         if (note != null) {
             BulleNoteHead(
                 note.text, largeur - 6.dp, police * 0.85f,
@@ -533,7 +533,7 @@ private fun CaseHead(
     }
 }
 
-/** Une conversation de la liste ; un appui long ouvre son menu. */
+/** A conversation in the list; a long press opens its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Rangee(
@@ -546,10 +546,10 @@ fun Rangee(
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    // Pas chargée (favori ou épinglée d'un service absent) : la fiche du cache, grisée.
+    // Not loaded (favorite or pinned of an absent service): the cached card, grayed.
     val absente = absence(c.id)
     val indication = absente.indication()
-    // Sirène : la rangée choisie en bleu marine, tout son texte en blanc.
+    // Sirène: the selected row in navy blue, all its text in white.
     val blanc = choisie && P.sirene
     Box {
         Row(
@@ -559,14 +559,14 @@ fun Rangee(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Le logo du service toujours en pastille sur une conversation absente.
-            // Un expéditeur automatique (Codes, Promotions, Avis) : l'icône de son groupe,
-            // regroupement activé ou non (RegroupementAuto.groupe).
+            // The service logo always as a badge on an absent conversation.
+            // An automatic sender (Codes, Promotions, Reviews): its group's icon,
+            // grouping enabled or not (RegroupementAuto.groupe).
             Avatar(
                 c, 52.dp, badge = badge || absente != null, grise = absente.grise(), presence = true,
                 groupeAuto = ca.jasette.android.RegroupementAuto.groupe(c),
-                // Le cercle d'une story (§5.15) : le toucher l'ouvre (pas en mode Réorganiser) ;
-                // le reste de la rangée ouvre la conversation, l'appui long garde son menu.
+                // A story's ring (§5.15): tapping opens it (not in Reorder mode);
+                // the rest of the row opens the conversation, long press keeps its menu.
                 story = true, ouvrirStory = !reorganiser, appuiLong = { menu = true },
             )
             Spacer(Modifier.width(14.dp))
@@ -579,7 +579,7 @@ fun Rangee(
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), fontSize = Taille.liste(16f),
                     )
                     if (c.e2ee) Icon(Icons.Filled.Lock, t("Chiffré"), tint = P.textePale, modifier = Modifier.size(14.dp))
-                    // En sourdine (Sourdine.kt) : la cloche barrée.
+                    // Muted (Sourdine.kt): the crossed-out bell.
                     if (Marques.enSourdine(c.id)) {
                         Spacer(Modifier.width(4.dp))
                         IconeSourdine(c.id, 14.dp, if (choisie) P.surSelection else P.textePale)
@@ -598,7 +598,7 @@ fun Rangee(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Quelqu'un écrit : « écrit… » en couleur d'accent (Ecrit.kt).
+                    // Someone is typing: « écrit… » in the accent color (Ecrit.kt).
                     if (Depot.ecritDe(c.id) != null) {
                         ApercuEcrit(Taille.liste(14f), if (blanc) P.surSelection else P.accent, Modifier.weight(1f))
                     } else Text(
@@ -613,7 +613,7 @@ fun Rangee(
                 }
             }
             if (reorganiser) {
-                // Réorganiser les favoris : monter ou descendre d'un cran.
+                // Reorder favorites: move up or down one step.
                 val i = Marques.favoris.indexOf(c.id)
                 IconButton(onClick = { Marques.deplacerFavori(c.id, -1) }, enabled = i > 0) {
                     Icon(Icons.Filled.KeyboardArrowUp, t("Monter"), tint = if (i > 0) P.texteFort else P.choisi)
@@ -631,10 +631,10 @@ fun Rangee(
 }
 
 /**
- * Le menu d'une conversation (`menu_conversation` du bureau), le même dans la
- * liste (appui long) et dans l'en-tête du fil (« … ») : Head, favoris,
- * épingler, sourdine (SourdineUi.kt), spam (SpamUi.kt), médias, archiver et supprimer (selon `peutArchiver` et
- * `peutSupprimer` ; supprimer demande une confirmation), puis rechercher.
+ * A conversation's menu (the desktop's `menu_conversation`), the same in the
+ * list (long press) and in the thread header ("…"): Head, favorites,
+ * pin, mute (SourdineUi.kt), spam (SpamUi.kt), media, archive and delete (depending on `peutArchiver` and
+ * `peutSupprimer`; delete asks for confirmation), then search.
  */
 @Composable
 fun MenuConversation(
@@ -650,8 +650,8 @@ fun MenuConversation(
     var classer by remember { mutableStateOf(false) }
     var sourdine by remember { mutableStateOf(false) }
     var spam by remember { mutableStateOf(false) }
-    // Une conversation absente (affichée depuis le cache des marques) : seules ses
-    // marques se changent ; archiver ou supprimer attend que son service la charge.
+    // An absent conversation (shown from the marks cache): only its
+    // marks change; archiving or deleting waits for its service to load it.
     val chargee = Depot.conv(c.id) != null
     val archivable = c.peutArchiver && chargee
     val supprimable = c.peutSupprimer && chargee
@@ -680,12 +680,12 @@ fun MenuConversation(
         Item(if (dansHead) t("Retirer du Head") else t("Ajouter au Head"), Icones.grille) { Marques.basculerHead(c.id) }
         Item(if (favori) t("Retirer des favoris") else t("Ajouter aux favoris"), Icons.Filled.Star) { Marques.basculerFavori(c.id) }
         Item(if (epinglee) t("Désépingler") else t("Épingler en haut"), Icones.epingle) { Marques.basculerEpingle(c.id) }
-        // La sourdine (Sourdine.kt) : coupe seulement les notifications système.
+        // Mute (Sourdine.kt): only silences system notifications.
         val ids = listOf(c.id)
         Item(texteSourdine(ids), if (Marques.enSourdine(c.id)) Icons.Filled.Notifications else Icones.sourdine) {
             basculerSourdine(ids) { sourdine = true }
         }
-        // Liste privée : seulement si elle est activée sur cet appareil.
+        // Private list: only if it is enabled on this device.
         if (ca.jasette.android.Prive.actif) {
             val privee = Marques.estPrivee(c.id)
             Item(if (privee) t("Retirer des privées") else t("Rendre privée"), Icons.Filled.Lock) {
@@ -694,8 +694,8 @@ fun MenuConversation(
             }
         }
         Item(t("Médias"), Icones.images, action = medias)
-        // Le Mood (couleurs des bulles et fond du fil, et l'emoji rapide) ; l'EGA
-        // n'a pas de mood : son item ne choisit que l'emoji rapide.
+        // The Mood (bubble colors and thread background, and the quick emoji); EGA
+        // has no mood: its item only chooses the quick emoji.
         if (P.ega) Item(t("Emoji rapide"), Icones.sourire) { feuilleMood = true }
         else Item(t("Mood"), Icones.palette) { feuilleMood = true }
         Item(
@@ -712,9 +712,9 @@ fun MenuConversation(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).width(220.dp),
             )
         }
-        // Le regroupement automatique (RegroupementAuto.kt), corrigé à la main : la
-        // correction gagne toujours et est partagée (marque `groupes_auto`). Offert
-        // aussi sans regroupement : l'avatar montre le groupe dans tous les cas.
+        // Automatic grouping (RegroupementAuto.kt), corrected by hand: the
+        // correction always wins and is shared (`groupes_auto` mark). Offered
+        // even without grouping: the avatar shows the group in every case.
         if (!ca.jasette.android.RegroupementAuto.horsClassement(c)) {
             val actuel = ca.jasette.android.RegroupementAuto.groupe(c)
             HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
@@ -728,10 +728,10 @@ fun MenuConversation(
                     },
                 )
             }
-            // « Classer… » : la fenêtre des cinq groupes (FenetreClasser, GroupesAutoUi.kt).
+            // « Classer… »: the five-group window (FenetreClasser, GroupesAutoUi.kt).
             Item(if (actuel != null) t("Reclasser…") else t("Classer…"), Icons.AutoMirrored.Filled.List) { classer = true }
         }
-        // « Marquer comme spam » / « Ce n'est pas du spam » (Spam.kt, SpamUi.kt), juste sous « Classer… ».
+        // « Marquer comme spam » / « Ce n'est pas du spam » (Spam.kt, SpamUi.kt), right under « Classer… ».
         Item(texteSpam(c.id), iconeSpam(c.id)) { basculerSpam(c.id) { spam = true } }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
         Item(t("Supprimer"), Icons.Filled.Delete, couleur = P.danger, actif = supprimable) { confirmer = true }

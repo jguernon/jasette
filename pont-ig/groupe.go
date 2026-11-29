@@ -12,9 +12,9 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/methods"
 )
 
-// createGroup : un groupe Instagram (CreateGroup d'instameow, comme
-// mautrix-meta), puis le fil relu. Instagram ne prend pas de nom à la
-// création. Le pont répond par la conversation (open), ou une erreur create_group.
+// createGroup: an Instagram group (instameow's CreateGroup, like
+// mautrix-meta), then the thread re-read. Instagram takes no name at
+// creation. The bridge replies with the conversation (open), or a create_group error.
 func (p *Pont) createGroup(cmd Cmd) {
 	membres, err := membresGroupe(cmd.Members)
 	if err != nil {

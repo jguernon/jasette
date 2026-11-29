@@ -1,7 +1,7 @@
 package main
 
-// La session (session.json, 0600), l'accès à LinkedIn (linkedingo derrière
-// une interface, pour les essais) et l'espacement des requêtes.
+// The session (session.json, 0600), access to LinkedIn (linkedingo behind
+// an interface, for tests) and request spacing.
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 
 type sessionFile struct {
 	Cookies      *linkedingo.StringCookieJar `json:"cookies"`
-	Profile      string                      `json:"profile"` // l'id fsd_profile du compte (« ACoAA… »)
+	Profile      string                      `json:"profile"` // the account's fsd_profile id (« ACoAA… »)
 	Nom          string                      `json:"nom"`
 	Photo        string                      `json:"photo,omitempty"`
 	UserAgent    string                      `json:"user_agent,omitempty"`
@@ -68,13 +68,13 @@ func removeSession() {
 	_ = os.Remove(convsPath())
 }
 
-// ---- Les cookies de la fenêtre de connexion ----
+// ---- The login window's cookies ----
 
 var nomCookie = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]{1,64}$`)
 
-// cookiesValides : les cookies de linkedin.com tels que la fenêtre les rend,
-// sans les champs propres à Jasette (jasette_*). Rend aussi le User-Agent
-// de la fenêtre.
+// cookiesValides: linkedin.com's cookies as the window returns them,
+// without Jasette's own fields (jasette_*). Also returns the window's
+// User-Agent.
 func cookiesValides(raw map[string]string) (map[string]string, string) {
 	c := map[string]string{}
 	ua := ""
@@ -93,7 +93,7 @@ func cookiesValides(raw map[string]string) (map[string]string, string) {
 	return c, ua
 }
 
-// jarDe : le bocal de cookies de linkedingo (www.linkedin.com).
+// jarDe: linkedingo's cookie jar (www.linkedin.com).
 func jarDe(c map[string]string) (*linkedingo.StringCookieJar, error) {
 	var parts []string
 	for k, v := range c {
@@ -105,9 +105,9 @@ func jarDe(c map[string]string) (*linkedingo.StringCookieJar, error) {
 	return linkedingo.NewJarFromCookieHeader(strings.Join(parts, "; "))
 }
 
-// enTetesNavigateur : les en-têtes « navigateur » à partir du User-Agent de
-// la fenêtre de connexion. Un Chrome (Android) garde des Sec-Ch-* cohérents ;
-// WebKit (la fenêtre du bureau) n'en envoie pas.
+// enTetesNavigateur: the « browser » headers based on the login window's
+// User-Agent. A Chrome (Android) keeps consistent Sec-Ch-* headers;
+// WebKit (the desktop window) sends none.
 func enTetesNavigateur(ua string) http.Header {
 	if ua == "" {
 		return nil
@@ -132,8 +132,8 @@ func enTetesNavigateur(ua string) http.Header {
 	return h
 }
 
-// pageInstanceNeuve : l'en-tête X-LI-Page-Instance, propre à ce compte
-// (pas celui, fixe, que linkedingo prend par défaut).
+// pageInstanceNeuve: the X-LI-Page-Instance header, specific to this account
+// (not the fixed one linkedingo uses by default).
 func pageInstanceNeuve() string {
 	b := make([]byte, 16)
 	for i := range b {
@@ -142,10 +142,10 @@ func pageInstanceNeuve() string {
 	return "urn:li:page:d_flagship3_messaging_conversation_detail;" + base64.StdEncoding.EncodeToString(b)
 }
 
-// ---- L'espacement des requêtes ----
+// ---- Request spacing ----
 
-// throttle : au plus une requête par « gap » (plus un peu de hasard), pour
-// ne jamais envoyer de rafale à LinkedIn. Chaque appel attend son tour.
+// throttle: at most one request per « gap » (plus a bit of randomness), so
+// as never to send a burst to LinkedIn. Each call waits its turn.
 type throttle struct {
 	mu   sync.Mutex
 	next time.Time
@@ -175,7 +175,7 @@ func (t *throttle) wait(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// ---- L'accès à LinkedIn ----
+// ---- Access to LinkedIn ----
 
 type (
 	pageConvs   = linkedingo.CollectionResponse[linkedingo.ConversationCursorMetadata, linkedingo.Conversation]
@@ -183,8 +183,8 @@ type (
 	pageMessage = linkedingo.CollectionResponse[linkedingo.MessageMetadata, linkedingo.Message]
 )
 
-// liAPI : ce que le pont demande à LinkedIn (*linkedingo.Client le fait ;
-// les essais, un faux qui note les appels).
+// liAPI: what the bridge asks of LinkedIn (*linkedingo.Client does it;
+// tests use a fake that records the calls).
 type liAPI interface {
 	GetCurrentUserProfile(ctx context.Context) (*linkedingo.UserProfile, error)
 	GetConversationsBySyncToken(ctx context.Context) (*deltaConvs, error)
@@ -204,9 +204,9 @@ type liAPI interface {
 
 var _ liAPI = (*linkedingo.Client)(nil)
 
-// rythme : chaque requête attend son tour (rest pour l'API, cdn pour les
-// fichiers). Le flux « realtime » et son battement (une fois par minute)
-// passent sans attendre.
+// rythme: each request waits its turn (rest for the API, cdn for
+// files). The « realtime » stream and its heartbeat (once a minute)
+// go through without waiting.
 type rythme struct {
 	api  liAPI
 	rest *throttle

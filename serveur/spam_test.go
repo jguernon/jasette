@@ -42,10 +42,10 @@ func TestNettoyerSpam(t *testing.T) {
 	}
 }
 
-// La marque `spam` : vide par défaut ; présente, c'est l'objet complet (une
-// clé absente : « Ce n'est pas du spam ») ; absente, rien ne change (un
-// ancien client ne l'efface pas) ; d'un client en retard, unie sans refus ;
-// gardée sur disque ; aucune échéance (rien n'est élagué avec le temps).
+// The `spam` mark: empty by default; present, it is the full object (a
+// missing key: « Ce n'est pas du spam »); absent, nothing changes (an
+// old client does not erase it); from a lagging client, merged without refusal;
+// saved on disk; no expiry (nothing is pruned over time).
 func TestMarquesSpam(t *testing.T) {
 	s, c := serveurEssai(t)
 	s.recevoirMarques(c, json.RawMessage(`{"version":0}`))

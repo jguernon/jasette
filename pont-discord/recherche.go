@@ -1,9 +1,9 @@
 package main
 
-// La recherche : des personnes (commande « search ») parmi les amis et les
-// gens des conversations connues, et des messages (« search_messages »)
-// parmi ceux que le pont a en mémoire. Rien n'est demandé à Discord : pas
-// de requête de recherche en rafale.
+// Search: people ("search" command) among friends and
+// people in known conversations, and messages ("search_messages")
+// among those the bridge has in memory. Nothing is asked of Discord: no
+// burst of search requests.
 
 import (
 	"sort"
@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-// plier : minuscules, sans accents (comme `plier` de l'interface).
+// plier: lowercase, without accents (like the UI's `plier`).
 func plier(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -46,7 +46,7 @@ func plier(s string) string {
 	return b.String()
 }
 
-// search : l'id rendu est celui de la personne (à passer à « new »).
+// search: the returned id is the person's (to pass to "new").
 func (p *Pont) search(q string) {
 	type item struct {
 		ID   string `json:"id"`
@@ -94,8 +94,8 @@ func (p *Pont) search(q string) {
 	}
 }
 
-// searchMessages : les messages en mémoire dont le texte contient « text »,
-// les plus récents d'abord, au plus « limit ».
+// searchMessages: the in-memory messages whose text contains "text",
+// newest first, at most "limit".
 func (p *Pont) searchMessages(text string, limit int) {
 	items := []map[string]any{}
 	defer func() {

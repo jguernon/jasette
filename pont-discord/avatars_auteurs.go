@@ -1,19 +1,19 @@
 package main
 
-// Les images des serveurs et des auteurs (onglet Groupes, PROTOCOLE.md §5.13).
+// Server and author images (Groups tab, PROTOCOLE.md §5.13).
 //
-//   - L'icône d'un serveur : {"ev":"avatar","conv":"g<guilde>","path":…},
-//     une seule fois par adresse ; les clients la montrent aussi pour ses
-//     salons qui n'ont pas d'image propre.
-//   - La photo de l'auteur d'un message, dans un salon de serveur ou un
-//     groupe privé : le message porte « sender_id », et
-//     {"ev":"sender_avatar","service":"discord","id":<auteur>,"path":…}
-//     donne sa photo. Paresseux : seulement pour les messages réellement
-//     chargés ou reçus, une fois par adresse, au plus avatarsParMinute
-//     téléchargements par minute (en plus du rythme du CDN). Une photo déjà
-//     sur le disque est redonnée sans réseau avec chaque page d'historique.
-//     L'avatar propre au serveur (member.avatar) d'abord, sinon celui du
-//     compte ; sans avatar, rien : les clients mettent l'initiale.
+//   - A server's icon: {"ev":"avatar","conv":"g<guild>","path":…},
+//     once per URL; clients also show it for the server's channels
+//     that have no image of their own.
+//   - The photo of a message's author, in a server channel or a
+//     private group: the message carries "sender_id", and
+//     {"ev":"sender_avatar","service":"discord","id":<author>,"path":…}
+//     gives their photo. Lazy: only for messages actually loaded or
+//     received, once per URL, at most avatarsParMinute downloads per
+//     minute (on top of the CDN pacing). A photo already on disk is
+//     given again, without network, with each history page.
+//     The server-specific avatar (member.avatar) first, otherwise the
+//     account's; no avatar, nothing: clients show the initial.
 
 import (
 	"context"
@@ -24,12 +24,12 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// Au plus tant de photos d'auteurs téléchargées par minute.
+// At most this many author photos downloaded per minute.
 const avatarsParMinute = 20
 
 type demandeAuteur struct{ id, url string }
 
-// auteurURL : la photo de l'auteur d'un message (128 px, statique).
+// auteurURL: the photo of a message's author (128 px, static).
 func auteurURL(dm *discordgo.Message, guild string) string {
 	if dm.Author == nil {
 		return ""
@@ -49,9 +49,9 @@ func surDisque(path string) bool {
 	return err == nil && st.Size() > 0
 }
 
-// noteAuteur : un message d'un autre dans un groupe ou un salon. Pose
-// sender_id, demande la photo si elle est nouvelle et rend celle déjà sur
-// le disque (à redonner aux clients), ou "". À appeler avec p.mu.
+// noteAuteur: a message from someone else in a group or channel. Sets
+// sender_id, requests the photo if it is new and returns the one already on
+// disk (to give back to clients), or "". Call with p.mu held.
 func (p *Pont) noteAuteur(m *Message, dm *discordgo.Message, c *chanState) string {
 	if m.FromMe || dm.Author == nil || c == nil || (c.guild == "" && (c.ch == nil || c.ch.Type != discordgo.ChannelTypeGroupDM)) {
 		return ""
@@ -71,21 +71,21 @@ func (p *Pont) noteAuteur(m *Message, dm *discordgo.Message, c *chanState) strin
 	select {
 	case p.fileAuteurs <- demandeAuteur{dm.Author.ID, url}:
 	default:
-		// File pleine : on redemandera à la prochaine occasion.
+		// Queue full: we'll ask again next time.
 		delete(p.auteurs, dm.Author.ID)
 	}
 	return ""
 }
 
-// emitAuteurs : les photos d'auteurs déjà sur le disque (id → chemin).
+// emitAuteurs: the author photos already on disk (id → path).
 func emitAuteurs(connues map[string]string) {
 	for id, path := range connues {
 		emit("sender_avatar", map[string]any{"service": serviceName(), "id": id, "path": path})
 	}
 }
 
-// boucleAuteurs : les photos demandées, une à la fois, au plus
-// avatarsParMinute par minute ; celles déjà sur le disque sans attendre.
+// boucleAuteurs: the requested photos, one at a time, at most
+// avatarsParMinute per minute; those already on disk without waiting.
 func (p *Pont) boucleAuteurs() {
 	rythme := throttle{gap: time.Minute / avatarsParMinute}
 	for {
@@ -107,7 +107,7 @@ func (p *Pont) boucleAuteurs() {
 		if path == "" {
 			p.mu.Lock()
 			if p.auteurs[d.id] == d.url {
-				delete(p.auteurs, d.id) // un autre essai plus tard
+				delete(p.auteurs, d.id) // another try later
 			}
 			p.mu.Unlock()
 			continue
@@ -116,7 +116,7 @@ func (p *Pont) boucleAuteurs() {
 	}
 }
 
-// guildIconURL : l'icône d'un serveur (128 px, statique), ou "".
+// guildIconURL: a server's icon (128 px, static), or "".
 func guildIconURL(gs *guildState) string {
 	if gs.icon == "" {
 		return ""
@@ -124,8 +124,8 @@ func guildIconURL(gs *guildState) string {
 	return discordgo.EndpointGuildIcon(gs.id, gs.icon) + "?size=128"
 }
 
-// fetchGuildIcons : l'icône de chaque serveur, une fois par adresse, au
-// rythme du CDN (comme la colonne des serveurs du client web).
+// fetchGuildIcons: each server's icon, once per URL, at the
+// CDN's pace (like the web client's server column).
 func (p *Pont) fetchGuildIcons() {
 	p.mu.Lock()
 	var todo []demandeAuteur

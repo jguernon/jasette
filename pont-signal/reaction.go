@@ -1,7 +1,7 @@
 package main
 
-// Les réactions envoyées d'ici (commande « react ») : une seule par personne
-// et par message ; un emoji vide retire la mienne.
+// Reactions sent from here (« react » command): only one per person
+// per message; an empty emoji removes mine.
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/protobuf/signalpb"
 )
 
-// Ma réaction actuelle sur un message ("" s'il n'y en a pas).
+// My current reaction on a message ("" if there is none).
 func myReaction(l []Reaction) string {
 	for _, r := range l {
 		if r.FromMe {
@@ -26,7 +26,7 @@ func myReaction(l []Reaction) string {
 	return ""
 }
 
-// Remplace ma réaction.
+// Replaces my reaction.
 func setMyReaction(l []Reaction, actor, emoji string) []Reaction {
 	out := make([]Reaction, 0, len(l)+1)
 	for _, r := range l {
@@ -43,7 +43,7 @@ func setMyReaction(l []Reaction, actor, emoji string) []Reaction {
 	return out
 }
 
-// Deux listes de réactions identiques (sans regarder les noms affichés) ?
+// Two identical reaction lists (ignoring the displayed names)?
 func sameReactions(a, b []Reaction) bool {
 	if len(a) != len(b) {
 		return false
@@ -56,7 +56,7 @@ func sameReactions(a, b []Reaction) bool {
 	return true
 }
 
-// Annonce un message à l'interface, sans condition.
+// Announces a message to the UI, unconditionally.
 func (p *Pont) emitNow(r *msgRow) {
 	p.mu.Lock()
 	out := p.msgOut(r)
@@ -86,7 +86,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		reactErr(cmd, errors.New("le message n'est pas dans cette conversation"))
 		return
 	}
-	// L'identifiant donne l'auteur et l'horodatage du message visé.
+	// The identifier gives the author and timestamp of the target message.
 	author, ts, err := parseMsgID(r.ID)
 	if err != nil {
 		reactErr(cmd, errors.New("on ne peut pas réagir à ce message"))
@@ -99,13 +99,13 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		return
 	}
 
-	// Tout de suite à l'écran ; remis comme avant si Signal refuse.
+	// On screen right away; restored as before if Signal refuses.
 	r.Reactions = setMyReaction(r.Reactions, me, emoji)
 	p.putMsg(r)
 	p.emitNow(r)
 
-	// Une nouvelle réaction remplace l'ancienne ; pour retirer, Signal veut
-	// l'emoji retiré.
+	// A new reaction replaces the old one; to remove, Signal wants
+	// the removed emoji.
 	re := &signalpb.DataMessage_Reaction{
 		Emoji:                 proto.String(emoji),
 		Remove:                proto.Bool(false),
@@ -132,7 +132,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 	}
 }
 
-// Ajoute quelqu'un à la liste de ceux qui ont lu un de mes messages (groupes).
+// Adds someone to the list of those who have read one of my messages (groups).
 func addReader(l []string, who string) ([]string, bool) {
 	if who == "" {
 		return l, false

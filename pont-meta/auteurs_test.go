@@ -8,8 +8,8 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
 
-// sender_id seulement pour les messages des autres dans un groupe ; la
-// photo est demandée une fois par personne, et seulement avec une adresse.
+// sender_id only for messages from others in a group; the
+// photo is requested once per person, and only with an address.
 func TestNoteAuteur(t *testing.T) {
 	p := &Pont{convs: map[string]*convState{}, contacts: map[int64]*contact{}, me: 1,
 		auteurs: map[int64]bool{}, fileAuteurs: make(chan int64, 8)}
@@ -42,7 +42,7 @@ func TestNoteAuteur(t *testing.T) {
 	if !strings.Contains(string(b), `"sender_id":"5"`) {
 		t.Errorf("JSON : %s", b)
 	}
-	// Le cache garde l'id numérique de msgRow, pas la chaîne.
+	// The cache keeps msgRow's numeric id, not the string.
 	r := &msgRow{Message: Message{ID: "y", Conv: "9", Auteur: "5"}, SenderID: 5}
 	b, _ = json.Marshal(r)
 	var r2 msgRow

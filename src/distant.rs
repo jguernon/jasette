@@ -1,15 +1,15 @@
-//! Le client du serveur Jasette (`jasette-serveur`, voir `serveur/PROTOCOLE.md`).
+//! The Jasette server client (`jasette-serveur`, see `serveur/PROTOCOLE.md`).
 //!
-//! Une seule connexion TLS par serveur, partagée entre les services : chaque
-//! [`PontDistant`] (un par service) lit sa part du flux. L'empreinte du
-//! certificat est épinglée au jumelage ; la connexion se refait toute seule.
-//! Pendant une coupure, l'interface reçoit `{"ev":"state","state":"reconnecting"}`
-//! (ou `connecting` si le serveur n'a jamais répondu).
+//! A single TLS connection per server, shared between the services: each
+//! [`PontDistant`] (one per service) reads its share of the stream. The
+//! certificate fingerprint is pinned at pairing; the connection reconnects by itself.
+//! During an outage, the interface receives `{"ev":"state","state":"reconnecting"}`
+//! (or `connecting` if the server has never answered).
 //!
-//! Les chemins de fichiers des événements (avatars, photos téléchargées)
-//! sont ceux du serveur : on télécharge ces fichiers dans un cache local et
-//! on réécrit les chemins avant de passer l'événement à l'interface. Pour
-//! `send_media`, le fichier local est d'abord téléversé sur le serveur.
+//! The file paths in events (avatars, downloaded photos)
+//! are the server's: we download these files into a local cache and
+//! rewrite the paths before passing the event to the interface. For
+//! `send_media`, the local file is first uploaded to the server.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -33,30 +33,30 @@ use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureSch
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// Le port du serveur quand l'adresse n'en donne pas.
-#[allow(dead_code)] // API pour l'interface (réglages « serveur Jasette »)
+/// The server port when the address doesn't give one.
+#[allow(dead_code)] // API for the interface (« serveur Jasette » settings)
 pub const PORT_PAR_DEFAUT: u16 = 47800;
 
 const VERSION_PROTOCOLE: &str = "jasette/1";
 const LIGNE_MAX: usize = 8 << 20;
 const MORCEAU_DEPOT: usize = 256 << 10;
-/// Le serveur envoie un ping toutes les 25 s : sans rien pendant 90 s, il est perdu.
+/// The server sends a ping every 25 s: with nothing for 90 s, it is lost.
 const SILENCE_MAX: Duration = Duration::from_secs(90);
-/// Un fichier déjà vérifié n'est pas redemandé avant ce délai.
+/// A file already checked is not requested again before this delay.
 const FRAICHEUR: Duration = Duration::from_secs(600);
-/// Les clés d'événements dont la valeur peut être un chemin de fichier du serveur.
+/// Event keys whose value may be a server file path.
 const CLES_CHEMINS: &[&str] = &["path", "avatar", "photo", "image", "thumb", "fichier"];
 
-/// Ce que l'interface garde dans ses réglages pour un serveur jumelé.
+/// What the interface keeps in its settings for a paired server.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfigServeur {
-    /// « hôte:port » (ou « hôte », port 47800).
+    /// « hôte:port » (host:port; or « hôte », port 47800).
     pub adresse: String,
-    /// SHA-256 du certificat du serveur, hexadécimal minuscule (épinglé).
+    /// SHA-256 of the server certificate, lowercase hex (pinned).
     pub empreinte: String,
-    /// Le jeton de cet appareil : secret, à garder comme un mot de passe.
+    /// This device's token: secret, keep it like a password.
     pub jeton: String,
-    /// Le nom sous lequel le serveur connaît cet appareil.
+    /// The name under which the server knows this device.
     pub nom_appareil: String,
 }
 
@@ -71,25 +71,25 @@ impl fmt::Debug for ConfigServeur {
     }
 }
 
-/// Le résultat de [`verifier_serveur`] : à montrer avant de jumeler.
-#[allow(dead_code)] // API pour l'interface (réglages « serveur Jasette »)
+/// The result of [`verifier_serveur`]: to show before pairing.
+#[allow(dead_code)] // API for the interface (« serveur Jasette » settings)
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verification {
-    /// L'empreinte du certificat vu, à passer telle quelle à [`jumeler`].
+    /// The fingerprint of the certificate seen, to pass as is to [`jumeler`].
     pub empreinte: String,
-    /// 6 chiffres : doivent être ceux qu'affiche `jasette-serveur --jumeler`.
+    /// 6 digits: must match those shown by `jasette-serveur --jumeler`.
     pub code_verification: String,
 }
 
 // ---------------------------------------------------------------------------
-// Jumelage
+// Pairing
 // ---------------------------------------------------------------------------
 
-/// Étape 1 du jumelage : se brancher au serveur sans rien lui envoyer de
-/// secret, et calculer le code de vérification à partir du code saisi et de
-/// l'empreinte vue. L'interface l'affiche ; l'utilisateur confirme qu'il est
-/// identique à celui du serveur (sinon : quelqu'un est au milieu).
-#[allow(dead_code)] // API pour l'interface (réglages « serveur Jasette »)
+/// Pairing step 1: connect to the server without sending it anything
+/// secret, and compute the verification code from the entered code and
+/// the fingerprint seen. The interface shows it; the user confirms it is
+/// identical to the server's (otherwise: someone is in the middle).
+#[allow(dead_code)] // API for the interface (« serveur Jasette » settings)
 pub fn verifier_serveur(adresse: &str, code: &str) -> Result<Verification, String> {
     let code = normaliser_code(code)?;
     let accueil = accueillir(adresse, None).map_err(|e| e.to_string())?;
@@ -97,10 +97,10 @@ pub fn verifier_serveur(adresse: &str, code: &str) -> Result<Verification, Strin
     Ok(Verification { code_verification: code_verification(&code, &accueil.empreinte), empreinte: accueil.empreinte })
 }
 
-/// Étape 2 : jumeler cet appareil, en exigeant le certificat d'empreinte
-/// `empreinte` (celle de [`verifier_serveur`], confirmée par l'utilisateur).
-/// Rend de quoi se brancher ensuite ([`super::Pont::distant`]).
-#[allow(dead_code)] // API pour l'interface (réglages « serveur Jasette »)
+/// Step 2: pair this device, requiring the certificate with fingerprint
+/// `empreinte` (the one from [`verifier_serveur`], confirmed by the user).
+/// Returns what's needed to connect afterwards ([`super::Pont::distant`]).
+#[allow(dead_code)] // API for the interface (« serveur Jasette » settings)
 pub fn jumeler(adresse: &str, code: &str, nom_appareil: &str, empreinte: &str) -> Result<ConfigServeur, String> {
     let code = normaliser_code(code)?;
     let empreinte = empreinte.trim().to_ascii_lowercase();
@@ -119,7 +119,7 @@ pub fn jumeler(adresse: &str, code: &str, nom_appareil: &str, empreinte: &str) -
     let j = reponse.get("jumele").ok_or("réponse inattendue du serveur")?;
     let jeton = j.get("jeton").and_then(Value::as_str).ok_or("pas de jeton")?;
     let nom = j.get("nom").and_then(Value::as_str).unwrap_or(nom_appareil);
-    // Le serveur prouve à son tour qu'il connaissait le code.
+    // The server in turn proves it knew the code.
     let attendue = preuve_hmac(&code, "serveur", &a.empreinte, &a.nonce, &nonce_client);
     let recue = j.get("preuve").and_then(Value::as_str).map(de_hex).unwrap_or_default();
     if hmac::verify(&attendue.0, &attendue.1, &recue).is_err() {
@@ -141,9 +141,9 @@ fn normaliser_code(code: &str) -> Result<String, String> {
     Ok(chiffres)
 }
 
-/// 6 chiffres : SHA-256("jasette/1/verification|<code>|<empreinte>"), 4
-/// premiers octets en grand-boutiste, modulo 1 000 000.
-#[allow(dead_code)] // API pour l'interface (réglages « serveur Jasette »)
+/// 6 digits: SHA-256("jasette/1/verification|<code>|<empreinte>"), first 4
+/// bytes big-endian, modulo 1,000,000.
+#[allow(dead_code)] // API for the interface (« serveur Jasette » settings)
 pub fn code_verification(code: &str, empreinte: &str) -> String {
     let s = digest::digest(&digest::SHA256, format!("{VERSION_PROTOCOLE}/verification|{code}|{empreinte}").as_bytes());
     let n = u32::from_be_bytes([s.as_ref()[0], s.as_ref()[1], s.as_ref()[2], s.as_ref()[3]]);
@@ -161,7 +161,7 @@ fn preuve(code: &str, role: &str, empreinte: &str, ns: &str, nc: &str) -> Vec<u8
 }
 
 // ---------------------------------------------------------------------------
-// TLS : épinglage de l'empreinte
+// TLS: fingerprint pinning
 // ---------------------------------------------------------------------------
 
 #[derive(Debug)]
@@ -215,9 +215,9 @@ impl ServerCertVerifier for Epinglage {
 
 #[derive(Debug)]
 enum ErreurLien {
-    /// Le serveur présente un autre certificat que celui épinglé.
+    /// The server presents a certificate other than the pinned one.
     Empreinte(String),
-    /// Le serveur refuse (jeton révoqué, code faux…).
+    /// The server refuses (token revoked, wrong code…).
     Refus(String),
     Reseau(String),
 }
@@ -236,7 +236,7 @@ impl fmt::Display for ErreurLien {
     }
 }
 
-/// Sépare « hôte:port » ; sans port, 47800.
+/// Splits « hôte:port » (host:port); without a port, 47800.
 fn adresses(adresse: &str) -> Result<Vec<SocketAddr>, String> {
     let a = adresse.trim();
     if let Ok(s) = a.parse::<SocketAddr>() {
@@ -250,13 +250,13 @@ fn adresses(adresse: &str) -> Result<Vec<SocketAddr>, String> {
                 return Err(format!("port invalide : {p}"));
             }
         }
-        Some(_) => format!("[{a}]:{PORT_PAR_DEFAUT}"), // IPv6 sans crochets
+        Some(_) => format!("[{a}]:{PORT_PAR_DEFAUT}"), // IPv6 without brackets
         None => format!("{a}:{PORT_PAR_DEFAUT}"),
     };
     avec_port.to_socket_addrs().map(Iterator::collect).map_err(|e| format!("{a} : {e}"))
 }
 
-/// La moitié écriture d'une connexion TLS (partagée), plus de quoi la couper.
+/// The write half of a TLS connection (shared), plus a way to cut it.
 struct Canal {
     conn: Mutex<ClientConnection>,
     sock: Mutex<TcpStream>,
@@ -295,7 +295,7 @@ impl Canal {
     }
 }
 
-/// La moitié lecture : un seul fil s'en sert.
+/// The read half: only one thread uses it.
 struct Lecteur {
     canal: Arc<Canal>,
     sock: TcpStream,
@@ -304,7 +304,7 @@ struct Lecteur {
 }
 
 impl Lecteur {
-    /// Fait passer le texte déjà déchiffré dans le tampon.
+    /// Moves the already-decrypted text into the buffer.
     fn vider(&mut self, c: &mut ClientConnection) -> io::Result<()> {
         let mut morceau = [0u8; 16 << 10];
         loop {
@@ -365,12 +365,12 @@ struct Accueil {
     canal: Arc<Canal>,
     lecteur: Lecteur,
     empreinte: String,
-    /// Le nonce du serveur (base64), pour les preuves du jumelage.
+    /// The server's nonce (base64), for the pairing proofs.
     nonce: String,
 }
 
-/// Connexion TCP + TLS (épinglée si `attendue`), puis lecture de l'accueil
-/// du serveur.
+/// TCP + TLS connection (pinned if `attendue`), then reading the server's
+/// greeting.
 fn accueillir(adresse: &str, attendue: Option<&str>) -> Result<Accueil, ErreurLien> {
     let mut sock = None;
     let mut derniere = String::from("adresse vide");
@@ -436,37 +436,37 @@ fn erreur_de(v: &Value) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// La connexion partagée
+// The shared connection
 // ---------------------------------------------------------------------------
 
 struct Connexion {
     config: ConfigServeur,
     cache: PathBuf,
     abonnes: Mutex<HashMap<String, Sender<Value>>>,
-    /// La connexion en cours (None pendant une coupure), et les commandes
-    /// mises de côté en attendant : sous le même verrou.
+    /// The current connection (None during an outage), and the commands
+    /// set aside in the meantime: under the same lock.
     lien: Mutex<(Option<Arc<Canal>>, Vec<String>)>,
-    /// Réponses attendues (fichiers, dépôts), par identifiant de requête.
+    /// Expected replies (files, uploads), by request id.
     attentes: Mutex<HashMap<u64, Sender<Value>>>,
     prochain: AtomicU64,
     arret: AtomicBool,
     deja_connecte: AtomicBool,
     vus: Mutex<HashMap<String, (PathBuf, Instant)>>,
-    /// Les trames `marques` reçues (et les coupures), dans l'ordre, en
-    /// attendant que l'interface les prenne.
+    /// The `marques` frames received (and the outages), in order, waiting
+    /// for the interface to take them.
     marques: Mutex<Vec<NouvelleMarques>>,
-    /// Les photos des contacts perso (marque `contacts_perso`) : chemin du
-    /// serveur → copie locale ; et la file du fil qui les télécharge.
+    /// The custom contact photos (`contacts_perso` mark): server path
+    /// → local copy; and the queue of the thread that downloads them.
     photos: Mutex<HashMap<String, PathBuf>>,
     photos_a_prendre: Mutex<Option<Sender<String>>>,
-    /// Une photo de contact perso vient d'arriver (l'interface se redessine).
+    /// A custom contact photo just arrived (the interface redraws).
     photos_nouvelles: AtomicBool,
 }
 
 static CONNEXIONS: Mutex<Vec<Weak<Connexion>>> = Mutex::new(Vec::new());
 
 impl Connexion {
-    /// La connexion à ce serveur, créée (et lancée) au besoin.
+    /// The connection to this server, created (and started) as needed.
     fn obtenir(config: &ConfigServeur) -> Arc<Connexion> {
         let mut liste = verrou(&CONNEXIONS);
         liste.retain(|w| w.strong_count() > 0);
@@ -495,8 +495,8 @@ impl Connexion {
             photos_nouvelles: AtomicBool::new(false),
         });
         liste.push(Arc::downgrade(&cx));
-        // Les photos des contacts perso : téléchargées sur leur propre fil (jamais
-        // sur celui de la lecture, qui doit recevoir les morceaux).
+        // The custom contact photos: downloaded on their own thread (never
+        // on the reading one, which must receive the chunks).
         let (tx_photos, rx_photos) = channel::<String>();
         *verrou(&cx.photos_a_prendre) = Some(tx_photos);
         let faible = Arc::downgrade(&cx);
@@ -532,7 +532,7 @@ impl Connexion {
             let _ = tx.send(json!({"ev": "state", "state": etat}));
         }
         verrou(&self.abonnes).insert(svc.to_string(), tx);
-        // Déjà branché : le serveur a rejoué l'état avant notre arrivée.
+        // Already connected: the server replayed the state before we arrived.
         if let Some(c) = canal {
             let _ = c.ecrire_ligne(&json!({"rejouer": svc}).to_string());
         }
@@ -565,7 +565,7 @@ impl Connexion {
         }
     }
 
-    /// Envoie une ligne, ou la garde pour la prochaine connexion.
+    /// Sends a line, or keeps it for the next connection.
     fn envoyer_ligne(&self, ligne: String) {
         let canal = {
             let mut l = verrou(&self.lien);
@@ -586,8 +586,8 @@ impl Connexion {
         }
     }
 
-    /// Envoie une ligne tout de suite, sans la garder pendant une coupure
-    /// (les marques : le rejeu suivant dira où en est le serveur).
+    /// Sends a line right away, without keeping it during an outage
+    /// (the marks: the next replay will tell where the server stands).
     fn envoyer_direct(&self, ligne: &str) -> bool {
         let Some(canal) = self.canal() else { return false };
         if canal.ecrire_ligne(ligne).is_err() {
@@ -599,7 +599,7 @@ impl Connexion {
 
     fn envoyer(self: &Arc<Self>, svc: &str, commande: &Value) {
         match commande.get("cmd").and_then(Value::as_str) {
-            // Le pont appartient au serveur.
+            // The bridge belongs to the server.
             Some("quit") => {}
             Some("send_media") if commande.get("path").and_then(Value::as_str).is_some() => {
                 let cx = self.clone();
@@ -649,7 +649,7 @@ impl Connexion {
         Ok((a.canal, a.lecteur, services))
     }
 
-    /// Le fil de la connexion : se brancher, lire, se rebrancher.
+    /// The connection thread: connect, read, reconnect.
     fn boucle(self: Arc<Self>, evs: Sender<(String, Value)>) {
         let mut attente = Duration::from_secs(1);
         let mut erreur_dite = String::new();
@@ -682,7 +682,7 @@ impl Connexion {
                     }
                     verrou(&self.lien).0 = None;
                     canal.fermer();
-                    // Les requêtes de fichiers en cours échouent tout de suite.
+                    // Pending file requests fail right away.
                     verrou(&self.attentes).clear();
                     verrou(&self.marques).push(NouvelleMarques::Coupure);
                     if self.arret.load(Ordering::SeqCst) {
@@ -715,7 +715,7 @@ impl Connexion {
             while Instant::now() < fin && !self.arret.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(200));
             }
-            // Attente progressive : 1, 2, 4… 30 s (60 s après un refus).
+            // Progressive backoff: 1, 2, 4… 30 s (60 s after a refusal).
             if attente < Duration::from_secs(30) {
                 attente = (attente * 2).min(Duration::from_secs(30));
             }
@@ -734,8 +734,8 @@ impl Connexion {
         } else if let Some(p) = v.get("ping") {
             let _ = canal.ecrire_ligne(&json!({"pong": p}).to_string());
         } else if let Some(m) = v.get("marques") {
-            // Les photos des contacts perso : copiées ici en arrière-plan (au
-            // rejeu aussi : un appareil qui arrive après les reçoit).
+            // The custom contact photos: copied here in the background (on
+            // replay too: a device that arrives later gets them).
             if let Some(Value::Object(o)) = m.get("contacts_perso")
                 && let Some(tx) = verrou(&self.photos_a_prendre).as_ref()
             {
@@ -758,10 +758,10 @@ impl Connexion {
         }
     }
 
-    /// Le fil des événements : réécrire les chemins (en téléchargeant), puis
-    /// remettre au bon service, dans l'ordre d'arrivée. Les pièces jointes
-    /// (`media`) passent par leur propre fil : un message ne doit jamais
-    /// attendre derrière le téléchargement d'images.
+    /// The event thread: rewrite the paths (downloading), then
+    /// hand over to the right service, in arrival order. Attachments
+    /// (`media`) go through their own thread: a message must never
+    /// wait behind image downloads.
     fn traitement(self: Arc<Self>, rx: Receiver<(String, Value)>) {
         let (tx_medias, rx_medias) = channel::<(String, Value)>();
         let m = self.clone();
@@ -787,9 +787,9 @@ impl Connexion {
         }
     }
 
-    /// Un `media` : le fichier copié ici ; s'il n'a pas pu l'être, l'événement
-    /// devient un échec (l'interface ne garde pas un chemin du serveur, et ne
-    /// redemande pas d'elle-même).
+    /// A `media`: the file copied here; if it couldn't be, the event
+    /// becomes a failure (the interface doesn't keep a server path, and doesn't
+    /// request again on its own).
     fn reecrire_media(&self, ev: &mut Value) {
         let Some(distant) = ev.get("path").and_then(Value::as_str).map(str::to_string) else { return };
         match self.telecharger(&distant) {
@@ -831,8 +831,8 @@ impl Connexion {
         (id, rx)
     }
 
-    /// Copie locale d'un fichier du serveur (rien n'est redemandé s'il n'a
-    /// pas changé : le serveur compare les SHA-256).
+    /// Local copy of a server file (nothing is requested again if it
+    /// hasn't changed: the server compares the SHA-256).
     fn telecharger(&self, distant: &str) -> Option<PathBuf> {
         if let Some((p, quand)) = verrou(&self.vus).get(distant)
             && quand.elapsed() < FRAICHEUR
@@ -889,7 +889,7 @@ impl Connexion {
         }
     }
 
-    /// La copie locale d'une photo de contact perso du serveur, si elle est là.
+    /// The local copy of a server custom contact photo, if it is there.
     fn photo_locale(&self, distant: &str) -> Option<PathBuf> {
         if let Some(p) = verrou(&self.photos).get(distant).filter(|p| p.is_file()) {
             return Some(p.clone());
@@ -898,13 +898,13 @@ impl Connexion {
         p.is_file().then_some(p)
     }
 
-    /// Téléverse un fichier local ; rend son chemin sur le serveur.
+    /// Uploads a local file; returns its path on the server.
     fn televerser(&self, local: &Path) -> Result<String, String> {
         self.televerser_garde(local, None)
     }
 
-    /// Téléverse un fichier local ; `garder` : "contact" pour une photo de
-    /// contact perso, gardée par le serveur (PROTOCOLE.md §6.2).
+    /// Uploads a local file; `garder`: "contact" for a custom contact
+    /// photo, kept by the server (PROTOCOLE.md §6.2).
     fn televerser_garde(&self, local: &Path, garder: Option<&str>) -> Result<String, String> {
         let mut f = fs::File::open(local).map_err(|e| format!("{} : {e}", local.display()))?;
         let taille = f.metadata().map_err(|e| e.to_string())?.len();
@@ -926,7 +926,7 @@ impl Connexion {
                     }
                 }
                 canal.ecrire_ligne(&json!({ "put": put }).to_string()).map_err(|e| e.to_string())?;
-                // Le serveur ne répond qu'à la fin, ou en cas d'erreur.
+                // The server only answers at the end, or on error.
                 if let Ok(m) = rx.try_recv()
                     && let Some(e) = m.get("erreur").and_then(Value::as_str)
                 {
@@ -947,7 +947,7 @@ impl Connexion {
     }
 }
 
-/// Un événement `media` qui porte un fichier du serveur.
+/// A `media` event carrying a server file.
 fn est_media(ev: &Value) -> bool {
     ev.get("ev").and_then(Value::as_str) == Some("media") && ev.get("path").and_then(Value::as_str).is_some_and(|p| p.starts_with('/'))
 }
@@ -964,21 +964,21 @@ fn lire_plein(f: &mut fs::File, buf: &mut [u8]) -> io::Result<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// La connexion MCP du serveur (PROTOCOLE.md, §9)
+// The server's MCP connection (PROTOCOLE.md, §9)
 // ---------------------------------------------------------------------------
 
-/// L'état de la connexion MCP du serveur, tel qu'il le répond à la trame `mcp`.
+/// The state of the server's MCP connection, as it answers the `mcp` frame.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EtatMcp {
     pub ouvert: bool,
-    /// Vide si fermé.
+    /// Empty if closed.
     pub jeton: String,
     pub envoi: bool,
     pub port: u16,
     pub chemin: String,
-    /// Les adresses IPv4 du serveur, puis 127.0.0.1.
+    /// The server's IPv4 addresses, then 127.0.0.1.
     pub adresses: Vec<String>,
-    /// Faux si le port n'a pas pu être ouvert (voir `erreur`).
+    /// False if the port couldn't be opened (see `erreur`).
     pub ecoute: bool,
     pub erreur: Option<String>,
 }
@@ -1002,8 +1002,8 @@ impl EtatMcp {
         }
     }
 
-    /// Les URL du point MCP : d'abord par `hote` (celui par lequel cet
-    /// appareil joint le serveur), puis par les adresses du serveur.
+    /// The MCP endpoint URLs: first through `hote` (the one through which this
+    /// device reaches the server), then through the server's addresses.
     pub fn urls(&self, hote: &str) -> Vec<String> {
         let mut v: Vec<String> = Vec::new();
         let hotes = std::iter::once(hote.to_string()).chain(self.adresses.iter().cloned());
@@ -1018,7 +1018,7 @@ impl EtatMcp {
     }
 }
 
-/// L'hôte d'une adresse « hôte », « hôte:port » ou « [ipv6]:port ».
+/// The host of an address « hôte », « hôte:port » or « [ipv6]:port ».
 pub fn hote_de(adresse: &str) -> String {
     let a = adresse.trim();
     if let Some(reste) = a.strip_prefix('[') {
@@ -1030,9 +1030,9 @@ pub fn hote_de(adresse: &str) -> String {
     }
 }
 
-/// Envoie une trame `mcp` (`etat`, `ouvrir`, `fermer`, `regenerer`, `envoi`)
-/// sur la connexion déjà ouverte avec ce serveur, et attend la réponse.
-/// Bloquant (10 s au plus) : à appeler hors du fil de l'interface.
+/// Sends an `mcp` frame (`etat`, `ouvrir`, `fermer`, `regenerer`, `envoi`)
+/// on the connection already open with this server, and waits for the reply.
+/// Blocking (10 s at most): call it off the interface thread.
 pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -> Result<EtatMcp, &'static str> {
     let cx = {
         let liste = verrou(&CONNEXIONS);
@@ -1058,19 +1058,19 @@ pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -
     verrou(&cx.attentes).remove(&id);
     let v = r?;
     let e = EtatMcp::lire(&v);
-    // Un serveur d'avant la connexion MCP ne répond jamais ; une réponse sans
-    // `port` non plus n'en vient pas.
+    // A server older than the MCP connection never answers; a reply without
+    // `port` doesn't come from one either.
     if v.get("port").is_none() {
         return Err("Le serveur Jasette ne répond pas. S'il est d'une version sans connexion MCP, mettez-le à jour.");
     }
     Ok(e)
 }
 
-/// L'aperçu d'un lien, demandé au serveur Jasette (PROTOCOLE.md, §5.9) sur
-/// la connexion déjà ouverte : `Ok(Some(réponse))` (son `image` déjà
-/// téléchargée ici), `Ok(None)` si le serveur n'en a pas fait, `Err` s'il
-/// ne répond pas (pas de connexion, ou serveur d'avant les aperçus).
-/// Bloquant (12 s au plus) : hors du fil de l'interface.
+/// A link preview, requested from the Jasette server (PROTOCOLE.md, §5.9) on
+/// the already-open connection: `Ok(Some(réponse))` (its `image` already
+/// downloaded here), `Ok(None)` if the server didn't make one, `Err` if it
+/// doesn't answer (no connection, or a server older than previews).
+/// Blocking (12 s at most): off the interface thread.
 pub fn apercu_lien(config: &ConfigServeur, url: &str) -> Result<Option<Value>, ()> {
     let cx = {
         let liste = verrou(&CONNEXIONS);
@@ -1101,10 +1101,10 @@ pub fn apercu_lien(config: &ConfigServeur, url: &str) -> Result<Option<Value>, (
 }
 
 // ---------------------------------------------------------------------------
-// Le pont distant d'un service
+// A service's remote bridge
 // ---------------------------------------------------------------------------
 
-/// Un service servi par un serveur Jasette : même usage qu'un pont local.
+/// A service served by a Jasette server: same use as a local bridge.
 pub struct PontDistant {
     cx: Arc<Connexion>,
     svc: String,
@@ -1112,7 +1112,7 @@ pub struct PontDistant {
 }
 
 impl PontDistant {
-    /// `service` : « google », « messenger » ou « instagram ».
+    /// `service`: « google », « messenger » or « instagram ».
     pub fn brancher(config: &ConfigServeur, service: &str) -> Self {
         let cx = Connexion::obtenir(config);
         let rx = cx.abonner(service);
@@ -1127,42 +1127,42 @@ impl PontDistant {
         verrou(&self.nouvelles).try_iter().collect()
     }
 
-    /// Les marques reçues du serveur (et les coupures) depuis la dernière
-    /// fois. La file est celle de la connexion, partagée par les services :
-    /// le premier qui la lit prend tout.
+    /// The marks received from the server (and the outages) since last
+    /// time. The queue is the connection's, shared by the services:
+    /// the first one to read it takes everything.
     pub fn recevoir_marques(&self) -> Vec<NouvelleMarques> {
         std::mem::take(&mut *verrou(&self.cx.marques))
     }
 
-    /// Envoie une trame `marques` (faite par [`SuiviMarques`]) ; faux si la
-    /// connexion est coupée.
+    /// Sends a `marques` frame (made by [`SuiviMarques`]); false if the
+    /// connection is down.
     pub fn envoyer_marques(&self, trame: &Value) -> bool {
         self.cx.envoyer_direct(&trame.to_string())
     }
 
-    /// La connexion au serveur est-elle établie en ce moment ?
+    /// Is the connection to the server established right now?
     pub fn joignable(&self) -> bool {
         self.cx.canal().is_some()
     }
 
-    /// La copie locale d'une photo de contact perso (chemin du serveur).
+    /// The local copy of a custom contact photo (server path).
     pub fn photo_locale(&self, distant: &str) -> Option<PathBuf> {
         self.cx.photo_locale(distant)
     }
 
-    /// Une photo de contact perso est-elle arrivée depuis la dernière fois ?
+    /// Has a custom contact photo arrived since last time?
     pub fn photos_nouvelles(&self) -> bool {
         self.cx.photos_nouvelles.swap(false, Ordering::SeqCst)
     }
 
-    /// Téléverse une photo de contact perso, sur un fil à part ; `fini` reçoit
-    /// son chemin sur le serveur (ou l'erreur).
+    /// Uploads a custom contact photo, on a separate thread; `fini` receives
+    /// its path on the server (or the error).
     pub fn televerser_photo(&self, local: PathBuf, fini: impl FnOnce(Result<String, String>) + Send + 'static) {
         let cx = self.cx.clone();
         let _ = std::thread::Builder::new().name("televersement-photo".into()).spawn(move || {
             let r = cx.televerser_garde(&local, Some("contact"));
             if let Ok(distant) = &r {
-                // Déjà ici : pas besoin de la retélécharger.
+                // Already here: no need to download it again.
                 verrou(&cx.photos).insert(distant.clone(), local);
             }
             fini(r);
@@ -1177,16 +1177,16 @@ impl Drop for PontDistant {
 }
 
 // ---------------------------------------------------------------------------
-// Les marques (Head, favoris, épinglées, archives), gardées par le serveur
+// The marks (Head, favorites, pinned, archives), kept by the server
 // ---------------------------------------------------------------------------
 
-/// Au-delà de dix ans, autant tout afficher (`cacher_apres_jours`, comme le serveur).
+/// Beyond ten years, might as well show everything (`cacher_apres_jours`, like the server).
 pub const CACHER_APRES_JOURS_MAX: u32 = 3650;
 
-/// Une personne de la fiche de la personne (marque `personnes`,
-/// PROTOCOLE.md §5.5, « Règle des personnes ») : des conversations à deux,
-/// reliées à la main, qui sont la même personne. `principal` : la
-/// conversation dont le nom est celui de la personne (vide : aucune).
+/// A person from the person card (`personnes` mark,
+/// PROTOCOLE.md §5.5, « Règle des personnes »): one-on-one conversations,
+/// linked by hand, that are the same person. `principal`: the
+/// conversation whose name is the person's (empty: none).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Personne {
     pub id: String,
@@ -1196,9 +1196,9 @@ pub struct Personne {
     pub principal: String,
 }
 
-/// Comme le serveur : ids de personne uniques (64 octets au plus), chaque
-/// conversation à une seule personne, 32 conversations au plus par personne,
-/// au moins deux, `principal` parmi elles ; 2000 personnes au plus.
+/// Like the server: unique person ids (64 bytes at most), each
+/// conversation in a single person, 32 conversations at most per person,
+/// at least two, `principal` among them; 2000 persons at most.
 pub fn nettoyer_personnes(l: Vec<Personne>) -> Vec<Personne> {
     let mut r: Vec<Personne> = Vec::new();
     let mut vues: std::collections::HashSet<String> = Default::default();
@@ -1229,7 +1229,7 @@ pub fn nettoyer_personnes(l: Vec<Personne>) -> Vec<Personne> {
     r
 }
 
-/// Comme le serveur : paires de deux ids différents, rangées, sans doublon, 5000 au plus.
+/// Like the server: pairs of two different ids, sorted, no duplicates, 5000 at most.
 pub fn nettoyer_refus(l: Vec<(String, String)>) -> Vec<(String, String)> {
     let mut r: Vec<(String, String)> = Vec::new();
     for (a, b) in l {
@@ -1247,9 +1247,9 @@ pub fn nettoyer_refus(l: Vec<(String, String)>) -> Vec<(String, String)> {
     r
 }
 
-/// Union des personnes : celles de `dabord` (même id : la sienne, entière),
-/// puis celles de `ensuite` qu'il n'a pas, moins les conversations déjà
-/// reliées par `dabord`.
+/// Union of the persons: those of `dabord` (same id: its own, whole),
+/// then those of `ensuite` it doesn't have, minus the conversations already
+/// linked by `dabord`.
 pub fn unir_personnes(dabord: &[Personne], ensuite: &[Personne]) -> Vec<Personne> {
     let mut r: Vec<Personne> = dabord.to_vec();
     for p in ensuite {
@@ -1262,11 +1262,11 @@ pub fn unir_personnes(dabord: &[Personne], ensuite: &[Personne]) -> Vec<Personne
     nettoyer_personnes(r)
 }
 
-/// Le nom et la photo choisis à la main pour une personne (marque
-/// `contacts_perso`, PROTOCOLE.md §5.5, « Règle des contacts perso »).
-/// `nom` vide : celui du service ; `photo` vide : celle du service (en mode
-/// serveur, un chemin du serveur ; sinon un chemin local). `google` :
-/// enregistré aussi dans les Contacts Google (un téléphone l'applique).
+/// The name and photo chosen by hand for a person (`contacts_perso`
+/// mark, PROTOCOLE.md §5.5, « Règle des contacts perso »).
+/// Empty `nom`: the service's; empty `photo`: the service's (in server
+/// mode, a server path; otherwise a local path). `google`:
+/// also saved in Google Contacts (a phone applies it).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ContactPerso {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1277,9 +1277,9 @@ pub struct ContactPerso {
     pub google: bool,
 }
 
-/// Comme le serveur : ids de 512 octets au plus ; nom sans espaces autour,
-/// 256 octets au plus, sans saut de ligne (sinon vidé) ; chemin de 1024
-/// octets au plus ; une entrée sans nom ni photo disparaît ; 5000 au plus.
+/// Like the server: ids of 512 bytes at most; name trimmed,
+/// 256 bytes at most, no line break (otherwise emptied); path of 1024
+/// bytes at most; an entry with neither name nor photo disappears; 5000 at most.
 pub fn nettoyer_contacts_perso(m: BTreeMap<String, ContactPerso>) -> BTreeMap<String, ContactPerso> {
     let mut r = BTreeMap::new();
     for (id, mut c) in m {
@@ -1304,7 +1304,7 @@ pub fn nettoyer_contacts_perso(m: BTreeMap<String, ContactPerso>) -> BTreeMap<St
     r
 }
 
-/// `contacts_perso` d'une trame, avec indulgence (une entrée mal formée est sautée).
+/// `contacts_perso` from a frame, leniently (a malformed entry is skipped).
 pub fn lire_contacts_perso(v: Option<&Value>) -> BTreeMap<String, ContactPerso> {
     let Some(Value::Object(o)) = v else { return BTreeMap::new() };
     nettoyer_contacts_perso(
@@ -1321,84 +1321,84 @@ pub fn lire_contacts_perso(v: Option<&Value>) -> BTreeMap<String, ContactPerso> 
     )
 }
 
-/// Les quatre listes ordonnées d'ids de conversations (PROTOCOLE.md, §5.5).
+/// The four ordered lists of conversation ids (PROTOCOLE.md, §5.5).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Marques {
     pub head: Vec<String>,
-    /// La vue de l'étoile (`etoiles` dans les réglages du bureau).
+    /// The star view (`etoiles` in the desktop settings).
     pub favoris: Vec<String>,
     pub epingles: Vec<String>,
-    /// L'archivage propre à Jasette (Messenger, Instagram, Signal, X).
+    /// Jasette's own archiving (Messenger, Instagram, Signal, X).
     pub archives: Vec<String>,
-    /// La Liste privée : cachées partout sauf dans la vue Privées. Le code
-    /// qui ouvre cette vue n'est jamais synchronisé.
+    /// The Private list: hidden everywhere except in the Private view. The code
+    /// that opens this view is never synced.
     pub privees: Vec<String>,
-    /// Le Mood de chaque conversation (id → nom), PROTOCOLE.md §5.5.
+    /// The Mood of each conversation (id → name), PROTOCOLE.md §5.5.
     pub moods: BTreeMap<String, String>,
-    /// L'emoji rapide de chaque conversation (id → emoji), PROTOCOLE.md §5.5.
+    /// The quick emoji of each conversation (id → emoji), PROTOCOLE.md §5.5.
     pub emojis: BTreeMap<String, String>,
-    /// La correction à la main du regroupement automatique (id → "codes",
-    /// "promos", "rdv", "argent", "avis" ou "aucun"), PROTOCOLE.md §5.5 (src/groupes_auto.rs).
+    /// The manual correction of automatic grouping (id → "codes",
+    /// "promos", "rdv", "argent", "avis" or "aucun"), PROTOCOLE.md §5.5 (src/groupes_auto.rs).
     pub groupes_auto: BTreeMap<String, String>,
-    /// « Garder les conversations archivées hors de la boîte de réception » :
-    /// un message reçu ne désarchive plus (PROTOCOLE.md §5.5). Faux par défaut.
+    /// « Garder les conversations archivées hors de la boîte de réception » (keep archived out of the inbox):
+    /// a received message no longer unarchives (PROTOCOLE.md §5.5). False by default.
     pub garder_archives: bool,
-    /// « Cacher les conversations plus anciennes de la boîte de réception »,
-    /// en jours (0 : tout afficher), PROTOCOLE.md §5.5. Filtré à l'affichage.
+    /// « Cacher les conversations plus anciennes de la boîte de réception » (hide older ones),
+    /// in days (0: show everything), PROTOCOLE.md §5.5. Filtered at display time.
     pub cacher_apres_jours: u32,
-    /// « Afficher qui est en ligne » désactivé (marque `presence_en_ligne`
-    /// à faux, PROTOCOLE.md §5.10). Gardé à l'envers : faux, le réglage par
-    /// défaut, veut dire « afficher ».
+    /// « Afficher qui est en ligne » (show who's online) disabled (`presence_en_ligne` mark
+    /// false, PROTOCOLE.md §5.10). Stored inverted: false, the default
+    /// setting, means « show ».
     pub presence_cachee: bool,
-    /// Le jeu de sons des conversations (marque `sons_conversation`,
-    /// PROTOCOLE.md §5.5) : "bois", "verre" ou "aucun" ; vide, le défaut
-    /// ("bulle"). Toujours passé par `jeu_sons`.
+    /// The conversation sound set (`sons_conversation` mark,
+    /// PROTOCOLE.md §5.5): "bois", "verre" or "aucun"; empty, the default
+    /// ("bulle"). Always go through `jeu_sons`.
     pub sons: String,
-    /// « Afficher les notes de mes contacts » désactivé (marque
-    /// `notes_contacts` à faux, PROTOCOLE.md §5.12). Gardé à l'envers, comme
+    /// « Afficher les notes de mes contacts » (show my contacts' notes) disabled (`notes_contacts`
+    /// mark false, PROTOCOLE.md §5.12). Stored inverted, like
     /// `presence_cachee`.
     pub notes_contacts_cachees: bool,
-    /// « Partager ce que j'écoute sur Spotify » : l'appareil qui publie la
-    /// musique (marque `notes_musique`) ; vide : personne.
+    /// « Partager ce que j'écoute sur Spotify » (share what I listen to): the device that publishes the
+    /// music (`notes_musique` mark); empty: nobody.
     pub notes_musique: String,
-    /// Ce que dit la note musicale (marque `notes_musique_format`) : "genre"
-    /// ou "titre" ; vide, le défaut ("artiste"). Toujours passé par `format_musique`.
+    /// What the music note says (`notes_musique_format` mark): "genre"
+    /// or "titre"; empty, the default ("artiste"). Always go through `format_musique`.
     pub notes_musique_format: String,
-    /// Les services où « Quoi de neuf ? » publie (marque `notes_services`) ;
-    /// vide : « tout » (`["tout"]` sur le fil). Toujours passé par `services_notes`.
+    /// The services where « Quoi de neuf ? » publishes (`notes_services` mark);
+    /// empty: « tout » (all; `["tout"]` on the wire). Always go through `services_notes`.
     pub notes_services: Vec<String>,
-    /// L'ordre des services choisi dans « Dans la boîte de réception » (marque
-    /// `ordre_services`, leurs clés) ; vide : l'ordre par défaut. Toujours
-    /// passé par `ordre_services`.
+    /// The service order chosen in « Dans la boîte de réception » (`ordre_services`
+    /// mark, their keys); empty: the default order. Always go
+    /// through `ordre_services`.
     pub ordre_services: Vec<String>,
-    /// La fiche de la personne : les liens faits à la main (marque `personnes`).
+    /// The person card: links made by hand (`personnes` mark).
     pub personnes: Vec<Personne>,
-    /// Les paires « Pas la même personne » (marque `personnes_refus`), rangées.
+    /// The « Pas la même personne » (not the same person) pairs (`personnes_refus` mark), sorted.
     pub personnes_refus: Vec<(String, String)>,
-    /// Le nom et la photo choisis à la main (marque `contacts_perso`).
+    /// The name and photo chosen by hand (`contacts_perso` mark).
     pub contacts_perso: BTreeMap<String, ContactPerso>,
-    /// « Afficher les stories Facebook et Instagram » (marque `stories`,
-    /// faux par défaut, PROTOCOLE.md §5.15).
+    /// « Afficher les stories Facebook et Instagram » (`stories` mark,
+    /// false by default, PROTOCOLE.md §5.15).
     pub stories: bool,
-    /// Les stories ouvertes depuis Jasette (marque `stories_ouvertes`) : id
-    /// de conversation → heure (ms) de la story la plus récente ouverte.
-    /// Toujours unie (l'heure la plus grande) et purgée après 48 h.
+    /// The stories opened from Jasette (`stories_ouvertes` mark): conversation
+    /// id → time (ms) of the most recent story opened.
+    /// Always merged (the latest time) and purged after 48 h.
     pub stories_ouvertes: BTreeMap<String, i64>,
-    /// La sourdine par conversation (marque `sourdine`, PROTOCOLE.md §5.5) :
-    /// id → échéance (ms), 0 = jusqu'à réactivation. Sans entrée échue.
+    /// Per-conversation mute (`sourdine` mark, PROTOCOLE.md §5.5):
+    /// id → expiry (ms), 0 = until re-enabled. No expired entries.
     pub sourdine: BTreeMap<String, i64>,
-    /// Les conversations marquées comme spam (marque `spam`, PROTOCOLE.md
-    /// §5.5) : id → heure (ms) du marquage.
+    /// Conversations marked as spam (`spam` mark, PROTOCOLE.md
+    /// §5.5): id → time (ms) of marking.
     pub spam: BTreeMap<String, i64>,
 }
 
-/// Le spam sans entrée vide, démesurée ou négative (comme le serveur).
+/// The spam without empty, oversized or negative entries (like the server).
 pub fn nettoyer_spam(m: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
     m.iter().filter(|(k, t)| !k.is_empty() && k.len() <= 512 && **t >= 0).map(|(k, t)| (k.clone(), *t)).collect()
 }
 
-/// La sourdine sans entrée échue, vide, démesurée ou négative (comme le
-/// serveur) : une échéance passée n'est plus en sourdine.
+/// The mute without expired, empty, oversized or negative entries (like the
+/// server): a past expiry is no longer muted.
 pub fn nettoyer_sourdine(m: &BTreeMap<String, i64>, maintenant: i64) -> BTreeMap<String, i64> {
     m.iter()
         .filter(|(k, t)| !k.is_empty() && k.len() <= 512 && (**t == 0 || **t > maintenant))
@@ -1406,15 +1406,15 @@ pub fn nettoyer_sourdine(m: &BTreeMap<String, i64>, maintenant: i64) -> BTreeMap
         .collect()
 }
 
-/// Une story dure 24 h : au-delà de 48 h, une entrée de `stories_ouvertes`
-/// ne sert plus (le serveur la purge aussi).
+/// A story lasts 24 h: beyond 48 h, a `stories_ouvertes` entry
+/// is useless (the server purges it too).
 pub const STORIES_OUVERTES_DUREE_MS: i64 = 48 * 3600 * 1000;
 
 fn maintenant_ms_distant() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// Sans entrée échue ni vide ; l'heure la plus grande de chaque côté.
+/// No expired or empty entries; the latest time from each side.
 pub fn unir_stories_ouvertes(a: &BTreeMap<String, i64>, b: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
     let limite = maintenant_ms_distant() - STORIES_OUVERTES_DUREE_MS;
     let mut r: BTreeMap<String, i64> = BTreeMap::new();
@@ -1428,7 +1428,7 @@ pub fn unir_stories_ouvertes(a: &BTreeMap<String, i64>, b: &BTreeMap<String, i64
     r
 }
 
-/// La marque `notes_musique_format` rangée comme dans `Marques` (vide : "artiste").
+/// The `notes_musique_format` mark normalized as in `Marques` (empty: "artiste").
 pub fn format_musique(v: Option<&Value>) -> String {
     match v.and_then(Value::as_str) {
         Some(f @ ("genre" | "titre")) => f.to_string(),
@@ -1436,9 +1436,9 @@ pub fn format_musique(v: Option<&Value>) -> String {
     }
 }
 
-/// La marque `notes_services` rangée comme dans `Marques::notes_services` :
-/// vide pour « tout » (absente, vide ou contenant "tout"), sinon les noms,
-/// sans doublon (32 au plus, de 32 octets au plus).
+/// The `notes_services` mark normalized as in `Marques::notes_services`:
+/// empty for « tout » (absent, empty or containing "tout"), otherwise the names,
+/// no duplicates (32 at most, of 32 bytes at most).
 pub fn services_notes(v: Option<&Value>) -> Vec<String> {
     let Some(Value::Array(a)) = v else { return Vec::new() };
     let mut r: Vec<String> = Vec::new();
@@ -1453,9 +1453,9 @@ pub fn services_notes(v: Option<&Value>) -> Vec<String> {
     r
 }
 
-/// La marque `ordre_services` rangée comme dans `Marques::ordre_services` :
-/// les clés, sans doublon ni clé vide (32 au plus, de 32 octets au plus),
-/// comme le serveur ; absente ou mal formée : vide.
+/// The `ordre_services` mark normalized as in `Marques::ordre_services`:
+/// the keys, no duplicates or empty key (32 at most, of 32 bytes at most),
+/// like the server; absent or malformed: empty.
 pub fn ordre_services(v: Option<&Value>) -> Vec<String> {
     let Some(Value::Array(a)) = v else { return Vec::new() };
     let mut r: Vec<String> = Vec::new();
@@ -1467,12 +1467,12 @@ pub fn ordre_services(v: Option<&Value>) -> Vec<String> {
     r
 }
 
-/// `notes_services` pour le fil : `["tout"]` si vide.
+/// `notes_services` for the wire: `["tout"]` if empty.
 pub fn services_notes_json(l: &[String]) -> Value {
     if l.is_empty() { json!(["tout"]) } else { json!(l) }
 }
 
-/// Un jeu de sons connu, rangé comme dans `Marques::sons` (vide : "bulle").
+/// A known sound set, normalized as in `Marques::sons` (empty: "bulle").
 pub fn jeu_sons(v: Option<&Value>) -> String {
     match v {
         Some(Value::Bool(false)) => "aucun".into(),
@@ -1509,7 +1509,7 @@ impl Marques {
             && self.spam.is_empty()
     }
 
-    /// Chaque liste de `dabord`, dans son ordre, puis les ids de `ensuite` qui n'y sont pas.
+    /// Each list of `dabord`, in its order, then the ids of `ensuite` not in it.
     pub fn union(dabord: &Marques, ensuite: &Marques) -> Marques {
         let unir = |a: &Vec<String>, b: &Vec<String>| {
             let mut r: Vec<String> = Vec::with_capacity(a.len() + b.len());
@@ -1526,18 +1526,18 @@ impl Marques {
             epingles: unir(&dabord.epingles, &ensuite.epingles),
             archives: unir(&dabord.archives, &ensuite.archives),
             privees: unir(&dabord.privees, &ensuite.privees),
-            // Les moods de `dabord` gagnent, `ensuite` ajoute les ids qui manquent.
+            // The moods of `dabord` win, `ensuite` adds the missing ids.
             moods: ensuite.moods.iter().chain(dabord.moods.iter()).map(|(k, v)| (k.clone(), v.clone())).collect(),
-            // De même pour les emojis rapides.
+            // Same for the quick emojis.
             emojis: ensuite.emojis.iter().chain(dabord.emojis.iter()).map(|(k, v)| (k.clone(), v.clone())).collect(),
-            // Et pour les corrections du regroupement automatique.
+            // And for the automatic grouping corrections.
             groupes_auto: ensuite
                 .groupes_auto
                 .iter()
                 .chain(dabord.groupes_auto.iter())
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
-            // Un oui/non : celui de `dabord`.
+            // A yes/no: the one from `dabord`.
             garder_archives: dabord.garder_archives,
             cacher_apres_jours: dabord.cacher_apres_jours,
             presence_cachee: dabord.presence_cachee,
@@ -1546,26 +1546,26 @@ impl Marques {
             notes_musique: dabord.notes_musique.clone(),
             notes_musique_format: dabord.notes_musique_format.clone(),
             notes_services: dabord.notes_services.clone(),
-            // L'ordre de `dabord` ; vide (jamais choisi), celui de `ensuite`.
+            // The order of `dabord`; empty (never chosen), the one from `ensuite`.
             ordre_services: if dabord.ordre_services.is_empty() { ensuite.ordre_services.clone() } else { dabord.ordre_services.clone() },
             personnes: unir_personnes(&dabord.personnes, &ensuite.personnes),
             personnes_refus: nettoyer_refus(dabord.personnes_refus.iter().chain(ensuite.personnes_refus.iter()).cloned().collect()),
-            // Comme les moods : les entrées de `dabord` gagnent.
+            // Like the moods: the entries of `dabord` win.
             contacts_perso: ensuite.contacts_perso.iter().chain(dabord.contacts_perso.iter()).map(|(k, v)| (k.clone(), v.clone())).collect(),
             stories: dabord.stories,
-            // L'heure la plus grande de chaque côté : rien ne se perd.
+            // The latest time from each side: nothing is lost.
             stories_ouvertes: unir_stories_ouvertes(&dabord.stories_ouvertes, &ensuite.stories_ouvertes),
-            // Comme les moods (les entrées de `dabord` gagnent), sans les échues.
+            // Like the moods (the entries of `dabord` win), without the expired ones.
             sourdine: nettoyer_sourdine(
                 &ensuite.sourdine.iter().chain(dabord.sourdine.iter()).map(|(k, v)| (k.clone(), *v)).collect(),
                 maintenant_ms_distant(),
             ),
-            // Comme la sourdine : les entrées de `dabord` gagnent.
+            // Like the mute: the entries of `dabord` win.
             spam: nettoyer_spam(&ensuite.spam.iter().chain(dabord.spam.iter()).map(|(k, v)| (k.clone(), *v)).collect()),
         }
     }
 
-    /// Les ids de `self` absents de `autre`, liste par liste.
+    /// The ids of `self` missing from `autre`, list by list.
     fn moins(&self, autre: &Marques) -> Marques {
         let garder = |a: &Vec<String>, b: &Vec<String>| a.iter().filter(|id| !b.contains(id)).cloned().collect();
         Marques {
@@ -1591,7 +1591,7 @@ impl Marques {
             notes_musique_format: self.notes_musique_format.clone(),
             notes_services: self.notes_services.clone(),
             ordre_services: self.ordre_services.clone(),
-            // Les personnes changées ici (absentes ou différentes chez `autre`).
+            // The persons changed here (missing or different in `autre`).
             personnes: self.personnes.iter().filter(|p| !autre.personnes.contains(p)).cloned().collect(),
             personnes_refus: self.personnes_refus.iter().filter(|p| !autre.personnes_refus.contains(p)).cloned().collect(),
             contacts_perso: self
@@ -1613,27 +1613,27 @@ impl Marques {
     }
 }
 
-/// Ce que l'interface a reçu du serveur à propos des marques.
+/// What the interface received from the server about the marks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NouvelleMarques {
-    /// Une trame `{"marques":{…}}` : rejeu, diffusion ou réponse à notre envoi.
-    /// `avec_archives` : faux pour un serveur d'avant `archives` (champ absent) ;
-    /// le client garde alors ses archives pour lui seul.
-    /// `avec_privees` : de même pour un serveur d'avant `privees`.
-    /// `avec_moods` : de même pour un serveur d'avant `moods`.
-    /// `avec_emojis` : de même pour un serveur d'avant `emojis`.
-    /// `avec_groupes_auto` : de même pour un serveur d'avant `groupes_auto`.
-    /// `avec_garder` : de même pour un serveur d'avant `garder_archives`.
-    /// `avec_cacher` : de même pour un serveur d'avant `cacher_apres_jours`.
-    /// `avec_presence` : de même pour un serveur d'avant `presence_en_ligne`.
-    /// `avec_sons` : de même pour un serveur d'avant `sons_conversation`.
-    /// `avec_notes` : de même pour un serveur d'avant les marques `notes_*`.
-    /// `avec_personnes` : de même pour un serveur d'avant `personnes`.
-    /// `avec_contacts_perso` : de même pour un serveur d'avant `contacts_perso`.
-    /// `avec_ordre` : de même pour un serveur d'avant `ordre_services`.
-    /// `avec_stories` : de même pour un serveur d'avant `stories`.
-    /// `avec_sourdine` : de même pour un serveur d'avant `sourdine`.
-    /// `avec_spam` : de même pour un serveur d'avant `spam`.
+    /// A `{"marques":{…}}` frame: replay, broadcast or reply to our send.
+    /// `avec_archives`: false for a server older than `archives` (field missing);
+    /// the client then keeps its archives to itself.
+    /// `avec_privees`: same for a server older than `privees`.
+    /// `avec_moods`: same for a server older than `moods`.
+    /// `avec_emojis`: same for a server older than `emojis`.
+    /// `avec_groupes_auto`: same for a server older than `groupes_auto`.
+    /// `avec_garder`: same for a server older than `garder_archives`.
+    /// `avec_cacher`: same for a server older than `cacher_apres_jours`.
+    /// `avec_presence`: same for a server older than `presence_en_ligne`.
+    /// `avec_sons`: same for a server older than `sons_conversation`.
+    /// `avec_notes`: same for a server older than the `notes_*` marks.
+    /// `avec_personnes`: same for a server older than `personnes`.
+    /// `avec_contacts_perso`: same for a server older than `contacts_perso`.
+    /// `avec_ordre`: same for a server older than `ordre_services`.
+    /// `avec_stories`: same for a server older than `stories`.
+    /// `avec_sourdine`: same for a server older than `sourdine`.
+    /// `avec_spam`: same for a server older than `spam`.
     Recues {
         marques: Marques,
         version: u64,
@@ -1656,7 +1656,7 @@ pub enum NouvelleMarques {
         avec_sourdine: bool,
         avec_spam: bool,
     },
-    /// La connexion est tombée : rien n'est plus en vol.
+    /// The connection dropped: nothing is in flight anymore.
     Coupure,
 }
 
@@ -1669,7 +1669,7 @@ impl NouvelleMarques {
                 Some(_) => None,
             }
         };
-        // Un objet {id: texte} : entrées vides ou démesurées ignorées.
+        // A {id: text} object: empty or oversized entries ignored.
         let objet = |nom: &str, max: usize| -> BTreeMap<String, String> {
             match v.get(nom) {
                 Some(Value::Object(o)) => o
@@ -1689,23 +1689,23 @@ impl NouvelleMarques {
                 privees: liste("privees")?,
                 moods: objet("moods", 64),
                 emojis: objet("emojis", EMOJI_RAPIDE_MAX),
-                // Seules les valeurs connues restent, comme au serveur.
+                // Only known values remain, like on the server.
                 groupes_auto: objet("groupes_auto", 16)
                     .into_iter()
                     .filter(|(_, g)| matches!(g.as_str(), "codes" | "promos" | "rdv" | "argent" | "avis" | "aucun"))
                     .collect(),
                 garder_archives: v.get("garder_archives").and_then(Value::as_bool).unwrap_or(false),
-                // Négatif ou démesuré : 0 (tout afficher), comme le serveur.
+                // Negative or oversized: 0 (show everything), like the server.
                 cacher_apres_jours: v
                     .get("cacher_apres_jours")
                     .and_then(Value::as_u64)
                     .filter(|j| *j <= CACHER_APRES_JOURS_MAX as u64)
                     .unwrap_or(0) as u32,
-                // Absent : vrai (afficher).
+                // Absent: true (show).
                 presence_cachee: v.get("presence_en_ligne").and_then(Value::as_bool) == Some(false),
-                // Absent ou inconnu : "bulle" ; un booléen : vrai "bulle", faux "aucun".
+                // Absent or unknown: "bulle"; a boolean: true "bulle", false "aucun".
                 sons: jeu_sons(v.get("sons_conversation")),
-                // Absent : vrai (afficher).
+                // Absent: true (show).
                 notes_contacts_cachees: v.get("notes_contacts").and_then(Value::as_bool) == Some(false),
                 notes_musique: v
                     .get("notes_musique")
@@ -1718,7 +1718,7 @@ impl NouvelleMarques {
                 personnes: lire_personnes(v.get("personnes")),
                 personnes_refus: lire_refus(v.get("personnes_refus")),
                 contacts_perso: lire_contacts_perso(v.get("contacts_perso")),
-                // Absent : faux.
+                // Absent: false.
                 stories: v.get("stories").and_then(Value::as_bool).unwrap_or(false),
                 stories_ouvertes: unir_stories_ouvertes(
                     &v.get("stories_ouvertes")
@@ -1769,7 +1769,7 @@ impl NouvelleMarques {
     }
 }
 
-/// `personnes` d'une trame, avec indulgence (un élément mal formé est sauté).
+/// `personnes` from a frame, leniently (a malformed item is skipped).
 pub fn lire_personnes(v: Option<&Value>) -> Vec<Personne> {
     let Some(Value::Array(a)) = v else { return Vec::new() };
     nettoyer_personnes(
@@ -1785,7 +1785,7 @@ pub fn lire_personnes(v: Option<&Value>) -> Vec<Personne> {
     )
 }
 
-/// `personnes_refus` d'une trame : des paires `[a, b]`.
+/// `personnes_refus` from a frame: pairs `[a, b]`.
 pub fn lire_refus(v: Option<&Value>) -> Vec<(String, String)> {
     let Some(Value::Array(a)) = v else { return Vec::new() };
     nettoyer_refus(
@@ -1798,22 +1798,22 @@ pub fn lire_refus(v: Option<&Value>) -> Vec<(String, String)> {
     )
 }
 
-/// Les personnes pour le fil.
+/// The persons for the wire.
 pub fn personnes_json(l: &[Personne]) -> Value {
     json!(l)
 }
 
-/// Les refus pour le fil : `[[a, b]]`.
+/// The refusals for the wire: `[[a, b]]`.
 pub fn refus_json(l: &[(String, String)]) -> Value {
     Value::Array(l.iter().map(|(a, b)| json!([a, b])).collect())
 }
 
-/// Un emoji rapide fait au plus 32 octets (un graphème, PROTOCOLE.md §5.5).
+/// A quick emoji is at most 32 bytes (one grapheme, PROTOCOLE.md §5.5).
 pub const EMOJI_RAPIDE_MAX: usize = 32;
 
-/// La copie locale des marques, gardée dans les réglages : les listes, la
-/// dernière version reçue du serveur (0 : jamais synchronisé avec lui) et
-/// « changées ici, pas encore confirmées par le serveur ».
+/// The local copy of the marks, kept in the settings: the lists, the
+/// last version received from the server (0: never synced with it) and
+/// « changed here, not yet confirmed by the server ».
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CopieMarques {
     pub listes: Marques,
@@ -1821,31 +1821,31 @@ pub struct CopieMarques {
     pub a_envoyer: bool,
 }
 
-/// La synchronisation des marques avec le serveur (PROTOCOLE.md, §5.5) :
-/// une seule trame en vol à la fois ; les changements faits entre-temps
-/// partent à la réponse. Ne garde rien sur disque : la [`CopieMarques`] le fait.
+/// Syncing the marks with the server (PROTOCOLE.md, §5.5):
+/// a single frame in flight at a time; changes made meanwhile
+/// go out with the reply. Keeps nothing on disk: [`CopieMarques`] does.
 #[derive(Debug, Default)]
 pub struct SuiviMarques {
-    /// Le serveur a donné son état sur cette connexion (rejeu reçu).
+    /// The server gave its state on this connection (replay received).
     synchro: bool,
-    /// Notre trame en attente de réponse : son id et ce qu'elle portait.
+    /// Our frame awaiting a reply: its id and what it carried.
     en_vol: Option<(u64, Marques)>,
     prochain: u64,
 }
 
 impl SuiviMarques {
-    /// Tout recommence (changement de serveur, de mode) : on attend le rejeu.
+    /// Everything starts over (server or mode change): we wait for the replay.
     pub fn reinitialiser(&mut self) {
         self.synchro = false;
         self.en_vol = None;
     }
 
-    /// L'envoi d'une trame a échoué : la connexion tombe, le rejeu suivant tranchera.
+    /// Sending a frame failed: the connection drops, the next replay will decide.
     pub fn envoi_rate(&mut self) {
         self.reinitialiser();
     }
 
-    /// Les marques viennent de changer ici. Rend la trame à envoyer, s'il le faut maintenant.
+    /// The marks just changed here. Returns the frame to send, if needed now.
     pub fn changement(&mut self, c: &mut CopieMarques) -> Option<Value> {
         c.a_envoyer = true;
         self.pousser(c)
@@ -1888,8 +1888,8 @@ impl SuiviMarques {
         }}))
     }
 
-    /// Une nouvelle du serveur : met la copie locale à jour, et rend la trame
-    /// à renvoyer s'il le faut (union, changements faits pendant l'envoi…).
+    /// News from the server: updates the local copy, and returns the frame
+    /// to send back if needed (union, changes made during the send…).
     pub fn recu(&mut self, n: NouvelleMarques, c: &mut CopieMarques) -> Option<Value> {
         let (s, v, id, refus) = match n {
             NouvelleMarques::Coupure => {
@@ -1918,73 +1918,73 @@ impl SuiviMarques {
                 avec_sourdine,
                 avec_spam,
             } => {
-                // Un serveur d'avant `archives` : nos archives restent les nôtres, jamais vidées.
+                // A server older than `archives`: our archives stay ours, never emptied.
                 let mut marques = marques;
                 if !avec_archives {
                     marques.archives = c.listes.archives.clone();
                 }
-                // De même pour les privées (serveur d'avant `privees`).
+                // Same for the private ones (server older than `privees`).
                 if !avec_privees {
                     marques.privees = c.listes.privees.clone();
                 }
-                // Et pour les moods (serveur d'avant `moods`).
+                // And for the moods (server older than `moods`).
                 if !avec_moods {
                     marques.moods = c.listes.moods.clone();
                 }
-                // Et pour les emojis rapides (serveur d'avant `emojis`).
+                // And for the quick emojis (server older than `emojis`).
                 if !avec_emojis {
                     marques.emojis = c.listes.emojis.clone();
                 }
-                // Et pour le regroupement automatique (serveur d'avant `groupes_auto`).
+                // And for automatic grouping (server older than `groupes_auto`).
                 if !avec_groupes_auto {
                     marques.groupes_auto = c.listes.groupes_auto.clone();
                 }
-                // Et pour `garder_archives` (serveur d'avant ce réglage).
+                // And for `garder_archives` (server older than this setting).
                 if !avec_garder {
                     marques.garder_archives = c.listes.garder_archives;
                 }
-                // Et pour `cacher_apres_jours`.
+                // And for `cacher_apres_jours`.
                 if !avec_cacher {
                     marques.cacher_apres_jours = c.listes.cacher_apres_jours;
                 }
-                // Et pour `presence_en_ligne`.
+                // And for `presence_en_ligne`.
                 if !avec_presence {
                     marques.presence_cachee = c.listes.presence_cachee;
                 }
-                // Et pour `sons_conversation`.
+                // And for `sons_conversation`.
                 if !avec_sons {
                     marques.sons = c.listes.sons.clone();
                 }
-                // Et pour les marques `notes_*` (serveur d'avant « Quoi de neuf ? »).
+                // And for the `notes_*` marks (server older than « Quoi de neuf ? »).
                 if !avec_notes {
                     marques.notes_contacts_cachees = c.listes.notes_contacts_cachees;
                     marques.notes_musique = c.listes.notes_musique.clone();
                     marques.notes_musique_format = c.listes.notes_musique_format.clone();
                     marques.notes_services = c.listes.notes_services.clone();
                 }
-                // Et pour `personnes` (serveur d'avant la fiche de la personne).
+                // And for `personnes` (server older than the person card).
                 if !avec_personnes {
                     marques.personnes = c.listes.personnes.clone();
                     marques.personnes_refus = c.listes.personnes_refus.clone();
                 }
-                // Et pour `contacts_perso` (serveur d'avant le crayon de la fiche).
+                // And for `contacts_perso` (server older than the card's pencil).
                 if !avec_contacts_perso {
                     marques.contacts_perso = c.listes.contacts_perso.clone();
                 }
-                // Et pour `ordre_services` (serveur d'avant l'ordre partagé) : le nôtre reste.
+                // And for `ordre_services` (server older than the shared order): ours stays.
                 if !avec_ordre {
                     marques.ordre_services = c.listes.ordre_services.clone();
                 }
-                // Et pour les stories (serveur d'avant §5.15) : les nôtres restent.
+                // And for the stories (server older than §5.15): ours stay.
                 if !avec_stories {
                     marques.stories = c.listes.stories;
                     marques.stories_ouvertes = c.listes.stories_ouvertes.clone();
                 }
-                // Et pour la sourdine (serveur d'avant elle) : la nôtre reste.
+                // And for the mute (server older than it): ours stays.
                 if !avec_sourdine {
                     marques.sourdine = c.listes.sourdine.clone();
                 }
-                // Et pour le spam (serveur d'avant lui) : le nôtre reste.
+                // And for the spam (server older than it): ours stays.
                 if !avec_spam {
                     marques.spam = c.listes.spam.clone();
                 }
@@ -1997,45 +1997,45 @@ impl SuiviMarques {
             let (_, envoyees) = self.en_vol.take().unwrap_or_default();
             c.version = v;
             c.listes = if refus.is_some() {
-                // Trame refusée (version périmée qui aurait vidé une liste) :
-                // l'ordre du serveur, puis ce qu'on a de plus.
+                // Frame refused (stale version that would have emptied a list):
+                // the server's order, then what we have in addition.
                 eprintln!("jasette : marques refusées par le serveur ; union avec les siennes");
                 Marques::union(&s, &c.listes)
             } else {
-                // Acceptée : ce qu'on a encore changé depuis, plus ce que le
-                // serveur a ajouté de son côté (union faite par lui).
+                // Accepted: what we changed since, plus what the
+                // server added on its side (union done by it).
                 Marques::union(&c.listes, &s.moins(&envoyees))
             };
             c.a_envoyer = c.listes != s;
             return self.pousser(c);
         }
         if self.en_vol.is_some() {
-            // La diffusion d'un autre appareil a croisé notre trame : la
-            // réponse à celle-ci donnera l'état final.
+            // Another device's broadcast crossed our frame: the
+            // reply to ours will give the final state.
             return None;
         }
         if v == 0 {
-            // Le serveur n'a encore rien : il prend nos marques.
+            // The server has nothing yet: it takes our marks.
             c.version = 0;
             c.a_envoyer = !c.listes.vide();
             return self.pousser(c);
         }
-        // L'ordre des services choisi ici avant qu'il soit partagé, et le
-        // serveur n'en a pas encore : le nôtre part (une seule fois ; ensuite
-        // la marque fait foi). Voir l'union, qui prend alors le nôtre.
+        // The service order chosen here before it was shared, and the
+        // server doesn't have one yet: ours goes out (only once; after that
+        // the mark is authoritative). See the union, which then takes ours.
         let migrer_ordre = s.ordre_services.is_empty() && !c.listes.ordre_services.is_empty();
         if !c.a_envoyer && c.version > 0 && c.version <= v && !migrer_ordre {
-            // Rien de changé ici : le serveur est la source.
+            // Nothing changed here: the server is the source.
             c.listes = s;
             c.version = v;
             return None;
         }
         if c.a_envoyer && c.version == v {
-            // Changé ici pendant une coupure, et personne d'autre n'a rien changé.
+            // Changed here during an outage, and nobody else changed anything.
             return self.pousser(c);
         }
-        // Première synchronisation avec ce serveur, ou changé des deux côtés :
-        // union, l'ordre du serveur d'abord. Personne ne perd rien.
+        // First sync with this server, or changed on both sides:
+        // union, the server's order first. Nobody loses anything.
         c.listes = Marques::union(&s, &c.listes);
         c.version = v;
         c.a_envoyer = c.listes != s;
@@ -2044,12 +2044,12 @@ impl SuiviMarques {
 }
 
 // ---------------------------------------------------------------------------
-// Petits outils
+// Small tools
 // ---------------------------------------------------------------------------
 
-/// Le cache local des fichiers d'un serveur : sous JASETTE_MEDIA, sinon
-/// JASETTE_DATA, sinon (en développement) .cache du projet, sinon
-/// ~/.local/share/jasette/distant/<hôte>.
+/// The local cache of a server's files: under JASETTE_MEDIA, otherwise
+/// JASETTE_DATA, otherwise (in development) the project's .cache, otherwise
+/// ~/.local/share/jasette/distant/<host>.
 fn dossier_cache(adresse: &str) -> PathBuf {
     let hote: String = adresse
         .trim()
@@ -2079,7 +2079,7 @@ fn dossier_cache(adresse: &str) -> PathBuf {
     d
 }
 
-/// Nom local d'un fichier du serveur : SHA-256 du chemin, et son extension.
+/// Local name of a server file: SHA-256 of the path, plus its extension.
 fn nom_local(distant: &str) -> String {
     let h = hex(&digest::digest(&digest::SHA256, distant.as_bytes()).as_ref()[..16]);
     let ext: String = Path::new(distant)
@@ -2118,7 +2118,7 @@ fn de_hex(s: &str) -> Vec<u8> {
 }
 
 // ---------------------------------------------------------------------------
-// Essai de bout en bout (contre un serveur de test, voir serveur/PROTOCOLE.md)
+// End-to-end test (against a test server, see serveur/PROTOCOLE.md)
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -2137,12 +2137,12 @@ mod essais {
         if let Ok(attendu) = std::env::var("JASETTE_ESSAI_VERIF") {
             assert_eq!(v.code_verification, attendu, "code de vérification");
         }
-        // Une mauvaise empreinte doit être refusée avant tout envoi.
+        // A wrong fingerprint must be refused before anything is sent.
         let faux = "00".repeat(32);
         assert!(jumeler(&adresse, &code, "essai", &faux).unwrap_err().contains("certificat"));
         let config = jumeler(&adresse, &code, "essai", &v.empreinte).expect("jumelage");
         println!("jumelé : {config:?}");
-        // Le code ne sert qu'une fois.
+        // The code works only once.
         assert!(jumeler(&adresse, &code, "essai2", &v.empreinte).is_err());
 
         let google = PontDistant::brancher(&config, "google");
@@ -2165,31 +2165,31 @@ mod essais {
             assert!(l.iter().any(|v| v["ev"] == "hello"), "{nom} : pas de hello");
             assert!(l.iter().any(|v| v["ev"] == "state" && v["state"] != "connecting"), "{nom} : pas de state");
         }
-        // « quit » est ignoré : le pont du serveur reste en vie.
+        // « quit » is ignored: the server's bridge stays alive.
         google.envoyer(&json!({"cmd": "quit"}));
 
-        // Fichiers : un média du serveur, téléchargé et réécrit.
+        // Files: a server media, downloaded and rewritten.
         if let Ok(fichier) = std::env::var("JASETTE_ESSAI_FICHIER") {
             let local = google.cx.telecharger(&fichier).expect("téléchargement");
             assert_eq!(fs::read(&local).unwrap(), fs::read(&fichier).unwrap());
             let mut ev = json!({"ev": "avatar", "conv": "x", "path": fichier});
             google.cx.reecrire(&mut ev);
             assert_eq!(ev["path"].as_str().unwrap(), local.to_str().unwrap());
-            // Aussi dans une liste (les contacts : `items[].path`).
+            // Also in a list (the contacts: `items[].path`).
             let mut ev = json!({"ev": "contacts", "items": [{"id": "5145550000", "name": "x", "path": fichier}]});
             google.cx.reecrire(&mut ev);
             assert_eq!(ev["items"][0]["path"].as_str().unwrap(), local.to_str().unwrap());
-            // Hors des racines : refusé.
+            // Outside the roots: refused.
             assert!(google.cx.telecharger("/etc/passwd").is_none());
             assert!(google.cx.telecharger(&format!("{fichier}/../../serveur/cle.pem")).is_none());
-            // Téléversement.
+            // Upload.
             let chemin = google.cx.televerser(Path::new(&fichier)).expect("téléversement");
             println!("déposé : {chemin}");
             assert_eq!(fs::read(&chemin).unwrap(), fs::read(&fichier).unwrap());
         }
 
-        // Contacts perso : la photo gardée par le serveur (`"garder":"contact"`),
-        // posée dans la marque, puis copiée ici par un appareil qui arrive après.
+        // Custom contacts: the photo kept by the server (`"garder":"contact"`),
+        // put in the mark, then copied here by a device that arrives later.
         let mut gardee: Option<String> = None;
         if let Ok(dossier) = std::env::var("JASETTE_ESSAI_DOSSIER") {
             let photo = Path::new(&dossier).join("visage.jpg");
@@ -2206,7 +2206,7 @@ mod essais {
             gardee = Some(g);
         }
 
-        // Rejeu pour un service branché en retard.
+        // Replay for a service connected late.
         drop(messenger);
         let messenger = PontDistant::brancher(&config, "messenger");
         let fin = Instant::now() + Duration::from_secs(5);
@@ -2220,7 +2220,7 @@ mod essais {
         if let Ok(dossier) = std::env::var("JASETTE_ESSAI_DOSSIER") {
             let photo = Path::new(&dossier).join("visage.jpg");
             let gardee = gardee.expect("photo gardée");
-            // Un autre appareil (autre cache, connexion neuve) : la photo arrive avec le rejeu.
+            // Another device (other cache, fresh connection): the photo arrives with the replay.
             drop((google, messenger));
             std::thread::sleep(Duration::from_millis(500));
             unsafe { std::env::set_var("JASETTE_MEDIA", Path::new(&dossier).join("autre-appareil")) };
@@ -2239,8 +2239,8 @@ mod essais {
         }
     }
 
-    /// Comme essai_serveur ; pendant les 40 s qui suivent, couper puis
-    /// relancer le serveur : on doit voir « reconnecting » puis l'état réel.
+    /// Like essai_serveur; during the next 40 s, stop then
+    /// restart the server: we should see « reconnecting » then the real state.
     #[test]
     #[ignore]
     fn essai_reconnexion() {
@@ -2265,7 +2265,7 @@ mod essais {
     }
 
     // -----------------------------------------------------------------------
-    // Les marques
+    // The marks
     // -----------------------------------------------------------------------
 
     fn m(head: &[&str], favoris: &[&str], epingles: &[&str]) -> Marques {
@@ -2305,7 +2305,7 @@ mod essais {
         let t = s.recu(recues(Marques::default(), 0, None), &mut c).expect("envoi");
         assert_eq!(t["marques"]["version"], 0);
         assert_eq!(t["marques"]["favoris"], json!(["a", "b"]));
-        // Réponse : acceptée, version 1.
+        // Reply: accepted, version 1.
         assert!(s.recu(recues(m(&[], &["a", "b"], &[]), 1, Some(id_de(&t))), &mut c).is_none());
         assert_eq!(c, CopieMarques { listes: m(&[], &["a", "b"], &[]), version: 1, a_envoyer: false });
     }
@@ -2317,7 +2317,7 @@ mod essais {
         let t = s.recu(recues(m(&[], &["a", "b"], &["p"]), 4, None), &mut c).expect("union envoyée");
         assert_eq!(c.listes, m(&["h"], &["a", "b", "x"], &["p"]));
         assert_eq!(t["marques"]["version"], 4);
-        // Rien de local en plus : on adopte sans rien envoyer.
+        // Nothing extra locally: we adopt without sending anything.
         let mut s2 = SuiviMarques::default();
         let mut c2 = CopieMarques::default();
         assert!(s2.recu(recues(m(&[], &["a"], &[]), 4, None), &mut c2).is_none());
@@ -2328,7 +2328,7 @@ mod essais {
     fn marques_le_serveur_est_la_source() {
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: m(&[], &["a", "b"], &[]), version: 3, a_envoyer: false };
-        // Un autre appareil a retiré « b » : on suit, même vers moins.
+        // Another device removed « b »: we follow, even toward less.
         assert!(s.recu(recues(m(&[], &["a"], &[]), 4, None), &mut c).is_none());
         assert_eq!(c.listes, m(&[], &["a"], &[]));
         assert_eq!(c.version, 4);
@@ -2343,7 +2343,7 @@ mod essais {
         let t1 = s.changement(&mut c).expect("premier envoi");
         c.listes.favoris.retain(|x| x != "c");
         assert!(s.changement(&mut c).is_none(), "attend la réponse");
-        // Réponse au premier : le second part, avec la nouvelle version.
+        // Reply to the first: the second goes out, with the new version.
         let t2 = s.recu(recues(m(&[], &["a", "c"], &[]), 6, Some(id_de(&t1))), &mut c).expect("second envoi");
         assert_eq!(t2["marques"]["version"], 6);
         assert_eq!(t2["marques"]["favoris"], json!(["a"]));
@@ -2353,7 +2353,7 @@ mod essais {
 
     #[test]
     fn marques_archives() {
-        // Lues et envoyées comme les autres listes.
+        // Read and sent like the other lists.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": ["m:1"], "version": 3}));
         assert!(matches!(&n, Some(NouvelleMarques::Recues { marques, avec_archives: true, .. }) if marques.archives == ["m:1"]));
         let mut s = SuiviMarques::default();
@@ -2363,7 +2363,7 @@ mod essais {
         c.listes.archives.push("s:2".into());
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["archives"], json!(["m:1", "s:2"]));
-        // Un serveur d'avant `archives` (champ absent) : les nôtres restent, sans rien renvoyer.
+        // A server older than `archives` (field missing): ours stay, nothing sent back.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: m(&[], &["a"], &[]), version: 3, a_envoyer: false };
         c.listes.archives = vec!["m:1".into()];
@@ -2375,7 +2375,7 @@ mod essais {
 
     #[test]
     fn marques_privees() {
-        // La liste `privees` va et vient comme les autres.
+        // The `privees` list comes and goes like the others.
         let n = NouvelleMarques::lire(
             &json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": ["s:1"], "version": 3}),
         );
@@ -2386,7 +2386,7 @@ mod essais {
         c.listes.privees.push("m:2".into());
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["privees"], json!(["s:1", "m:2"]));
-        // Un serveur d'avant `privees` : les nôtres restent, jamais vidées.
+        // A server older than `privees`: ours stay, never emptied.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.privees = vec!["s:1".into()];
@@ -2400,7 +2400,7 @@ mod essais {
 
     #[test]
     fn marques_emojis() {
-        // L'emoji rapide va et vient ; trop long (plus de 32 octets) : ignoré.
+        // The quick emoji comes and goes; too long (over 32 bytes): ignored.
         let long = "👍".repeat(9);
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "moods": {}, "emojis": {"m:1": "👍", "x:2": "", "w:3": long}, "version": 3}));
@@ -2412,14 +2412,14 @@ mod essais {
         c.listes.emojis.remove("m:1");
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["emojis"], json!({"s:1": "❤️"}));
-        // Un serveur d'avant `emojis` : les nôtres restent.
+        // A server older than `emojis`: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.emojis.insert("s:1".into(), "🔥".into());
         let vieux = NouvelleMarques::lire(&json!({"head": [], "favoris": ["b"], "epingles": [], "archives": [], "privees": [], "moods": {}, "version": 4})).unwrap();
         assert!(s.recu(vieux, &mut c).is_none());
         assert_eq!(c.listes.emojis.get("s:1").map(String::as_str), Some("🔥"));
-        // Union : le premier gagne pour un même id.
+        // Union: the first wins for the same id.
         let mut a = Marques::default();
         a.emojis.insert("k".into(), "👍".into());
         let mut b = Marques::default();
@@ -2432,7 +2432,7 @@ mod essais {
 
     #[test]
     fn marques_groupes_auto() {
-        // Reçues : seules les valeurs connues restent.
+        // Received: only known values remain.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "groupes_auto": {"12345": "codes", "t:7": "aucun", "m:1": "pub", "x:2": "", "w:3": "rdv", "s:4": "argent"}, "version": 3}));
         let mut s = SuiviMarques::default();
@@ -2441,18 +2441,18 @@ mod essais {
         assert_eq!(c.listes.groupes_auto.len(), 4);
         assert_eq!(c.listes.groupes_auto.get("s:4").map(String::as_str), Some("argent"));
         assert_eq!(c.listes.groupes_auto.get("t:7").map(String::as_str), Some("aucun"));
-        // Une correction part avec les autres marques.
+        // A correction goes out with the other marks.
         c.listes.groupes_auto.insert("12345".into(), "aucun".into());
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["groupes_auto"], json!({"12345": "aucun", "t:7": "aucun", "w:3": "rdv", "s:4": "argent"}));
-        // Un serveur d'avant `groupes_auto` : les nôtres restent.
+        // A server older than `groupes_auto`: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.groupes_auto.insert("s:1".into(), "promos".into());
         let vieux = NouvelleMarques::lire(&json!({"head": [], "favoris": ["b"], "epingles": [], "archives": [], "privees": [], "version": 4})).unwrap();
         assert!(s.recu(vieux, &mut c).is_none());
         assert_eq!(c.listes.groupes_auto.get("s:1").map(String::as_str), Some("promos"));
-        // Union : le premier gagne pour un même id.
+        // Union: the first wins for the same id.
         let mut a = Marques::default();
         a.groupes_auto.insert("k".into(), "codes".into());
         let mut b = Marques::default();
@@ -2466,7 +2466,7 @@ mod essais {
     #[test]
     fn marques_personnes() {
         let p1 = Personne { id: "p1".into(), convs: vec!["123".into(), "m:9".into()], principal: "123".into() };
-        // Reçues : nettoyées (élément mal formé sauté, refus rangé).
+        // Received: cleaned (malformed item skipped, refusal sorted).
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "personnes": [{"id": "p1", "convs": ["123", "m:9"], "principal": "123"}, {"id": 4}, {"id": "p2", "convs": ["x"]}],
             "personnes_refus": [["m:9", "123"], ["a"]], "version": 3}));
@@ -2475,12 +2475,12 @@ mod essais {
         assert!(s.recu(n.unwrap(), &mut c).is_none());
         assert_eq!(c.listes.personnes, vec![p1.clone()]);
         assert_eq!(c.listes.personnes_refus, vec![("123".to_string(), "m:9".to_string())]);
-        // Changées ici : envoyées, en listes.
+        // Changed here: sent, as lists.
         c.listes.personnes_refus.clear();
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["personnes"][0]["convs"], json!(["123", "m:9"]));
         assert_eq!(t["marques"]["personnes_refus"], json!([]));
-        // Un serveur d'avant `personnes` : les nôtres restent.
+        // A server older than `personnes`: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.personnes = vec![p1.clone()];
@@ -2488,7 +2488,7 @@ mod essais {
         assert!(s.recu(vieux, &mut c).is_none());
         assert_eq!(c.listes.personnes, vec![p1.clone()]);
         assert!(!c.listes.vide());
-        // Union : même id, la nôtre gagne ; une conversation à une seule personne.
+        // Union: same id, ours wins; a conversation in a single person.
         let a = Marques { personnes: vec![p1.clone()], ..Default::default() };
         let b = Marques {
             personnes: vec![
@@ -2505,25 +2505,25 @@ mod essais {
 
     #[test]
     fn marques_garder_archives() {
-        // Absent du rejeu d'un serveur à jour ? Il l'envoie toujours ; faux par défaut.
+        // Missing from an up-to-date server's replay? It always sends it; false by default.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": ["m:1"], "privees": [],
             "moods": {}, "emojis": {}, "garder_archives": false, "version": 3}));
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques::default();
         s.recu(n.unwrap(), &mut c);
         assert!(!c.listes.garder_archives);
-        // Activé ici : envoyé.
+        // Enabled here: sent.
         c.listes.garder_archives = true;
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["garder_archives"], json!(true));
-        // Activé ailleurs : reçu.
+        // Enabled elsewhere: received.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": ["b"], "epingles": [], "archives": [], "privees": [],
             "moods": {}, "emojis": {}, "garder_archives": true, "version": 5}));
         assert!(s.recu(n.unwrap(), &mut c).is_none());
         assert!(c.listes.garder_archives);
-        // Un serveur d'avant `garder_archives` : le nôtre reste.
+        // A server older than `garder_archives`: ours stays.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.garder_archives = true;
@@ -2531,25 +2531,25 @@ mod essais {
             "moods": {}, "emojis": {}, "version": 5})).unwrap();
         assert!(s.recu(vieux, &mut c).is_none());
         assert!(c.listes.garder_archives);
-        // Seul réglage posé : ce n'est pas « vide », le serveur neuf le reçoit.
+        // Only setting set: it's not « empty », the new server receives it.
         assert!(!c.listes.vide());
     }
 
     #[test]
     fn marques_presence_en_ligne() {
-        // Absent : vrai (afficher) ; envoyé tel quel.
+        // Absent: true (show); sent as is.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "moods": {}, "emojis": {}, "presence_en_ligne": false, "version": 5}));
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         assert!(s.recu(n.unwrap(), &mut c).is_none());
         assert!(c.listes.presence_cachee);
-        // Pas de `sons_conversation` dans cette trame : le défaut reste.
+        // No `sons_conversation` in this frame: the default stays.
         assert_eq!(c.listes.sons, "");
         c.listes.presence_cachee = false;
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["presence_en_ligne"], json!(true));
-        // Un serveur d'avant `presence_en_ligne` : le nôtre reste.
+        // A server older than `presence_en_ligne`: ours stays.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.presence_cachee = true;
@@ -2558,7 +2558,7 @@ mod essais {
         assert!(s.recu(vieux, &mut c).is_none());
         assert!(c.listes.presence_cachee);
         assert!(!c.listes.vide());
-        // Le défaut (afficher) : vide.
+        // The default (show): empty.
         assert!(Marques::default().vide());
     }
 
@@ -2578,7 +2578,7 @@ mod essais {
         c.listes.sons = String::new();
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["sons_conversation"], json!("bulle"));
-        // Un serveur d'avant `sons_conversation` : le nôtre reste.
+        // A server older than `sons_conversation`: ours stays.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.sons = "aucun".into();
@@ -2590,7 +2590,7 @@ mod essais {
 
     #[test]
     fn marques_notes() {
-        // Reçues : services précis, musique sur un appareil, notes des contacts cachées.
+        // Received: specific services, music on one device, contacts' notes hidden.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": ["b"], "epingles": [], "archives": [], "privees": [],
             "moods": {}, "emojis": {}, "notes_contacts": false, "notes_musique": "portable",
             "notes_services": ["instagram", "telegram", "instagram"], "notes_musique_format": "genre", "version": 5}));
@@ -2601,14 +2601,14 @@ mod essais {
         assert_eq!(c.listes.notes_musique, "portable");
         assert_eq!(c.listes.notes_musique_format, "genre");
         assert_eq!(c.listes.notes_services, vec!["instagram".to_string(), "telegram".to_string()]);
-        // Recocher « Tout » : ["tout"] sur le fil.
+        // Re-checking « Tout »: ["tout"] on the wire.
         c.listes.notes_services.clear();
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["notes_services"], json!(["tout"]));
         assert_eq!(t["marques"]["notes_contacts"], json!(false));
         assert_eq!(format_musique(Some(&json!("klaxon"))), "");
         assert_eq!(services_notes(Some(&json!(["whatsapp", "tout"]))), Vec::<String>::new());
-        // Un serveur d'avant les notes : les nôtres restent.
+        // A server older than notes: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.notes_services = vec!["bluesky".into()];
@@ -2622,18 +2622,18 @@ mod essais {
 
     #[test]
     fn marques_cacher_apres_jours() {
-        // Reçu du serveur.
+        // Received from the server.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": ["b"], "epingles": [], "archives": [], "privees": [],
             "moods": {}, "emojis": {}, "garder_archives": false, "cacher_apres_jours": 30, "version": 5}));
         assert!(s.recu(n.unwrap(), &mut c).is_none());
         assert_eq!(c.listes.cacher_apres_jours, 30);
-        // Changé ici : envoyé.
+        // Changed here: sent.
         c.listes.cacher_apres_jours = 365;
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["cacher_apres_jours"], json!(365));
-        // Un serveur d'avant ce réglage : le nôtre reste.
+        // A server older than this setting: ours stays.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.cacher_apres_jours = 7;
@@ -2642,7 +2642,7 @@ mod essais {
         assert!(s.recu(vieux, &mut c).is_none());
         assert_eq!(c.listes.cacher_apres_jours, 7);
         assert!(!c.listes.vide());
-        // Une valeur absurde : 0.
+        // An absurd value: 0.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "cacher_apres_jours": -3, "version": 5})).unwrap();
         let NouvelleMarques::Recues { marques, .. } = n else { panic!() };
@@ -2651,7 +2651,7 @@ mod essais {
 
     #[test]
     fn marques_moods() {
-        // Les moods vont et viennent ; un objet, jamais null.
+        // The moods come and go; an object, never null.
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "moods": {"m:1": "amour", "x:2": ""}, "version": 3}));
         let mut s = SuiviMarques::default();
@@ -2662,14 +2662,14 @@ mod essais {
         c.listes.moods.remove("m:1");
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["moods"], json!({"s:1": "ocean"}));
-        // Un serveur d'avant `moods` : les nôtres restent.
+        // A server older than `moods`: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.moods.insert("s:1".into(), "menthe".into());
         let vieux = NouvelleMarques::lire(&json!({"head": [], "favoris": ["b"], "epingles": [], "archives": [], "privees": [], "version": 4})).unwrap();
         assert!(s.recu(vieux, &mut c).is_none());
         assert_eq!(c.listes.moods.get("s:1").map(String::as_str), Some("menthe"));
-        // Union : le premier gagne pour un même id.
+        // Union: the first wins for the same id.
         let mut a = Marques::default();
         a.moods.insert("k".into(), "amour".into());
         let mut b = Marques::default();
@@ -2682,7 +2682,7 @@ mod essais {
 
     #[test]
     fn marques_contacts_perso() {
-        // Reçus du serveur, nettoyés (entrée vide retirée, nom sans espaces).
+        // Received from the server, cleaned (empty entry removed, name trimmed).
         let n = NouvelleMarques::lire(&json!({"head": [], "favoris": [], "epingles": [], "archives": [], "privees": [],
             "contacts_perso": {"123": {"nom": " Maman ", "photo": "/srv/media/contacts/ab.jpg", "google": true}, "m:9": {}, "x": 3},
             "version": 3}));
@@ -2692,12 +2692,12 @@ mod essais {
         assert_eq!(c.listes.contacts_perso.len(), 1);
         let e = &c.listes.contacts_perso["123"];
         assert_eq!((e.nom.as_str(), e.photo.as_str(), e.google), ("Maman", "/srv/media/contacts/ab.jpg", true));
-        // Changé ici (« Rétablir » et une nouvelle) : l'objet complet part.
+        // Changed here (« Rétablir » and a new one): the whole object goes out.
         c.listes.contacts_perso.remove("123");
         c.listes.contacts_perso.insert("w:1".into(), ContactPerso { nom: "Steph".into(), ..Default::default() });
         let t = s.changement(&mut c).expect("envoi");
         assert_eq!(t["marques"]["contacts_perso"], json!({"w:1": {"nom": "Steph"}}));
-        // Un serveur d'avant `contacts_perso` : les nôtres restent.
+        // A server older than `contacts_perso`: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { version: 4, ..Default::default() };
         c.listes.contacts_perso.insert("w:1".into(), ContactPerso { nom: "Steph".into(), ..Default::default() });
@@ -2705,7 +2705,7 @@ mod essais {
         assert!(s.recu(vieux, &mut c).is_none());
         assert_eq!(c.listes.contacts_perso["w:1"].nom, "Steph");
         assert!(!c.listes.vide());
-        // Union : le premier gagne pour un même id, l'autre ajoute les siens.
+        // Union: the first wins for the same id, the other adds its own.
         let mut a = Marques::default();
         a.contacts_perso.insert("k".into(), ContactPerso { nom: "A".into(), ..Default::default() });
         let mut b = Marques::default();
@@ -2714,7 +2714,7 @@ mod essais {
         let u = Marques::union(&a, &b);
         assert_eq!(u.contacts_perso["k"].nom, "A");
         assert_eq!(u.contacts_perso.len(), 2);
-        // Nettoyage comme le serveur.
+        // Cleaning like the server.
         let mut m = BTreeMap::new();
         m.insert("a".to_string(), ContactPerso { nom: "x\ny".into(), photo: "/p".into(), google: false });
         m.insert("b".to_string(), ContactPerso { nom: "é".repeat(200), ..Default::default() });
@@ -2725,7 +2725,7 @@ mod essais {
 
     #[test]
     fn marques_hors_ligne() {
-        // Changé pendant une coupure, personne d'autre : la copie locale part telle quelle.
+        // Changed during an outage, nobody else: the local copy goes out as is.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: m(&[], &["a", "b"], &[]), version: 5, a_envoyer: false };
         c.listes.favoris.clear();
@@ -2733,12 +2733,12 @@ mod essais {
         let t = s.recu(recues(m(&[], &["a", "b"], &[]), 5, None), &mut c).expect("envoi");
         assert_eq!(t["marques"]["favoris"], json!([]));
         assert_eq!(t["marques"]["version"], 5);
-        // Changé ici et ailleurs : union.
+        // Changed here and elsewhere: union.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: m(&[], &["a", "x"], &[]), version: 5, a_envoyer: true };
         let t = s.recu(recues(m(&[], &["a", "y"], &[]), 6, None), &mut c).expect("union");
         assert_eq!(t["marques"]["favoris"], json!(["a", "y", "x"]));
-        // Refus du serveur : union avec les siennes.
+        // Server refusal: union with its own.
         let id = id_de(&t);
         let r = NouvelleMarques::Recues {
             marques: m(&[], &["z"], &[]),
@@ -2765,13 +2765,13 @@ mod essais {
         let t = s.recu(r, &mut c).expect("renvoi");
         assert_eq!(t["marques"]["favoris"], json!(["z", "a", "y", "x"]));
         assert_eq!(t["marques"]["version"], 9);
-        // Une coupure : plus rien en vol, on attend le rejeu.
+        // An outage: nothing in flight anymore, we wait for the replay.
         s.recu(NouvelleMarques::Coupure, &mut c);
         assert!(s.changement(&mut c).is_none());
     }
 
-    /// Les stories : lues, envoyées, et `stories_ouvertes` uni (l'heure la
-    /// plus grande) et purgé après 48 h ; un serveur d'avant : les nôtres restent.
+    /// The stories: read, sent, and `stories_ouvertes` merged (the latest
+    /// time) and purged after 48 h; an older server: ours stay.
     #[test]
     fn marques_stories() {
         let maint = maintenant_ms_distant();
@@ -2787,11 +2787,11 @@ mod essais {
         assert_eq!(u.len(), 2);
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: Marques { stories: true, stories_ouvertes: b.clone(), ..m(&[], &["a"], &[]) }, version: 0, a_envoyer: false };
-        // Le serveur n'a encore rien (version 0) : il prend les nôtres.
+        // The server has nothing yet (version 0): it takes ours.
         let t = s.recu(recues(Marques::default(), 0, None), &mut c).expect("trame");
         assert_eq!(t["marques"]["stories"], json!(true));
         assert_eq!(t["marques"]["stories_ouvertes"]["i:1"], json!(maint));
-        // Un serveur d'avant les stories : les nôtres restent.
+        // A server older than stories: ours stay.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: Marques { stories: true, stories_ouvertes: b.clone(), ..m(&[], &["a"], &[]) }, version: 2, a_envoyer: false };
         let vieux = json!({"head": [], "favoris": ["a"], "epingles": [], "version": 2});
@@ -2801,8 +2801,8 @@ mod essais {
         assert_eq!(c.listes.stories_ouvertes, b);
     }
 
-    /// La sourdine : lue sans les échues, envoyée, réactivée (la clé part),
-    /// unie ; un serveur d'avant : la nôtre reste.
+    /// The mute: read without expired ones, sent, re-enabled (the key goes away),
+    /// merged; an older server: ours stays.
     #[test]
     fn marques_sourdine() {
         let maint = maintenant_ms_distant();
@@ -2810,19 +2810,19 @@ mod essais {
             "sourdine": {"m:1": 0, "w:2": maint + 3_600_000, "i:3": maint - 1, "": 0}});
         let Some(NouvelleMarques::Recues { marques, avec_sourdine: true, .. }) = NouvelleMarques::lire(&v) else { panic!("non lue") };
         assert_eq!(marques.sourdine, BTreeMap::from([("m:1".to_string(), 0), ("w:2".to_string(), maint + 3_600_000)]));
-        // Réactivée ici : la clé disparaît de la trame.
+        // Re-enabled here: the key disappears from the frame.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: Marques { sourdine: marques.sourdine.clone(), ..m(&[], &["a"], &[]) }, version: 3, a_envoyer: false };
         assert!(s.recu(recues(Marques { sourdine: marques.sourdine.clone(), ..m(&[], &["a"], &[]) }, 3, None), &mut c).is_none());
         c.listes.sourdine.remove("m:1");
         let t = s.changement(&mut c).expect("trame");
         assert_eq!(t["marques"]["sourdine"], json!({"w:2": maint + 3_600_000}));
-        // L'union : les entrées de `dabord` gagnent, les échues tombent.
+        // The union: the entries of `dabord` win, the expired ones drop.
         let a = Marques { sourdine: BTreeMap::from([("k".to_string(), 0), ("vieille".to_string(), maint - 5)]), ..Default::default() };
         let b = Marques { sourdine: BTreeMap::from([("k".to_string(), maint + 9_000), ("j".to_string(), 0)]), ..Default::default() };
         let u = Marques::union(&a, &b);
         assert_eq!(u.sourdine, BTreeMap::from([("k".to_string(), 0), ("j".to_string(), 0)]));
-        // Un serveur d'avant la sourdine : la nôtre reste.
+        // A server older than the mute: ours stays.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: Marques { sourdine: BTreeMap::from([("k".to_string(), 0)]), ..m(&[], &["a"], &[]) }, version: 2, a_envoyer: false };
         let Some(n) = NouvelleMarques::lire(&json!({"head": [], "favoris": ["a"], "epingles": [], "version": 2})) else { panic!("non lue") };
@@ -2830,8 +2830,8 @@ mod essais {
         assert_eq!(c.listes.sourdine.get("k"), Some(&0));
     }
 
-    /// Le spam : lu, envoyé, retiré (« Ce n'est pas du spam » : la clé part),
-    /// uni ; un serveur d'avant : le nôtre reste.
+    /// The spam: read, sent, removed (« Ce n'est pas du spam »: the key goes away),
+    /// merged; an older server: ours stays.
     #[test]
     fn marques_spam() {
         let v = json!({"head": [], "favoris": [], "epingles": [], "version": 3,
@@ -2847,7 +2847,7 @@ mod essais {
         let a = Marques { spam: BTreeMap::from([("k".to_string(), 9)]), ..Default::default() };
         let b = Marques { spam: BTreeMap::from([("k".to_string(), 1), ("j".to_string(), 2)]), ..Default::default() };
         assert_eq!(Marques::union(&a, &b).spam, BTreeMap::from([("k".to_string(), 9), ("j".to_string(), 2)]));
-        // Un serveur d'avant le spam : le nôtre reste.
+        // A server older than spam: ours stays.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: Marques { spam: BTreeMap::from([("k".to_string(), 4)]), ..m(&[], &["a"], &[]) }, version: 2, a_envoyer: false };
         let Some(n) = NouvelleMarques::lire(&json!({"head": [], "favoris": ["a"], "epingles": [], "version": 2})) else { panic!("non lue") };
@@ -2859,14 +2859,14 @@ mod essais {
         l.iter().map(|x| x.to_string()).collect()
     }
 
-    /// L'ordre des services choisi avant le partage : envoyé une fois au
-    /// serveur qui n'en a pas ; ensuite, la marque du serveur fait foi.
+    /// The service order chosen before sharing: sent once to the
+    /// server that has none; after that, the server's mark is authoritative.
     #[test]
     fn marques_ordre_services_migration() {
         let mut s = SuiviMarques::default();
         let local = Marques { ordre_services: ordre(&["signal", "google"]), ..m(&[], &["a"], &[]) };
         let mut c = CopieMarques { listes: local.clone(), version: 5, a_envoyer: false };
-        // Le serveur (déjà synchronisé, version 6) n'a pas d'ordre : le nôtre part.
+        // The server (already synced, version 6) has no order: ours goes out.
         let t = s.recu(recues(m(&[], &["a", "b"], &[]), 6, None), &mut c).expect("migration");
         assert_eq!(t["marques"]["ordre_services"], json!(["signal", "google"]));
         assert_eq!(t["marques"]["favoris"], json!(["a", "b"]));
@@ -2874,17 +2874,17 @@ mod essais {
         let accepte = Marques { ordre_services: ordre(&["signal", "google"]), ..m(&[], &["a", "b"], &[]) };
         assert!(s.recu(recues(accepte.clone(), 7, Some(id_de(&t))), &mut c).is_none());
         assert_eq!(c, CopieMarques { listes: accepte, version: 7, a_envoyer: false });
-        // Un autre appareil change l'ordre : la marque fait foi, rien ne repart.
+        // Another device changes the order: the mark is authoritative, nothing goes back out.
         let autre = Marques { ordre_services: ordre(&["x", "signal"]), ..m(&[], &["a", "b"], &[]) };
         assert!(s.recu(recues(autre.clone(), 8, None), &mut c).is_none());
         assert_eq!(c.listes.ordre_services, ordre(&["x", "signal"]));
-        // Changé ici : l'ordre complet part.
+        // Changed here: the whole order goes out.
         c.listes.ordre_services = ordre(&["signal", "x"]);
         let t = s.changement(&mut c).expect("changement");
         assert_eq!(t["marques"]["ordre_services"], json!(["signal", "x"]));
     }
 
-    /// Le serveur a déjà un ordre : il remplace l'ordre local, sans union.
+    /// The server already has an order: it replaces the local order, no union.
     #[test]
     fn marques_ordre_services_du_serveur() {
         let mut s = SuiviMarques::default();
@@ -2893,7 +2893,7 @@ mod essais {
         let serveur = Marques { ordre_services: ordre(&["x", "google"]), ..Default::default() };
         assert!(s.recu(recues(serveur, 4, None), &mut c).is_none());
         assert_eq!(c.listes.ordre_services, ordre(&["x", "google"]));
-        // Première connexion (union) : l'ordre du serveur gagne aussi.
+        // First connection (union): the server's order wins too.
         let mut s = SuiviMarques::default();
         let mut c = CopieMarques { listes: Marques { ordre_services: ordre(&["signal"]), ..m(&[], &["z"], &[]) }, version: 0, a_envoyer: true };
         let serveur = Marques { ordre_services: ordre(&["x"]), ..m(&[], &["a"], &[]) };
@@ -2902,7 +2902,7 @@ mod essais {
         assert_eq!(t["marques"]["favoris"], json!(["a", "z"]));
     }
 
-    /// Un serveur d'avant `ordre_services` : l'ordre local reste, pour cet appareil seul.
+    /// A server older than `ordre_services`: the local order stays, for this device only.
     #[test]
     fn marques_ordre_services_ancien_serveur() {
         let mut s = SuiviMarques::default();
@@ -2913,13 +2913,13 @@ mod essais {
         assert!(s.recu(n, &mut c).is_none());
         assert_eq!(c.listes.ordre_services, ordre(&["signal"]));
         assert_eq!(c.listes.favoris, ordre(&["a"]));
-        // Lue d'un serveur à jour : nettoyée comme par le serveur.
+        // Read from an up-to-date server: cleaned as by the server.
         let v = json!({"head": [], "favoris": [], "epingles": [], "version": 4, "ordre_services": ["x", "", "x", 3, "google"]});
         let Some(NouvelleMarques::Recues { marques, avec_ordre: true, .. }) = NouvelleMarques::lire(&v) else { panic!("non lue") };
         assert_eq!(marques.ordre_services, ordre(&["x", "google"]));
     }
 
-    /// Un appareil branché au serveur de test, avec sa copie des marques.
+    /// A device connected to the test server, with its copy of the marks.
     struct Appareil {
         nom: &'static str,
         pont: PontDistant,
@@ -2932,7 +2932,7 @@ mod essais {
             Self { nom, pont: PontDistant::brancher(config, "google"), suivi: SuiviMarques::default(), copie }
         }
 
-        /// Traite ce qui est arrivé, pendant `ms` millisecondes.
+        /// Processes what arrived, for `ms` milliseconds.
         fn pomper(&mut self, ms: u64) {
             let fin = Instant::now() + Duration::from_millis(ms);
             while Instant::now() < fin {
@@ -2957,8 +2957,8 @@ mod essais {
         }
     }
 
-    /// Jumelle un appareil au serveur de test : `--jumeler` lancé ici, avec
-    /// le même JASETTE_DATA que le serveur.
+    /// Pairs a device with the test server: `--jumeler` run here, with
+    /// the same JASETTE_DATA as the server.
     fn jumeler_essai(adresse: &str, nom: &str) -> ConfigServeur {
         let bin = std::env::var("JASETTE_ESSAI_SERVEUR").expect("JASETTE_ESSAI_SERVEUR");
         let sortie = std::process::Command::new(bin).arg("--jumeler").output().expect("--jumeler");
@@ -2977,9 +2977,9 @@ mod essais {
         serde_json::from_str(&fs::read_to_string(Path::new(&d).join("serveur/marques.json")).unwrap()).unwrap()
     }
 
-    /// Jumelle un « bureau » au serveur de test et écrit son reglages.json
-    /// (mode client, avec des favoris) dans JASETTE_ESSAI_BUREAU, pour lancer
-    /// la vraie interface dessus.
+    /// Pairs a « bureau » (desktop) with the test server and writes its reglages.json
+    /// (client mode, with favorites) into JASETTE_ESSAI_BUREAU, to run
+    /// the real interface on it.
     #[test]
     #[ignore]
     fn essai_config_bureau() {
@@ -2994,7 +2994,7 @@ mod essais {
         fs::write(dossier.join("reglages.json"), serde_json::to_string_pretty(&r).unwrap()).unwrap();
     }
 
-    /// Contre un serveur de test (voir l'essai dans .cache/essai-marques) :
+    /// Against a test server (see the test in .cache/essai-marques):
     /// JASETTE_DATA=… JASETTE_ESSAI_ADRESSE=127.0.0.1:PORT JASETTE_ESSAI_SERVEUR=…/jasette-serveur \
     /// cargo test essai_marques -- --ignored --nocapture
     #[test]
@@ -3005,7 +3005,7 @@ mod essais {
         let cfg_b = jumeler_essai(&adresse, "fold");
         let cfg_c = jumeler_essai(&adresse, "neuf");
 
-        // 1. Le bureau a déjà des favoris ; le serveur n'a rien : ils montent.
+        // 1. The desktop already has favorites; the server has nothing: they go up.
         let favoris_bureau = ["a1", "a2", "a3", "m:a4", "i:a5"];
         let mut a = Appareil::brancher(
             "bureau",
@@ -3017,7 +3017,7 @@ mod essais {
         assert_eq!(marques_du_serveur()["favoris"], json!(favoris_bureau));
         assert_eq!(marques_du_serveur()["version"], 1);
 
-        // 2. Le Fold a les siens : union, l'ordre du serveur d'abord ; diffusée au bureau.
+        // 2. The Fold has its own: union, the server's order first; broadcast to the desktop.
         let mut b = Appareil::brancher(
             "fold",
             &cfg_b,
@@ -3031,13 +3031,13 @@ mod essais {
         assert_eq!(a.copie.version, 2);
         assert_eq!(b.copie.version, 2);
 
-        // 3. Un appareil neuf (rien) : il prend tout, sans rien envoyer.
+        // 3. A fresh device (nothing): it takes everything, without sending anything.
         let mut c = Appareil::brancher("neuf", &cfg_c, CopieMarques::default());
         c.pomper(1500);
         assert_eq!(c.copie.listes, attendu);
         assert_eq!(marques_du_serveur()["version"], 2);
 
-        // 4. Un retrait et un réordonnancement, partout.
+        // 4. A removal and a reordering, everywhere.
         a.changer(|l| l.favoris.retain(|x| x != "a3"));
         a.pomper(500);
         a.changer(|l| l.favoris.swap(0, 1));
@@ -3050,7 +3050,7 @@ mod essais {
             assert_eq!(x.copie.version, 4, "{}", x.nom);
         }
 
-        // 5. Garde-fou : des listes vides d'une version périmée sont refusées.
+        // 5. Safeguard: empty lists from a stale version are refused.
         let brute = json!({"marques": {"head": [], "favoris": [], "epingles": [], "version": 1, "id": 999}});
         assert!(c.pont.envoyer_marques(&brute));
         std::thread::sleep(Duration::from_millis(500));
@@ -3060,7 +3060,7 @@ mod essais {
             NouvelleMarques::Recues { id: Some(999), refus: Some(_), version: 4, marques, .. } if *marques == attendu)));
         assert_eq!(marques_du_serveur()["version"], 4);
         assert_eq!(marques_du_serveur()["favoris"], json!(["a2", "a1", "m:a4", "i:a5", "b2"]));
-        // Une version périmée non vide : union, rien ne se perd.
+        // A non-empty stale version: union, nothing is lost.
         let brute = json!({"marques": {"head": ["b1"], "favoris": ["z"], "epingles": ["e1"], "version": 1, "id": 1000}});
         assert!(c.pont.envoyer_marques(&brute));
         std::thread::sleep(Duration::from_millis(500));
@@ -3074,7 +3074,7 @@ mod essais {
         b.pomper(300);
         c.pomper(300);
 
-        // 6. Vider une liste exprès, à jour : accepté et diffusé.
+        // 6. Emptying a list on purpose, up to date: accepted and broadcast.
         a.changer(|l| l.head.clear());
         a.pomper(500);
         b.pomper(500);
@@ -3084,7 +3084,7 @@ mod essais {
         let v = a.copie.version;
         assert_eq!(b.copie.version, v);
 
-        // 7. Rejeu : le Fold se débranche, change hors ligne ; le bureau aussi.
+        // 7. Replay: the Fold disconnects, changes offline; the desktop too.
         let copie_b = b.copie.clone();
         drop(b);
         std::thread::sleep(Duration::from_millis(300));
@@ -3102,7 +3102,7 @@ mod essais {
             assert!(x.copie.listes.favoris.contains(&"y".to_string()), "{} : y", x.nom);
             assert_eq!(x.copie.listes, a.copie.listes, "{}", x.nom);
         }
-        // Un appareil à jour qui se rebranche reçoit le rejeu et ne change rien.
+        // An up-to-date device that reconnects receives the replay and changes nothing.
         let copie_c = c.copie.clone();
         drop(c);
         std::thread::sleep(Duration::from_millis(300));
@@ -3120,9 +3120,9 @@ mod essais {
         }
     }
 
-    /// Le cache du serveur (PROTOCOLE.md, §5.8), contre un serveur de test dont
-    /// le pont Google est un faux pont qui compte ses commandes dans
-    /// FAUX_COMPTES (voir .cache/essai-cache) :
+    /// The server cache (PROTOCOLE.md, §5.8), against a test server whose
+    /// Google bridge is a fake bridge that counts its commands in
+    /// FAUX_COMPTES (see .cache/essai-cache):
     /// JASETTE_DATA=… FAUX_COMPTES=… JASETTE_ESSAI_ADRESSE=127.0.0.1:PORT \
     /// JASETTE_ESSAI_SERVEUR=…/jasette-serveur cargo test essai_cache -- --ignored --nocapture
     #[test]
@@ -3137,8 +3137,8 @@ mod essais {
         let cfg = jumeler_essai(&adresse, "cache");
         let google = PontDistant::brancher(&cfg, "google");
 
-        // 1. Le préchargement : 30 récentes + les marquées c35 (Head) et c38
-        //    (épinglée), une à la fois ; rien n'arrive aux clients, aucun `read`.
+        // 1. Preloading: 30 recent + the marked c35 (Head) and c38
+        //    (pinned), one at a time; nothing reaches the clients, no `read`.
         let mut vus = Vec::new();
         let fin = Instant::now() + Duration::from_secs(120);
         while Instant::now() < fin && n(&comptes(), "messages") < 32 {
@@ -3159,7 +3159,7 @@ mod essais {
         let listes: Vec<&Value> = vus.iter().filter(|v| v["ev"] == "conversations").collect();
         assert!(!listes.is_empty() && listes[0]["items"].as_array().unwrap().len() == 40, "liste");
 
-        // 2. Réponse immédiate : la copie (cache:true, 40 messages), puis le pont (50).
+        // 2. Immediate reply: the copy (cache:true, 40 messages), then the bridge (50).
         let attendre = |p: &PontDistant, conv: &str, nb: usize| -> Vec<Value> {
             let mut l = Vec::new();
             let fin = Instant::now() + Duration::from_secs(10);
@@ -3187,7 +3187,7 @@ mod essais {
         assert_eq!(l[0]["items"].as_array().unwrap().len(), 40);
         assert!(l[1].get("cache").is_none());
         assert_eq!(l[1]["items"].as_array().unwrap().len(), 50);
-        // Fusion comme le bureau : sans doublon, par id.
+        // Merged like the desktop: no duplicates, by id.
         let msgs = |v: &Value| serde_json::from_value::<Vec<crate::Msg>>(v["items"].clone()).unwrap();
         let f = crate::cache::fusionner_copie(&[], msgs(&l[0]));
         let f = crate::cache::fusionner_page(&f, msgs(&l[1]));
@@ -3195,7 +3195,7 @@ mod essais {
         assert_eq!(f.len(), 50);
         assert_eq!(ids.len(), 50);
 
-        // 3. Les événements tiennent le cache à jour : un message, une réaction.
+        // 3. Events keep the cache up to date: a message, a reaction.
         google.envoyer(&json!({"cmd": "faux_message", "conv": "c05", "text": "tout neuf"}));
         google.envoyer(&json!({"cmd": "faux_reaction", "conv": "c05"}));
         std::thread::sleep(Duration::from_millis(500));
@@ -3208,13 +3208,13 @@ mod essais {
         assert_eq!(items.last().unwrap()["text"], "tout neuf");
         assert!(items.iter().any(|m| m["id"] == "c05-m50" && m["reactions"][0]["emoji"] == "👍"), "réaction");
 
-        // 4. Une conversation pas en cache : seulement la réponse du pont.
+        // 4. A conversation not in cache: only the bridge's reply.
         google.envoyer(&json!({"cmd": "messages", "conv": "c39", "count": 60}));
         let l = attendre(&google, "c39", 1);
         assert_eq!(l.len(), 1);
         assert!(l[0].get("cache").is_none());
 
-        // 5. Rejeu des listes (boîte, puis archives) à un client qui arrive.
+        // 5. Replay of the lists (inbox, then archives) to a client that arrives.
         google.envoyer(&json!({"cmd": "conversations", "folder": "archive"}));
         std::thread::sleep(Duration::from_millis(500));
         let cfg2 = jumeler_essai(&adresse, "cache2");
@@ -3232,7 +3232,7 @@ mod essais {
         assert!(r[i].get("folder").is_none());
         assert_eq!(r[i + 1]["folder"], "archive");
 
-        // 6. Toujours aucun read ; le fichier du cache est en 0600.
+        // 6. Still no read; the cache file is 0600.
         std::thread::sleep(Duration::from_secs(6));
         assert_eq!(n(&comptes(), "read"), 0);
         #[cfg(unix)]

@@ -1,8 +1,8 @@
 package main
 
-// Les commandes de l'interface : historique, envoi, réactions, lu,
-// demandes de message. Chacune est une action de l'utilisateur ; le pont
-// n'en fait aucune de lui-même.
+// The interface's commands: history, send, reactions, read,
+// message requests. Each is a user action; the bridge
+// does none of them on its own.
 
 import (
 	"bytes"
@@ -31,7 +31,7 @@ func (p *Pont) knownConv(conv string) bool {
 	return p.salons[conv] != nil
 }
 
-// ---- L'historique ----
+// ---- History ----
 
 type pageMessages struct {
 	Chunk []mxEvent `json:"chunk"`
@@ -40,11 +40,11 @@ type pageMessages struct {
 	End   string    `json:"end"`
 }
 
-// Le filtre du client web : sans les événements de modération, membres
-// chargés au besoin.
+// The web client's filter: without moderation events, members
+// loaded as needed.
 const filtreHistorique = `{"not_types":["com.reddit.review_open","com.reddit.review_close"],"lazy_load_members":true}`
 
-// pageHistorique : une page de /messages, du plus récent vers le plus vieux.
+// pageHistorique: one page of /messages, from newest to oldest.
 func (p *Pont) pageHistorique(ctx context.Context, cli *mautrix.Client, conv, from string, limit int) (*pageMessages, error) {
 	q := map[string]string{"dir": "b", "limit": itoa(limit), "filter": filtreHistorique}
 	if from != "" {
@@ -59,12 +59,12 @@ func (p *Pont) pageHistorique(ctx context.Context, cli *mautrix.Client, conv, fr
 	return &r, nil
 }
 
-// finHistorique : plus rien avant (pas de jeton, ou le jeton terminal de Reddit).
+// finHistorique: nothing more before (no token, or Reddit's terminal token).
 func finHistorique(end string) bool { return end == "" || end == "t0_0" }
 
-// messages : une page d'historique (jamais marquée comme lue : seul « read »
-// le fait). Une seule page par demande (pas de rattrapage en masse). Hors
-// connexion : ce qu'on a en mémoire.
+// messages: one page of history (never marked as read: only « read »
+// does that). One page per request (no mass catch-up). When
+// offline: what we have in memory.
 func (p *Pont) messages(cmd Cmd) {
 	conv := cmd.Conv
 	count := int(cmd.Count)
@@ -111,9 +111,9 @@ func (p *Pont) messages(cmd Cmd) {
 	}
 }
 
-// appliquerPage : les messages d'une page /messages, du plus vieux au plus
-// récent, gardés en mémoire. Les réactions de l'historique ne viennent pas
-// (/messages les omet ; les demander message par message serait une rafale).
+// appliquerPage: the messages of a /messages page, oldest to
+// newest, kept in memory. History reactions don't come
+// (/messages omits them; asking message by message would be a burst).
 func (p *Pont) appliquerPage(conv string, page *pageMessages, older bool) []Message {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -130,7 +130,7 @@ func (p *Pont) appliquerPage(conv string, page *pageMessages, older bool) []Mess
 	if !finHistorique(page.End) {
 		p.older[conv] = page.End
 	}
-	// Les profils et réactions visent des messages : les messages d'abord.
+	// Profiles and reactions target messages: messages first.
 	evs := append([]mxEvent(nil), page.Chunk...)
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].TS < evs[j].TS })
 	items := []Message{}
@@ -172,7 +172,7 @@ func (p *Pont) appliquerPage(conv string, page *pageMessages, older bool) []Mess
 	return items
 }
 
-// cachedPage : une page tirée de la mémoire (hors connexion).
+// cachedPage: a page taken from memory (offline).
 func (p *Pont) cachedPage(conv, before string, count int) ([]Message, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -190,9 +190,9 @@ func (p *Pont) cachedPage(conv, before string, count int) ([]Message, bool) {
 	return append([]Message{}, l[start:end]...), start > 0
 }
 
-// ---- L'envoi ----
+// ---- Sending ----
 
-// explainSend : les refus courants de Reddit, en clair.
+// explainSend: Reddit's common refusals, in plain words.
 func explainSend(err error) error {
 	var he mautrix.HTTPError
 	if errors.As(err, &he) && he.RespError != nil {
@@ -233,7 +233,7 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// lireImage : le fichier à envoyer, s'il est une image que Reddit accepte.
+// lireImage: the file to send, if it is an image Reddit accepts.
 func lireImage(path string) ([]byte, string, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -263,8 +263,8 @@ func lireImage(path string) ([]byte, string, error) {
 	return data, mime, nil
 }
 
-// relationReponse : la réponse, comme le client de Reddit (un fil m.thread
-// dont la racine est le message cité, ou la racine du fil où il est).
+// relationReponse: the reply, like Reddit's client (an m.thread thread
+// whose root is the quoted message, or the root of the thread it is in).
 func relationReponse(cible, racine string) map[string]any {
 	if racine == "" {
 		racine = cible
@@ -306,8 +306,8 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	}
 	ctx, annule := context.WithTimeout(p.ctx, 5*time.Minute)
 	defer annule()
-	// Répondre à une demande de message, c'est l'accepter (le geste de
-	// l'utilisateur) : Reddit refuse d'écrire dans un salon pas rejoint.
+	// Replying to a message request accepts it (the user's
+	// gesture): Reddit refuses to write in a room not joined.
 	p.mu.Lock()
 	demande := false
 	if s := p.salons[cmd.Conv]; s != nil {
@@ -316,7 +316,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	racine := ""
 	if cmd.ReplyTo != "" {
 		if old := p.recalled(cmd.Conv, cmd.ReplyTo); old != nil {
-			racine = old.racine // la racine de son fil, s'il est dans un fil
+			racine = old.racine // the root of its thread, if it is in a thread
 		}
 	}
 	p.mu.Unlock()
@@ -339,7 +339,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		}
 		contents = append(contents, map[string]any{"msgtype": "m.image", "body": "Image", "url": up.ContentURI.String(), "info": info})
 	}
-	// La légende d'une image : un message à part (Reddit ne l'affiche pas).
+	// An image's caption: a separate message (Reddit doesn't display it).
 	if text != "" {
 		contents = append(contents, map[string]any{"msgtype": "m.text", "body": text})
 	}
@@ -370,7 +370,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 					m.TmpID = tmp
 				}
 				if data != nil && i == 0 && len(m.Attachments) == 1 {
-					// La copie locale : l'interface l'a sans téléchargement.
+					// The local copy: the UI has it without downloading.
 					m.Attachments[0].Name = "image" + extension(mime, data)
 				}
 				p.completer(s, &m)
@@ -391,11 +391,11 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	}
 }
 
-// ---- Réactions ----
+// ---- Reactions ----
 
-// react : une réaction à la fois, comme les autres services de Jasette : la
-// nouvelle remplace la mienne ; vide, la mienne est retirée. Seules les
-// clés de la palette de Reddit passent.
+// react: one reaction at a time, like Jasette's other services: the
+// new one replaces mine; empty, mine is removed. Only
+// keys from Reddit's palette go through.
 func (p *Pont) react(cmd Cmd) {
 	fail := func(err error) {
 		emit("error", map[string]any{"where": "react", "text": err.Error(), "conv": cmd.Conv, "id": cmd.ID})
@@ -438,14 +438,14 @@ func (p *Pont) react(cmd Cmd) {
 	if _, err := cli.SendMessageEvent(ctx, id.RoomID(cmd.Conv), event.EventReaction, c); err != nil {
 		fail(explainSend(err))
 	}
-	// /sync renvoie la réaction : l'interface se met à jour par là.
+	// /sync sends the reaction back: the interface updates from that.
 }
 
-// ---- Lu ----
+// ---- Read ----
 
-// markRead : un accusé m.read sur le dernier message. La seule commande qui
-// marque lu, sur une action de l'utilisateur. Rien pour une demande pas
-// acceptée (l'expéditeur le verrait).
+// markRead: an m.read receipt on the last message. The only command that
+// marks read, on a user action. Nothing for a request not
+// accepted (the sender would see it).
 func (p *Pont) markRead(cmd Cmd) {
 	p.mu.Lock()
 	s := p.salons[cmd.Conv]
@@ -470,7 +470,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// ---- Demandes de message ----
+// ---- Message requests ----
 
 func (p *Pont) rejoindre(ctx context.Context, cli *mautrix.Client, conv string) error {
 	if _, err := cli.JoinRoom(ctx, conv, nil); err != nil {
@@ -486,7 +486,7 @@ func (p *Pont) rejoindre(ctx context.Context, cli *mautrix.Client, conv string) 
 	return nil
 }
 
-// acceptRequest : « Accepter » (rejoindre le salon ; l'expéditeur le voit).
+// acceptRequest: « Accepter » (Accept) (join the room; the sender sees it).
 func (p *Pont) acceptRequest(cmd Cmd) {
 	cli, err := p.api()
 	if err == nil && !p.knownConv(cmd.Conv) {
@@ -504,9 +504,9 @@ func (p *Pont) acceptRequest(cmd Cmd) {
 	p.emitConv(cmd.Conv)
 }
 
-// ignoreRequest : « Ignorer », comme Reddit : la conversation à deux est
-// cachée (com.reddit.hidden_chat, sans rien dire à l'expéditeur) ; une
-// invitation à un groupe est refusée (on quitte le salon).
+// ignoreRequest: « Ignorer » (Ignore), like Reddit: the one-on-one conversation is
+// hidden (com.reddit.hidden_chat, without telling the sender); a
+// group invitation is declined (we leave the room).
 func (p *Pont) ignoreRequest(cmd Cmd) {
 	cli, err := p.api()
 	p.mu.Lock()
@@ -538,13 +538,13 @@ func (p *Pont) ignoreRequest(cmd Cmd) {
 	emit("deleted", map[string]any{"conv": cmd.Conv})
 }
 
-// ---- Les salons que /sync n'a pas donnés ----
+// ---- Rooms that /sync didn't provide ----
 
-// Au plus tant de salons lus à la main après la première synchronisation.
+// At most this many rooms read by hand after the first sync.
 const maxReconcilier = 60
 
-// reconcilier : /joined_rooms, puis l'état des salons inconnus (type, nom,
-// membres, dernier message), un à la fois et au rythme REST.
+// reconcilier: /joined_rooms, then the state of unknown rooms (type, name,
+// members, last message), one at a time and at the REST pace.
 func (p *Pont) reconcilier(ctx context.Context, gen int, fromLogin bool) {
 	cli, err := p.api()
 	if err != nil {
@@ -590,8 +590,8 @@ func (p *Pont) reconcilier(ctx context.Context, gen int, fromLogin bool) {
 	}
 }
 
-// lireSalon : l'état d'un salon par lectures séparées (/state entier est
-// refusé par Reddit), puis son dernier message.
+// lireSalon: a room's state through separate reads (full /state is
+// refused by Reddit), then its last message.
 func (p *Pont) lireSalon(ctx context.Context, cli *mautrix.Client, rid string) {
 	cctx, annule := context.WithTimeout(ctx, time.Minute)
 	defer annule()
@@ -632,11 +632,11 @@ func (p *Pont) lireSalon(ctx context.Context, cli *mautrix.Client, rid string) {
 	}
 }
 
-// ---- Recherche ----
+// ---- Search ----
 
-// search : parmi les personnes des conversations connues (rien n'est
-// demandé à Reddit). Jasette ne commence pas de conversation Reddit : les
-// résultats ouvrent la conversation existante.
+// search: among the people of known conversations (nothing is
+// asked of Reddit). Jasette does not start Reddit conversations: the
+// results open the existing conversation.
 func (p *Pont) search(q string) {
 	type item struct {
 		ID   string `json:"id"`
@@ -665,9 +665,9 @@ func (p *Pont) search(q string) {
 	}
 }
 
-// newChat : un résultat de « search » (l'id d'une conversation connue)
-// s'ouvre. Jasette ne commence pas de nouvelle conversation Reddit (pas de
-// création de salon automatique ni de recherche dans l'annuaire).
+// newChat: a « search » result (the id of a known conversation)
+// opens. Jasette does not start new Reddit conversations (no
+// automatic room creation or directory search).
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimPrefix(strings.TrimSpace(firstOf(cmd.Number, cmd.ID, cmd.Conv, cmd.Text)), "r:")
 	p.mu.Lock()
@@ -684,7 +684,7 @@ func (p *Pont) newChat(cmd Cmd) {
 	emit("conversation", map[string]any{"item": item, "open": true})
 }
 
-// searchMessages : les messages en mémoire dont le texte contient « text ».
+// searchMessages: the in-memory messages whose text contains « text ».
 func (p *Pont) searchMessages(text string, limit int) {
 	items := []map[string]any{}
 	defer func() {
@@ -719,7 +719,7 @@ func (p *Pont) searchMessages(text string, limit int) {
 	}
 }
 
-// plier : minuscules, sans accents (comme `plier` de l'interface).
+// plier: lowercase, without accents (like the UI's `plier`).
 func plier(s string) string {
 	r := strings.NewReplacer("à", "a", "â", "a", "ä", "a", "á", "a", "é", "e", "è", "e", "ê", "e", "ë", "e",
 		"î", "i", "ï", "i", "ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c", "œ", "oe", "æ", "ae")

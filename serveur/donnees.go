@@ -1,10 +1,10 @@
-// Les données du serveur : dossiers, certificat, appareils jumelés, code de
-// jumelage en cours.
+// The server's data: folders, certificate, paired devices, current
+// pairing code.
 //
-// Tout vit dans <données Jasette>/serveur (0700) : cert.pem, cle.pem,
-// appareils.json (jetons hachés) et jumelage.json (le code en cours), tous
-// en 0600. Les commandes en ligne (--jumeler, --appareils, --revoquer) et le
-// serveur en marche se partagent ces fichiers, sous un verrou (flock).
+// Everything lives in <Jasette data>/serveur (0700): cert.pem, cle.pem,
+// appareils.json (hashed tokens) and jumelage.json (the current code), all
+// 0600. The command-line commands (--jumeler, --appareils, --revoquer) and the
+// running server share these files, under a lock (flock).
 package main
 
 import (
@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-// ---- Les dossiers (mêmes règles que les ponts) ----
+// ---- Folders (same rules as the bridges) ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -59,14 +59,14 @@ func serveurDir() string {
 	return d
 }
 
-// Les fichiers téléversés par les clients (pour send_media).
+// Files uploaded by clients (for send_media).
 func depotsDir() string {
 	d := filepath.Join(serveurDir(), "depots")
 	_ = os.MkdirAll(d, 0o700)
 	return d
 }
 
-// Écrit un fichier en entier, 0600, par renommage (jamais à moitié écrit).
+// Writes a whole file, 0600, by rename (never half-written).
 func ecrireSecret(chemin string, data []byte) error {
 	tmp := chemin + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
@@ -76,7 +76,7 @@ func ecrireSecret(chemin string, data []byte) error {
 	return os.Rename(tmp, chemin)
 }
 
-// Le verrou partagé entre le serveur et les commandes en ligne.
+// The lock shared between the server and the command-line commands.
 func avecVerrou(f func() error) error {
 	v, err := os.OpenFile(filepath.Join(serveurDir(), ".verrou"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -90,11 +90,11 @@ func avecVerrou(f func() error) error {
 	return f()
 }
 
-// ---- Le certificat ----
+// ---- The certificate ----
 
-// chargerCertificat lit (ou crée au premier lancement) le certificat
-// auto-signé du serveur, et rend son empreinte : SHA-256 du certificat DER,
-// en hexadécimal minuscule.
+// chargerCertificat reads (or creates on first launch) the server's
+// self-signed certificate, and returns its fingerprint: SHA-256 of the DER
+// certificate, in lowercase hex.
 func chargerCertificat() (tls.Certificate, string, error) {
 	dir := serveurDir()
 	certPath, clePath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "cle.pem")
@@ -150,11 +150,11 @@ func genererCertificat(certPath, clePath string) error {
 	return ecrireSecret(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-// ---- Les appareils jumelés ----
+// ---- Paired devices ----
 
 type Appareil struct {
 	Nom     string `json:"nom"`
-	Hachage string `json:"jeton_sha256"` // SHA-256 du jeton, en hexadécimal ; le jeton lui-même n'est jamais gardé
+	Hachage string `json:"jeton_sha256"` // SHA-256 of the token, in hex; the token itself is never kept
 	Cree    int64  `json:"cree"`
 	Vu      int64  `json:"vu,omitempty"`
 }
@@ -192,8 +192,8 @@ func hacherJeton(jeton string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// nouvelAppareil crée un jeton pour `nom` (rendu unique) et le rend en clair :
-// c'est la seule fois qu'il existe en clair de ce côté.
+// nouvelAppareil creates a token for `nom` (made unique) and returns it in clear:
+// the only time it exists in clear on this side.
 func nouvelAppareil(nom string) (jeton, nomFinal string, err error) {
 	brut := make([]byte, 32)
 	if _, err := rand.Read(brut); err != nil {
@@ -241,7 +241,7 @@ func nettoyerNom(nom string) string {
 	return nom
 }
 
-// authentifier rend le nom de l'appareil dont c'est le jeton, et note l'heure.
+// authentifier returns the name of the device this token belongs to, and notes the time.
 func authentifier(jeton string) (string, bool) {
 	if jeton == "" {
 		return "", false
@@ -288,11 +288,11 @@ func revoquer(nom string) (bool, error) {
 	return trouve, err
 }
 
-// ---- Le jumelage ----
+// ---- Pairing ----
 //
-// Le code (6 chiffres) est gardé dans jumelage.json jusqu'à son expiration,
-// son premier usage réussi, ou 5 essais ratés. Voir PROTOCOLE.md pour le
-// calcul des preuves et du code de vérification.
+// The code (6 digits) is kept in jumelage.json until it expires, its
+// first successful use, or 5 failed attempts. See PROTOCOLE.md for how
+// the proofs and the verification code are computed.
 
 const (
 	dureeCode  = 10 * time.Minute
@@ -321,9 +321,9 @@ func nouveauCode() (Jumelage, error) {
 	return j, err
 }
 
-// codeVerification : 6 chiffres tirés du code et de l'empreinte. Le serveur
-// l'affiche avec le code ; le client le calcule avec l'empreinte qu'il voit,
-// avant de rien envoyer. S'ils diffèrent, quelqu'un est au milieu.
+// codeVerification: 6 digits derived from the code and the fingerprint. The server
+// shows it with the code; the client computes it with the fingerprint it sees,
+// before sending anything. If they differ, someone is in the middle.
 func codeVerification(code, empreinte string) string {
 	s := sha256.Sum256([]byte(versionPro + "/verification|" + code + "|" + empreinte))
 	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(s[:4])%1_000_000)
@@ -337,8 +337,8 @@ func preuve(code, role, empreinte, nonceServeur, nonceClient string) []byte {
 
 var errCode = errors.New("code de jumelage invalide ou expiré")
 
-// verifierJumelage contrôle la preuve du client contre le code en cours.
-// Réussite : le code est consommé, et on rend la preuve du serveur.
+// verifierJumelage checks the client's proof against the current code.
+// Success: the code is consumed, and the server's proof is returned.
 func verifierJumelage(empreinte, ns, nc, preuveHex string) ([]byte, error) {
 	recue, err := hex.DecodeString(preuveHex)
 	if err != nil || len(recue) != sha256.Size {

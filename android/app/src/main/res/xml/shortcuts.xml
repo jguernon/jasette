@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Le partage direct : les raccourcis de conversation publiés par Raccourcis.kt
-     (catégorie ca.jasette.CATEGORIE_PARTAGE) ouvrent PartageActivity avec la
-     conversation déjà choisie. -->
+<!-- Direct share: the conversation shortcuts published by Raccourcis.kt
+     (category ca.jasette.CATEGORIE_PARTAGE) open PartageActivity with the
+     conversation already chosen. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <share-target android:targetClass="ca.jasette.android.PartageActivity">
         <data android:mimeType="text/*" />

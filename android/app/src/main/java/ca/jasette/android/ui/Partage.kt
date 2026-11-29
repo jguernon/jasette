@@ -79,32 +79,32 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Combien de temps on attend qu'un service se connecte (app froide) avant de dire qu'il ne l'est pas. */
+/** How long we wait for a service to connect (cold app) before saying it isn't. */
 private const val ATTENTE_CONNEXION_MS = 40_000L
 
 private enum class Etape { ATTENTE, ENVOI, ENVOYE, ECHEC }
 
-/** Une conversation choisie, pendant l'envoi : ses envois (tmp_id) et ce qui a mal tourné. */
+/** A chosen conversation, during sending: its sends (tmp_id) and what went wrong. */
 private class Cible(val conv: String) {
-    /** Remis au Depot (les tmp_id sont connus). */
+    /** Handed to the Depot (the tmp_ids are known). */
     var lance by mutableStateOf(false)
-    /** Les fichiers sont en train d'être copiés : on ne ferme pas encore. */
+    /** Files are being copied: don't close yet. */
     var copie by mutableStateOf(false)
     var tmps by mutableStateOf<List<String>>(emptyList())
-    /** Le service ne s'est pas connecté à temps : Réessayer relance tout. */
+    /** The service didn't connect in time: Retry restarts everything. */
     var erreurConnexion by mutableStateOf<String?>(null)
-    /** Des fichiers refusés (taille, lecture) : on le dit, sans pouvoir réessayer. */
+    /** Refused files (size, read): we say so, with no way to retry. */
     var erreurCopie by mutableStateOf<String?>(null)
 }
 
-/** L'état d'un envoi, d'après les bulles locales de [Depot] (« ENVOI », « ÉCHEC », puis confirmées). */
+/** A send's state, from [Depot]'s local bubbles ("ENVOI", "ÉCHEC", then confirmed). */
 private fun etape(c: Cible): Etape {
     if (c.erreurConnexion != null) return Etape.ECHEC
     if (!c.lance) return Etape.ATTENTE
     val liste = Depot.messages[c.conv].orEmpty()
     var enCours = false
     for (tmp in c.tmps) {
-        // Absente : remplacée par le message confirmé du service.
+        // Absent: replaced by the service's confirmed message.
         val m = liste.firstOrNull { it.tmpId == tmp } ?: continue
         if (m.status == "ÉCHEC") return Etape.ECHEC
         if (m.local) enCours = true
@@ -121,16 +121,16 @@ private fun reessayable(c: Cible): Boolean =
 private fun nomDe(c: Conv) = ca.jasette.android.nomAffiche(c).ifEmpty { c.members.joinToString(", ") }.ifEmpty { c.service.court }
 
 /**
- * L'écran de partage, monté par-dessus l'app d'origine : l'aperçu de ce qui est
- * partagé, un message facultatif, la recherche, les conversations récentes (une
- * ou plusieurs, cochées) et le bouton Envoyer ; puis le suivi de l'envoi.
+ * The share screen, shown over the originating app: the preview of what is
+ * shared, an optional message, search, recent conversations (one
+ * or several, checked) and the Send button; then the send's progress.
  */
 @Composable
 fun EcranPartage(partage: Partage, choisie: String?, fermer: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val avecFichiers = partage.uris.isNotEmpty()
-    // Choisie par un raccourci de partage direct : déjà cochée (sauf si son service refuse les fichiers).
+    // Chosen through a direct share shortcut: already checked (unless its service refuses files).
     val refusInitial = choisie != null && avecFichiers && !Service.de(choisie).fichiers
     val choix = remember {
         mutableStateListOf<String>().apply { if (choisie != null && !refusInitial) add(choisie) }
@@ -181,7 +181,7 @@ fun EcranPartage(partage: Partage, choisie: String?, fermer: () -> Unit) {
 
     val enSuivi = cibles
     val copieEnCours = enSuivi?.any { it.copie } == true
-    // Pendant la copie des fichiers, on reste (la permission de lire le partage tient à cette fenêtre).
+    // While files are being copied, we stay (the permission to read the share is tied to this window).
     BackHandler(enabled = copieEnCours) {}
 
     Box(
@@ -196,11 +196,11 @@ fun EcranPartage(partage: Partage, choisie: String?, fermer: () -> Unit) {
                 Modifier.fillMaxWidth().fillMaxHeight(0.92f)
                     .clip(haut).fondFenetre()
                     .let { if (P.bordCarte.alpha > 0f) it.border(1.dp, P.bordCarte, haut) else it }
-                    // Les touches dans la feuille ne la ferment pas.
+                    // Taps in the sheet don't close it.
                     .clickable(remember { MutableInteractionSource() }, indication = null) {}
                     .navigationBarsPadding().imePadding(),
             ) {
-                // La poignée et le titre.
+                // The handle and the title.
                 Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(36.dp, 4.dp).clip(formePilule).background(P.textePale.copy(alpha = 0.5f)))
                 }
@@ -238,7 +238,7 @@ fun EcranPartage(partage: Partage, choisie: String?, fermer: () -> Unit) {
     }
 }
 
-/** Avant l'envoi : l'aperçu, le message, la recherche, les conversations et le bouton Envoyer. */
+/** Before sending: the preview, the message, search, the conversations and the Send button. */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Choix(
     partage: Partage,
@@ -252,15 +252,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.Choix(
     val avecFichiers = partage.uris.isNotEmpty()
     var filtre by remember { mutableStateOf("") }
     Apercu(partage)
-    // Le message facultatif.
+    // The optional message.
     Champ(message, changerMessage, t("Ajouter un message (facultatif)"), lignes = 4, icone = null)
     Champ(filtre, { filtre = it }, t("Rechercher une conversation"), lignes = 1, icone = Icons.Filled.Search)
     if (refusInitial) {
         Avis(t("Bluesky ne permet pas d'envoyer des fichiers en message privé. Choisis une autre conversation."))
     }
 
-    // Les conversations : la boîte de réception (récentes d'abord) ; la recherche
-    // fouille aussi les archives. Jamais les privées, ni celles en lecture seule.
+    // Conversations: the inbox (recent first); search
+    // also looks through the archives. Never private ones, nor read-only ones.
     val q = plier(filtre.trim())
     val toutes = (Depot.boite + Depot.toutesArchives).distinctBy { it.id }
         .filter { !it.readOnly && !Marques.estPrivee(it.id) }
@@ -296,7 +296,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Choix(
         }
     }
 
-    // Les choisies (dont celles hors de la liste filtrée), puis Envoyer.
+    // The chosen ones (including those outside the filtered list), then Send.
     if (choix.size > 1) {
         LazyRow(
             Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -327,7 +327,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Choix(
     GrosBouton(libelle, Icons.AutoMirrored.Filled.Send, actif = peutEnvoyer, onClick = envoyer)
 }
 
-/** L'aperçu de ce qui est partagé : les vignettes des fichiers, le texte ou le lien. */
+/** The preview of what is shared: the files' thumbnails, the text or the link. */
 @Composable
 private fun Apercu(p: Partage) {
     if (p.uris.isNotEmpty()) {
@@ -366,7 +366,7 @@ private fun Apercu(p: Partage) {
     }
 }
 
-/** La vignette d'un fichier partagé (image ou vidéo), sinon son nom. */
+/** A shared file's thumbnail (image or video), otherwise its name. */
 @Composable
 private fun VignettePartage(u: Uri) {
     val ctx = LocalContext.current
@@ -383,7 +383,7 @@ private fun VignettePartage(u: Uri) {
     }
 }
 
-/** Un champ arrondi (message ou recherche), comme la barre de recherche de la liste. */
+/** A rounded field (message or search), like the list's search bar. */
 @Composable
 private fun Champ(
     texte: String,
@@ -405,7 +405,7 @@ private fun Champ(
             if (texte.isEmpty()) Text(indice, color = P.textePale, fontSize = 15.sp, maxLines = 1)
             BasicTextField(
                 texte, changer, singleLine = lignes == 1, maxLines = lignes,
-                // Une majuscule au début des phrases, comme les autres messageries.
+                // A capital letter at the start of sentences, like other messaging apps.
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                 textStyle = TextStyle(color = P.texteFort, fontSize = 15.sp, fontFamily = P.police),
                 cursorBrush = SolidColor(P.accent),
@@ -421,7 +421,7 @@ private fun Champ(
     }
 }
 
-/** Un avis bien visible (service qui refuse les fichiers). */
+/** A clearly visible notice (service that refuses files). */
 @Composable
 private fun Avis(texte: String) {
     Row(
@@ -436,7 +436,7 @@ private fun Avis(texte: String) {
     }
 }
 
-/** Une conversation : avatar (badge du service), nom, service, et sa case à cocher. */
+/** A conversation: avatar (service badge), name, service, and its checkbox. */
 @Composable
 private fun LigneConv(c: Conv, choisie: Boolean, refusee: Boolean, basculer: () -> Unit) {
     val etat = Depot.etat(c.service)
@@ -471,7 +471,7 @@ private fun LigneConv(c: Conv, choisie: Boolean, refusee: Boolean, basculer: () 
     }
 }
 
-/** La case ronde (carrée en EGA) des autres messageries. */
+/** The round checkbox (square in EGA) of other messaging apps. */
 @Composable
 private fun CochePartage(choisie: Boolean, refusee: Boolean) {
     val m = Modifier.size(24.dp).clip(formeRonde)
@@ -484,7 +484,7 @@ private fun CochePartage(choisie: Boolean, refusee: Boolean) {
     }
 }
 
-/** Le gros bouton du bas (Envoyer, Réessayer), au dégradé de l'accent. */
+/** The big bottom button (Send, Retry), with the accent gradient. */
 @Composable
 private fun GrosBouton(
     libelle: String,
@@ -511,7 +511,7 @@ private fun GrosBouton(
     }
 }
 
-/** Après Envoyer : l'état de chaque envoi, Réessayer si besoin, et la fermeture une fois tout parti. */
+/** After Send: each send's state, Retry if needed, and closing once everything is sent. */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Suivi(
     cibles: List<Cible>,
@@ -523,7 +523,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Suivi(
     val fini = etapes.all { it == Etape.ENVOYE }
     val echec = etapes.any { it == Etape.ECHEC }
     val enCours = etapes.any { it == Etape.ATTENTE || it == Etape.ENVOI }
-    // Tout est parti : on le montre un instant, puis on revient à l'app d'origine.
+    // Everything is sent: show it for a moment, then return to the originating app.
     LaunchedEffect(fini) {
         if (fini) {
             delay(900)

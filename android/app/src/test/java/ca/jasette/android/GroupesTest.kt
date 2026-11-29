@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** L'onglet Groupes (PROTOCOLE.md §5.13) : règle de la boîte de réception, notifications, rangement. */
+/** The Groups tab (PROTOCOLE.md §5.13): inbox rule, notifications, layout. */
 class GroupesTest {
     private fun conv(
         id: String,
@@ -47,9 +47,9 @@ class GroupesTest {
 
     @Test
     fun regleDeLaBoite() {
-        // Sans `large` : toujours dans la boîte de réception.
+        // Without `large`: always in the inbox.
         assertTrue(dansBoiteDeReception(conv("w:1", large = false)))
-        // `large` : jamais, même avec des mentions (« inbox = chat »).
+        // `large`: never, even with mentions ("inbox = chat").
         val g = conv("d:g1:2", kind = "server")
         assertFalse(dansBoiteDeReception(g))
         assertFalse(dansBoiteDeReception(g.copy(mentions = 2, unread = true)))
@@ -62,10 +62,10 @@ class GroupesTest {
         assertFalse("pas mes propres messages", demandeAttention(msg("t:1", fromMe = true, mentionsMe = true)))
         assertFalse(demandeAttention(msg("t:1")))
         val canal = conv("t:1", kind = "channel")
-        // Un grand espace : seulement sur mention ou réponse.
+        // A large space: only on mention or reply.
         assertFalse(notifierMessage(canal, msg("t:1")))
         assertFalse("un canal ne notifie jamais, même une mention", notifierMessage(canal, msg("t:1", mentionsMe = true)))
-        // Une conversation ordinaire, ou inconnue : comme avant.
+        // An ordinary conversation, or unknown: as before.
         assertTrue(notifierMessage(conv("w:2", large = false), msg("w:2")))
         assertTrue(notifierMessage(null, msg("w:3")))
     }
@@ -77,7 +77,7 @@ class GroupesTest {
             order = 7, mentions = 4, announce = true,
         )
         assertEquals(c, Conv.de(JSONObject(c.json().toString())))
-        // Un pont d'avant : rien de neuf, tout reste comme avant.
+        // An older bridge: nothing new, everything stays as before.
         val vieux = Conv.de(JSONObject("""{"id":"w:1","name":"A","time":5}"""))
         assertFalse(vieux.large)
         assertEquals("", vieux.kind)
@@ -107,9 +107,9 @@ class GroupesTest {
             conv("d:g2:1", "général", kind = "server", parent = "g2", parentName = "Zorg", unread = true, mentions = 1, time = 50),
             conv("d:g1:1", "général", kind = "server", parent = "g1", parentName = "Atelier", unread = true, time = 10),
             conv("d:g1:2", "annonces", kind = "server", parent = "g1", parentName = "Atelier", mentions = 2, time = 20),
-            // Un salon sans parent : une ligne simple, rangée avec les parents par activité.
+            // A room without a parent: a simple line, ordered with the parents by activity.
             conv("d:7", "seul", kind = "server", time = 30),
-            // Un groupe privé Discord n'est pas `large` : jamais dans Groupes.
+            // A private Discord group isn't `large`: never in Groups.
             conv("d:9", "Amis", large = false, time = 99),
         )
         val l = lignesService(Service.DISCORD, convs)
@@ -139,18 +139,18 @@ class GroupesTest {
         val l = lignesService(Service.WHATSAPP, convs)
         assertEquals(3, l.size)
         val quartier = (l[0] as LigneGroupes.Parent).e
-        // Sans parent_name : le nom de la conversation parente ; elle est en tête, sans ligne à part.
+        // No parent_name: the parent conversation's name; it is at the top, without a separate line.
         assertEquals("Quartier", quartier.nom)
         assertEquals("w:c1@g.us", quartier.id)
         assertEquals(convs[0], quartier.tete)
         assertEquals(listOf(convs[1], convs[2]), quartier.salons)
         assertEquals(LigneGroupes.Espace(convs[4]), l[1])
-        // Parent absent de la liste et sans nom : « Communauté » (traduit à l'affichage).
+        // Parent missing from the list and without a name: « Communauté » (translated at display time).
         val orphelin = (l[2] as LigneGroupes.Parent).e
         assertEquals("", orphelin.nom)
         assertEquals("Communauté", orphelin.generique)
         assertEquals("Serveur", EspaceParent(Service.DISCORD, "g1", "", listOf(conv("d:g1:1", kind = "server", parent = "g1"))).generique)
-        // Ouvrir depuis une notification : l'espace du parent, préfixé et unique par service.
+        // Opening from a notification: the parent's space, prefixed and unique per service.
         assertEquals("w:c1@g.us", espaceDe(convs[1], convs))
         assertEquals("w:c1@g.us", espaceDe(convs[0], convs))
         assertEquals(null, espaceDe(convs[4], convs))
@@ -185,14 +185,14 @@ class GroupesTest {
             conv("w:x@g.us", kind = "community_group", parent = "c@g.us", unread = true),
         )
         val privee = { id: String -> id == "d:g1:9" }
-        // La section Discord : seulement ses espaces non lus (ou mentionnés), sans les privées.
+        // The Discord section: only its unread (or mentioned) spaces, without private ones.
         assertEquals(
             listOf("d:g1:1", "d:g1:3", "d:g2:1", "d:5"),
             aMarquerLus(Service.DISCORD, convs, privee = privee).map { it.id },
         )
-        // Un parent : ses salons seulement, pas ceux d'un autre parent.
+        // A parent: its rooms only, not those of another parent.
         assertEquals(listOf("d:g1:1", "d:g1:3"), aMarquerLus(Service.DISCORD, convs, "d:g1", privee).map { it.id })
-        // Une communauté : elle-même et ses groupes.
+        // A community: itself and its groups.
         assertEquals(listOf("w:c@g.us", "w:x@g.us"), aMarquerLus(Service.WHATSAPP, convs, "w:c@g.us").map { it.id })
         assertTrue(aMarquerLus(Service.SIGNAL, convs).isEmpty())
     }

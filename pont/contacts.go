@@ -15,8 +15,8 @@ import (
 	"unicode"
 )
 
-// Les contacts du téléphone (ListContacts), gardés 10 minutes en mémoire,
-// pour la recherche du « Nouveau message ».
+// The phone's contacts (ListContacts), kept 10 minutes in memory,
+// for the « Nouveau message » (new message) search.
 var (
 	contactsMu    sync.Mutex
 	contactsCache []contactTrouve
@@ -24,14 +24,14 @@ var (
 )
 
 type contactTrouve struct {
-	ID     string `json:"id"` // le numéro : ce que `new` attend
+	ID     string `json:"id"` // the number: what `new` expects
 	Name   string `json:"name"`
-	Number string `json:"number"`         // le numéro tel qu'affiché
-	Path   string `json:"path,omitempty"` // la photo du contact, si connue
-	cid    string // l'identifiant du contact chez Google (pour sa photo)
+	Number string `json:"number"`         // the number as displayed
+	Path   string `json:"path,omitempty"` // the contact's photo, if known
+	cid    string // the contact's id at Google (for their photo)
 }
 
-// Sans accents ni majuscules.
+// Without accents or capitals.
 func plierTexte(s string) string {
 	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	r, _, err := transform.String(t, strings.ToLower(s))
@@ -41,8 +41,8 @@ func plierTexte(s string) string {
 	return r
 }
 
-// contacts : la liste (en cache 10 minutes) ; l'erreur éventuelle de ListContacts
-// accompagne l'ancienne liste.
+// contacts: the list (cached 10 minutes); any ListContacts error
+// comes with the old list.
 func (p *Pont) contacts() ([]contactTrouve, error) {
 	contactsMu.Lock()
 	defer contactsMu.Unlock()
@@ -85,7 +85,7 @@ func (p *Pont) contacts() ([]contactTrouve, error) {
 	return liste, nil
 }
 
-// searchContacts : les contacts du téléphone dont le nom ou le numéro contient q.
+// searchContacts: the phone's contacts whose name or number contains q.
 func (p *Pont) searchContacts(q string) {
 	items := []contactTrouve{}
 	pq := plierTexte(q)
@@ -119,15 +119,15 @@ func (p *Pont) searchContacts(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// Les photos des contacts (GetContactThumbnail), écrites avec les autres avatars.
+// Contact photos (GetContactThumbnail), written alongside the other avatars.
 var (
-	photosChargeMu sync.Mutex               // un seul chargement à la fois
-	photosMu       sync.Mutex               // protège les deux tables
-	photosConnues  = map[string]string{}    // identifiant du contact → chemin
-	photosTentees  = map[string]time.Time{} // déjà demandées (avec ou sans photo) : pas avant 24 h
+	photosChargeMu sync.Mutex               // only one load at a time
+	photosMu       sync.Mutex               // guards both tables
+	photosConnues  = map[string]string{}    // contact id → path
+	photosTentees  = map[string]time.Time{} // already requested (with or without photo): not again before 24 h
 )
 
-// Le fichier d'une photo de contact : préfixé pour ne pas croiser les participants.
+// A contact photo's file: prefixed so it never collides with participants.
 func cheminPhotoContact(cid string) string {
 	return filepath.Join(mediaDir(), "avatars", hashName("contact:"+cid))
 }
@@ -137,7 +137,7 @@ func fraiche(chemin string) bool {
 	return err == nil && time.Since(st.ModTime()) < 24*time.Hour
 }
 
-// photoConnue : la photo déjà sur disque (moins d'un jour), sans rien demander.
+// photoConnue: the photo already on disk (less than a day old), without asking.
 func photoConnue(cid string) string {
 	if cid == "" {
 		return ""
@@ -160,14 +160,14 @@ func photoConnue(cid string) string {
 	return ""
 }
 
-// listContacts : tous les contacts du téléphone, avec leur photo quand il y en a.
-// Les photos manquantes sont demandées par lots de 10 ; un lot raté n'arrête pas les autres.
+// listContacts: all the phone's contacts, with their photo when there is one.
+// Missing photos are requested in batches of 10; a failed batch doesn't stop the others.
 func (p *Pont) listContacts() {
 	photosChargeMu.Lock()
 	defer photosChargeMu.Unlock()
 	base, err := p.contacts()
 	if err != nil {
-		// Demandé en arrière-plan : au journal (sans rien de personnel), pas à l'écran.
+		// Requested in the background: to the log (nothing personal), not on screen.
 		log.Warn().Err(err).Msg("contacts")
 	}
 	var aDemander []string
@@ -217,7 +217,7 @@ func (p *Pont) listContacts() {
 			}
 		}
 	}
-	// Une copie : le cache de `contacts()` est partagé.
+	// A copy: the `contacts()` cache is shared.
 	items := make([]contactTrouve, 0, len(base))
 	for _, c := range base {
 		c.Path = photoConnue(c.cid)

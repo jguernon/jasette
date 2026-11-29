@@ -1,42 +1,42 @@
-//! Le regroupement automatique dans la boîte de réception, côté interface du
-//! bureau : quelles conversations vont dans quel groupe (la détection est
-//! dans src/groupes_auto.rs), les rangées Codes, Promotions, Rendez-vous,
-//! Argent et Avis, la vue d'un groupe ouvert, le menu du clic droit (« Ce
-//! n'est pas une promo », « Classer… »), la modale « Classer » et la section
-//! « Regrouper automatiquement » des réglages.
+//! Automatic grouping in the inbox, on the desktop UI
+//! side: which conversations go in which group (detection lives
+//! in src/groupes_auto.rs), the Codes, Promotions, Appointments,
+//! Money and Notices rows, the view of an open group, the right-click menu (« Ce
+//! n'est pas une promo », « Classer… »), the « Classer » modal and the
+//! « Regrouper automatiquement » settings section.
 
 use super::*;
 use crate::groupes_auto::{self as ga, Groupe};
 
-/// Le menu du clic droit sur une conversation : son id, et où il s'ouvre.
+/// The right-click menu on a conversation: its id, and where it opens.
 #[derive(Clone)]
 pub(crate) struct MenuGroupe {
     pub id: String,
     pub pos: gpui::Point<Pixels>,
 }
 
-/// Une rangée de la boîte : une conversation, ou un groupe replié.
+/// An inbox row: a conversation, or a collapsed group.
 pub(crate) enum Rangee<'a> {
     Conv(&'a Conv),
     Groupe(Groupe),
 }
 
-/// Ce qu'un groupe montre dans sa rangée.
+/// What a group shows in its row.
 pub(crate) struct Resume {
     pub non_lus: usize,
-    /// L'heure du message le plus récent du groupe.
+    /// The time of the group's most recent message.
     pub time: i64,
-    /// Le plus récent : son nom et son aperçu.
+    /// The most recent one: its name and its preview.
     pub dernier_nom: String,
     pub dernier_apercu: String,
-    /// Codes : le dernier code reçu, son expéditeur et son heure.
+    /// Codes: the last code received, its sender and its time.
     pub code: Option<(String, String, i64)>,
-    /// Promotions : les noms des expéditeurs, du plus récent au plus vieux.
+    /// Promotions: the senders' names, newest to oldest.
     pub noms: Vec<String>,
 }
 
-/// La détection gardée par conversation, et ce qu'elle a vu (heure, nombre
-/// de messages, longueur de l'aperçu) : refaite seulement si ça change.
+/// The detection cached per conversation, and what it saw (time, number
+/// of messages, preview length): redone only if that changes.
 pub(crate) type CacheDetection = RefCell<HashMap<String, ((i64, usize, usize), Option<Groupe>)>>;
 
 fn titre(g: Groupe) -> &'static str {
@@ -49,8 +49,8 @@ fn titre(g: Groupe) -> &'static str {
     }
 }
 
-/// Le nom d'un groupe dans les réglages et la modale « Classer », et sa
-/// précision (entre parenthèses, plus petite).
+/// A group's name in the settings and the « Classer » modal, and its
+/// detail (in parentheses, smaller).
 pub(crate) fn libelle(g: Groupe) -> (&'static str, Option<&'static str>) {
     match g {
         Groupe::Codes => (t("Codes de vérification"), None),
@@ -61,7 +61,7 @@ pub(crate) fn libelle(g: Groupe) -> (&'static str, Option<&'static str>) {
     }
 }
 
-/// « Ce n'est pas un code » : sortir la conversation de son groupe.
+/// « Ce n'est pas un code » (not a code): take the conversation out of its group.
 fn pas_un(g: Groupe) -> &'static str {
     match g {
         Groupe::Codes => t("Ce n'est pas un code"),
@@ -72,14 +72,14 @@ fn pas_un(g: Groupe) -> &'static str {
     }
 }
 
-/// Le nom seul (« Codes », « Promotions ») : les non-lus sont dans la
-/// pastille de l'avatar, comme dans la colonne de gauche.
+/// The bare name (« Codes », « Promotions »): unread counts are in the
+/// avatar badge, as in the left column.
 pub(crate) fn titre_rangee(g: Groupe, _r: &Resume) -> String {
     titre(g).to_string()
 }
 
-/// La couleur du rond d'un groupe (RVB), comme `avatar_groupe` : en EGA, la
-/// couleur EGA la plus proche.
+/// A group's circle color (RGB), like `avatar_groupe`: in EGA, the
+/// nearest EGA color.
 pub(crate) fn fond_rvb(g: Groupe, ega: bool) -> u32 {
     if !ega {
         return g.fond();
@@ -89,9 +89,9 @@ pub(crate) fn fond_rvb(g: Groupe, ega: bool) -> u32 {
     (o(r.r) << 16) | (o(r.g) << 8) | o(r.b)
 }
 
-/// L'avatar d'un groupe en image PNG, pour les notifications du bureau : le
-/// rond de sa couleur avec son icône Lucide blanche, rendu une fois puis
-/// gardé dans le dossier des données (icones/groupe-<clé>-<couleur>.png).
+/// A group's avatar as a PNG image, for desktop notifications: the
+/// circle in its color with its white Lucide icon, rendered once then
+/// kept in the data folder (icones/groupe-<key>-<couleur>.png).
 pub(crate) fn image_groupe(g: Groupe, fond: u32) -> Option<PathBuf> {
     image_groupe_dans(&dossier_donnees().join("icones"), g, fond)
 }
@@ -113,7 +113,7 @@ fn image_groupe_dans(dossier: &std::path::Path, g: Groupe, fond: u32) -> Option<
     p.anti_alias = true;
     let demi = COTE as f32 / 2.;
     pix.fill_path(&PathBuilder::from_circle(demi, demi, demi)?, &p, FillRule::Winding, Transform::identity(), None);
-    // L'icône fait la moitié du rond, centrée (comme `avatar_groupe`).
+    // The icon is half the circle, centered (like `avatar_groupe`).
     let icone = COTE as f32 * 0.5;
     let echelle = icone / arbre.size().width().max(1.);
     let decalage = (COTE as f32 - icone) / 2.;
@@ -128,7 +128,7 @@ fn image_groupe_dans(dossier: &std::path::Path, g: Groupe, fond: u32) -> Option<
         .collect();
     let img = image::RgbaImage::from_raw(COTE, COTE, rgba)?;
     std::fs::create_dir_all(dossier).ok()?;
-    // Écrite à côté puis renommée : jamais une image à moitié écrite.
+    // Written alongside then renamed: never a half-written image.
     let provisoire = dossier.join(format!(".groupe-{}-{fond:06x}.png.{}", g.cle(), std::process::id()));
     img.save_with_format(&provisoire, image::ImageFormat::Png).ok()?;
     std::fs::rename(&provisoire, &chemin).ok()?;
@@ -144,8 +144,8 @@ impl Jasette {
         Groupe::TOUS.iter().any(|g| self.groupe_actif(*g))
     }
 
-    /// Un contact : nom ou photo choisis à la main, fiche de la personne, ou
-    /// (Google) un vrai numéro que le téléphone nomme d'après ses contacts.
+    /// A contact: name or photo picked by hand, person card, or
+    /// (Google) a real number the phone names from its contacts.
     fn est_contact(&self, c: &Conv) -> bool {
         if self.contact_perso(c).is_some() || personne::principal_de(&self.reglages.personnes, &c.id).is_some() {
             return true;
@@ -158,8 +158,8 @@ impl Jasette {
         false
     }
 
-    /// La détection seule (sans les exclusions), gardée tant que la
-    /// conversation ne bouge pas.
+    /// The detection alone (without exclusions), kept as long as the
+    /// conversation doesn't change.
     fn detection(&self, c: &Conv) -> Option<Groupe> {
         let msgs = self.messages.get(&c.id);
         let cle = (c.time, msgs.map_or(0, Vec::len), c.preview.len());
@@ -179,7 +179,7 @@ impl Jasette {
                 textes.push(m.texte_fr());
             }
         }
-        // L'aperçu : le dernier message, s'il est plus récent que ceux qu'on a.
+        // The preview: the last message, if it is newer than the ones we have.
         if !c.from_me && !c.preview.trim().is_empty() && (textes.is_empty() || c.time > dernier) {
             textes.push(&c.preview);
         }
@@ -197,17 +197,17 @@ impl Jasette {
         g
     }
 
-    /// Jamais classée, même corrigée à la main : le Head, les favoris, les
-    /// épinglées, les groupes, les grands espaces, les privées et le spam.
+    /// Never classified, even when corrected by hand: the Head, favorites,
+    /// pinned, groups, big spaces, private and spam.
     pub(crate) fn hors_classement(&self, c: &Conv) -> bool {
         let r = &self.reglages;
         c.group || c.large || self.privee(&c.id) || self.en_spam(&c.id) || r.head.contains(&c.id) || r.etoiles.contains(&c.id) || r.epingles.contains(&c.id)
     }
 
-    /// Le groupe d'une conversation, sa case cochée ou non : la correction à
-    /// la main gagne sur la détection (qui laisse aussi de côté les
-    /// contacts). Sert à l'avatar (`avatar_liste`) et aux notifications ;
-    /// `groupe_de` n'en garde que les groupes actifs.
+    /// A conversation's group, its box checked or not: the manual correction
+    /// wins over detection (which also leaves out
+    /// contacts). Used for the avatar (`avatar_liste`) and notifications;
+    /// `groupe_de` keeps only the active groups.
     pub(crate) fn groupe_detecte(&self, c: &Conv) -> Option<Groupe> {
         if self.hors_classement(c) {
             return None;
@@ -217,7 +217,7 @@ impl Jasette {
         ga::groupe_final(correction, detecte)
     }
 
-    /// Le groupe (actif) d'une conversation de la boîte, s'il y en a un.
+    /// The (active) group of an inbox conversation, if any.
     pub(crate) fn groupe_de(&self, c: &Conv) -> Option<Groupe> {
         if !self.regroupement_actif() {
             return None;
@@ -225,10 +225,10 @@ impl Jasette {
         self.groupe_detecte(c).filter(|g| self.groupe_actif(*g))
     }
 
-    /// L'avatar d'une conversation dans les listes (boîte, groupe ouvert,
-    /// archives, recherche, rétro) : l'icône de son groupe si c'est un
-    /// expéditeur automatique (même regroupement désactivé, même avec une
-    /// photo), sinon le sien.
+    /// A conversation's avatar in lists (inbox, open group,
+    /// archives, search, retro): its group's icon if it is an
+    /// automated sender (even with grouping off, even with a
+    /// photo), otherwise its own.
     pub(crate) fn avatar_liste(&self, c: &Conv, taille: f32) -> AnyElement {
         match self.groupe_detecte(c) {
             Some(g) => Self::avatar_groupe(g, taille).into_any_element(),
@@ -236,17 +236,17 @@ impl Jasette {
         }
     }
 
-    /// Une promotion (groupe actif) : ni notification, ni non-lu compté.
+    /// A promotion (active group): no notification, no unread counted.
     pub(crate) fn en_promotions(&self, c: &Conv) -> bool {
         self.groupe_de(c) == Some(Groupe::Promos)
     }
 
-    /// La vue Tout, sans recherche ni thème rétro : là seulement on regroupe.
+    /// The All view, without search or retro theme: only there do we group.
     pub(crate) fn regroupe_ici(&self) -> bool {
         self.vue == Vue::Tout && self.filtre.is_empty() && !retro::retro() && self.regroupement_actif()
     }
 
-    /// Le résumé d'un groupe (`membres` : ses conversations).
+    /// A group's summary (`membres`: its conversations).
     pub(crate) fn resume_groupe(&self, g: Groupe, membres: &[&Conv]) -> Resume {
         let mut tries: Vec<&Conv> = membres.to_vec();
         tries.sort_by(|a, b| b.time.cmp(&a.time));
@@ -273,11 +273,11 @@ impl Jasette {
         }
     }
 
-    /// Les rangées de la boîte : les conversations des groupes actifs quittent
-    /// `visibles` (déjà triées : épinglées d'abord, puis par heure) et chaque
-    /// groupe non vide prend une place, à l'heure de son plus récent ; Codes
-    /// monte sous les épinglées 15 minutes après un code. Rend aussi les
-    /// membres de chaque groupe.
+    /// The inbox rows: conversations of active groups leave
+    /// `visibles` (already sorted: pinned first, then by time) and each
+    /// non-empty group takes one slot, at its most recent one's time; Codes
+    /// rises under the pinned ones for 15 minutes after a code. Also returns the
+    /// members of each group.
     pub(crate) fn rangees<'a>(&self, visibles: Vec<&'a Conv>, nb_epingles: usize) -> (Vec<Rangee<'a>>, Vec<(Groupe, Vec<&'a Conv>)>) {
         let mut membres: Vec<(Groupe, Vec<&'a Conv>)> = Groupe::TOUS.iter().map(|g| (*g, Vec::new())).collect();
         let mut restes: Vec<&'a Conv> = Vec::with_capacity(visibles.len());
@@ -294,7 +294,7 @@ impl Jasette {
         let mut r: Vec<Rangee<'a>> = Vec::with_capacity(restes.len() + a_placer.len());
         for (i, c) in restes.into_iter().enumerate() {
             if i == nb_epingles {
-                // Codes en haut : un code est arrivé il y a moins de 15 minutes.
+                // Codes on top: a code arrived less than 15 minutes ago.
                 if let Some(k) = a_placer.iter().position(|(g, _)| *g == Groupe::Codes) {
                     let l = &membres.iter().find(|(g, _)| *g == Groupe::Codes).expect("membres").1;
                     if self.resume_groupe(Groupe::Codes, l).code.is_some_and(|(_, _, t)| ga::codes_en_haut(t, maintenant)) {
@@ -312,19 +312,19 @@ impl Jasette {
             }
             r.push(Rangee::Conv(c));
         }
-        // Rien que des épinglées (ou rien du tout) : les groupes après elles.
+        // Only pinned ones (or nothing at all): the groups after them.
         a_placer.sort_by(|a, b| b.1.cmp(&a.1));
         r.extend(a_placer.into_iter().map(|(g, _)| Rangee::Groupe(g)));
         (r, membres)
     }
 
-    /// Ouvre ou ferme un groupe (la liste de ses conversations).
+    /// Opens or closes a group (the list of its conversations).
     pub(crate) fn ouvrir_groupe(&mut self, g: Option<Groupe>) {
         self.groupe_ouvert = g;
         self.defil_liste.set_offset(gpui::Point::default());
     }
 
-    /// « Tout marquer comme lu » d'un groupe ouvert (action de l'utilisateur).
+    /// « Tout marquer comme lu » (mark all read) on an open group (user action).
     pub(crate) fn groupe_tout_lu(&mut self, g: Groupe) {
         let ids: Vec<String> = self.boite().into_iter().filter(|c| c.unread && self.groupe_de(c) == Some(g)).map(|c| c.id.clone()).collect();
         for id in ids {
@@ -332,8 +332,8 @@ impl Jasette {
         }
     }
 
-    /// Corrige à la main le groupe d'une conversation ("aucun" : jamais
-    /// regroupée), partagé par le serveur Jasette (marque `groupes_auto`).
+    /// Corrects a conversation's group by hand ("aucun": never
+    /// grouped), shared by the Jasette server (`groupes_auto` mark).
     pub(crate) fn corriger_groupe(&mut self, id: &str, valeur: &str) {
         if self.reglages.groupes_auto.get(id).map(String::as_str) == Some(valeur) {
             return;
@@ -342,7 +342,7 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// Le rond de couleur d'un groupe, avec son icône blanche, à la place de l'avatar.
+    /// A group's colored circle, with its white icon, in place of the avatar.
     pub(crate) fn avatar_groupe(g: Groupe, taille: f32) -> Div {
         div()
             .size(px(taille))
@@ -355,12 +355,12 @@ impl Jasette {
             .child(icone(g.icone(), (taille * 0.5).round(), blanc(1.)))
     }
 
-    /// La rangée d'un groupe dans la boîte.
+    /// A group's row in the inbox.
     pub(crate) fn rangee_groupe(&self, g: Groupe, membres: &[&Conv], derniere: bool, cx: &mut Context<Self>) -> AnyElement {
         let r = self.resume_groupe(g, membres);
         let non_lu = r.non_lus > 0 && g != Groupe::Promos;
         let poids = if non_lu { FontWeight::BOLD } else { FontWeight::SEMIBOLD };
-        // « Google : 482913 » (en anglais, sans espace avant les deux-points).
+        // « Google : 482913 » (in English, no space before the colon).
         let deux_points = if anglais() { ": " } else { " : " };
         let apercu = match g {
             Groupe::Codes => match &r.code {
@@ -431,8 +431,8 @@ impl Jasette {
                     .flex_none()
                     .py(px(10.))
                     .child(div().relative().child(Self::avatar_groupe(g, 50.)).when(r.non_lus > 0, |d| {
-                        // La pastille des non-lus, comme celles de la colonne de gauche
-                        // (pâle pour Promotions, qui ne compte pas comme « nouveau »).
+                        // The unread badge, like those in the left column
+                        // (pale for Promotions, which doesn't count as « nouveau »).
                         let teinte = if g == Groupe::Promos { ton(th().texte_pale, th().accent) } else { th().accent };
                         d.child(pastille_nombre(r.non_lus, teinte))
                     })),
@@ -487,7 +487,7 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// L'en-tête d'un groupe ouvert : retour, son icône, son nom, et « Tout
+    /// An open group's header: back, its icon, its name, and « Tout
     /// marquer comme lu ».
     pub(crate) fn entete_groupe(&self, g: Groupe, non_lus: usize, cx: &mut Context<Self>) -> AnyElement {
         div()
@@ -529,12 +529,12 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Le menu du clic droit sur une conversation : « Mettre en sourdine… »
-    /// (ou « Réactiver les notifications », src/sourdine.rs), puis, pour une
-    /// conversation qui peut être classée, « Ce n'est pas … » et « Classer… »
-    /// (« Reclasser… » si elle est dans un groupe), qui ouvre la modale
-    /// `modale_classer`. Regroupement activé ou non (l'avatar montre le
-    /// groupe dans tous les cas).
+    /// The right-click menu on a conversation: « Mettre en sourdine… »
+    /// (or « Réactiver les notifications », src/sourdine.rs), then, for a
+    /// conversation that can be classified, « Ce n'est pas … » and « Classer… »
+    /// (« Reclasser… » if it is in a group), which opens the
+    /// `modale_classer` modal. Grouping on or not (the avatar shows the
+    /// group either way).
     pub(crate) fn menu_groupe_vue(&self, cx: &mut Context<Self>) -> Option<gpui::Deferred> {
         let m = self.menu_groupe.clone()?;
         let conv = self.conv(&m.id)?;
@@ -577,7 +577,7 @@ impl Jasette {
                 cx.notify();
             },
         )));
-        // « Marquer comme spam » / « Ce n'est pas du spam » (src/spam.rs), juste sous « Classer… ».
+        // « Marquer comme spam » / « Ce n'est pas du spam » (src/spam.rs), right under « Classer… ».
         let (ic, texte) = self.entree_spam(&m.id);
         let id_sp = m.id.clone();
         let spam = ligne("menu-groupe-spam", icone(ic, 16., th().texte).into_any_element(), texte).on_click(cx.listener(
@@ -617,9 +617,9 @@ impl Jasette {
         Some(gpui::deferred(gpui::anchored().position(m.pos).snap_to_window_with_margin(px(8.)).child(menu)).with_priority(1))
     }
 
-    /// La modale « Classer » : les cinq groupes (le groupe actuel coché) et
-    /// « Aucun groupe » ; un clic corrige à la main (marque `groupes_auto`)
-    /// et ferme. Échap ou un clic dehors : fermée sans rien changer.
+    /// The « Classer » modal: the five groups (current group checked) and
+    /// « Aucun groupe »; a click corrects by hand (`groupes_auto` mark)
+    /// and closes. Escape or a click outside: closed without changing anything.
     pub(crate) fn modale_classer_vue(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.modale_classer.clone()?;
         let conv = self.conv(&id)?;
@@ -722,7 +722,7 @@ impl Jasette {
         )
     }
 
-    /// Réglages : « Regrouper automatiquement », une case par groupe, sur cet appareil.
+    /// Settings: « Regrouper automatiquement », one checkbox per group, on this device.
     pub(crate) fn regrouper_reglages(&self, cx: &mut Context<Self>) -> Div {
         let mut lignes = groupe();
         for (i, g) in Groupe::TOUS.into_iter().enumerate() {
@@ -730,7 +730,7 @@ impl Jasette {
                 lignes = lignes.child(separateur());
             }
             let actif = self.groupe_actif(g);
-            // Le nom, puis la précision entre parenthèses, plus petite.
+            // The name, then the detail in parentheses, smaller.
             let (texte, precision) = libelle(g);
             lignes = lignes.child(
                 div()
@@ -801,8 +801,8 @@ impl Jasette {
 mod tests {
     use super::*;
 
-    /// Les couleurs des ronds en image : celles de `avatar_groupe` (en EGA,
-    /// `ega_fond`, une couleur EGA foncée).
+    /// The circle colors in the image: those of `avatar_groupe` (in EGA,
+    /// `ega_fond`, a dark EGA color).
     #[test]
     fn fonds_des_images() {
         assert_eq!(fond_rvb(Groupe::Codes, false), 0x8b5cf6);
@@ -813,8 +813,8 @@ mod tests {
         assert!([0xaa0000, 0xaa00aa].contains(&fond_rvb(Groupe::Promos, true)));
     }
 
-    /// L'image des notifications : un rond de la couleur du groupe (coins
-    /// transparents), l'icône blanche au milieu, gardée pour la fois suivante.
+    /// The notification image: a circle in the group's color (transparent
+    /// corners), the white icon in the middle, kept for next time.
     #[test]
     fn image_des_notifications() {
         let dossier = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".cache/essais-icones-groupes");

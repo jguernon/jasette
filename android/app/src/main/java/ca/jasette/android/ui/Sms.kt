@@ -19,18 +19,18 @@ import ca.jasette.android.PontSms
 import ca.jasette.android.t
 
 /**
- * « Utiliser les SMS du téléphone » (Réglages, carte Google Messages, mode
- * autonome) : une courte explication, puis la boîte du système pour les SMS,
- * les MMS et les contacts (les noms). Lire et envoyer accordés : Google
- * Messages passe aux SMS du téléphone (Depot.utiliserSms, PontSms).
+ * « Utiliser les SMS du téléphone » (Settings, Google Messages card, standalone
+ * mode): a short explanation, then the system dialog for SMS,
+ * MMS and contacts (the names). Read and send granted: Google
+ * Messages switches to the phone's SMS (Depot.utiliserSms, PontSms).
  */
 @Composable
 fun rememberDemandeSms(): () -> Unit {
     val ctx = LocalContext.current
     var expliquer by remember { mutableStateOf(false) }
-    // Refus sans boîte du système : Android bloque les SMS (« paramètres
-    // restreints ») pour une app installée hors d'une boutique. On explique
-    // comment les permettre, avec un bouton vers la page de l'app.
+    // Refused without a system dialog: Android blocks SMS ("restricted
+    // settings") for an app installed outside a store. We explain
+    // how to allow them, with a button to the app's page.
     var bloque by remember { mutableStateOf(false) }
     val lanceur = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         val accorde = { p: String -> r[p] ?: (ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED) }

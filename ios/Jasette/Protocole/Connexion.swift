@@ -1,23 +1,23 @@
-// Jasette iOS — la connexion partagée à un serveur jumelé (PROTOCOLE.md §4 à §6).
+// Jasette iOS — the shared connection to a paired server (PROTOCOLE.md §4 to §6).
 //
-// Une seule connexion par serveur, pour tous les services. Elle se branche et
-// se rebranche toute seule (1, 2, 4… 30 s ; 60 s après un refus de jeton ou
-// d'empreinte), répond aux signes de vie, coupe après 90 s de silence, et
-// télécharge les fichiers du serveur (`get`) dans un cache local.
+// A single connection per server, for all services. It connects and
+// reconnects by itself (1, 2, 4… 30 s; 60 s after a token or fingerprint
+// refusal), answers keepalives, cuts off after 90 s of silence, and
+// downloads the server's files (`get`) into a local cache.
 //
-// L'app ne se branche qu'au premier plan : iOS ne la laisse pas vivre en
-// arrière-plan (pas de notifications push dans cette version).
+// The app only connects in the foreground: iOS does not let it live in
+// the background (no push notifications in this version).
 
 import CryptoKit
 import Foundation
 
 final class ConnexionServeur: @unchecked Sendable {
     enum Nouvelle {
-        /// En cours de connexion (la première fois) ou de reconnexion.
+        /// Connecting (the first time) or reconnecting.
         case cherche(premiere: Bool)
-        /// Branché : les services offerts par le serveur.
+        /// Connected: the services offered by the server.
         case branche([String])
-        /// Une erreur à montrer (refus de jeton, certificat changé, serveur injoignable).
+        /// An error to show (token refused, certificate changed, server unreachable).
         case erreur(String)
         case evenement(svc: String, ev: [String: Any])
         case marques([String: Any])
@@ -25,7 +25,7 @@ final class ConnexionServeur: @unchecked Sendable {
     }
 
     let config: ConfigServeur
-    /// Le cache local des fichiers de ce serveur.
+    /// The local cache of this server's files.
     let cache: URL
     private let surNouvelle: @MainActor (Nouvelle) -> Void
 
@@ -61,7 +61,7 @@ final class ConnexionServeur: @unchecked Sendable {
         DispatchQueue.main.async { MainActor.assumeIsolated { self.surNouvelle(n) } }
     }
 
-    // MARK: - Marche et arrêt
+    // MARK: - Start and stop
 
     func demarrer() {
         avecVerrou {
@@ -80,9 +80,9 @@ final class ConnexionServeur: @unchecked Sendable {
         l?.fermer()
     }
 
-    // MARK: - Envoi
+    // MARK: - Sending
 
-    /// Une commande pour le pont [svc] du serveur (gardée pendant une coupure).
+    /// A command for the server's [svc] bridge (kept during a disconnection).
     func envoyer(svc: String, cmd: [String: Any]) {
         if (cmd["cmd"] as? String) == "quit" { return }
         envoyerLigne(ecrireJSON(["svc": svc, "cmd": cmd]))
@@ -98,7 +98,7 @@ final class ConnexionServeur: @unchecked Sendable {
         l?.ecrire(ligne)
     }
 
-    // MARK: - La boucle
+    // MARK: - The loop
 
     private func connecter() async throws -> (Lien, [String]) {
         let l = try await Lien.ouvrir(adresse: config.adresse, attendue: config.empreinte)
@@ -156,7 +156,7 @@ final class ConnexionServeur: @unchecked Sendable {
             }
             remettre(.branche(services))
             gardees.forEach { l.ecrire($0) }
-            // Aucune ligne depuis 90 s : connexion perdue (§5.3).
+            // No line for 90 s: connection lost (§5.3).
             let chien = Task.detached { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -181,7 +181,7 @@ final class ConnexionServeur: @unchecked Sendable {
                 attentes.removeAll()
                 return a
             }
-            // Les requêtes de fichiers en cours échouent tout de suite.
+            // File requests in progress fail right away.
             for c in perdues {
                 c.yield(["erreur": t("connexion perdue"), "fin": true])
                 c.finish()
@@ -193,7 +193,7 @@ final class ConnexionServeur: @unchecked Sendable {
         }
     }
 
-    /// Faux si la tâche a été annulée pendant l'attente.
+    /// False if the task was cancelled during the wait.
     private func dormir(_ s: Double) async -> Bool {
         do {
             try await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
@@ -218,9 +218,9 @@ final class ConnexionServeur: @unchecked Sendable {
         }
     }
 
-    // MARK: - Fichiers (§6.1)
+    // MARK: - Files (§6.1)
 
-    /// Le nom local d'un fichier du serveur : SHA-256 du chemin (16 octets) et son extension.
+    /// The local name of a server file: SHA-256 of the path (16 bytes) and its extension.
     func urlLocale(_ distant: String) -> URL {
         let h = hex(SHA256.hash(data: Data(distant.utf8)).prefix(16))
         let dernier = distant.split(separator: "/").last.map(String.init) ?? ""
@@ -232,9 +232,9 @@ final class ConnexionServeur: @unchecked Sendable {
     }
 
     /**
-     * La copie locale d'un fichier du serveur ([distant] commence par « / »).
-     * Une copie déjà là sert tout de suite ; elle est revérifiée (sans renvoi
-     * si elle n'a pas changé) au plus toutes les 10 minutes.
+     * The local copy of a server file ([distant] starts with « / »).
+     * A copy already there is used right away; it is rechecked (not resent
+     * if it has not changed) at most every 10 minutes.
      */
     func fichierLocal(_ distant: String) async -> URL? {
         guard distant.hasPrefix("/") else { return nil }
@@ -262,7 +262,7 @@ final class ConnexionServeur: @unchecked Sendable {
 
     private func telecharger(_ distant: String, vers local: URL) async -> URL? {
         let fm = FileManager.default
-        // Pas encore branché : on attend un peu (30 s au plus).
+        // Not connected yet: we wait a little (30 s at most).
         var essais = 0
         while !branche && essais < 60 {
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -289,7 +289,7 @@ final class ConnexionServeur: @unchecked Sendable {
         let partiel = cache.appendingPathComponent(".\(local.lastPathComponent).part")
         var sortie: FileHandle?
         defer { try? sortie?.close() }
-        // Délai : 120 s sans morceau → abandon.
+        // Timeout: 120 s without a chunk → give up.
         let chien = Task {
             try? await Task.sleep(nanoseconds: 120_000_000_000)
             if !Task.isCancelled { c.finish() }
@@ -326,7 +326,7 @@ final class ConnexionServeur: @unchecked Sendable {
     }
 }
 
-/// Au plus n téléchargements à la fois (le serveur en sert 2 par client, §6.1).
+/// At most n downloads at a time (the server serves 2 per client, §6.1).
 actor Limiteur {
     private var libres: Int
     private var file: [CheckedContinuation<Void, Never>] = []

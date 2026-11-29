@@ -7,20 +7,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * La langue de l'interface, comme `t()` du bureau (src/main.rs) : les textes
- * sont écrits en français dans le code, et [t] rend leur traduction anglaise
- * quand l'interface est en anglais.
+ * The UI language, like the desktop's `t()` (src/main.rs): the texts
+ * are written in French in the code, and [t] returns their English translation
+ * when the UI is in English.
  *
- * Par défaut (« auto »), la langue du téléphone : français si sa locale
- * commence par « fr », sinon anglais. Le choix est un état Compose : le
- * changer redessine aussitôt tout ce qui est à l'écran.
+ * By default ("auto"), the phone's language: French if its locale
+ * starts with "fr", otherwise English. The choice is Compose state:
+ * changing it immediately redraws everything on screen.
  */
 object Langue {
     private const val PREFS = "reglages"
     private const val CLE = "langue"
     private var prefs: android.content.SharedPreferences? = null
 
-    /** « auto », « fr » ou « en ». */
+    /** "auto", "fr" or "en". */
     var choix by mutableStateOf("auto")
         private set
 
@@ -35,7 +35,7 @@ object Langue {
         prefs?.edit()?.putString(CLE, valeur)?.apply()
     }
 
-    /** Le téléphone est-il en français ? (sa locale, pas celle de l'app) */
+    /** Is the phone in French? (its locale, not the app's) */
     fun telephoneFrancais(): Boolean {
         val l = Resources.getSystem().configuration.locales
         return l.size() > 0 && l[0].language.startsWith("fr")
@@ -48,11 +48,11 @@ object Langue {
     }
 }
 
-/** Le texte [fr] dans la langue de l'interface. */
+/** The text [fr] in the UI language. */
 fun t(fr: String): String = if (!Langue.anglais) fr else ANGLAIS[fr] ?: fr
 
 private val ANGLAIS: Map<String, String> = mapOf(
-    // La fiche de la personne (ui/FichePersonne.kt).
+    // The person's card (ui/FichePersonne.kt).
     "Même personne sur" to "Same person on",
     "Lier une autre conversation…" to "Link another conversation…",
     "Délier" to "Unlink",
@@ -66,7 +66,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Nom d'un contact du téléphone qui a ce numéro" to "Name of a phone contact with this number",
     "Aucune autre conversation trouvée pour cette personne." to "No other conversation found for this person.",
     "Ici" to "Here",
-    // Le crayon de la fiche : nom et photo choisis à la main (ContactsPerso.kt, ContactsGoogle.kt).
+    // The card's pencil: name and photo chosen by hand (ContactsPerso.kt, ContactsGoogle.kt).
     "Changer le nom et la photo" to "Change name & picture",
     "Changer la photo" to "Change picture",
     "Nom" to "Name",
@@ -113,7 +113,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Amis proches" to "Close friends",
     "Changer d'avatar" to "Change avatar",
     "Afficher les notes de mes contacts" to "Show my contacts' notes",
-    // Les stories des contacts (Stories.kt, §5.15).
+    // Contacts' stories (Stories.kt, §5.15).
     "Afficher les stories Facebook et Instagram" to "Show Facebook and Instagram stories",
     "Un cercle autour de l'avatar d'un contact qui a une story ; le toucher l'ouvre dans l'app ou le navigateur." to
         "A ring around the avatar of a contact who has a story; tap it to open it in the app or the browser.",
@@ -137,7 +137,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "« 🎵 Écoute Daft Punk »" to "“🎵 Listening to Daft Punk”",
     "Le genre est trouvé sur MusicBrainz à partir du nom de l'artiste." to "The genre is looked up on MusicBrainz from the artist's name.",
     "« 🎵 Titre — Artiste »" to "“🎵 Title — Artist”",
-    // Réglages → Serveur Jasette → Connexion MCP (Claude).
+    // Settings → Jasette server → MCP connection (Claude).
     "Connexion MCP (Claude)" to "MCP connection (Claude)",
     "Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." to
         "Connect Claude (claude.ai or Claude Code) to this server's messaging: it can list your conversations, read them and search them. Reading marks nothing as read.",
@@ -160,7 +160,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Pas de connexion au serveur Jasette." to "No connection to the Jasette server.",
     "Le serveur Jasette ne répond pas. S'il est d'une version sans connexion MCP, mettez-le à jour." to
         "The Jasette server isn't answering. If its version has no MCP connection, update it.",
-    // Réglages → Apparence : les thèmes et les teintes du verre (comme au bureau).
+    // Settings → Appearance: themes and glass tints (as on desktop).
     "Verre" to "Glass",
     "EGA" to "EGA",
     "Aplats gris et fil noir, bulles plates." to "Flat grays, black thread, flat bubbles.",
@@ -168,7 +168,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Seize couleurs et police IBM, comme un PC de 1984." to "Sixteen colors and the IBM font, like a 1984 PC.",
     "Bleu ciel brillant, photos au cadre vert, comme une messagerie des années 2000." to "Glossy sky blue, photos in a green frame, like a 2000s messenger.",
     "Gris de Windows 2000, barre de titre verte, coins carrés." to "Windows 2000 gray, green title bar, square corners.",
-    // Le fil sans bulles de Live (« Camille dit (19:24) : »).
+    // Live's bubble-less thread (« Camille dit (19:24) : »).
     "%s dit (%s) :" to "%s says (%s):",
     "Moi (%s) :" to "Me (%s):",
     "Teinte du verre" to "Glass tint",
@@ -319,7 +319,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "trop d'essais, réessayez dans quelques minutes" to "too many attempts, try again in a few minutes",
     "trop d'essais" to "too many attempts",
     "impossible d'enregistrer l'appareil" to "could not register the device",
-    // Rail, vues, menu d'une conversation, nouveau message, recherche, apparence.
+    // Rail, views, conversation menu, new message, search, appearance.
     "Affichage en deux volets sur grand écran" to "Two-pane layout on large screens",
     "Afficher l'heure de chaque message" to "Show the time of every message",
     "Pastille sur l'onglet Canaux" to "Badge on the Channels tab",
@@ -468,7 +468,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Résultat suivant" to "Next result",
     "Sans nom" to "Unnamed",
     "Services" to "Services",
-    // L'onglet Groupes (PROTOCOLE.md §5.13).
+    // The Groups tab (PROTOCOLE.md §5.13).
     "Salons" to "Channels",
     "Aucun salon" to "No channels",
     "1 salon" to "1 channel",
@@ -502,7 +502,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "À :" to "To:",
     "Épingler en haut" to "Pin to top",
     "Épinglée" to "Pinned",
-    // Pièces jointes, réactions, coches.
+    // Attachments, reactions, check marks.
     "Appareil photo" to "Camera",
     "Copier le texte" to "Copy text",
     "Copier le code" to "Copy code",
@@ -523,10 +523,10 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "est trop gros pour" to "is too large for",
     "lecture impossible" to "cannot be read",
     "Échec de l'envoi · Réessayer" to "Failed to send · Retry",
-    // Réglages → Gestes : les glissements sur les conversations de la liste.
+    // Settings → Gestures: swipes on the list's conversations.
     "Gestes" to "Gestures",
     "Conversations" to "Conversations",
-    // Réglages en sections (comme au bureau).
+    // Settings in sections (as on desktop).
     "Notifications" to "Notifications",
     "1 connecté" to "1 connected",
     "connectés" to "connected",
@@ -561,7 +561,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Rien" to "Nothing",
     "Conversation archivée" to "Conversation archived",
     "Conversation désarchivée" to "Conversation unarchived",
-    // Contacts du téléphone : permission, Réglages → Apparence.
+    // Phone contacts: permission, Settings → Appearance.
     "Accès aux contacts" to "Contacts access",
     "Jasette peut montrer les photos de tes contacts et les proposer dans « Nouveau message ». Tes contacts restent sur ce téléphone : ils ne sont jamais envoyés au serveur ni aux services." to
         "Jasette can show your contacts' photos and suggest them in “New message”. Your contacts stay on this phone: they are never sent to the server or to the services.",
@@ -574,12 +574,12 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Aussi pour Messenger et Instagram (par le nom)" to "Also for Messenger and Instagram (by name)",
     "Seulement quand un seul contact porte exactement le nom de la conversation." to
         "Only when exactly one contact has the conversation's exact name.",
-    // Réglages → Apparence → Grille du Head.
+    // Settings → Appearance → Head grid.
     "Grille du Head" to "Head grid",
     "Le nombre d'avatars par rangée ; il y a autant de rangées qu'il faut pour tout le Head." to
         "Avatars per row; there are as many rows as the whole Head needs.",
     "%d de large" to "%d wide",
-    // WhatsApp, Signal et X sur cet appareil (Association.kt, Connexion.kt).
+    // WhatsApp, Signal and X on this device (Association.kt, Connexion.kt).
     "Avec un numéro de téléphone" to "With a phone number",
     "Code QR" to "QR code",
     "Lier avec un code QR" to "Link with a QR code",
@@ -611,7 +611,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Code d'accès" to "Passcode",
     "Pas encore de code ? Active d'abord X Chat dans l'application X ou sur x.com/messages." to
         "No passcode yet? First turn on X Chat in the X app or at x.com/messages.",
-    // Head, favoris et épingles d'un service absent (CacheMarques, ui/Absentes.kt).
+    // Head, favorites and pins of an absent service (CacheMarques, ui/Absentes.kt).
     "chargement…" to "loading…",
     "déconnecté" to "disconnected",
     "se connecte…" to "is connecting…",
@@ -619,7 +619,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Les messages de cette conversation s'afficheront dès que le service sera connecté." to
         "This conversation's messages will appear as soon as the service is connected.",
     "Réglages → Comptes" to "Settings → Accounts",
-    // La Liste privée (Prive.kt, ui/Prive.kt).
+    // The Private list (Prive.kt, ui/Prive.kt).
     "Liste privée" to "Private list",
     "Privées" to "Private",
     "Rendre privée" to "Make private",
@@ -652,7 +652,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
         "conversation(s) made private on another device stay hidden here. Turn on the private list to see them.",
     "« Rendre privée » apparaît dans le menu d'une conversation. Une conversation privée ne donne aucune notification. La vue se reverrouille en arrière-plan, ou après 1 minute sans toucher l'écran. La liste des privées est partagée par le serveur Jasette ; le code, jamais." to
         "“Make private” appears in a conversation's menu. A private conversation never notifies. The view locks again in the background, or after 1 minute without touching the screen. The private list is shared by the Jasette server; the code never is.",
-    // Le menu de partage d'Android (PartageActivity, ui/Partage.kt).
+    // Android's share menu (PartageActivity, ui/Partage.kt).
     "Partager dans Jasette" to "Share in Jasette",
     "Ajouter un message (facultatif)" to "Add a message (optional)",
     "Rechercher une conversation" to "Search a conversation",
@@ -674,20 +674,20 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Connexion à %s…" to "Connecting to %s…",
     "%s n'est pas connecté pour l'instant." to "%s isn't connected right now.",
     "Tu peux fermer : l'envoi continue en arrière-plan." to "You can close this: sending continues in the background.",
-    // Le Mood d'une conversation (ui/Mood.kt) ; les noms des moods sont dans MOODS.
+    // A conversation's Mood (ui/Mood.kt); the mood names are in MOODS.
     "Mood" to "Mood",
     "Appliquer" to "Apply",
     "Par défaut" to "Default",
     "Tu viens au chalet vendredi ?" to "Coming to the cabin on Friday?",
     "Oui ! J'apporte les guimauves 🔥" to "Yes! I'll bring the marshmallows 🔥",
     "Parfait, on t'attend !" to "Perfect, see you there!",
-    // L'emoji rapide d'une conversation (ui/Mood.kt, ui/Fil.kt).
+    // A conversation's quick emoji (ui/Mood.kt, ui/Fil.kt).
     "Emoji rapide" to "Quick emoji",
     "Aucun" to "None",
     "Autre…" to "Other…",
     "Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide." to
         "A button right of the message box sends it in one tap when the box is empty.",
-    // La mise à jour dans l'app (MiseAJour.kt, ui/MiseAJourUi.kt).
+    // In-app update (MiseAJour.kt, ui/MiseAJourUi.kt).
     "À propos" to "About",
     "Créé par" to "Created by",
     "Version installée" to "Installed version",
@@ -719,7 +719,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Android refuse cette mise à jour : elle n'est pas signée par le même certificat que la Jasette installée." to
         "Android refuses this update: it isn't signed with the same certificate as the installed Jasette.",
     "L'installation a échoué." to "The installation failed.",
-    // SMS du téléphone (PontSms, Réglages → Google Messages, mode autonome).
+    // Phone SMS (PontSms, Settings → Google Messages, standalone mode).
     "Utiliser les SMS du téléphone" to "Use phone SMS",
     "SMS du téléphone" to "Phone SMS",
     "SMS et MMS de cet appareil, sans compte Google. Les messages RCS (chat) restent dans l'app Messages." to
@@ -739,7 +739,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Envoi aux groupes : pas encore en mode SMS" to "Sending to groups: not yet in SMS mode",
     "SMS non envoyé" to "SMS not sent",
     "Impossible d'ouvrir cette conversation SMS" to "Couldn't open this SMS conversation",
-    // Le regroupement automatique (RegroupementAuto.kt, ui/GroupesAutoUi.kt).
+    // Automatic grouping (RegroupementAuto.kt, ui/GroupesAutoUi.kt).
     "Regrouper automatiquement" to "Group automatically",
     "Jasette range les expéditeurs automatiques dans une seule rangée, sur cet appareil, sans rien envoyer ailleurs. Les contacts, les favoris, les épinglées, les groupes et les conversations où vous avez écrit ne sont jamais regroupés." to
         "Jasette puts automated senders into a single row, on this device, without sending anything anywhere. Contacts, favorites, pinned conversations, groups and conversations you wrote in are never grouped.",
@@ -755,9 +755,9 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Reclasser…" to "Reclassify…",
     "Classer" to "Classify",
     "Reclasser" to "Reclassify",
-    // La sourdine (Sourdine.kt, ui/SourdineUi.kt).
+    // Mute (Sourdine.kt, ui/SourdineUi.kt).
     "Mettre en sourdine…" to "Mute…",
-    // Le spam (Spam.kt, ui/SpamUi.kt).
+    // Spam (Spam.kt, ui/SpamUi.kt).
     "Marquer comme spam" to "Mark as spam",
     "Marquer comme spam et envoyer STOP" to "Mark as spam and send STOP",
     "Envoie le message STOP à ce numéro pour te désinscrire." to "Sends the message STOP to this number to unsubscribe.",
@@ -788,17 +788,17 @@ private val ANGLAIS: Map<String, String> = mapOf(
 )
 
 
-// ---- Les textes des ponts ----
+// ---- The bridges' texts ----
 //
-// Les ponts (Go) écrivent en français leurs propres textes : message retiré,
-// pièce jointe, message de service (« Alice a ajouté Bob »)… Le serveur les
-// garde en cache tels quels : le client les traduit au moment de les montrer
-// (bulle, aperçu, notification, recherche du fil), en reconnaissant la chaîne
-// exacte, son début ou sa forme. Les vieux ponts et vieux caches aussi.
-// Les mêmes tables, mot pour mot, que src/ponts_langue.rs (bureau) : un test
-// du bureau le vérifie.
+// The (Go) bridges write their own texts in French: message removed,
+// attachment, service message (« Alice a ajouté Bob »)… The server
+// caches them as is: the client translates them when showing them
+// (bubble, preview, notification, thread search), by recognizing the exact
+// string, its start or its shape. Old bridges and old caches too.
+// The same tables, word for word, as src/ponts_langue.rs (desktop): a desktop
+// test checks it.
 
-/** Les codes du champ `system` d'un message (PROTOCOLE.md §5.14) et leur texte. */
+/** The codes of a message's `system` field (PROTOCOLE.md §5.14) and their text. */
 internal val PONT_SYSTEME: List<Pair<String, String>> = listOf(
     "deleted" to "🚫 Message retiré",
     "call" to "📞 Appel",
@@ -807,7 +807,7 @@ internal val PONT_SYSTEME: List<Pair<String, String>> = listOf(
     "decrypt_failed" to "⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone",
 )
 
-/** Une ligne entière. */
+/** A whole line. */
 internal val PONT_EXACTS: List<Pair<String, String>> = listOf(
     "🚫 Message retiré" to "🚫 Message removed",
     "Message retiré" to "Message removed",
@@ -855,7 +855,7 @@ internal val PONT_EXACTS: List<Pair<String, String>> = listOf(
     "(vote dans Signal)" to "(vote in Signal)",
     "(vote sur le téléphone)" to "(vote on the phone)",
     "Demande de message" to "Message request",
-    // Noms donnés par les ponts (conversation sans nom, compte disparu…).
+    // Names given by the bridges (conversation without a name, vanished account…).
     "Messages enregistrés" to "Saved Messages",
     "Note à moi-même" to "Note to Self",
     "Compte supprimé" to "Deleted Account",
@@ -869,7 +869,7 @@ internal val PONT_EXACTS: List<Pair<String, String>> = listOf(
     "Conversation LinkedIn" to "LinkedIn conversation",
 )
 
-/** Le début d'une ligne (la suite est gardée, traduite si elle est connue). */
+/** The start of a line (the rest is kept, translated if known). */
 internal val PONT_DEBUTS: List<Pair<String, String>> = listOf(
     "↗️ Message transféré" to "↗️ Forwarded message",
     "↗ Transféré de " to "↗ Forwarded from ",
@@ -881,13 +881,13 @@ internal val PONT_DEBUTS: List<Pair<String, String>> = listOf(
     "↪ Vous : " to "↪ You: ",
 )
 
-/** La fin d'une ligne (un aperçu met tout le message sur une ligne). */
+/** The end of a line (a preview puts the whole message on one line). */
 internal val PONT_FINS: List<Pair<String, String>> = listOf(
     "(vote dans Signal)" to "(vote in Signal)",
     "(vote sur le téléphone)" to "(vote on the phone)",
 )
 
-/** Des formes avec des noms ({a}, {b}), à fin fixe : reconnues partout. */
+/** Shapes with names ({a}, {b}), with a fixed ending: recognized everywhere. */
 internal val PONT_FORMES: List<Pair<String, String>> = listOf(
     "📞 {a} a lancé un appel" to "📞 {a} started a call",
     "{a} a quitté le groupe" to "{a} left the group",
@@ -904,7 +904,7 @@ internal val PONT_FORMES: List<Pair<String, String>> = listOf(
     "(message non pris en charge : ouvre {a})" to "(unsupported message: open {a})",
 )
 
-/** Des formes à fin libre : seulement pour un message de service (`kind` « admin »). */
+/** Shapes with a free ending: only for a service message (`kind` "admin"). */
 internal val PONT_FORMES_SERVICE: List<Pair<String, String>> = listOf(
     "{a} a renommé le groupe : {b}" to "{a} renamed the group: {b}",
     "{a} a ajouté {b}" to "{a} added {b}",
@@ -913,17 +913,17 @@ internal val PONT_FORMES_SERVICE: List<Pair<String, String>> = listOf(
 
 private val PONT_EXACTS_MAP = PONT_EXACTS.toMap()
 
-/** Le texte (français) d'un code `system`, ou null s'il est inconnu. */
+/** The (French) text of a `system` code, or null if unknown. */
 fun texteSysteme(code: String): String? = PONT_SYSTEME.firstOrNull { it.first == code }?.second
 
-/** Un texte venu d'un pont, dans la langue de l'interface (voir [traduirePontEn]). */
+/** A text from a bridge, in the UI language (see [traduirePontEn]). */
 fun traduirePont(texte: String, service: Boolean = false): String =
     if (!Langue.anglais) texte else traduirePontEn(texte, service)
 
 /**
- * Traduit en anglais les textes connus des ponts, ligne par ligne ; le reste
- * est gardé. [service] : un message de service, où les formes à fin libre
- * sont aussi reconnues.
+ * Translates the bridges' known texts into English, line by line; the rest
+ * is kept. [service]: a service message, where free-ending shapes
+ * are also recognized.
  */
 fun traduirePontEn(texte: String, service: Boolean = false): String {
     if (texte.isEmpty()) return texte
@@ -939,7 +939,7 @@ private fun ligneEn(l: String, service: Boolean): String {
             if (fr.endsWith(' ') || reste.isEmpty() || reste[0].isWhitespace()) return en + ligneEn(reste, false)
         }
     }
-    // La citation d'une réponse : « ↪ Alice : 📷 Photo ».
+    // A reply's quote: « ↪ Alice : 📷 Photo ».
     if (l.startsWith("↪ ")) {
         val reste = l.substring(2)
         val i = reste.indexOf(" : ")
@@ -957,7 +957,7 @@ private fun ligneEn(l: String, service: Boolean): String {
     return l
 }
 
-/** [l] a-t-elle la forme [fr] (« {a} a ajouté {b} ») ? Sa traduction selon [en]. */
+/** Does [l] have the shape [fr] (« {a} a ajouté {b} »)? Its translation according to [en]. */
 private fun forme(l: String, fr: String, en: String): String? {
     val fixes = ArrayList<String>()
     val trous = ArrayList<String>()
@@ -993,7 +993,7 @@ private fun forme(l: String, fr: String, en: String): String? {
     return t
 }
 
-/** « Quelqu'un », dans une liste de noms (« Alice, quelqu'un »). */
+/** « Quelqu'un » (someone), in a list of names (« Alice, quelqu'un »). */
 private fun noms(v: String): String = v.split(", ").joinToString(", ") {
     when (it) {
         "Quelqu'un" -> "Someone"

@@ -17,10 +17,10 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 /**
- * « Partager ce que j'écoute sur Spotify » (serveur/PROTOCOLE.md §5.12), côté
- * Android : [EcouteMusique] lit la session de Spotify et appelle [lu] ; ici,
- * on décide avec [MoteurMusique] (anti-rafale) et on publie par [Notes].
- * Seul l'appareil nommé par la marque `notes_musique` publie. Sur le fil principal.
+ * « Partager ce que j'écoute sur Spotify » (serveur/PROTOCOLE.md §5.12), Android
+ * side: [EcouteMusique] reads Spotify's session and calls [lu]; here,
+ * we decide with [MoteurMusique] (anti-burst) and publish through [Notes].
+ * Only the device named by the `notes_musique` mark publishes. On the main thread.
  */
 object Musique {
     const val SPOTIFY = "com.spotify.music"
@@ -29,11 +29,11 @@ object Musique {
     private val moteur = MoteurMusique()
     private var prefs: android.content.SharedPreferences? = null
 
-    /** Ce qui joue maintenant (null : rien, ou pas d'accès). */
+    /** What is playing now (null: nothing, or no access). */
     var lecture by mutableStateOf<Ecoute?>(null)
         private set
 
-    /** L'écouteur de notifications est-il branché (accès accordé) ? */
+    /** Is the notification listener connected (access granted)? */
     var branche by mutableStateOf(false)
 
     fun charger(ctx: Context) {
@@ -53,7 +53,7 @@ object Musique {
             ?.apply()
     }
 
-    /** Le nom de cet appareil, tel que la marque `notes_musique` le garde. */
+    /** This device's name, as the `notes_musique` mark keeps it. */
     fun nomAppareil(): String {
         val m = Build.MODEL.orEmpty().trim()
         val f = Build.MANUFACTURER.orEmpty().trim()
@@ -61,23 +61,23 @@ object Musique {
         return bornerOctets("Android · ${nom.ifEmpty { "téléphone" }}", 128)
     }
 
-    /** Le partage est-il confié à cet appareil ? */
+    /** Is sharing entrusted to this device? */
     fun actifIci(): Boolean = Marques.notesMusique.isNotEmpty() && Marques.notesMusique == nomAppareil()
 
-    /** L'accès aux notifications (nécessaire pour lire la session de Spotify) est-il accordé ? */
+    /** Is notification access (needed to read Spotify's session) granted? */
     fun accesAccorde(ctx: Context): Boolean {
         val cn = ComponentName(ctx, EcouteMusique::class.java).flattenToString()
         val liste = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
         return liste.split(":").any { it == cn }
     }
 
-    /** Ouvre l'écran d'Android où l'on accorde l'accès aux notifications. */
+    /** Opens Android's screen where notification access is granted. */
     fun ouvrirAcces(ctx: Context) {
         val i = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(i) }
     }
 
-    /** Active (sur cet appareil) ou désactive le partage. */
+    /** Enables (on this device) or disables sharing. */
     fun activer(oui: Boolean) {
         if (oui) {
             Marques.choisirNotesMusique(nomAppareil())
@@ -88,7 +88,7 @@ object Musique {
         }
     }
 
-    /** Une nouvelle de la session Spotify (de n'importe quel fil). */
+    /** News from the Spotify session (from any thread). */
     fun lu(e: Ecoute?) {
         principal.post {
             lecture = e
@@ -96,11 +96,11 @@ object Musique {
         }
     }
 
-    /** Un pas du moteur : toutes les minutes, et à chaque changement. */
+    /** An engine step: every minute, and at each change. */
     fun pas() {
         val maintenant = System.currentTimeMillis()
         if (!actifIci()) {
-            // Désactivé (pas confié à un autre appareil) : la note musicale part, une fois.
+            // Disabled (not entrusted to another device): the music note goes, once.
             if (Marques.notesMusique.isEmpty() && moteur.texteMusical != null) {
                 moteur.texteMusical = null
                 Notes.effacer("musique")
@@ -113,7 +113,7 @@ object Musique {
         val format = Marques.notesMusiqueFormat
         val action = moteur.pas(maintenant, lecture, format, Notes.musicale(maintenant), services.isNotEmpty()) { e ->
             val genre = if (format == "genre" && !e.balado) Genres.genre(e.artiste) { principal.post { pas() } } else ""
-            // Genre en cours de recherche : on attend la réponse (ou le pas suivant).
+            // Genre lookup in progress: wait for the answer (or the next step).
             if (genre == null) null else texteMusique(e, format, genre.ifEmpty { null }, Langue.anglais, limite)
         }
         when (action) {
@@ -126,17 +126,17 @@ object Musique {
 }
 
 /**
- * Le genre d'un artiste, par MusicBrainz (API publique sans clé), seulement
- * pour le format « genre » : au plus une requête par seconde, un User-Agent
- * sans aucune donnée personnelle, et un cache local artiste → genre (jamais
- * deux fois le même artiste). Hors du fil principal.
+ * An artist's genre, through MusicBrainz (public API without a key), only
+ * for the "genre" format: at most one request per second, a User-Agent
+ * without any personal data, and a local artist → genre cache (never
+ * the same artist twice). Off the main thread.
  */
 object Genres {
     private const val UA = "Jasette/0.1 (https://jonathanguernon.net/jasette)"
     private var prefs: android.content.SharedPreferences? = null
     private val fil = Executors.newSingleThreadExecutor { r -> Thread(r, "genres-musique").apply { isDaemon = true } }
     private val enCours = HashSet<String>()
-    /** Les échecs (réseau) : l'heure, pour ne pas réessayer avant une heure. */
+    /** Failures (network): the time, so as not to retry before an hour. */
     private val echecs = HashMap<String, Long>()
     @Volatile private var derniere = 0L
 
@@ -145,8 +145,8 @@ object Genres {
     }
 
     /**
-     * Le genre gardé de [artiste] ("" : inconnu), ou null s'il faut le chercher :
-     * la recherche part alors, et [pret] est appelé à la réponse. Fil principal.
+     * The kept genre of [artiste] ("": unknown), or null if it must be looked up:
+     * the lookup then starts, and [pret] is called on the answer. Main thread.
      */
     fun genre(artiste: String, pret: () -> Unit): String? {
         val cle = artiste.trim().lowercase()
@@ -167,7 +167,7 @@ object Genres {
         return null
     }
 
-    /** La requête (fil à part) : le genre, "" si MusicBrainz n'en connaît pas, null en cas d'échec. */
+    /** The request (separate thread): the genre, "" if MusicBrainz knows none, null on failure. */
     private fun chercher(artiste: String): String? {
         val attente = 1_100L - (System.currentTimeMillis() - derniere)
         if (attente > 0) Thread.sleep(attente)

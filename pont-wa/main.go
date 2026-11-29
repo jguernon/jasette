@@ -1,27 +1,27 @@
-// Jasette — le pont WhatsApp.
+// Jasette — the WhatsApp bridge.
 //
-// Le frère des ponts Messenger (../pont-meta) et Instagram (../pont-ig) : un
-// programme sans fenêtre que l'interface lance et à qui elle parle en JSON,
-// une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// Sibling of the Messenger (../pont-meta) and Instagram (../pont-ig) bridges: a
+// windowless program the interface launches and talks to in JSON,
+// one line per message:
+//   - standard input: the interface's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Ce pont utilise whatsmeow (la bibliothèque du pont officiel mautrix-whatsapp)
-// en « appareil lié » : on l'associe au téléphone avec un code QR (commande
-// « pair ») ou un code à huit caractères (commande « pair_phone »), comme
-// WhatsApp Web. L'historique arrive ensuite du téléphone (« history sync »),
-// les nouveautés en direct par le socket.
+// This bridge uses whatsmeow (the library of the official mautrix-whatsapp bridge)
+// as a « linked device »: it is paired with the phone via a QR code (« pair »
+// command) or an eight-character code (« pair_phone » command), like
+// WhatsApp Web. History then arrives from the phone (« history sync »),
+// new messages live over the socket.
 //
-// Les événements et les commandes sont ceux des ponts Messenger et Instagram :
-// l'interface utilise le même code pour tous. En plus : « qr » et « pair_code »
-// pendant l'association, « archive » pour archiver un fil.
+// Events and commands are the same as the Messenger and Instagram bridges':
+// the interface uses the same code for all. In addition: « qr » and « pair_code »
+// during pairing, « archive » to archive a thread.
 //
-// Tout l'état est gardé dans <données>/whatsapp/ (dossier 700, fichiers 600) :
-//   - whatsapp.db : SQLite (pur Go) avec les clés de l'appareil lié (tables de
-//     whatsmeow : identité, sessions Signal, contacts, état des applis) et le
-//     cache des fils et messages de Jasette (tables jasette_*).
+// All state is kept in <data>/whatsapp/ (folder 700, files 600):
+//   - whatsapp.db: SQLite (pure Go) with the linked device's keys (whatsmeow
+//     tables: identity, Signal sessions, contacts, app state) and
+//     Jasette's thread and message cache (jasette_* tables).
 package main
 
 import (
@@ -42,14 +42,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes out to the UI (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -57,13 +57,13 @@ type Conversation struct {
 	Members  []string `json:"members"`
 	ReadOnly bool     `json:"read_only"`
 	Archived bool     `json:"archived"`
-	// Tout WhatsApp est chiffré de bout en bout, mais le champ garde le sens
-	// qu'il a pour Messenger (fil « secret » à part) : toujours faux ici.
+	// All of WhatsApp is end-to-end encrypted, but the field keeps the meaning
+	// it has for Messenger (separate « secret » thread): always false here.
 	E2EE bool `json:"e2ee"`
 
-	// Onglet Groupes (PROTOCOLE.md §5.13) : une communauté (« community »)
-	// et ses groupes rattachés (« community_group ») sont de grands espaces ;
-	// un groupe WhatsApp ordinaire n'a aucun de ces champs.
+	// Groups tab (PROTOCOLE.md §5.13): a community (« community »)
+	// and its attached groups (« community_group ») are large spaces;
+	// an ordinary WhatsApp group has none of these fields.
 	Large      bool   `json:"large,omitempty"`
 	Kind       string `json:"kind,omitempty"`
 	Announce   bool   `json:"announce,omitempty"`
@@ -75,41 +75,41 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message ("deleted"…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	// Dans un groupe, le JID de l'auteur ; sa photo arrive par « sender_avatar ».
+	// In a group, the author's JID; their photo arrives via « sender_avatar ».
 	SenderID string `json:"sender_id,omitempty"`
-	Time     int64  `json:"time"` // millisecondes
+	Time     int64  `json:"time"` // milliseconds
 	Status   string `json:"status"`
-	Kind     string `json:"kind"` // "whatsapp" ou "admin"
+	Kind     string `json:"kind"` // "whatsapp" or "admin"
 	TmpID    string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// Propre à WhatsApp (l'interface peut l'ignorer) : le message cité.
-	// Le texte cité est aussi mis en tête de « text ».
+	// WhatsApp-specific (the interface may ignore it): the quoted message.
+	// The quoted text is also put at the top of « text ».
 	ReplyTo   string `json:"reply_to,omitempty"`
 	ReplyText string `json:"reply_text,omitempty"`
 
-	// Mes messages dans un groupe : qui les a lus (noms), selon les accusés.
+	// My messages in a group: who has read them (names), according to receipts.
 	ReadBy []string `json:"read_by,omitempty"`
 
-	// L'aperçu du lien, tel que WhatsApp l'envoie (apercu.go).
+	// The link preview, as WhatsApp sends it (apercu.go).
 	LinkPreview *LinkPreview `json:"link_preview,omitempty"`
 
-	// Me mentionne (mon numéro ou mon LID) ; répond à un de mes messages (§5.13).
+	// Mentions me (my number or my LID); replies to one of my messages (§5.13).
 	MentionsMe bool `json:"mentions_me,omitempty"`
 	ReplyToMe  bool `json:"reply_to_me,omitempty"`
 }
 
 type Attachment struct {
 	MediaID string `json:"media_id"`
-	Key     []byte `json:"key"` // en base64 dans le JSON : de quoi retrouver le fichier (voir media.go)
+	Key     []byte `json:"key"` // base64 in the JSON: what's needed to find the file again (see media.go)
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -121,7 +121,7 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	// Sur WhatsApp, l'auteur est un JID (texte), pas un nombre.
+	// On WhatsApp, the author is a JID (text), not a number.
 	Actor string `json:"actor"`
 }
 
@@ -130,7 +130,7 @@ type Cmd struct {
 	Conv     string `json:"conv"`
 	Text     string `json:"text"`
 	Count    int64  `json:"count"`
-	Limit    int64  `json:"limit"` // search_messages : nombre de résultats au plus
+	Limit    int64  `json:"limit"` // search_messages: maximum number of results
 	Before   string `json:"before"`
 	BeforeT  int64  `json:"before_time"`
 	Msg      string `json:"msg"`
@@ -142,18 +142,18 @@ type Cmd struct {
 	Key      []byte `json:"key"`
 	Mime     string `json:"mime"`
 	Archived bool   `json:"archived"`
-	// create_group : les JID (ou numéros) des membres et le nom (facultatif).
+	// create_group: the members' JIDs (or numbers) and the name (optional).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
-	// Facultatif : répondre à un message (son identifiant).
+	// Optional: reply to a message (its identifier).
 	ReplyTo string `json:"reply_to"`
-	// react : le message visé et l'emoji (vide = retirer ma réaction).
+	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
-	// presence : le réglage « Afficher qui est en ligne » (presence.go).
+	// presence: the « Afficher qui est en ligne » (Show who's online) setting (presence.go).
 	On bool `json:"on"`
-	// note_set : la source (« main » ou « musique ») et l'id de la demande
-	// (notes.go). L'audience ne sert qu'à Instagram.
+	// note_set: the source ("main" or "musique") and the request id
+	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`
 	Source   string `json:"source"`
 	Req      string `json:"req"`
@@ -183,7 +183,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -197,10 +197,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours WhatsApp.
+// The service handled by this bridge: always WhatsApp.
 func serviceName() string { return "whatsapp" }
 
-// Tout ce qui est propre au service : <données>/whatsapp (700).
+// Everything service-specific: <data>/whatsapp (700).
 func waDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -208,7 +208,7 @@ func waDir() string {
 	return d
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -244,17 +244,17 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « wa: » pour ne jamais
-// croiser les fichiers des autres ponts (même dossier de médias).
+// File name derived from an identifier. Prefixed « wa: » so it never
+// collides with other bridges' files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("wa:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier, puis le renomme : jamais de fichier à moitié écrit.
+// Writes a whole file, then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	// Un nom temporaire unique : deux téléchargements du même fichier peuvent se croiser.
+	// A unique temporary name: two downloads of the same file may overlap.
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -348,8 +348,8 @@ func main() {
 		case "archive":
 			go p.archive(cmd)
 		case "history_pin":
-			// Propre aux fils chiffrés de Messenger : rien à faire ici (et
-			// surtout pas de réponse, l'interface la prendrait pour Messenger).
+			// Specific to Messenger's encrypted threads: nothing to do here (and
+			// above all no reply, the UI would take it for Messenger).
 		case "presence":
 			go p.setPresence(cmd.On)
 		case "note_set":
@@ -362,6 +362,6 @@ func main() {
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// "quit" or the UI is gone: we shut down cleanly.
 	p.shutdown()
 }

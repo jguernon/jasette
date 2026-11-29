@@ -2,8 +2,8 @@ package main
 
 import "testing"
 
-// Le plateau Facebook, d'une forme plausible : les personnes, l'heure la plus
-// récente, l'échéance, « déjà vu » ; inconnu veut dire pas vu.
+// The Facebook tray, in a plausible shape: the people, the most recent time,
+// the expiry, « already seen »; unknown means not seen.
 func TestAnalyserStoriesFB(t *testing.T) {
 	corps := []byte(`for (;;);{"data":{"me":{"unified_stories_buckets":{"edges":[
 		{"node":{"id":"b1","story_bucket_owner":{"__typename":"User","id":"100001"},"is_bucket_seen_by_viewer":false,

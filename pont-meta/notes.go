@@ -1,24 +1,24 @@
 package main
 
-// « Quoi de neuf ? » sur Messenger (PROTOCOLE.md, §5.12) : ma note de la
-// boîte de réception (24 h, privacy FRIENDS, 60 caractères), comme le site.
+// « Quoi de neuf ? » ("What's new?") on Messenger (PROTOCOLE.md, §5.12): my
+// inbox note (24 h, privacy FRIENDS, 60 characters), like the site.
 //
-// Voie web de la session du pont : POST <domaine>/api/graphql/ (le domaine
-// de la session : www.facebook.com pour une session Facebook ; messenger.com
-// est fermé depuis avril 2026). Requêtes, d'après fbchat-v2
-// (_createNotes.py), ws3-fca (notes.js) et FB-Notes-Extended :
-//   - useMWInboxTrayCreateNoteMutation (repli :
-//     MWInboxTrayNoteCreationDialogCreationStepContentMutation, seulement si
-//     Facebook ne connaît pas la première) : {"input":{client_mutation_id,
+// Web path of the bridge's session: POST <domain>/api/graphql/ (the session's
+// domain: www.facebook.com for a Facebook session; messenger.com
+// has been closed since April 2026). Requests, based on fbchat-v2
+// (_createNotes.py), ws3-fca (notes.js) and FB-Notes-Extended:
+//   - useMWInboxTrayCreateNoteMutation (fallback:
+//     MWInboxTrayNoteCreationDialogCreationStepContentMutation, only if
+//     Facebook doesn't know the first): {"input":{client_mutation_id,
 //     actor_id, description, duration, note_type, privacy, session_id}},
-//     réponse data.xfb_rich_status_create.status ;
-//   - useMWInboxTrayDeleteNoteMutation : {"input":{client_mutation_id,
-//     actor_id, rich_status_id}}, réponse data.xfb_rich_status_delete ;
-//   - MWInboxTrayNoteCreationDialogQuery ({"scale":2}) : ma note actuelle,
-//     data.viewer.actor.msgr_user_rich_status (pour l'effacer quand elle a été
-//     posée ailleurs).
-// Les doc_id : valeurs par défaut ici, remplaçables par
-// <données>/messenger/notes-docs.json. Une requête part une seule fois.
+//     reply data.xfb_rich_status_create.status;
+//   - useMWInboxTrayDeleteNoteMutation: {"input":{client_mutation_id,
+//     actor_id, rich_status_id}}, reply data.xfb_rich_status_delete;
+//   - MWInboxTrayNoteCreationDialogQuery ({"scale":2}): my current note,
+//     data.viewer.actor.msgr_user_rich_status (to clear it when it was
+//     posted elsewhere).
+// The doc_ids: defaults here, overridable by
+// <data>/messenger/notes-docs.json. A request is sent only once.
 
 import (
 	"bytes"
@@ -47,7 +47,7 @@ const (
 )
 
 var docsNotesFB = map[string]string{
-	docLireFB:    "30899655739648624", // ou 26067429279547490
+	docLireFB:    "30899655739648624", // or 26067429279547490
 	docCreerFB:   "25742693715382390",
 	docCreerFB2:  "24060573783603122",
 	docEffacerFB: "9532619970198958",
@@ -76,8 +76,8 @@ type reponseGraphQL struct {
 	ErrorSummary string `json:"errorSummary"`
 }
 
-// lireGraphQL : la racine demandée, ou une erreur (errPerimee si le document
-// n'est pas reconnu ou si la réponse n'a pas la forme attendue).
+// lireGraphQL: the requested root, or an error (errPerimee if the document
+// isn't recognized or the reply doesn't have the expected shape).
 func lireGraphQL(corps []byte, racine string) (json.RawMessage, error) {
 	corps = bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(corps), []byte("for (;;);")))
 	var r reponseGraphQL
@@ -103,12 +103,12 @@ func lireGraphQL(corps []byte, racine string) (json.RawMessage, error) {
 	return brut, nil
 }
 
-// graphQLNote : une requête GraphQL web, envoyée une seule fois.
+// graphQLNote: a web GraphQL request, sent only once.
 func (p *Pont) graphQLNote(ctx context.Context, nom string, variables any) ([]byte, error) {
 	return p.graphQLDoc(ctx, nom, docNote(nom), variables)
 }
 
-// graphQLDoc : de même, avec un doc_id donné (stories.go).
+// graphQLDoc: likewise, with a given doc_id (stories.go).
 func (p *Pont) graphQLDoc(ctx context.Context, nom, docID string, variables any) ([]byte, error) {
 	cli := p.client()
 	if cli == nil || cli.GetHTTP() == nil {
@@ -171,7 +171,7 @@ func erreurFB(op string, err error) error {
 	return erreurNote(fmt.Sprintf("La note Messenger n'a pas pu être %s (%v).", verbe, err))
 }
 
-// analyserStatut : l'id d'une note (xfb_rich_status_create.status, ou
+// analyserStatut: a note's id (xfb_rich_status_create.status, or
 // viewer.actor.msgr_user_rich_status).
 func analyserNoteCreee(corps []byte) (string, error) {
 	brut, err := lireGraphQL(corps, "xfb_rich_status_create")
@@ -250,8 +250,8 @@ func (p *Pont) publierNoteFB(ctx context.Context, texte string, _ int, _ *etatNo
 		id, err = analyserNoteCreee(corps)
 	}
 	if errors.Is(err, errPerimee) {
-		// Facebook ne reconnaît pas la première mutation : rien n'a été créé,
-		// on essaie (une fois) l'autre forme connue.
+		// Facebook doesn't recognize the first mutation: nothing was created,
+		// so we try (once) the other known form.
 		log.Warn().Msg("note Messenger : première mutation périmée, repli")
 		corps, err = p.graphQLNote(ctx, docCreerFB2, vars)
 		if err == nil {
@@ -271,7 +271,7 @@ func (p *Pont) effacerNoteFB(ctx context.Context, e *etatNote) error {
 	acteur := p.acteurFB()
 	id := e.ID
 	if id == "" {
-		// Posée ailleurs (ou id inconnu) : on lit la note actuelle.
+		// Posted elsewhere (or unknown id): read the current note.
 		corps, err := p.graphQLNote(ctx, docLireFB, map[string]any{"scale": 2})
 		if err == nil {
 			id, _, err = analyserNoteActuelle(corps)
@@ -280,7 +280,7 @@ func (p *Pont) effacerNoteFB(ctx context.Context, e *etatNote) error {
 			return erreurFB("clear", err)
 		}
 		if id == "" {
-			return nil // plus de note chez Facebook
+			return nil // no more note on Facebook
 		}
 	}
 	vars := map[string]any{"input": map[string]any{

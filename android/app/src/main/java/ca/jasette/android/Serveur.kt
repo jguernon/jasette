@@ -36,16 +36,16 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 
 /*
- * Le client du serveur Jasette (`jasette-serveur`, voir serveur/PROTOCOLE.md).
- * Traduction de src/distant.rs (bureau) :
+ * The Jasette server client (`jasette-serveur`, see serveur/PROTOCOLE.md).
+ * Translation of src/distant.rs (desktop):
  *
- * - une seule connexion TLS 1.3 par serveur, partagée par les services ;
- * - certificat auto-signé épinglé par son empreinte (SHA-256 du DER), aucune AC ;
- * - reconnexion automatique (1, 2, 4… 30 s ; 60 s après un refus) ;
- * - les chemins de fichiers du serveur sont téléchargés (`get`) dans un cache
- *   local et réécrits ; `send_media` téléverse d'abord le fichier (`put`).
+ * - a single TLS 1.3 connection per server, shared by the services;
+ * - self-signed certificate pinned by its fingerprint (SHA-256 of the DER), no CA;
+ * - automatic reconnection (1, 2, 4… 30 s; 60 s after a refusal);
+ * - the server's file paths are downloaded (`get`) into a local
+ *   cache and rewritten; `send_media` uploads the file first (`put`).
  *
- * Le jeton est un secret : il ne passe jamais dans les journaux.
+ * The token is a secret: it never goes into the logs.
  */
 
 private const val ETIQUETTE = "jasette-serveur"
@@ -57,18 +57,18 @@ private const val FRAICHEUR_MS = 600_000L
 private const val MORCEAU_DEPOT = 256 shl 10
 private val CLES_CHEMINS = setOf("path", "avatar", "photo", "image", "thumb", "fichier")
 
-/** Ce qu'on garde d'un serveur jumelé (stockage privé de l'app, MODE_PRIVATE). */
+/** What we keep about a paired server (app private storage, MODE_PRIVATE). */
 data class ConfigServeur(
-    /** « hôte:port » (ou « hôte », port 47800). */
+    /** "host:port" (or "host", port 47800). */
     val adresse: String,
-    /** SHA-256 du certificat du serveur, hexadécimal minuscule (épinglé). */
+    /** SHA-256 of the server's certificate, lowercase hex (pinned). */
     val empreinte: String,
-    /** Le jeton de cet appareil : secret, comme un mot de passe. */
+    /** This device's token: secret, like a password. */
     val jeton: String,
-    /** Le nom sous lequel le serveur connaît cet appareil. */
+    /** The name under which the server knows this device. */
     val nomAppareil: String,
 ) {
-    // Jamais le jeton dans un journal.
+    // Never the token in a log.
     override fun toString() = "ConfigServeur(adresse=$adresse, empreinte=$empreinte, jeton=…, nomAppareil=$nomAppareil)"
 
     companion object {
@@ -84,7 +84,7 @@ data class ConfigServeur(
             return ConfigServeur(adresse, empreinte, jeton, p.getString("nom", "") ?: "")
         }
 
-        /** null : « Sur cet appareil » (et le jeton est effacé). */
+        /** null: « Sur cet appareil » (and the token is erased). */
         fun garder(ctx: Context, c: ConfigServeur?) {
             val e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
             if (c != null) {
@@ -96,22 +96,22 @@ data class ConfigServeur(
     }
 }
 
-/** Le résultat de [Jumelage.verifier], à faire confirmer avant de jumeler. */
+/** The result of [Jumelage.verifier], to have confirmed before pairing. */
 data class Verification(val adresse: String, val code: String, val empreinte: String, val codeVerification: String) {
     override fun toString() = "Verification(adresse=$adresse, empreinte=$empreinte)"
 }
 
-/** Une connexion ratée : [empreinte] ou [refus] → on attend 60 s avant de réessayer. */
+/** A failed connection: [empreinte] or [refus] → wait 60 s before retrying. */
 class ErreurLien(message: String, val empreinte: Boolean = false, val refus: Boolean = false) : IOException(message)
 
 // ---------------------------------------------------------------------------
-// Jumelage (§3 du protocole)
+// Pairing (§3 of the protocol)
 // ---------------------------------------------------------------------------
 
 object Jumelage {
     /**
-     * Étape 1 : se brancher sans épinglage, retenir l'empreinte, lire l'accueil
-     * et fermer. Rien de secret n'est envoyé. Bloquant : hors du fil principal.
+     * Step 1: connect without pinning, remember the fingerprint, read the welcome
+     * and close. Nothing secret is sent. Blocking: off the main thread.
      */
     fun verifier(adresse: String, code: String): Verification {
         val c = normaliserCode(code)
@@ -120,7 +120,7 @@ object Jumelage {
         return Verification(adresse.trim(), c, a.empreinte, codeVerification(c, a.empreinte))
     }
 
-    /** Étape 2 : jumeler en exigeant l'empreinte vue à l'étape 1. Bloquant. */
+    /** Step 2: pair, requiring the fingerprint seen in step 1. Blocking. */
     fun jumeler(v: Verification, nom: String): ConfigServeur {
         val a = ouvrir(v.adresse, v.empreinte)
         try {
@@ -135,7 +135,7 @@ object Jumelage {
             val j = r.optJSONObject("jumele") ?: throw IOException(t("réponse inattendue du serveur"))
             val jeton = j.chaine("jeton")
             if (jeton.isEmpty()) throw IOException(t("réponse inattendue du serveur"))
-            // Le serveur prouve à son tour qu'il connaissait le code.
+            // The server in turn proves it knew the code.
             val attendue = hmac(v.code, "$VERSION_PROTOCOLE/serveur|${a.empreinte}|${a.nonce}|$nc")
             if (!MessageDigest.isEqual(attendue, deHex(j.chaine("preuve")))) {
                 throw IOException(t("le serveur n'a pas prouvé qu'il connaissait le code"))
@@ -152,7 +152,7 @@ object Jumelage {
         return c
     }
 
-    /** SHA-256("jasette/1/verification|code|empreinte") → 4 octets grand-boutistes mod 1 000 000. */
+    /** SHA-256("jasette/1/verification|code|empreinte") → 4 big-endian bytes mod 1,000,000. */
     fun codeVerification(code: String, empreinte: String): String {
         val s = MessageDigest.getInstance("SHA-256").digest("$VERSION_PROTOCOLE/verification|$code|$empreinte".toByteArray())
         val n = ((s[0].toLong() and 0xff) shl 24) or ((s[1].toLong() and 0xff) shl 16) or
@@ -160,7 +160,7 @@ object Jumelage {
         return "%06d".format(n % 1_000_000)
     }
 
-    /** Le nom de ce téléphone (celui des réglages Android, sinon le modèle). */
+    /** This phone's name (the one from Android settings, otherwise the model). */
     fun nomAppareil(ctx: Context): String {
         val n = try {
             Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME)
@@ -188,10 +188,10 @@ private fun erreurDe(v: JSONObject): String? {
 }
 
 // ---------------------------------------------------------------------------
-// TLS épinglé
+// Pinned TLS
 // ---------------------------------------------------------------------------
 
-/** Sépare « hôte », « hôte:port », « [ipv6]:port » ou une IPv6 nue. */
+/** Splits "host", "host:port", "[ipv6]:port" or a bare IPv6. */
 fun hotePort(adresse: String): Pair<String, Int> {
     val a = adresse.trim()
     if (a.isEmpty()) throw IOException(t("adresse vide"))
@@ -208,7 +208,7 @@ fun hotePort(adresse: String): Pair<String, Int> {
     }
 }
 
-/** Une connexion TLS : lignes JSON dans les deux sens. */
+/** A TLS connection: JSON lines both ways. */
 private class Lien(private val sock: SSLSocket) {
     private val entree = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8), 64 shl 10)
     private val sortie = BufferedWriter(OutputStreamWriter(sock.outputStream, Charsets.UTF_8), 64 shl 10)
@@ -220,7 +220,7 @@ private class Lien(private val sock: SSLSocket) {
         sortie.flush()
     }
 
-    /** Une ligne, ou null si la connexion est fermée. */
+    /** A line, or null if the connection is closed. */
     fun ligne(): String? = entree.readLine()
 
     fun lire(): JSONObject = JSONObject(ligne() ?: throw IOException(t("connexion fermée")))
@@ -240,8 +240,8 @@ private class Lien(private val sock: SSLSocket) {
 private class Accueil(val lien: Lien, val empreinte: String, val nonce: String)
 
 /**
- * TCP + TLS 1.3, avec l'empreinte [attendue] exigée (ou seulement retenue si
- * null), puis lecture de l'accueil du serveur. Bloquant.
+ * TCP + TLS 1.3, with the [attendue] fingerprint required (or only remembered if
+ * null), then reading the server's welcome. Blocking.
  */
 private fun ouvrir(adresse: String, attendue: String?): Accueil {
     val (hote, port) = hotePort(adresse)
@@ -271,7 +271,7 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
     brut.soTimeout = ACCUEIL_MS
 
     var vue: String? = null
-    // Pas d'autorité de certification : seule l'empreinte compte.
+    // No certificate authority: only the fingerprint counts.
     val epinglage = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
             throw CertificateException("client")
@@ -289,7 +289,7 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
     try {
         val ctx = SSLContext.getInstance("TLS")
         ctx.init(null, arrayOf(epinglage), SecureRandom())
-        // « jasette-serveur » : le nom SNI (ignoré par le serveur).
+        // "jasette-serveur": the SNI name (ignored by the server).
         sock = ctx.socketFactory.createSocket(brut, "jasette-serveur", port, true) as SSLSocket
         if ("TLSv1.3" in sock.supportedProtocols) sock.enabledProtocols = arrayOf("TLSv1.3")
         sock.startHandshake()
@@ -326,65 +326,65 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
 }
 
 // ---------------------------------------------------------------------------
-// La connexion partagée (§4 à §6)
+// The shared connection (§4 to §6)
 // ---------------------------------------------------------------------------
 
 /**
- * La connexion à un serveur jumelé, partagée par les [PontDistant]. Elle se
- * branche et se rebranche toute seule dans son propre fil.
+ * The connection to a paired server, shared by the [PontDistant]s. It
+ * connects and reconnects on its own in its own thread.
  *
- * [surMarques] reçoit, dans l'ordre et sur le fil des événements, chaque
- * trame `marques` (§5.5 : le contenu de {"marques":{…}}), ou null quand la
- * connexion tombe.
+ * [surMarques] receives, in order and on the events thread, each
+ * `marques` frame (§5.5: the content of {"marques":{…}}), or null when the
+ * connection drops.
  */
 class ConnexionServeur(
     private val config: ConfigServeur,
     private val cache: File,
-    /** Reçoit la liste `services` de chaque `auth ok` (sur le fil de connexion). */
+    /** Receives the `services` list of each `auth ok` (on the connection thread). */
     private val surServices: (List<String>) -> Unit = {},
     private val surMarques: (JSONObject?) -> Unit = {},
 ) {
     private val abonnes = ConcurrentHashMap<String, (JSONObject) -> Unit>()
     private val verrou = Any()
-    /** La connexion en cours (null pendant une coupure) et les commandes gardées en attendant. */
+    /** The current connection (null during an outage) and the commands kept meanwhile. */
     private var lien: Lien? = null
     private val enAttente = ArrayList<String>()
-    /** Réponses attendues (fichiers, dépôts), par identifiant de requête. */
+    /** Expected replies (files, uploads), by request id. */
     private val attentes = ConcurrentHashMap<Long, LinkedBlockingQueue<JSONObject>>()
     private val prochain = AtomicLong(1)
     @Volatile var ferme = false
         private set
     @Volatile private var dejaConnecte = false
-    /** Depuis quand (ms) le serveur ne répond pas ; 0 quand la connexion est établie. */
+    /** Since when (ms) the server has not been answering; 0 when the connection is up. */
     @Volatile var coupeDepuis: Long = System.currentTimeMillis()
         private set
-    /** Les services offerts par le serveur (après l'auth). */
+    /** The services offered by the server (after auth). */
     @Volatile var services: List<String> = emptyList()
         private set
     private val vus = ConcurrentHashMap<String, Pair<File, Long>>()
-    /** Les photos des contacts perso : chemin du serveur → copie locale. */
+    /** Personal contacts' photos: server path → local copy. */
     private val photos = ConcurrentHashMap<String, String>()
 
-    /** La copie locale d'une photo de contact perso du serveur, si elle est là. */
+    /** The local copy of a server personal contact photo, if it is there. */
     fun photoLocale(distant: String): String? {
         photos[distant]?.let { if (File(it).isFile) return it }
         return File(cache, nomLocal(distant)).takeIf { it.isFile }?.path
     }
 
     /**
-     * Téléverse une photo de contact perso (`"garder":"contact"`, PROTOCOLE.md
-     * §6.2) ; rend son chemin sur le serveur. Bloquant : hors du fil principal.
+     * Uploads a personal contact photo (`"garder":"contact"`, PROTOCOLE.md
+     * §6.2); returns its path on the server. Blocking: off the main thread.
      */
     fun televerserPhoto(local: File): String {
         val distant = televerser(local, garder = "contact")
         photos[distant] = local.path
         return distant
     }
-    // Les écritures (commandes venues du fil principal) passent par un seul fil.
+    // Writes (commands from the main thread) go through a single thread.
     private val ecrivain: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "serveur-ecriture") }
-    // Les événements : réécriture des chemins (téléchargements) puis remise, dans l'ordre.
+    // Events: path rewriting (downloads) then delivery, in order.
     private val traitement: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "serveur-evenements") }
-    // Les pièces jointes (`media`) à part : un message n'attend jamais derrière des images.
+    // Attachments (`media`) separately: a message never waits behind images.
     private val traitementMedias: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "serveur-medias") }
 
     init {
@@ -400,7 +400,7 @@ class ConnexionServeur(
 
     private fun lienCourant(): Lien? = synchronized(verrou) { lien }
 
-    /** [surNouvelle] reçoit les événements de [svc] (sur un fil à part). */
+    /** [surNouvelle] receives [svc]'s events (on a separate thread). */
     fun abonner(svc: String, surNouvelle: (JSONObject) -> Unit) {
         val l = lienCourant()
         abonnes[svc] = surNouvelle
@@ -408,7 +408,7 @@ class ConnexionServeur(
             val etat = if (dejaConnecte) "reconnecting" else "connecting"
             executer(traitement) { surNouvelle(JSONObject().put("ev", "state").put("state", etat)) }
         } else {
-            // Déjà branché : le serveur a rejoué l'état avant notre arrivée.
+            // Already connected: the server replayed the state before we arrived.
             envoyerLigne(JSONObject().put("rejouer", svc).toString())
         }
     }
@@ -434,7 +434,7 @@ class ConnexionServeur(
         executer(traitement) { for (cb in abonnes.values) cb(JSONObject(ev.toString())) }
     }
 
-    /** Envoie une ligne (depuis n'importe quel fil), ou la garde pour la prochaine connexion. */
+    /** Sends a line (from any thread), or keeps it for the next connection. */
     private fun envoyerLigne(ligne: String) {
         executer(ecrivain) {
             val l = synchronized(verrou) {
@@ -454,8 +454,8 @@ class ConnexionServeur(
     }
 
     /**
-     * Envoie une trame `marques` tout de suite, sans la garder pendant une
-     * coupure (le rejeu suivant dira où en est le serveur). Faux si coupée.
+     * Sends a `marques` frame right away, without keeping it during an
+     * outage (the next replay will say where the server stands). False if down.
      */
     fun envoyerMarques(trame: JSONObject): Boolean {
         val l = lienCourant() ?: return false
@@ -470,10 +470,10 @@ class ConnexionServeur(
         return true
     }
 
-    /** Une commande pour le pont [svc] du serveur. */
+    /** A command for the server's [svc] bridge. */
     fun envoyer(svc: String, commande: JSONObject) {
         when (commande.chaine("cmd")) {
-            // Le pont appartient au serveur.
+            // The bridge belongs to the server.
             "quit" -> {}
             "send_media" -> {
                 if (commande.chaine("path").isEmpty()) {
@@ -521,7 +521,7 @@ class ConnexionServeur(
         }
     }
 
-    /** Le fil de la connexion : se brancher, lire, se rebrancher. */
+    /** The connection thread: connect, read, reconnect. */
     private fun boucle() {
         var attente = 1000L
         var erreurDite = ""
@@ -560,7 +560,7 @@ class ConnexionServeur(
                 coupeDepuis = 0
                 ArrayList(enAttente).also { enAttente.clear() }
             }
-            // Après `lien` : un service ajouté maintenant redemande son état (« rejouer »).
+            // After `lien`: a service added now asks for its state again ("rejouer").
             surServices(services)
             for (svc in abonnes.keys) {
                 if (svc !in services) {
@@ -580,7 +580,7 @@ class ConnexionServeur(
             synchronized(verrou) { lien = null }
             coupeDepuis = System.currentTimeMillis()
             l.fermer()
-            // Les requêtes de fichiers en cours échouent tout de suite.
+            // Pending file requests fail right away.
             val perdue = JSONObject().put("erreur", t("connexion perdue")).put("fin", true)
             attentes.values.forEach { it.offer(perdue) }
             attentes.clear()
@@ -627,8 +627,8 @@ class ConnexionServeur(
             v.has("marques") -> {
                 val m = v.optJSONObject("marques") ?: return
                 executer(traitement) {
-                    // Les photos des contacts perso : copiées ici avant que les marques
-                    // passent (au rejeu aussi : un appareil qui arrive après les reçoit).
+                    // Personal contacts' photos: copied here before the marks
+                    // go through (on replay too: a device arriving later receives them).
                     val perso = m.optJSONObject("contacts_perso")
                     if (perso != null) {
                         for (k in perso.keys()) {
@@ -660,8 +660,8 @@ class ConnexionServeur(
     private fun estMedia(ev: JSONObject) = ev.optString("ev") == "media" && ev.optString("path").startsWith("/")
 
     /**
-     * Un `media` : le fichier copié ici ; s'il n'a pas pu l'être, l'événement
-     * devient un échec (pas de chemin du serveur gardé, pas de nouvelle demande d'elle-même).
+     * A `media`: the file copied here; if it could not be, the event
+     * becomes a failure (no server path kept, no new request on its own).
      */
     private fun reecrireMedia(ev: JSONObject) {
         val local = telecharger(ev.optString("path"))
@@ -673,7 +673,7 @@ class ConnexionServeur(
         }
     }
 
-    /** Remplace, à toute profondeur, les chemins du serveur par des copies locales. */
+    /** Replaces, at any depth, the server's paths with local copies. */
     private fun reecrire(x: Any?) {
         when (x) {
             is JSONObject -> for (k in x.keys().asSequence().toList()) {
@@ -696,9 +696,9 @@ class ConnexionServeur(
     }
 
     /**
-     * La connexion MCP du serveur (PROTOCOLE.md, §9) : `etat`, `ouvrir`,
-     * `fermer`, `regenerer` ou `envoi` (avec [envoi]). Bloquant (10 s au
-     * plus) : hors du fil principal.
+     * The server's MCP connection (PROTOCOLE.md, §9): `etat`, `ouvrir`,
+     * `fermer`, `regenerer` or `envoi` (with [envoi]). Blocking (10 s at
+     * most): off the main thread.
      */
     fun commandeMcp(action: String, envoi: Boolean? = null): EtatMcp {
         val l = lienCourant() ?: throw IOException(t("Pas de connexion au serveur Jasette."))
@@ -725,10 +725,10 @@ class ConnexionServeur(
     }
 
     /**
-     * L'aperçu d'un lien, demandé au serveur (PROTOCOLE.md, §5.9) : la réponse
-     * (son `image` déjà copiée ici), ou null si le serveur n'en a pas fait.
-     * Lève une exception sans réponse en 12 s (serveur d'avant les aperçus).
-     * Bloquant : hors du fil principal.
+     * A link's preview, requested from the server (PROTOCOLE.md, §5.9): the reply
+     * (its `image` already copied here), or null if the server didn't make one.
+     * Throws with no reply in 12 s (server older than previews).
+     * Blocking: off the main thread.
      */
     fun apercu(url: String): JSONObject? {
         val l = lienCourant() ?: throw IOException("pas de connexion")
@@ -752,7 +752,7 @@ class ConnexionServeur(
         }
     }
 
-    /** Copie locale d'un fichier du serveur (rien n'est renvoyé s'il n'a pas changé). */
+    /** Local copy of a server file (nothing is resent if it hasn't changed). */
     private fun telecharger(distant: String): File? {
         vus[distant]?.let { (f, quand) ->
             if (System.currentTimeMillis() - quand < FRAICHEUR_MS && f.isFile) return f
@@ -798,7 +798,7 @@ class ConnexionServeur(
         }
     }
 
-    /** Téléverse un fichier local ; rend son chemin sur le serveur. Bloquant. */
+    /** Uploads a local file; returns its path on the server. Blocking. */
     private fun televerser(local: File, garder: String? = null): String {
         val taille = local.length()
         val l = lienCourant() ?: throw IOException(t("serveur injoignable"))
@@ -825,7 +825,7 @@ class ConnexionServeur(
                     }
                     premier = false
                     l.ecrire(JSONObject().put("put", put).toString())
-                    // Le serveur ne répond qu'à la fin, ou en cas d'erreur.
+                    // The server only answers at the end, or on error.
                     q.poll()?.chaine("erreur")?.let { if (it.isNotEmpty()) throw IOException(it) }
                     if (fin) break
                 }
@@ -839,7 +839,7 @@ class ConnexionServeur(
     }
 
     companion object {
-        /** Le cache local des fichiers d'un serveur : <files>/distant/<hôte>. */
+        /** The local cache of a server's files: <files>/distant/<host>. */
         fun dossierCache(ctx: Context, adresse: String): File {
             val hote = adresse.trim().map { if (it.isLetterOrDigit() || it == '.' || it == '-') it else '_' }.joinToString("")
             return File(ctx.filesDir, "distant/$hote").apply { mkdirs() }
@@ -847,7 +847,7 @@ class ConnexionServeur(
     }
 }
 
-/** Nom local d'un fichier du serveur : SHA-256 du chemin (16 octets) et son extension. */
+/** Local name of a server file: SHA-256 of the path (16 bytes) and its extension. */
 private fun nomLocal(distant: String): String {
     val h = hex(MessageDigest.getInstance("SHA-256").digest(distant.toByteArray()).copyOf(16))
     val ext = distant.substringAfterLast('/').let { if ('.' in it) it.substringAfterLast('.') else "" }
@@ -871,10 +871,10 @@ private fun sha256Fichier(f: File): String = try {
 }
 
 // ---------------------------------------------------------------------------
-// La connexion MCP du serveur (pour Claude)
+// The server's MCP connection (for Claude)
 // ---------------------------------------------------------------------------
 
-/** L'état de la connexion MCP du serveur, tel qu'il le répond à la trame `mcp`. */
+/** The state of the server's MCP connection, as it answers the `mcp` frame. */
 data class EtatMcp(
     val ouvert: Boolean,
     val jeton: String,
@@ -887,7 +887,7 @@ data class EtatMcp(
 ) {
     override fun toString() = "EtatMcp(ouvert=$ouvert, jeton=…, envoi=$envoi, port=$port)"
 
-    /** Les URL du point MCP : d'abord par [hote] (celui par lequel on joint le serveur), puis ses adresses. */
+    /** The MCP endpoint URLs: first through [hote] (the one used to reach the server), then its addresses. */
     fun urls(hote: String): List<String> =
         (listOf(hote) + adresses).filter { it.isNotEmpty() }
             .map { h -> "http://${if (':' in h && !h.startsWith("[")) "[$h]" else h}:$port$chemin" }
@@ -911,10 +911,10 @@ data class EtatMcp(
 }
 
 // ---------------------------------------------------------------------------
-// Le pont distant d'un service
+// A service's remote bridge
 // ---------------------------------------------------------------------------
 
-/** Un service servi par le serveur Jasette : même usage qu'un [PontLocal]. */
+/** A service served by the Jasette server: same use as a [PontLocal]. */
 class PontDistant(
     override val nom: String,
     private val cx: ConnexionServeur,
@@ -932,7 +932,7 @@ class PontDistant(
 
     override fun vivant() = !arrete && !cx.ferme
 
-    /** Le pont appartient au serveur : on se débranche seulement. */
+    /** The bridge belongs to the server: we only disconnect. */
     override fun arreter() {
         if (arrete) return
         arrete = true

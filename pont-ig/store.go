@@ -1,9 +1,9 @@
 package main
 
-// La session (session.json) et la base SQLite (instagram.db) : l'état
-// d'instameow, la position dans le flux de deltas, et le cache local des fils,
-// contacts et messages. L'interface lit dans ce cache ; Instagram le complète
-// à la demande (pages de messages) et en direct (deltas du socket).
+// The session (session.json) and the SQLite database (instagram.db): instameow's
+// state, the position in the delta stream, and the local cache of threads,
+// contacts and messages. The interface reads from this cache; Instagram fills it
+// on demand (message pages) and live (socket deltas).
 
 import (
 	"context"
@@ -15,19 +15,19 @@ import (
 	"strconv"
 	"time"
 
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure Go SQLite (driver « sqlite »)
 
 	"go.mau.fi/mautrix-meta/pkg/messagix/cookies"
 	"go.mau.fi/mautrix-meta/pkg/messagix/types"
 )
 
-// ---- La session ----
+// ---- The session ----
 
 type Session struct {
 	Cookies *cookies.Cookies `json:"cookies"`
-	// L'identifiant « Facebook » du compte (interop), celui des messages.
+	// The account's "Facebook" id (interop), the one used for messages.
 	UserID int64 `json:"user_id"`
-	// L'identifiant Instagram du compte (ds_user_id).
+	// The account's Instagram id (ds_user_id).
 	IGID     string `json:"igid,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Username string `json:"username,omitempty"`
@@ -35,7 +35,7 @@ type Session struct {
 
 func sessionPath() string { return filepath.Join(igDir(), "session.json") }
 
-// La session gardée, même si ses cookies ne marchent plus.
+// The saved session, even if its cookies no longer work.
 func loadSessionAny() *Session {
 	b, err := os.ReadFile(sessionPath())
 	if err != nil {
@@ -53,7 +53,7 @@ func loadSessionAny() *Session {
 	return &s
 }
 
-// La session gardée, si elle permet de se connecter.
+// The saved session, if it can be used to log in.
 func loadSession() *Session {
 	s := loadSessionAny()
 	if s == nil || !s.Cookies.IsLoggedIn() {
@@ -76,7 +76,7 @@ func saveSession(s *Session) {
 	}
 }
 
-// ---- La base ----
+// ---- The database ----
 
 func dbPath() string { return filepath.Join(igDir(), "instagram.db") }
 
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS jasette_reaction (log_id TEXT PRIMARY KEY, msg TEXT N
 
 func (p *Pont) openStore() error {
 	path := dbPath()
-	// Créé d'avance en 600 : SQLite garde ensuite ces droits (et pour -wal / -shm).
+	// Created beforehand as 600: SQLite then keeps these permissions (also for -wal / -shm).
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 		_ = f.Close()
 	}
@@ -109,17 +109,17 @@ func (p *Pont) openStore() error {
 	return nil
 }
 
-// ---- Le cache en mémoire (fils et contacts), écrit aussi dans la base ----
+// ---- The in-memory cache (threads and contacts), also written to the database ----
 
 type convState struct {
-	Key int64 `json:"key"` // la clé du fil (FBID) : l'identifiant donné à l'interface
-	// L'identifiant court du fil Instagram (« thread_fbid ») : pages de
-	// messages, envoi, réactions.
+	Key int64 `json:"key"` // the thread key (FBID): the id given to the interface
+	// The Instagram thread's short id ("thread_fbid"): message pages,
+	// sending, reactions.
 	IGID string `json:"igid,omitempty"`
-	// L'identifiant long (« thread_id ») : accusés de lecture, saisie.
+	// The long id ("thread_id"): read receipts, typing.
 	IGThreadID   string  `json:"ig_thread_id,omitempty"`
 	Group        bool    `json:"group,omitempty"`
-	Name         string  `json:"name,omitempty"` // nom donné au fil (groupes)
+	Name         string  `json:"name,omitempty"` // name given to the thread (groups)
 	Picture      string  `json:"picture,omitempty"`
 	Folder       string  `json:"folder,omitempty"`
 	Members      []int64 `json:"members,omitempty"`
@@ -128,8 +128,8 @@ type convState struct {
 	MarkedUnread bool    `json:"marked_unread,omitempty"`
 	Hidden       bool    `json:"hidden,omitempty"`
 	ReadOnly     bool    `json:"read_only,omitempty"`
-	NoMore       bool    `json:"no_more,omitempty"` // le début du fil est atteint
-	// Le dernier message connu (pour l'aperçu).
+	NoMore       bool    `json:"no_more,omitempty"` // the start of the thread has been reached
+	// The last known message (for the preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
 	LastTime   int64  `json:"last_time,omitempty"`
@@ -178,7 +178,7 @@ func (p *Pont) loadCache() {
 	log.Info().Int("fils", len(p.convs)).Int("contacts", len(p.contacts)).Msg("cache chargé")
 }
 
-// À appeler avec p.mu : les tables de correspondance des identifiants d'un fil.
+// Call with p.mu held: a thread's id mapping tables.
 func (p *Pont) indexConv(id string, c *convState) {
 	if c.IGID != "" {
 		p.byIGID[c.IGID] = id
@@ -225,13 +225,13 @@ func (p *Pont) delKV(k string) {
 	_, _ = p.db.ExecContext(context.WithoutCancel(p.ctx), "DELETE FROM jasette_kv WHERE k=$1", k)
 }
 
-// La position dans le flux de deltas (« seq id ») et quand elle a été prise.
+// The position in the delta stream ("seq id") and when it was taken.
 type seqState struct {
 	SeqID int64     `json:"seq_id"`
 	TS    time.Time `json:"ts"`
 }
 
-// ---- Les réactions (pour retrouver la cible d'un retrait) ----
+// ---- Reactions (to find the target of a removal) ----
 
 func (p *Pont) putReaction(logID, msg string, sender int64) {
 	if logID == "" {
@@ -249,10 +249,10 @@ func (p *Pont) getReaction(logID string) (string, int64) {
 	return msg, sender
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Ce qui est gardé pour un message : le format de l'interface, plus de quoi
-// recalculer l'expéditeur.
+// What's kept for a message: the interface format, plus what's needed to
+// recompute the sender.
 type msgRow struct {
 	Message
 	SenderID int64 `json:"sender_id,omitempty"`
@@ -293,7 +293,7 @@ func scanRows(rows *sql.Rows) []*msgRow {
 	return res
 }
 
-// Les messages d'un fil, du plus vieux au plus récent, avant « before » (ms) si non nul.
+// A thread's messages, oldest to newest, before "before" (ms) if non-zero.
 func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) []*msgRow {
 	var rows *sql.Rows
 	var err error
@@ -307,14 +307,14 @@ func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) 
 		return nil
 	}
 	res := scanRows(rows)
-	// Du plus vieux au plus récent.
+	// Oldest to newest.
 	for i, j := 0, len(res)-1; i < j; i, j = i+1, j-1 {
 		res[i], res[j] = res[j], res[i]
 	}
 	return res
 }
 
-// Le message qui suit « t » dans un fil (pour redemander une page autour d'un message).
+// The message following "t" in a thread (to re-request a page around a message).
 func (p *Pont) nextMsg(conv string, t int64, id string) *msgRow {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE conv=$1 AND time>=$2 AND id<>$3 AND id NOT LIKE 'tmp_%' ORDER BY time ASC LIMIT 1", conv, t, id)
 	if err != nil {
@@ -327,7 +327,7 @@ func (p *Pont) nextMsg(conv string, t int64, id string) *msgRow {
 	return res[0]
 }
 
-// Mes messages envoyés récents d'un fil (pour les accusés de lecture).
+// My recent sent messages in a thread (for read receipts).
 func (p *Pont) myRecentMsgs(conv string, upTo int64, limit int) []*msgRow {
 	rows := p.queryMsgs(conv, upTo, "", limit)
 	var res []*msgRow
@@ -339,7 +339,7 @@ func (p *Pont) myRecentMsgs(conv string, upTo int64, limit int) []*msgRow {
 	return res
 }
 
-// Le dernier message reçu d'un fil (pour l'accusé de lecture).
+// The last message received in a thread (for the read receipt).
 func (p *Pont) lastIncoming(conv string) *msgRow {
 	rows := p.queryMsgs(conv, 0, "", 30)
 	for i := len(rows) - 1; i >= 0; i-- {

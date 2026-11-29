@@ -1,8 +1,8 @@
 #!/bin/sh
-# Jasette — installation dans ton compte, sans sudo (archive .tar.gz).
-#   ./installer.sh              installe dans ~/.local (lib/jasette, bin, applications, icônes)
-#   ./installer.sh --retirer    désinstalle (tes données dans ~/.local/share/jasette restent)
-# Pour tout le système, préfère le paquet .deb.
+# Jasette — installs into your account, without sudo (.tar.gz archive).
+#   ./installer.sh              installs into ~/.local (lib/jasette, bin, applications, icons)
+#   ./installer.sh --retirer    uninstalls (your data in ~/.local/share/jasette stays)
+# For a system-wide install, prefer the .deb package.
 set -eu
 ICI=$(cd "$(dirname "$0")" && pwd)
 PREFIXE="${PREFIXE:-$HOME/.local}"

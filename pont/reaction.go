@@ -1,9 +1,9 @@
 package main
 
-// Les réactions de Google Messages (RCS) : celles reçues avec chaque message
-// (libgm renvoie le message entier quand elles changent, donc l'événement
-// « message » est réémis tout seul), et la commande « react » (une seule
-// réaction par personne et par message ; un emoji vide retire la mienne).
+// Google Messages (RCS) reactions: those received with each message
+// (libgm resends the whole message when they change, so the « message »
+// event is re-emitted on its own), and the « react » command (only one
+// reaction per person and per message; an empty emoji removes mine).
 
 import (
 	"context"
@@ -22,11 +22,11 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	// L'identifiant du participant chez Google Messages.
+	// The participant's id at Google Messages.
 	Actor string `json:"actor"`
 }
 
-// Garde le dernier état connu d'un message (pour « react »). À appeler avec p.mu.
+// Keeps the last known state of a message (for « react »). Call with p.mu held.
 func (p *Pont) keepMsg(m *gmproto.Message) {
 	if m.GetMessageID() == "" {
 		return
@@ -37,7 +37,7 @@ func (p *Pont) keepMsg(m *gmproto.Message) {
 	p.msgs[m.GetMessageID()] = m
 }
 
-// Mes identifiants de participant dans une conversation.
+// My participant ids in a conversation.
 func myIDs(conv *gmproto.Conversation) []string {
 	var ids []string
 	if id := conv.GetDefaultOutgoingID(); id != "" {
@@ -51,7 +51,7 @@ func myIDs(conv *gmproto.Conversation) []string {
 	return ids
 }
 
-// L'emoji d'une réaction, comme le pont mautrix ("" si on ne sait pas l'afficher).
+// A reaction's emoji, as the mautrix bridge does ("" if we can't display it).
 func emojiOf(d *gmproto.ReactionData) string {
 	switch d.GetType() {
 	case gmproto.EmojiType_EMOTIFY:
@@ -125,7 +125,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		reactErr(cmd, errors.New("mon identifiant dans cette conversation est inconnu"))
 		return
 	}
-	// Ma réaction actuelle.
+	// My current reaction.
 	var old *gmproto.ReactionData
 	for _, re := range m.GetReactions() {
 		for _, pid := range re.GetParticipantIDs() {
@@ -155,8 +155,8 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		req.Action, req.ReactionData = gmproto.SendReactionRequest_SWITCH, gmproto.MakeReactionData(emoji)
 	}
 
-	// Tout de suite à l'écran (une copie du message avec ma réaction) ; le
-	// téléphone renverra ensuite le message à jour.
+	// Shown on screen right away (a copy of the message with my reaction); the
+	// phone will then send back the updated message.
 	opt := proto.Clone(m).(*gmproto.Message)
 	var entries []*gmproto.ReactionEntry
 	placed := false
@@ -181,7 +181,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		err = errors.New("le téléphone a refusé la réaction")
 	}
 	if err != nil {
-		// Remis comme avant, sauf si le téléphone a déjà renvoyé le message.
+		// Restored as before, unless the phone has already sent the message back.
 		p.mu.Lock()
 		still := p.msgs[m.GetMessageID()] == opt
 		p.mu.Unlock()

@@ -1,9 +1,9 @@
 package main
 
-// « Quoi de neuf ? » sur Telegram (PROTOCOLE.md, §5.12) : la bio du profil
-// (account.updateProfile, champ about, 70 caractères). Avant la première
-// note, le pont lit et garde l'ancienne bio (users.getFullUser de moi-même) ;
-// l'effacement la remet.
+// « Quoi de neuf ? » (What's new?) on Telegram (PROTOCOLE.md, §5.12): the profile bio
+// (account.updateProfile, about field, 70 characters). Before the first
+// note, the bridge reads and keeps the old bio (users.getFullUser of myself);
+// clearing restores it.
 
 import (
 	"context"

@@ -1,6 +1,6 @@
 package main
 
-// Tests de presence_flux.go, copié tel quel dans pont-meta et pont-ig.
+// Tests for presence_flux.go, copied verbatim into pont-meta and pont-ig.
 
 import (
 	"encoding/json"

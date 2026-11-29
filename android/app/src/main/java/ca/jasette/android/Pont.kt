@@ -9,9 +9,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Un service vu par l'interface : un pont local ([PontLocal]) ou le même
- * service servi par un serveur Jasette ([PontDistant], voir Serveur.kt).
- * Comme `Pont` du bureau (src/pont.rs) : le reste de l'app ne voit pas la différence.
+ * A service as seen by the UI: a local bridge ([PontLocal]) or the same
+ * service served by a Jasette server ([PontDistant], see Serveur.kt).
+ * Like the desktop's `Pont` (src/pont.rs): the rest of the app can't tell the difference.
  */
 interface Pont {
     val nom: String
@@ -21,14 +21,14 @@ interface Pont {
 }
 
 /**
- * Un pont Go (`libjasette-pont.so` ou `libjasette-meta.so`), lancé comme processus.
+ * A Go bridge (`libjasette-pont.so` or `libjasette-meta.so`), launched as a process.
  *
- * Même protocole que sur le bureau (src/pont.rs) : une commande JSON par ligne
- * sur son entrée standard, une nouvelle JSON par ligne sur sa sortie standard,
- * ses journaux sur sa sortie d'erreur (renvoyés dans logcat, étiquette « jasette-<nom> »).
+ * Same protocol as on desktop (src/pont.rs): one JSON command per line
+ * on its standard input, one JSON news item per line on its standard output,
+ * its logs on its standard error (forwarded to logcat, tag "jasette-<name>").
  *
- * [surNouvelle] est appelée depuis le fil de lecture ; à la fin du processus,
- * elle reçoit `{"ev":"pont_ferme"}`, comme sur le bureau.
+ * [surNouvelle] is called from the reader thread; when the process ends,
+ * it receives `{"ev":"pont_ferme"}`, as on desktop.
  */
 class PontLocal(
     override val nom: String,
@@ -38,7 +38,7 @@ class PontLocal(
 ) : Pont {
     private val processus: Process
     private val entree: BufferedWriter
-    // Les écritures passent par un seul fil : jamais d'attente sur le fil de l'interface.
+    // Writes go through a single thread: never a wait on the UI thread.
     private val ecrivain = Executors.newSingleThreadExecutor { r -> Thread(r, "pont-$nom-entree") }
     @Volatile private var arrete = false
 
@@ -93,7 +93,7 @@ class PontLocal(
 
     override fun vivant(): Boolean = processus.isAlive
 
-    /** « quit », puis on attend un peu avant de forcer. */
+    /** "quit", then wait a bit before forcing. */
     override fun arreter() {
         if (arrete) return
         envoyer(JSONObject().put("cmd", "quit"))

@@ -8,8 +8,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
-// L'item émis : conv = user = l'id de la conversation (numéro), sans préfixe
-// (l'interface ajoute « w: »).
+// The emitted item: conv = user = the conversation id (number), unprefixed
+// (the interface adds « w: »).
 func TestPresenceItem(t *testing.T) {
 	conv := "15145551234@s.whatsapp.net"
 	it := presenceItem(conv, &events.Presence{From: types.NewJID("15145551234", types.DefaultUserServer)})
@@ -27,7 +27,7 @@ func TestPresenceItem(t *testing.T) {
 	}
 }
 
-// Le compteur du journal : la première, puis un bilan par heure au plus.
+// The log counter: the first one, then at most one summary per hour.
 func TestPresenceCompter(t *testing.T) {
 	p := &Pont{}
 	lid := types.NewJID("123456789", types.HiddenUserServer)

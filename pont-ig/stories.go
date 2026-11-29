@@ -1,15 +1,15 @@
 package main
 
-// Les stories des contacts (PROTOCOLE.md, §5.15) : qui a une story Instagram
-// active, pour un cercle autour de son avatar. Jasette n'affiche pas la story,
-// ne télécharge aucun média et ne marque jamais rien comme vu : le lien
-// https://www.instagram.com/stories/<username>/ l'ouvre dans le navigateur ou
-// l'app Instagram.
+// Contacts' stories (PROTOCOLE.md, §5.15): who has an active Instagram story,
+// for a ring around their avatar. Jasette doesn't display the story,
+// downloads no media and never marks anything as seen: the link
+// https://www.instagram.com/stories/<username>/ opens it in the browser or
+// the Instagram app.
 //
-// Une seule requête, en lecture : GET /api/v1/feed/reels_tray/ (le plateau des
-// stories du site web), avec la session web du pont ; seulement si le réglage
-// `stories` est activé (JASETTE_STORIES=1 au lancement, puis la commande
-// `stories`), au plus toutes les 20 minutes. Jamais media/seen.
+// A single read-only request: GET /api/v1/feed/reels_tray/ (the website's
+// stories tray), with the bridge's web session; only if the `stories`
+// setting is on (JASETTE_STORIES=1 at launch, then the `stories`
+// command), at most every 20 minutes. Never media/seen.
 
 import (
 	"bytes"
@@ -33,7 +33,7 @@ type storiesEtat struct {
 	derniere map[string]any
 }
 
-// setStories : la commande `stories`.
+// setStories: the `stories` command.
 func (p *Pont) setStories(on bool) {
 	p.mu.Lock()
 	p.stories.on = on
@@ -54,8 +54,8 @@ func (p *Pont) demanderStories() {
 	}
 }
 
-// storiesLoop : le plateau au plus toutes les 20 minutes, seulement si le
-// réglage est activé et le pont prêt. Trois échecs de suite : une heure de pause.
+// storiesLoop: the tray at most every 20 minutes, only if the
+// setting is on and the bridge ready. Three failures in a row: one-hour pause.
 func (p *Pont) storiesLoop() {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
@@ -90,7 +90,7 @@ func (p *Pont) storiesLoop() {
 	}
 }
 
-// storyIG : une entrée du plateau.
+// storyIG: one tray entry.
 type storyIG struct {
 	User     string
 	Username string
@@ -99,8 +99,8 @@ type storyIG struct {
 	Seen     bool
 }
 
-// analyserReelsTray : les stories du plateau (sans les comptes mis en
-// sourdine ni les entrées sans nom d'utilisateur).
+// analyserReelsTray: the tray's stories (excluding muted accounts
+// and entries without a username).
 func analyserReelsTray(corps []byte) ([]storyIG, error) {
 	var r struct {
 		Status string `json:"status"`

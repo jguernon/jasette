@@ -1,18 +1,18 @@
 package main
 
-// Les salons Matrix de Reddit : leur état (tenu à jour par /sync et gardé
-// dans salons.json, puisque /sync ne redonne que ce qui change), leur
-// classement (à deux, groupe, communauté) et la conversation qu'en voit
-// l'interface.
+// Reddit's Matrix rooms: their state (kept current by /sync and saved
+// in salons.json, since /sync only returns what changes), their
+// classification (one-to-one, group, community) and the conversation the
+// UI sees of them.
 //
-// Le classement suit l'événement d'état « com.reddit.chat.type » ({"type":
-// …}) : « direct » et « reddit_titled_direct » (à deux), « private_group »
-// (groupe), « reddit_modmail » (messagerie de modération d'un subreddit :
-// un groupe aussi). Les chats de subreddit ne sont décrits par aucune référence
-// publique : un salon d'un autre type, ou dont un état com.reddit.* nomme un
-// subreddit, est pris pour un salon de communauté (onglet Groupes, jamais la
-// boîte de réception). Le pont note dans son journal chaque type inconnu
-// qu'il rencontre, pour qu'on puisse ajuster.
+// Classification follows the « com.reddit.chat.type » state event ({"type":
+// …}): « direct » and « reddit_titled_direct » (one-to-one), « private_group »
+// (group), « reddit_modmail » (a subreddit's moderation mail: also
+// a group). Subreddit chats are not described by any public reference:
+// a room of another type, or one whose com.reddit.* state names a
+// subreddit, is taken as a community room (Groups tab, never the
+// inbox). The bridge logs each unknown type it meets, so the
+// classification can be adjusted.
 
 import (
 	"encoding/json"
@@ -28,8 +28,8 @@ const (
 	sorteCommunaute = "community"
 )
 
-// Au plus tant de conversations à deux ou de groupes dans la liste, et de
-// salons de communauté.
+// At most this many one-to-one conversations or groups in the list, and
+// community rooms.
 const (
 	maxConvs  = 200
 	maxSalons = 300
@@ -38,7 +38,7 @@ const (
 type membre struct {
 	Name       string `json:"name,omitempty"`
 	Membership string `json:"membership,omitempty"` // join, invite, leave, ban
-	Avatar     string `json:"avatar,omitempty"`     // mxc:// ou https://
+	Avatar     string `json:"avatar,omitempty"`     // mxc:// or https://
 }
 
 type salon struct {
@@ -47,26 +47,26 @@ type salon struct {
 	Name     string             `json:"name,omitempty"`
 	Avatar   string             `json:"avatar,omitempty"` // m.room.avatar
 	Members  map[string]*membre `json:"members,omitempty"`
-	IsDirect bool               `json:"is_direct,omitempty"` // indice de mon invitation
-	Invite   bool               `json:"invite,omitempty"`    // une demande de message (invitation, ou salon « peek »)
+	IsDirect bool               `json:"is_direct,omitempty"` // hint of my invitation
+	Invite   bool               `json:"invite,omitempty"`    // a message request (invitation, or « peek » room)
 	Inviter  string             `json:"inviter,omitempty"`
 	Hidden   bool               `json:"hidden,omitempty"` // com.reddit.hidden_chat
 	Spam     bool               `json:"spam,omitempty"`   // com.reddit.invite_spam_status
 
-	Subreddit     string `json:"subreddit,omitempty"`      // le nom, sans « r/ »
+	Subreddit     string `json:"subreddit,omitempty"`      // the name, without « r/ »
 	SubredditIcon string `json:"subreddit_icon,omitempty"` // https://
 
 	LastID     string `json:"last_id,omitempty"`
 	LastTS     int64  `json:"last_ts,omitempty"`
 	Preview    string `json:"preview,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
-	ReadTS     int64  `json:"read_ts,omitempty"` // mon dernier accusé de lecture
+	ReadTS     int64  `json:"read_ts,omitempty"` // my last read receipt
 	Unread     int    `json:"unread,omitempty"`  // unread_notifications.notification_count
 	Mentions   int    `json:"mentions,omitempty"`
 	PrevBatch  string `json:"prev_batch,omitempty"`
 }
 
-// sorte : à deux, groupe ou communauté.
+// sorte: one-to-one, group or community.
 func (s *salon) sorte() string {
 	t := strings.ToLower(s.Type)
 	switch t {
@@ -75,10 +75,10 @@ func (s *salon) sorte() string {
 	case "private_group", "group":
 		return sorteGroupe
 	case "reddit_modmail", "modmail":
-		// La messagerie de modération : un échange entre moi et l'équipe
-		// d'un subreddit (demande d'adhésion, appel…). C'est une
-		// conversation qui attend ma réponse, pas un salon public : un
-		// groupe, dans la boîte de réception, même si un subreddit est nommé.
+		// Moderation mail: an exchange between me and a subreddit's
+		// team (membership request, appeal…). It's a
+		// conversation awaiting my reply, not a public room: a
+		// group, in the inbox, even if a subreddit is named.
 		return sorteGroupe
 	}
 	if s.Subreddit != "" || strings.Contains(t, "subreddit") || strings.Contains(t, "community") ||
@@ -86,15 +86,15 @@ func (s *salon) sorte() string {
 		return sorteCommunaute
 	}
 	if t == "" {
-		// Type pas encore connu (une invitation en état réduit) : l'indice
-		// is_direct de l'invitation, sinon le nombre de membres.
+		// Type not known yet (an invitation in stripped state): the
+		// invitation's is_direct hint, otherwise the member count.
 		if s.IsDirect || s.nbMembres() <= 2 {
 			return sorteDirect
 		}
 		return sorteGroupe
 	}
-	// Un type inconnu sans subreddit : un groupe (il reste visible, dans la
-	// boîte de réception).
+	// An unknown type without a subreddit: a group (it stays visible, in the
+	// inbox).
 	return sorteGroupe
 }
 
@@ -108,7 +108,7 @@ func (s *salon) nbMembres() int {
 	return n
 }
 
-// autres : les membres autres que moi (présents ou invités), triés par nom.
+// autres: the members other than me (joined or invited), sorted by name.
 func (s *salon) autres(me string) []string {
 	var ids []string
 	for id, m := range s.Members {
@@ -120,7 +120,7 @@ func (s *salon) autres(me string) []string {
 	return ids
 }
 
-// nomCompte : « t2_abc » tiré de « @t2_abc:reddit.com » (faute de mieux).
+// nomCompte: « t2_abc » taken from « @t2_abc:reddit.com » (for lack of better).
 func nomCompte(uid string) string {
 	uid = strings.TrimPrefix(uid, "@")
 	if i := strings.IndexByte(uid, ':'); i >= 0 {
@@ -129,7 +129,7 @@ func nomCompte(uid string) string {
 	return uid
 }
 
-// propreNom : le nom d'utilisateur Reddit, sans « u/ ».
+// propreNom: the Reddit username, without « u/ ».
 func propreNom(n string) string {
 	n = strings.TrimSpace(n)
 	n = strings.TrimPrefix(n, "/")
@@ -154,8 +154,8 @@ func (s *salon) unread() bool {
 	return s.LastTS > 0 && s.LastTS > s.ReadTS && s.ReadTS > 0
 }
 
-// convOut : la conversation vue par l'interface. noms : les noms connus
-// des personnes (événements com.reddit.profile), en plus de l'état du salon.
+// convOut: the conversation as seen by the UI. noms: the known names
+// of people (com.reddit.profile events), in addition to the room state.
 func (s *salon) convOut(me string, noms map[string]string) Conversation {
 	nom := func(uid string) string {
 		return firstOf(s.nomDe(uid), noms[uid], nomCompte(uid))
@@ -212,10 +212,10 @@ func (s *salon) convOut(me string, noms map[string]string) Conversation {
 	return out
 }
 
-// ---- Les événements d'état ----
+// ---- State events ----
 
-// noteState : un événement d'état (ou d'état réduit d'invitation). Rend vrai
-// si quelque chose de visible a changé.
+// noteState: a state event (or an invitation's stripped state). Returns true
+// if something visible changed.
 func (s *salon) noteState(ev mxEvent, me string) bool {
 	if ev.StateKey == nil {
 		return false
@@ -280,8 +280,8 @@ func (s *salon) noteState(ev mxEvent, me string) bool {
 	return false
 }
 
-// noteSubreddit : un nom de subreddit dans un état com.reddit.* (supposé :
-// aucune référence publique ne décrit ces salons).
+// noteSubreddit: a subreddit name in a com.reddit.* state (assumed:
+// no public reference describes these rooms).
 func (s *salon) noteSubreddit(c map[string]any) bool {
 	nom := ""
 	for _, k := range []string{"subreddit_name", "subreddit_display_name", "sr_name", "subreddit", "community_name"} {
@@ -351,10 +351,10 @@ func saveSalons(m map[string]*salon) {
 	}
 }
 
-// trierConvs : les conversations à deux et les groupes d'abord (du plus
-// récent), puis les salons de communauté, chacun sous son plafond. Les
-// salons cachés (com.reddit.hidden_chat) et les demandes marquées comme
-// indésirables n'y sont pas.
+// trierConvs: one-to-one conversations and groups first (most
+// recent first), then community rooms, each under its cap. Hidden
+// rooms (com.reddit.hidden_chat) and requests marked as
+// unwanted are left out.
 func trierConvs(salons map[string]*salon, me string, noms map[string]string) []Conversation {
 	var list, communautes []Conversation
 	for _, s := range salons {

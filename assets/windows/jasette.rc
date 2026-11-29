@@ -1,11 +1,11 @@
-// Jasette — les ressources de l'exécutable Windows (compilées par build.rs avec
-// llvm-rc, seulement pour la cible Windows). L'icône 1 est celle que GPUI
-// donne aux fenêtres (gpui_windows : LoadImageW(…, 1, IMAGE_ICON)).
-// JASETTE_V1..V4 et JASETTE_VERSION viennent de build.rs.
-// (sans winver.h : VS_VERSION_INFO = 1, VOS_NT_WINDOWS32 = 0x40004, VFT_APP = 1)
+// Jasette — the Windows executable's resources (compiled by build.rs with
+// llvm-rc, only for the Windows target). Icon 1 is the one GPUI
+// gives to windows (gpui_windows: LoadImageW(…, 1, IMAGE_ICON)).
+// JASETTE_V1..V4 and JASETTE_VERSION come from build.rs.
+// (no winver.h: VS_VERSION_INFO = 1, VOS_NT_WINDOWS32 = 0x40004, VFT_APP = 1)
 
 1 ICON "jasette.ico"
-// Le manifeste (DPI par écran, Common-Controls 6) vient de GPUI (gpui.lib).
+// The manifest (per-monitor DPI, Common-Controls 6) comes from GPUI (gpui.lib).
 
 1 VERSIONINFO
 FILEVERSION JASETTE_V1,JASETTE_V2,JASETTE_V3,JASETTE_V4

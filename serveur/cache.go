@@ -1,22 +1,22 @@
-// Le cache du serveur : les dernières listes de conversations et les
-// derniers messages de chaque conversation, par service (PROTOCOLE.md, §5.8).
+// The server cache: the latest conversation lists and the latest
+// messages of each conversation, per service (PROTOCOLE.md, §5.8).
 //
-//   - Les listes `conversations` (boîte de réception et archives) sont
-//     rejouées à chaque client qui se branche, après l'état du service.
-//   - Les messages : au plus cacheConvsMax conversations × cacheMsgsMax
-//     messages, tenus à jour par les événements des ponts (`messages`,
-//     `message` — réactions, modifications, retraits et accusés compris —,
-//     `deleted`). Une demande `messages` d'un client (sans `before`) reçoit
-//     aussitôt la copie du cache, marquée `"cache":true`, puis la réponse
-//     du pont, comme avant.
-//   - Le préchargement (prechargeur) demande lui-même les messages des
-//     conversations récentes et marquées, une à la fois. Ses réponses ne
-//     vont qu'au cache, jamais aux clients ; aucun pont ne marque une
-//     conversation comme lue sur une commande `messages` (seulement sur
-//     `read`, que le serveur n'envoie jamais de lui-même).
+//   - The `conversations` lists (inbox and archive) are replayed to
+//     each client that connects, after the service state.
+//   - Messages: at most cacheConvsMax conversations × cacheMsgsMax
+//     messages, kept up to date by bridge events (`messages`,
+//     `message` — reactions, edits, unsends and receipts included —,
+//     `deleted`). A client's `messages` request (without `before`) gets
+//     the cached copy right away, marked `"cache":true`, then the
+//     bridge's reply, as before.
+//   - Preloading (prechargeur) itself requests the messages of recent
+//     and marked conversations, one at a time. Its replies go only
+//     to the cache, never to clients; no bridge marks a conversation
+//     as read on a `messages` command (only on `read`, which the
+//     server never sends on its own).
 //
-// Sur le disque : <données>/serveur/cache-<service>.json (0600, écrit par
-// renommage, au plus toutes les 5 secondes). Jamais servi par `get`.
+// On disk: <data>/serveur/cache-<service>.json (0600, written by
+// rename, at most every 5 seconds). Never served by `get`.
 package main
 
 import (
@@ -30,31 +30,31 @@ import (
 )
 
 const (
-	cacheConvsMax    = 200 // conversations gardées par service
-	cacheMsgsMax     = 60  // messages gardés par conversation
-	prechargeNombre  = 30  // les conversations les plus récentes
-	prechargeCompte  = 40  // messages demandés par conversation
+	cacheConvsMax    = 200 // conversations kept per service
+	cacheMsgsMax     = 60  // messages kept per conversation
+	prechargeNombre  = 30  // the most recent conversations
+	prechargeCompte  = 40  // messages requested per conversation
 	prechargePause   = 1500 * time.Millisecond
-	prechargeDelai   = 45 * time.Second // attente maximale d'une réponse
-	prechargeAttente = 3 * time.Second  // avant une passe : le pont s'installe
+	prechargeDelai   = 45 * time.Second // maximum wait for a reply
+	prechargeAttente = 3 * time.Second  // before a pass: the bridge settles in
 )
 
-// Discord interdit les « self-bots » : son pont précharge moins, et plus
-// lentement, comme quelqu'un qui ouvre quelques conversations à la main.
+// Discord forbids "self-bots": its bridge preloads less, and more slowly,
+// like someone opening a few conversations by hand.
 var prechargeParService = map[string]struct {
 	nombre, compte, total int
 	pause                 time.Duration
 }{
 	"discord": {nombre: 8, compte: 30, total: 15, pause: 4 * time.Second},
-	// Reddit : même prudence (pas d'API officielle pour le chat).
+	// Reddit: same caution (no official API for chat).
 	"reddit": {nombre: 8, compte: 30, total: 15, pause: 4 * time.Second},
-	// LinkedIn : surveille l'automatisation ; peu de conversations, petites
-	// pages, longues pauses.
+	// LinkedIn: watches for automation; few conversations, small
+	// pages, long pauses.
 	"linkedin": {nombre: 5, compte: 20, total: 10, pause: 6 * time.Second},
 }
 
-// reglagesPrecharge : nombre de conversations récentes, messages par
-// conversation, total au plus (marquées comprises, 0 = sans limite) et pause.
+// reglagesPrecharge: number of recent conversations, messages per
+// conversation, max total (marked included, 0 = no limit) and pause.
 func reglagesPrecharge(svc string) (nombre, compte, total int, pause time.Duration) {
 	if r, ok := prechargeParService[svc]; ok {
 		return r.nombre, r.compte, r.total, r.pause
@@ -63,11 +63,11 @@ func reglagesPrecharge(svc string) (nombre, compte, total int, pause time.Durati
 }
 
 const (
-	demandeDuree  = 90 * time.Second // une demande d'un client sans réponse est oubliée
+	demandeDuree  = 90 * time.Second // a client request with no reply is forgotten
 	cacheEcriture = 5 * time.Second
 )
 
-// Un message gardé : la ligne du pont telle quelle, et de quoi la ranger.
+// A kept message: the bridge's line as is, and what's needed to order it.
 type msgCache struct {
 	id   string
 	tmp  string
@@ -76,11 +76,11 @@ type msgCache struct {
 }
 
 type convCache struct {
-	items []msgCache // du plus vieux au plus récent
+	items []msgCache // oldest to newest
 	more  bool
-	maj   int64 // ms : dernière mise à jour (pour l'éviction)
-	// Une page a été reçue du pont depuis son lancement : la copie est à
-	// jour (les événements la suivent ensuite). Pas gardé sur le disque.
+	maj   int64 // ms: last update (for eviction)
+	// A page was received from the bridge since it started: the copy is up
+	// to date (events keep it so afterwards). Not kept on disk.
 	session bool
 }
 
@@ -88,12 +88,12 @@ type Cache struct {
 	mu     sync.Mutex
 	svc    string
 	chemin string
-	// La dernière ligne `conversations` du pont : "inbox" et "archive".
+	// The bridge's last `conversations` line: "inbox" and "archive".
 	listes map[string]json.RawMessage
 	convs  map[string]*convCache
 	sale   bool
-	// Quand le pont a envoyé la boîte de réception pour la dernière fois
-	// (pas gardé sur le disque) : le MCP la redemande si elle est vieille.
+	// When the bridge last sent the inbox (not kept on disk): the MCP
+	// requests it again if it is stale.
 	listeMaj time.Time
 }
 
@@ -109,7 +109,7 @@ type convFichier struct {
 	Items []json.RawMessage `json:"items"`
 }
 
-// teteMsg : ce qu'il faut d'un message pour le ranger.
+// teteMsg: what's needed from a message to order it.
 type teteMsg struct {
 	ID    string `json:"id"`
 	TmpID string `json:"tmp_id"`
@@ -127,8 +127,8 @@ func lireMsg(brut json.RawMessage) (msgCache, string, bool) {
 
 func cachePath(svc string) string { return filepath.Join(serveurDir(), "cache-"+svc+".json") }
 
-// chargerCache lit le cache d'un service (vide s'il manque ou est illisible)
-// et lance son écriture périodique.
+// chargerCache reads a service's cache (empty if missing or unreadable)
+// and starts its periodic write.
 func chargerCache(svc string) *Cache {
 	c := &Cache{svc: svc, chemin: cachePath(svc), listes: map[string]json.RawMessage{}, convs: map[string]*convCache{}}
 	if data, err := os.ReadFile(c.chemin); err == nil {
@@ -164,7 +164,7 @@ func (c *Cache) ecrivain() {
 	}
 }
 
-// garder écrit le fichier s'il a changé.
+// garder writes the file if it changed.
 func (c *Cache) garder() {
 	c.mu.Lock()
 	if !c.sale {
@@ -197,8 +197,8 @@ func trierMsgs(l []msgCache) {
 	sort.SliceStable(l, func(i, j int) bool { return l[i].time < l[j].time })
 }
 
-// borner : au plus cacheConvsMax conversations (les moins récemment mises à
-// jour partent). À appeler sous c.mu.
+// borner: at most cacheConvsMax conversations (the least recently updated
+// ones go). Call under c.mu.
 func (c *Cache) borner() {
 	if len(c.convs) <= cacheConvsMax {
 		return
@@ -217,7 +217,7 @@ func (c *Cache) borner() {
 	}
 }
 
-// tronquer : les cacheMsgsMax plus récents ; vrai s'il en manque maintenant.
+// tronquer: the cacheMsgsMax most recent; true if some are now missing.
 func tronquer(l []msgCache) ([]msgCache, bool) {
 	if len(l) <= cacheMsgsMax {
 		return l, false
@@ -225,9 +225,9 @@ func tronquer(l []msgCache) ([]msgCache, bool) {
 	return append([]msgCache(nil), l[len(l)-cacheMsgsMax:]...), true
 }
 
-// ---- Les événements des ponts (sous srv.mu, puis c.mu) ----
+// ---- Bridge events (under srv.mu, then c.mu) ----
 
-// liste : une ligne `conversations` du pont (boîte de réception ou archives).
+// liste: a `conversations` line from the bridge (inbox or archive).
 func (c *Cache) liste(ligne []byte, archive bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -242,8 +242,8 @@ func (c *Cache) liste(ligne []byte, archive bool) {
 	c.sale = true
 }
 
-// majConv : un événement `conversation` (une conversation nouvelle ou
-// changée) met à jour la liste gardée, pour le rejeu.
+// majConv: a `conversation` event (a new or changed conversation)
+// updates the kept list, for replay.
 func (c *Cache) majConv(ligne []byte) {
 	var ev struct {
 		Item json.RawMessage `json:"item"`
@@ -267,12 +267,12 @@ func (c *Cache) majConv(ligne []byte) {
 	}
 }
 
-// remplacerDansListe retire `id` de la liste gardée `cle` et, si `ajouter`,
-// l'y remet à sa place (du plus récent au plus vieux). Sous c.mu.
+// remplacerDansListe removes `id` from the kept list `cle` and, if `ajouter`,
+// puts it back in its place (newest to oldest). Under c.mu.
 func (c *Cache) remplacerDansListe(cle, id string, item json.RawMessage, temps int64, ajouter bool) {
 	brute, ok := c.listes[cle]
 	if !ok {
-		return // pas de liste : le pont l'enverra entière
+		return // no list: the bridge will send it whole
 	}
 	var ev map[string]json.RawMessage
 	if json.Unmarshal(brute, &ev) != nil {
@@ -307,10 +307,10 @@ func (c *Cache) remplacerDansListe(cle, id string, item json.RawMessage, temps i
 	}
 }
 
-// page : une réponse `messages` du pont. La page la plus récente remplace
-// ce qu'on avait dans sa plage ; on garde ce qui est plus récent qu'elle
-// (arrivé entre-temps) et ce qui la prolonge vers le passé (si elle touche
-// la copie). Une page plus ancienne (`older`) est ignorée.
+// page: a `messages` reply from the bridge. The newest page replaces what
+// we had in its range; we keep what is newer than it (arrived in the
+// meantime) and what extends it into the past (if it touches the copy).
+// An older page (`older`) is ignored.
 func (c *Cache) page(ligne []byte) {
 	var ev struct {
 		Conv  string            `json:"conv"`
@@ -332,8 +332,8 @@ func (c *Cache) page(ligne []byte) {
 	defer c.mu.Unlock()
 	anc := c.convs[ev.Conv]
 	if ev.Older {
-		// Une page plus ancienne : la copie garde les plus récents, elle n'y
-		// gagnerait rien (et pourrait y laisser un trou).
+		// An older page: the copy keeps the newest messages, it would gain
+		// nothing from it (and might get a gap).
 		return
 	}
 	var l []msgCache
@@ -352,9 +352,9 @@ func (c *Cache) page(ligne []byte) {
 	c.borner()
 }
 
-// fusionnerPage : `page` (triée) fait foi dans sa plage ; de `anc`, on garde
-// ce qui est plus récent qu'elle et, si elle touche `anc` (son plus vieux
-// message y est), ce qui est plus vieux. Sans doublon d'id.
+// fusionnerPage: `page` (sorted) is authoritative in its range; from `anc`
+// we keep what is newer than it and, if it touches `anc` (its oldest
+// message is there), what is older. No duplicate ids.
 func fusionnerPage(anc, page []msgCache) []msgCache {
 	if len(page) == 0 {
 		return nil
@@ -388,10 +388,10 @@ func fusionnerPage(anc, page []msgCache) []msgCache {
 	return r
 }
 
-// message : un événement `message` (nouveau, réaction, modification,
-// retrait, accusé) met à jour une conversation déjà gardée. Une
-// conversation absente du cache n'y entre pas par un seul message : elle
-// serait incomplète.
+// message: a `message` event (new, reaction, edit, unsend, receipt)
+// updates an already kept conversation. A conversation absent from
+// the cache doesn't enter it through a single message: it would be
+// incomplete.
 func (c *Cache) message(ligne []byte) {
 	var ev struct {
 		Item json.RawMessage `json:"item"`
@@ -428,7 +428,7 @@ func (c *Cache) message(ligne []byte) {
 	c.sale = true
 }
 
-// oublier : une conversation supprimée (`deleted`).
+// oublier: a deleted conversation (`deleted`).
 func (c *Cache) oublier(conv string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -439,7 +439,7 @@ func (c *Cache) oublier(conv string) {
 	c.sale = true
 }
 
-// vider : le compte est dissocié (`unpaired`) ; rien de lui ne reste.
+// vider: the account is unlinked (`unpaired`); nothing of it remains.
 func (c *Cache) vider() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -451,8 +451,8 @@ func (c *Cache) vider() {
 	c.sale = true
 }
 
-// nouvelleSession : le pont a été relancé ; les copies devront être
-// redemandées avant d'être données pour à jour.
+// nouvelleSession: the bridge was restarted; the copies must be
+// requested again before being considered up to date.
 func (c *Cache) nouvelleSession() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -461,9 +461,9 @@ func (c *Cache) nouvelleSession() {
 	}
 }
 
-// ---- Pour les clients ----
+// ---- For clients ----
 
-// listesRejeu : les lignes `conversations` gardées (boîte, puis archives).
+// listesRejeu: the kept `conversations` lines (inbox, then archive).
 func (c *Cache) listesRejeu() [][]byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -476,9 +476,9 @@ func (c *Cache) listesRejeu() [][]byte {
 	return r
 }
 
-// reponse : la ligne `messages` à donner tout de suite à un client, marquée
-// "cache":true, ou nil. Seulement une copie à jour (une page reçue du pont
-// depuis son lancement, suivie ensuite par les événements).
+// reponse: the `messages` line to give a client right away, marked
+// "cache":true, or nil. Only an up-to-date copy (a page received from the
+// bridge since it started, then followed by events).
 func (c *Cache) reponse(conv string, count int) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -505,17 +505,17 @@ func (c *Cache) reponse(conv string, count int) []byte {
 	return t
 }
 
-// ---- Le préchargement ----
+// ---- Preloading ----
 
 type candidat struct {
 	conv string
 	time int64
 }
 
-// candidats : les conversations à précharger, dans l'ordre : les
-// prechargeNombre plus récentes de la boîte de réception, puis les marquées
-// (`marquees`, ids sans préfixe) présentes dans les listes. Seulement celles
-// dont la copie manque ou n'est plus à jour.
+// candidats: the conversations to preload, in order: the prechargeNombre
+// most recent from the inbox, then the marked ones (`marquees`, ids
+// without prefix) present in the lists. Only those whose copy is
+// missing or no longer up to date.
 func (c *Cache) candidats(marquees []string, nombre, total int) []candidat {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -533,9 +533,9 @@ func (c *Cache) candidats(marquees []string, nombre, total int) []candidat {
 			continue
 		}
 		for _, it := range ev.Items {
-			// Un grand espace (salon de serveur Discord, canal Telegram… :
-			// PROTOCOLE.md §5.13) n'est jamais préchargé, même marqué :
-			// son historique n'est demandé qu'à l'ouverture.
+			// A large space (Discord server channel, Telegram channel…:
+			// PROTOCOLE.md §5.13) is never preloaded, even if marked:
+			// its history is only requested when opened.
 			if it.ID == "" || it.Large {
 				continue
 			}
@@ -577,8 +577,8 @@ func (c *Cache) aJour(conv string, temps int64) bool {
 	return c.aJourVerrouille(conv, temps)
 }
 
-// aJourVerrouille : copie reçue depuis le lancement du pont et qui a le
-// dernier message annoncé par la liste.
+// aJourVerrouille: copy received since the bridge started and that has
+// the last message announced by the list.
 func (c *Cache) aJourVerrouille(conv string, temps int64) bool {
 	e := c.convs[conv]
 	if e == nil || !e.session {
@@ -590,8 +590,8 @@ func (c *Cache) aJourVerrouille(conv string, temps int64) bool {
 	return e.items[len(e.items)-1].time >= temps
 }
 
-// idsDuService : les ids d'une liste de marques qui sont à ce service, sans
-// leur préfixe (Google : ceux qui n'ont aucun préfixe connu).
+// idsDuService: the ids of a marks list that belong to this service, without
+// their prefix (Google: those with no known prefix).
 func idsDuService(liste []string, svc string) []string {
 	prefixe := prefixeService[svc]
 	var r []string
@@ -616,7 +616,7 @@ func idsDuService(liste []string, svc string) []string {
 	return r
 }
 
-// declencher : une passe de préchargement est à faire (sans bloquer).
+// declencher: a preload pass is due (non-blocking).
 func (p *Pont) declencher() {
 	select {
 	case p.aPrecharger <- struct{}{}:
@@ -624,12 +624,12 @@ func (p *Pont) declencher() {
 	}
 }
 
-// prechargeur : le fil du préchargement d'un pont. Une passe à la fois ;
-// une conversation à la fois, avec une pause entre deux.
+// prechargeur: a bridge's preload goroutine. One pass at a time;
+// one conversation at a time, with a pause in between.
 func (p *Pont) prechargeur() {
 	for range p.aPrecharger {
 		time.Sleep(prechargeAttente)
-		select { // les déclenchements arrivés pendant l'attente : une seule passe
+		select { // the triggers that arrived while waiting: a single pass
 		case <-p.aPrecharger:
 		default:
 		}
@@ -657,7 +657,7 @@ func (p *Pont) passePrecharge() {
 	logf("[%s] préchargement de %d conversation(s)", p.svc, len(liste))
 	faits := 0
 	for _, k := range liste {
-		// Un client a pu l'ouvrir entre-temps.
+		// A client may have opened it in the meantime.
 		if p.cache.aJour(k.conv, k.time) {
 			continue
 		}
@@ -667,7 +667,7 @@ func (p *Pont) passePrecharge() {
 			logf("[%s] préchargement interrompu (service pas prêt)", p.svc)
 			return
 		}
-		select { // une fin restée d'une demande précédente
+		select { // a leftover end from a previous request
 		case <-p.prechargeFini:
 		default:
 		}
@@ -696,8 +696,8 @@ func (p *Pont) passePrecharge() {
 	logf("[%s] préchargement fini (%d/%d)", p.svc, faits, len(liste))
 }
 
-// finPrecharge : la réponse (ou l'erreur) du préchargement en cours est
-// arrivée. Sous srv.mu.
+// finPrecharge: the reply (or error) of the current preload has
+// arrived. Under srv.mu.
 func (p *Pont) finPrecharge() {
 	p.precharge = ""
 	select {
@@ -706,7 +706,7 @@ func (p *Pont) finPrecharge() {
 	}
 }
 
-// noterDemande : un client attend la réponse `messages` de `conv`. Sous srv.mu.
+// noterDemande: a client awaits the `messages` reply for `conv`. Under srv.mu.
 func (p *Pont) noterDemande(conv string) {
 	d := p.demandes[conv]
 	if time.Since(d.depuis) > demandeDuree {
@@ -717,14 +717,14 @@ func (p *Pont) noterDemande(conv string) {
 	p.demandes[conv] = d
 }
 
-// cleAncien : la clé, dans p.demandes, d'une page plus ancienne demandée
-// par un client (sa réponse va toujours aux clients ; on la note pour ne pas
-// prendre son éventuelle erreur pour celle du préchargement).
+// cleAncien: the key, in p.demandes, of an older page requested by a
+// client (its reply always goes to clients; we note it so as not to
+// mistake its possible error for the preload's).
 func cleAncien(conv string) string { return conv + "\x00ancien" }
 
-// pourUnClient : la réponse `messages` (pas `older`) de `conv` est-elle
-// attendue par un client ? Sinon, et si c'est celle du préchargement, elle
-// ne va qu'au cache. Sous srv.mu.
+// pourUnClient: is the `messages` reply (not `older`) for `conv` awaited
+// by a client? If not, and if it's the preload's, it goes only to
+// the cache. Under srv.mu.
 func (p *Pont) pourUnClient(conv string) bool {
 	if p.prendreDemande(conv) {
 		return true
@@ -736,8 +736,8 @@ func (p *Pont) pourUnClient(conv string) bool {
 	return true
 }
 
-// prendreDemande : un client attend-il cette réponse (clé de p.demandes) ?
-// Si oui, elle lui revient (une de moins à attendre). Sous srv.mu.
+// prendreDemande: is a client awaiting this reply (key of p.demandes)?
+// If so, it goes to it (one fewer to wait for). Under srv.mu.
 func (p *Pont) prendreDemande(cle string) bool {
 	d, ok := p.demandes[cle]
 	if !ok {
@@ -756,7 +756,7 @@ func (p *Pont) prendreDemande(cle string) bool {
 	return false
 }
 
-// demandesEnCours : un client attend-il une réponse `messages` ? Sous srv.mu.
+// demandesEnCours: is a client awaiting a `messages` reply? Under srv.mu.
 func (p *Pont) demandesEnCours() bool {
 	for _, d := range p.demandes {
 		if d.n > 0 && time.Since(d.depuis) <= demandeDuree {

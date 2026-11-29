@@ -29,22 +29,22 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * La mise à jour dans l'app, pour l'APK publié sur jonathanguernon.net/jasette :
+ * In-app update, for the APK published on jonathanguernon.net/jasette:
  *
- *  1. [verifier] lit `version.json` (HTTPS, délais courts ; hors ligne, rien ne
- *     se passe) au démarrage, au plus une fois toutes les 6 heures, ou par le
- *     bouton « Chercher une mise à jour » des réglages ;
- *  2. une version plus récente (versionCode plus grand) montre une carte en haut
- *     de la liste : Mettre à jour ou Plus tard (cachée jusqu'à la version suivante) ;
- *  3. Mettre à jour télécharge l'APK dans le cache de l'app (jamais tout seul :
- *     seulement quand on touche le bouton, réseau mobile ou non), vérifie son
- *     SHA-256, son nom de paquet et son certificat (le même que l'app installée),
- *     puis l'installe par une session [PackageInstaller]. Android demande la
- *     confirmation ; la permission « installer des apps inconnues » est demandée
- *     d'abord, par l'écran des réglages d'Android.
+ *  1. [verifier] reads `version.json` (HTTPS, short timeouts; offline, nothing
+ *     happens) at startup, at most once every 6 hours, or through the
+ *     « Chercher une mise à jour » button in settings;
+ *  2. a newer version (higher versionCode) shows a card at the top
+ *     of the list: Update or Later (hidden until the next version);
+ *  3. Update downloads the APK into the app cache (never on its own:
+ *     only when the button is tapped, mobile network or not), checks its
+ *     SHA-256, its package name and its certificate (the same as the installed app),
+ *     then installs it through a [PackageInstaller] session. Android asks for
+ *     confirmation; the "install unknown apps" permission is requested
+ *     first, through Android's settings screen.
  *
- * Une version debug (installée par adb, signée par la clé de débogage) ne se
- * met pas à jour elle-même : le bouton dit seulement qu'une release existe.
+ * A debug build (installed by adb, signed with the debug key) doesn't
+ * update itself: the button only says a release exists.
  */
 object MiseAJour {
     private const val PREFS = "mise_a_jour"
@@ -58,15 +58,15 @@ object MiseAJour {
     sealed interface Etat {
         data object Repos : Etat
         data object Recherche : Etat
-        /** Réponse au bouton : rien de plus récent. */
+        /** Answer to the button: nothing newer. */
         data object AJour : Etat
         data class Erreur(val message: String) : Etat
-        /** [fraction] de 0 à 1, ou -1 si la taille est inconnue. */
+        /** [fraction] from 0 to 1, or -1 if the size is unknown. */
         data class Telechargement(val fraction: Float) : Etat
         data object Verification : Etat
-        /** L'APK est vérifié ; il manque « installer des apps inconnues ». */
+        /** The APK is verified; "install unknown apps" is missing. */
         data object Permission : Etat
-        /** La session est envoyée : Android demande la confirmation. */
+        /** The session is sent: Android asks for confirmation. */
         data object Installation : Etat
     }
 
@@ -74,12 +74,12 @@ object MiseAJour {
     private var app: Context? = null
     private var tache: Job? = null
 
-    /** La version publiée la plus récente connue (gardée entre deux lancements). */
+    /** The most recent published version known (kept between launches). */
     var disponible by mutableStateOf<VersionDispo?>(null)
         private set
     var etat by mutableStateOf<Etat>(Etat.Repos)
         private set
-    /** Le versionCode remis à plus tard (« Plus tard ») : sa carte reste cachée. */
+    /** The versionCode postponed (« Plus tard »): its card stays hidden. */
     var ignoree by mutableStateOf(0L)
         private set
 
@@ -87,7 +87,7 @@ object MiseAJour {
         private set
     var nomInstalle = ""
         private set
-    /** Une version debug (adb) : pas de mise à jour par l'app. */
+    /** A debug build (adb): no update through the app. */
     var debug = false
         private set
 
@@ -104,7 +104,7 @@ object MiseAJour {
         ignoree = p.getLong(CLE_IGNOREE, 0L)
         disponible = p.getString(CLE_JSON, null)?.let { VersionDispo.lire(it) }
             ?.takeIf { VersionDispo.plusRecente(it, codeInstalle) }
-        // Les APK déjà installés (ou abandonnés) ne restent pas dans le cache.
+        // APKs already installed (or abandoned) don't stay in the cache.
         if (disponible == null) dossier(a).deleteRecursively()
     }
 
@@ -112,7 +112,7 @@ object MiseAJour {
     private fun dossier(ctx: Context) = File(ctx.cacheDir, "mise-a-jour")
     private fun fichier(ctx: Context, v: VersionDispo) = File(dossier(ctx), "jasette-${v.versionCode}.apk")
 
-    /** La carte en haut de la liste : une release plus récente, pas remise à plus tard. */
+    /** The card at the top of the list: a newer release, not postponed. */
     val carteVisible: Boolean
         get() {
             val d = disponible ?: return false
@@ -123,7 +123,7 @@ object MiseAJour {
     private fun Etat.enCours() =
         this is Etat.Telechargement || this == Etat.Verification || this == Etat.Permission || this == Etat.Installation
 
-    /** Au démarrage : au plus une vérification toutes les 6 heures, jamais en debug. */
+    /** At startup: at most one check every 6 hours, never in debug. */
     fun auDemarrage(ctx: Context) {
         if (debug) return
         val derniere = prefs(ctx.applicationContext).getLong(CLE_VERIF, 0L)
@@ -132,7 +132,7 @@ object MiseAJour {
         verifier(ctx, manuel = false)
     }
 
-    /** Lit version.json. [manuel] : le bouton des réglages (on dit le résultat, même « à jour »). */
+    /** Reads version.json. [manuel]: the settings button (the result is reported, even "up to date"). */
     fun verifier(ctx: Context, manuel: Boolean) {
         val a = ctx.applicationContext
         if (tache?.isActive == true || etat.enCours()) return
@@ -145,7 +145,7 @@ object MiseAJour {
             }
             withContext(Dispatchers.Main) {
                 if (v == null) {
-                    // Hors ligne ou fichier illisible : silencieux au démarrage.
+                    // Offline or unreadable file: silent at startup.
                     if (manuel) etat = Etat.Erreur(t("Impossible de joindre jonathanguernon.net. Réessaie plus tard."))
                     return@withContext
                 }
@@ -155,16 +155,16 @@ object MiseAJour {
                 disponible = d.takeIf { VersionDispo.plusRecente(it, codeInstalle) }
                 if (manuel) {
                     etat = if (disponible == null) Etat.AJour else Etat.Repos
-                    // Le bouton montre de nouveau une version remise à plus tard.
+                    // The button shows a postponed version again.
                     if (disponible != null) remettre(a, 0L)
                 }
             }
         }
     }
 
-    /** version.json et son texte ; null si la réponse n'est pas un 200 lisible. */
+    /** version.json and its text; null if the response isn't a readable 200. */
     private fun lireVersion(): Pair<VersionDispo, String>? {
-        // Le paramètre contourne les caches entre l'app et le site.
+        // The parameter bypasses caches between the app and the site.
         val c = ouvrir("${VersionDispo.ADRESSE_VERSION}?t=${System.currentTimeMillis() / 60_000}")
         try {
             if (c.responseCode != 200) return null
@@ -187,7 +187,7 @@ object MiseAJour {
         return sortie.toByteArray()
     }
 
-    /** Une connexion HTTPS vers le site, délais courts. Les redirections ne quittent pas HTTPS. */
+    /** An HTTPS connection to the site, short timeouts. Redirects don't leave HTTPS. */
     private fun ouvrir(adresse: String): HttpURLConnection {
         require(VersionDispo.adresseSure(adresse.substringBefore('?')))
         val c = URL(adresse).openConnection() as HttpURLConnection
@@ -199,7 +199,7 @@ object MiseAJour {
         return c
     }
 
-    /** « Plus tard » : la carte se cache jusqu'à la version suivante. */
+    /** « Plus tard »: the card hides until the next version. */
     fun plusTard() {
         val d = disponible ?: return
         app?.let { remettre(it, d.versionCode) }
@@ -210,7 +210,7 @@ object MiseAJour {
         prefs(ctx).edit().putLong(CLE_IGNOREE, code).apply()
     }
 
-    /** Le réseau actif est-il facturé (mobile) ? Seulement pour le dire sur le bouton. */
+    /** Is the active network metered (mobile)? Only to say so on the button. */
     fun reseauMobile(ctx: Context): Boolean = try {
         val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
         cm?.isActiveNetworkMetered == true
@@ -218,7 +218,7 @@ object MiseAJour {
         false
     }
 
-    /** Mettre à jour (le bouton) : télécharger, vérifier, installer. */
+    /** Update (the button): download, verify, install. */
     fun mettreAJour(ctx: Context) {
         val a = ctx.applicationContext
         val d = disponible ?: return
@@ -282,7 +282,7 @@ object MiseAJour {
         }
     }
 
-    /** null si l'APK est bon ; sinon, le message pour l'utilisateur. */
+    /** null if the APK is good; otherwise, the message for the user. */
     private fun verifierApk(ctx: Context, d: VersionDispo, f: File): String? {
         if (sha256(f) != d.sha256) {
             return t("Le fichier téléchargé ne correspond pas à son empreinte SHA-256. Rien n'a été installé.")
@@ -309,7 +309,7 @@ object MiseAJour {
         return null
     }
 
-    /** Les empreintes SHA-256 des certificats de signature (avec leur historique de rotation). */
+    /** The SHA-256 fingerprints of the signing certificates (with their rotation history). */
     private fun certificats(pi: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= 28) {
             val si = pi.signingInfo ?: return emptySet()
@@ -335,10 +335,10 @@ object MiseAJour {
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-    /** Jasette peut-elle installer des apps ? (« installer des apps inconnues ») */
+    /** Can Jasette install apps? ("install unknown apps") */
     fun installationPermise(ctx: Context): Boolean = ctx.packageManager.canRequestPackageInstalls()
 
-    /** L'écran d'Android « Installer des apps inconnues », pour Jasette. */
+    /** Android's "Install unknown apps" screen, for Jasette. */
     fun ouvrirAutorisation(ctx: Context) {
         val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -349,12 +349,12 @@ object MiseAJour {
         }
     }
 
-    /** Retour des réglages d'Android : la permission est donnée, on installe. */
+    /** Back from Android's settings: the permission is granted, install. */
     fun auRetour(ctx: Context) {
         if (etat == Etat.Permission && installationPermise(ctx)) installer(ctx.applicationContext)
     }
 
-    /** Installe l'APK vérifié par une session PackageInstaller (sur le fil principal). */
+    /** Installs the verified APK through a PackageInstaller session (on the main thread). */
     fun installer(ctx: Context) {
         val d = disponible ?: return
         val f = fichier(ctx, d)
@@ -369,7 +369,7 @@ object MiseAJour {
         etat = Etat.Installation
         portee.launch {
             val erreur = try {
-                // L'APK est revérifié juste avant : le cache aurait pu changer.
+                // The APK is re-verified just before: the cache could have changed.
                 verifierApk(ctx, d, f) ?: run {
                     session(ctx, f)
                     null
@@ -399,7 +399,7 @@ object MiseAJour {
         }
     }
 
-    /** Le statut de la session (MiseAJourRecepteur). */
+    /** The session's status (MiseAJourRecepteur). */
     internal fun statut(ctx: Context, intent: Intent) {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -412,9 +412,9 @@ object MiseAJour {
                     }
                 }
             }
-            // En cas de succès, Android remplace l'app (et arrête ce processus).
+            // On success, Android replaces the app (and stops this process).
             PackageInstaller.STATUS_SUCCESS -> etat = Etat.Repos
-            // Annulée par l'utilisateur : la carte revient, l'APK vérifié reste prêt.
+            // Cancelled by the user: the card comes back, the verified APK stays ready.
             PackageInstaller.STATUS_FAILURE_ABORTED -> etat = Etat.Repos
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                 etat = Etat.Erreur(t("Android refuse cette mise à jour : elle n'est pas signée par le même certificat que la Jasette installée."))
@@ -425,8 +425,8 @@ object MiseAJour {
         }
     }
 
-    /** Efface le message d'erreur ou « à jour ». */
-    /** La confirmation d'Android a été manquée : retour à « Mettre à jour ». */
+    /** Clears the error or "up to date" message. */
+    /** Android's confirmation was missed: back to « Mettre à jour ». */
     fun annulerInstallation() {
         if (etat == Etat.Installation || etat == Etat.Permission) etat = Etat.Repos
     }
@@ -436,7 +436,7 @@ object MiseAJour {
     }
 }
 
-/** Reçoit le statut de la session d'installation ([MiseAJour.session]). */
+/** Receives the install session's status ([MiseAJour.session]). */
 class MiseAJourRecepteur : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         MiseAJour.statut(context, intent)

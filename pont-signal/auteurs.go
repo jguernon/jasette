@@ -1,16 +1,16 @@
 package main
 
-// La photo des auteurs dans les groupes et la mosaïque des groupes sans
+// Author photos in groups and the mosaic for groups without an
 // image (PROTOCOLE.md §5.13).
 //
-//   - Auteurs : chaque message d'un autre dans un groupe porte « sender_id »
-//     (son ACI) ; sa photo est celle de contactAvatar (le carnet d'adresses
-//     du téléphone si on l'a, sinon le profil Signal et sa photo chiffrée,
-//     déchiffrée avec la clé de profil), avec les règles de
-//     photos_auteurs.go (paresseux, une fois par personne et par jour, au
-//     plus 10 par minute et 200 par jour, refus gardé jusqu'au lendemain).
-//   - Mosaïque : un groupe sans image reçoit « avatars_groupe » avec ses
-//     premiers membres et les photos déjà sur le disque, sans requête de plus.
+//   - Authors: each message from someone else in a group carries « sender_id »
+//     (their ACI); their photo is contactAvatar's (the phone's address
+//     book if we have it, otherwise the Signal profile and its encrypted photo,
+//     decrypted with the profile key), under the rules of
+//     photos_auteurs.go (lazy, once per person per day, at
+//     most 10 per minute and 200 per day, refusal kept until the next day).
+//   - Mosaic: a group without an image gets « avatars_groupe » with its
+//     first members and the photos already on disk, with no extra request.
 
 import (
 	"context"
@@ -33,15 +33,15 @@ func (p *Pont) nouveauxAuteurs() *photosAuteurs {
 			defer annule()
 			path, err := p.contactAvatar(ctx, cli, id)
 			if errors.Is(err, errPasDImage) {
-				return "", nil // pas de photo : les initiales jusqu'à demain
+				return "", nil // no photo: initials until tomorrow
 			}
 			return path, err
 		},
 		refusSignal)
 }
 
-// refusSignal : le serveur refuse (limite de débit, accès, profil
-// introuvable) : rien avant demain. Le reste (réseau, pas connecté) est passager.
+// refusSignal: the server refuses (rate limit, access, profile
+// not found): nothing before tomorrow. The rest (network, not connected) is transient.
 func refusSignal(err error) bool {
 	if errors.Is(err, errPasConnecte) || errors.Is(err, context.DeadlineExceeded) {
 		return false
@@ -49,10 +49,10 @@ func refusSignal(err error) bool {
 	return codeRefus.MatchString(err.Error())
 }
 
-// Les codes HTTP d'un refus, en mots entiers (jamais un bout d'ACI).
+// HTTP status codes of a refusal, as whole words (never a fragment of an ACI).
 var codeRefus = regexp.MustCompile(`\b(401|403|404|413|429)\b|(?i)rate.?limit`)
 
-// photoConnue : la photo d'un ACI déjà sur le disque, quel que soit son âge.
+// photoConnue: an ACI's photo already on disk, whatever its age.
 func photoConnue(aci string) string {
 	if path, ok := avatarFresh("contact:"+aci, 0); ok {
 		return path
@@ -63,11 +63,11 @@ func photoConnue(aci string) string {
 	return ""
 }
 
-// Le nombre de membres d'une mosaïque (comme les autres ponts).
+// The number of members in a mosaic (like the other bridges).
 const mosaiqueMax = 4
 
-// choisirMosaique : les membres montrés dans la mosaïque d'un groupe : pas
-// moi, pas de doublon, ceux qui ont une photo d'abord, quatre au plus.
+// choisirMosaique: the members shown in a group's mosaic: not
+// me, no duplicates, those with a photo first, four at most.
 func choisirMosaique(membres []string, moi func(string) bool, photo func(string) string) []string {
 	var avec, sans []string
 	vus := map[string]bool{}
@@ -89,8 +89,8 @@ func choisirMosaique(membres []string, moi func(string) bool, photo func(string)
 	return l
 }
 
-// mosaiques : « avatars_groupe » pour les groupes montrés qui n'ont pas
-// d'image, avec les photos déjà connues seulement.
+// mosaiques: « avatars_groupe » for the shown groups that have no
+// image, with already-known photos only.
 func (p *Pont) mosaiques(convs []string) {
 	var envois []map[string]any
 	p.mu.Lock()

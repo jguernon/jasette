@@ -6,7 +6,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
 
-// Le classement de l'onglet Groupes (§5.13).
+// Groups tab classification (§5.13).
 func TestKindOf(t *testing.T) {
 	cas := map[table.ThreadType]string{
 		table.ONE_TO_ONE:                         "",
@@ -26,8 +26,8 @@ func TestKindOf(t *testing.T) {
 	}
 }
 
-// Une discussion de communauté : grand espace, jamais archivée par son
-// dossier « community », avec le nom du Groupe Facebook parent.
+// A community chat: large space, never archived because of its
+// "community" folder, with the parent Facebook Group's name.
 func TestConvOutCommunaute(t *testing.T) {
 	p := &Pont{convs: map[string]*convState{}, contacts: map[int64]*contact{}}
 	p.convs["10"] = &convState{Key: 10, Type: table.COMMUNITY_FOLDER, Name: "Groupe vélo"}

@@ -1,41 +1,41 @@
-//! Le regroupement automatique de la boîte de réception (Réglages >
-//! « Regrouper automatiquement », désactivé par défaut) : les expéditeurs de
-//! codes de vérification (🔐 Codes), de publicités (🏷️ Promotions), de
-//! rendez-vous (📅 Rendez-vous : confirmations et rappels), d'argent
-//! (💵 Argent : virements, dépôts, retraits, achats, solde, paie) et d'avis
-//! (📦 Avis : livraisons, factures, alertes) deviennent chacun une seule
-//! rangée repliable de la boîte.
+//! Automatic grouping in the inbox (Settings >
+//! « Regrouper automatiquement », off by default): senders of
+//! verification codes (🔐 Codes), ads (🏷️ Promotions),
+//! appointments (📅 Rendez-vous: confirmations and reminders), money
+//! (💵 Argent: transfers, deposits, withdrawals, purchases, balance, pay) and notices
+//! (📦 Avis: deliveries, bills, alerts) each become a single
+//! collapsible inbox row.
 //!
-//! Tout se décide ici, localement, sans IA ni service externe, par
-//! EXPÉDITEUR (conversation) et pas message par message :
+//! Everything is decided here, locally, without AI or an external service, per
+//! SENDER (conversation) and not message by message:
 //!
-//! 1. chaque message reçu reçoit une sorte (`sorte_message`) : un code de
-//!    vérification (src/codes.rs), une promo, un rendez-vous, de l'argent,
-//!    un avis, ou rien ;
-//! 2. l'expéditeur est-il un numéro court, un nom alphanumérique
-//!    (« Desjardins ») ou un expéditeur ordinaire (`sorte_expediteur`) ;
-//! 3. `classer` décide du groupe d'après les derniers messages reçus : il en
-//!    faut au moins deux qui concordent (trois hors SMS pour un expéditeur
-//!    ordinaire), et qu'ils soient au moins la moitié ; un seul code suffit
-//!    d'un numéro court ou d'un nom alphanumérique. Rendez-vous, Argent et
-//!    Avis comptent ensemble contre les promos (une banque qui envoie dépôts
-//!    et relevés reste regroupée) ; puis le plus nombreux des trois l'emporte,
-//!    à égalité Argent, puis Rendez-vous, puis Avis.
+//! 1. each received message gets a kind (`sorte_message`): a verification
+//!    code (src/codes.rs), a promo, an appointment, money,
+//!    a notice, or nothing;
+//! 2. is the sender a short code, an alphanumeric name
+//!    (« Desjardins ») or an ordinary sender (`sorte_expediteur`);
+//! 3. `classer` picks the group from the last received messages: at least
+//!    two must agree (three outside SMS for an ordinary
+//!    sender), and they must be at least half; a single code is enough
+//!    from a short code or an alphanumeric name. Appointments, Money and
+//!    Notices count together against promos (a bank sending deposits
+//!    and statements stays grouped); then the most frequent of the three wins,
+//!    ties going to Money, then Appointments, then Notices.
 //!
-//! Jamais classés (l'appelant le dit par `exclue`) : un contact (contacts du
-//! téléphone, fiche de la personne, nom choisi à la main), un favori, le Head,
-//! une épinglée, un groupe, un grand espace, une conversation privée. Ni une
-//! conversation où j'ai déjà écrit (`j_ai_ecrit`).
+//! Never classified (the caller says so through `exclue`): a contact (phone
+//! contacts, person card, name picked by hand), a favorite, the Head,
+//! a pinned one, a group, a big space, a private conversation. Nor a
+//! conversation where I already wrote (`j_ai_ecrit`).
 //!
-//! La correction à la main (marque `groupes_auto`, PROTOCOLE.md §5.5) gagne
-//! toujours sur la détection (`groupe_final`).
+//! The manual correction (`groupes_auto` mark, PROTOCOLE.md §5.5) always wins
+//! over detection (`groupe_final`).
 //!
-//! La même logique, pas à pas, est dans android/…/GroupesAuto.kt ; les deux
-//! côtés lisent les mêmes essais : assets/essais/groupes-auto.txt.
+//! The same logic, step by step, is in android/…/GroupesAuto.kt; both
+//! sides read the same tests: assets/essais/groupes-auto.txt.
 
 use crate::codes::code_verification;
 
-/// Un groupe de la boîte.
+/// An inbox group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Groupe {
     Codes,
@@ -48,7 +48,7 @@ pub enum Groupe {
 impl Groupe {
     pub const TOUS: [Groupe; 5] = [Groupe::Codes, Groupe::Promos, Groupe::Rdv, Groupe::Argent, Groupe::Avis];
 
-    /// Sa valeur dans la marque `groupes_auto`.
+    /// Its value in the `groupes_auto` mark.
     pub fn cle(self) -> &'static str {
         match self {
             Groupe::Codes => "codes",
@@ -59,7 +59,7 @@ impl Groupe {
         }
     }
 
-    /// Son icône Lucide, blanche sur sa couleur, comme les tuiles des Réglages.
+    /// Its Lucide icon, white on its color, like the Settings tiles.
     pub fn icone(self) -> &'static str {
         match self {
             Groupe::Codes => "key-round",
@@ -70,13 +70,13 @@ impl Groupe {
         }
     }
 
-    /// La couleur de son rond (RVB), prise dans la palette des Réglages.
+    /// Its circle color (RGB), taken from the Settings palette.
     pub fn fond(self) -> u32 {
         match self {
             Groupe::Codes => 0x8b5cf6,
             Groupe::Promos => 0xec4899,
-            // Bleu ciel (EGA : cyan) et vert (EGA : vert ; le vert plus clair
-            // 0x22c55e tomberait sur le cyan EGA, comme Rendez-vous).
+            // Sky blue (EGA: cyan) and green (EGA: green; the lighter green
+            // 0x22c55e would land on EGA cyan, like Rendez-vous).
             Groupe::Rdv => 0x0ea5e9,
             Groupe::Argent => 0x16a34a,
             Groupe::Avis => 0xf59e0b,
@@ -84,8 +84,8 @@ impl Groupe {
     }
 }
 
-/// Une valeur de la marque `groupes_auto` : Some(Some(g)) « mettre dans g »,
-/// Some(None) « aucun » (jamais regroupée), None valeur inconnue.
+/// A `groupes_auto` mark value: Some(Some(g)) « put in g »,
+/// Some(None) « aucun » (never grouped), None unknown value.
 pub fn lire_correction(v: &str) -> Option<Option<Groupe>> {
     match v {
         "codes" => Some(Some(Groupe::Codes)),
@@ -98,8 +98,8 @@ pub fn lire_correction(v: &str) -> Option<Option<Groupe>> {
     }
 }
 
-/// Le groupe d'une conversation : la correction à la main d'abord (une
-/// valeur inconnue ne compte pas), sinon la détection.
+/// A conversation's group: the manual correction first (an
+/// unknown value doesn't count), otherwise detection.
 pub fn groupe_final(correction: Option<&str>, detecte: Option<Groupe>) -> Option<Groupe> {
     match correction.and_then(lire_correction) {
         Some(c) => c,
@@ -107,7 +107,7 @@ pub fn groupe_final(correction: Option<&str>, detecte: Option<Groupe>) -> Option
     }
 }
 
-/// La sorte d'un message reçu.
+/// The kind of a received message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sorte {
     Code,
@@ -118,51 +118,51 @@ pub enum Sorte {
     Autre,
 }
 
-/// La sorte d'un expéditeur.
+/// The kind of a sender.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Expediteur {
-    /// Un numéro court (3 à 6 chiffres) : 72345, 2222…
+    /// A short code (3 to 6 digits): 72345, 2222…
     Court,
-    /// Un nom au lieu d'un numéro (« Google », « Desjardins », « AMAZON »).
+    /// A name instead of a number (« Google », « Desjardins », « AMAZON »).
     Alphanumerique,
-    /// Un numéro ordinaire, ou une personne d'un autre service.
+    /// An ordinary number, or a person on another service.
     Ordinaire,
 }
 
-/// Les mots forts d'une promo (2 points chacun).
+/// A promo's strong words (2 points each).
 const PROMO_FORTS: [&str; 16] = [
     "rabais", "discount", "code promo", "promo code", "coupon", "en solde", "soldes", "économisez", "economisez",
     "% off", "% de rabais", "black friday", "cyber monday", "liquidation", "clearance", "save up to",
 ];
 
-/// Les mots faibles d'une promo (1 point chacun).
+/// A promo's weak words (1 point each).
 const PROMO_FAIBLES: [&str; 27] = [
     "promo", "promotion", "promotions", "offre", "offres", "offer", "offers", "deal", "deals", "sale", "gratuit",
     "gratuite", "free", "exclusif", "exclusive", "limited time", "durée limitée", "aujourd'hui seulement", "today only",
     "magasinez", "obtenez", "remise", "cashback", "cash back", "remise en argent", "prime", "bonus",
 ];
 
-/// Se désabonner : 1 point chacun (un rappel de rendez-vous en parle aussi).
+/// Unsubscribe: 1 point each (an appointment reminder mentions it too).
 const DESABONNER: [&str; 8] =
     ["désabonner", "désabonnement", "désinscrire", "unsubscribe", "opt out", "opt-out", "se retirer", "unsub"];
 
-/// Les mots en majuscules d'un texto commercial (« Répondez STOP »).
+/// The all-caps words of a commercial text (« Répondez STOP »).
 const STOP: [&str; 3] = ["STOP", "ARRET", "ARRÊT"];
 
-/// Les liens raccourcis.
+/// Link shorteners.
 const LIENS_COURTS: [&str; 16] = [
     "bit.ly/", "tinyurl.com/", "t.co/", "goo.gl/", "ow.ly/", "amzn.to/", "rb.gy/", "cutt.ly/", "is.gd/", "buff.ly/",
     "shorturl.at/", "tiny.cc/", "lnkd.in/", "qrco.de/", "bit.do/", "s.id/",
 ];
 
-/// Les mots d'un rendez-vous (1 point chacun).
+/// Appointment words (1 point each).
 const RDV: [&str; 27] = [
     "rendez-vous", "rdv", "appointment", "appointments", "appt", "réservation", "reservation", "booking", "booked",
     "réservé", "réservée", "consultation", "clinique", "clinic", "dentiste", "dentist", "hygiéniste", "médecin",
     "docteur", "doctor", "dr", "dre", "vétérinaire", "veterinary", "coiffeur", "coiffeuse", "physiothérapie",
 ];
 
-/// Les mots d'argent (1 point chacun) : virements, dépôts, achats, solde, paie.
+/// Money words (1 point each): transfers, deposits, purchases, balance, pay.
 const ARGENT: [&str; 48] = [
     "virement", "virements", "interac", "e-transfer", "etransfer", "e-transfert", "dépôt", "dépôts", "deposit",
     "deposited", "retrait", "withdrawal", "prélèvement", "transaction", "transactions", "achat", "achats", "purchase",
@@ -172,16 +172,16 @@ const ARGENT: [&str; 48] = [
     "se terminant par", "ending in",
 ];
 
-/// Les mots d'un avis (1 point chacun) : livraisons, factures, alertes.
+/// Notice words (1 point each): deliveries, bills, alerts.
 const AVIS: [&str; 27] = [
     "colis", "package", "parcel", "livraison", "livré", "livrée", "delivered", "delivery", "expédié", "expédiée",
     "shipped", "suivi", "tracking", "rappel", "reminder", "facture", "invoice", "bill", "alerte", "alert", "commande",
     "order", "ramassage", "pickup", "échéance", "relevé", "statement",
 ];
 
-/// Un mot (ou une expression) entier dans `t` : ni lettre ni chiffre juste
-/// avant ni juste après. Une expression qui commence ou finit par un signe
-/// (« % off », « bit.ly/ ») n'a pas besoin de limite de ce côté.
+/// A whole word (or phrase) in `t`: no letter or digit right
+/// before or right after. A phrase that starts or ends with a symbol
+/// (« % off », « bit.ly/ ») needs no boundary on that side.
 fn mot(t: &[char], m: &str) -> bool {
     let m: Vec<char> = m.chars().collect();
     if m.is_empty() || m.len() > t.len() {
@@ -196,7 +196,7 @@ fn mot(t: &[char], m: &str) -> bool {
     })
 }
 
-/// Un pourcentage : un chiffre, une espace au plus, puis « % ».
+/// A percentage: a digit, at most one space, then « % ».
 fn pourcentage(t: &[char]) -> bool {
     (0..t.len()).any(|i| {
         t[i] == '%'
@@ -205,13 +205,13 @@ fn pourcentage(t: &[char]) -> bool {
     })
 }
 
-/// La sorte d'un message reçu. Un code de vérification d'abord ; sinon les
-/// points de promo (forts 2, faibles 1, pourcentage 1, lien raccourci 1,
-/// « STOP » en majuscules 1, se désabonner 1) contre ceux des avis au sens
-/// large (rendez-vous, argent et avis, 1 par mot) : promo s'il y en a au
-/// moins 2 et plus que de ceux-là ; sinon, s'il y a au moins un mot, le plus
-/// nombreux des trois (à égalité : argent, puis rendez-vous, puis avis) ;
-/// sinon rien.
+/// The kind of a received message. A verification code first; otherwise the
+/// promo points (strong 2, weak 1, percentage 1, link shortener 1,
+/// all-caps « STOP » 1, unsubscribe 1) against those of notices in the broad
+/// sense (appointments, money and notices, 1 per word): promo if it has at
+/// least 2 and more than those; otherwise, if there is at least one word, the most
+/// frequent of the three (ties: money, then appointments, then notices);
+/// otherwise nothing.
 pub fn sorte_message(texte: &str) -> Sorte {
     if code_verification(texte).is_some() {
         return Sorte::Code;
@@ -241,10 +241,10 @@ pub fn sorte_message(texte: &str) -> Sorte {
     }
 }
 
-/// La sorte d'un expéditeur, d'après son numéro (Google) ou, sans numéro, son
-/// nom. Numéro court : 3 à 6 chiffres (espaces, tirets et « + » ignorés), sans
-/// lettre. Alphanumérique : un numéro qui contient une lettre. Sans numéro,
-/// le nom tient lieu de numéro seulement s'il n'a que des chiffres.
+/// A sender's kind, from its number (Google) or, without a number, its
+/// name. Short code: 3 to 6 digits (spaces, dashes and « + » ignored), no
+/// letter. Alphanumeric: a number containing a letter. Without a number,
+/// the name stands in for the number only if it is all digits.
 pub fn sorte_expediteur(nom: &str, numero: &str) -> Expediteur {
     let source = if numero.trim().is_empty() { nom } else { numero };
     let utiles: Vec<char> = source.chars().filter(|c| !c.is_whitespace() && !matches!(c, '-' | '+' | '(' | ')' | '.')).collect();
@@ -260,25 +260,25 @@ pub fn sorte_expediteur(nom: &str, numero: &str) -> Expediteur {
     Expediteur::Ordinaire
 }
 
-/// Les messages reçus qui comptent : les 10 derniers.
+/// The received messages that count: the last 10.
 pub const MESSAGES_MAX: usize = 10;
 
-/// Ce que `classer` sait d'une conversation.
+/// What `classer` knows about a conversation.
 #[derive(Clone, Debug)]
 pub struct Entree {
-    /// Un SMS / RCS (Google Messages).
+    /// An SMS / RCS (Google Messages).
     pub sms: bool,
     pub expediteur: Expediteur,
-    /// Un contact, un favori, le Head, une épinglée, un groupe, un grand
-    /// espace, une privée : jamais classée.
+    /// A contact, a favorite, the Head, a pinned one, a group, a big
+    /// space, a private one: never classified.
     pub exclue: bool,
-    /// J'y ai déjà écrit : jamais classée.
+    /// I already wrote there: never classified.
     pub j_ai_ecrit: bool,
-    /// Les sortes des messages reçus, du plus vieux au plus récent.
+    /// The kinds of the received messages, oldest to newest.
     pub sortes: Vec<Sorte>,
 }
 
-/// Le groupe détecté d'une conversation (None : elle reste dans la boîte).
+/// A conversation's detected group (None: it stays in the inbox).
 pub fn classer(e: &Entree) -> Option<Groupe> {
     if e.exclue || e.j_ai_ecrit || e.sortes.is_empty() {
         return None;
@@ -287,7 +287,7 @@ pub fn classer(e: &Entree) -> Option<Groupe> {
     let n = s.len();
     let compte = |x: Sorte| s.iter().filter(|y| **y == x).count();
     let commercial = e.expediteur != Expediteur::Ordinaire;
-    // Un code évident d'un numéro court ou d'un nom : tout de suite.
+    // An obvious code from a short code or a name: right away.
     if commercial && s[n - 1] == Sorte::Code {
         return Some(Groupe::Codes);
     }
@@ -297,9 +297,9 @@ pub fn classer(e: &Entree) -> Option<Groupe> {
     }
     let seuil = if commercial || e.sms { 2 } else { 3 };
     let (rdv, argent, avis, promos) = (compte(Sorte::Rdv), compte(Sorte::Argent), compte(Sorte::Avis), compte(Sorte::Promo));
-    // Rendez-vous, Argent et Avis ensemble contre les promos ; à égalité, eux
-    // (les plus utiles). Puis le plus nombreux des trois : Argent, puis
-    // Rendez-vous, puis Avis à égalité.
+    // Appointments, Money and Notices together against promos; on a tie, them
+    // (the most useful). Then the most frequent of the three: Money, then
+    // Appointments, then Notices on a tie.
     let tous = rdv + argent + avis;
     let (g, c) = if promos > tous {
         (Groupe::Promos, promos)
@@ -313,10 +313,10 @@ pub fn classer(e: &Entree) -> Option<Groupe> {
     (c >= seuil && c * 2 >= n).then_some(g)
 }
 
-/// La rangée Codes monte en haut 15 minutes après l'arrivée d'un code.
+/// The Codes row rises to the top for 15 minutes after a code arrives.
 pub const CODES_EN_HAUT_MS: i64 = 15 * 60 * 1000;
 
-/// La rangée Codes est-elle en haut ? (dernier code reçu à `code_ms`)
+/// Is the Codes row on top? (last code received at `code_ms`)
 pub fn codes_en_haut(code_ms: i64, maintenant_ms: i64) -> bool {
     code_ms > 0 && maintenant_ms >= code_ms && maintenant_ms - code_ms < CODES_EN_HAUT_MS
 }
@@ -325,7 +325,7 @@ pub fn codes_en_haut(code_ms: i64, maintenant_ms: i64) -> bool {
 mod essais {
     use super::*;
 
-    /// Les essais partagés avec Android (GroupesAutoTest.kt).
+    /// The tests shared with Android (GroupesAutoTest.kt).
     const ESSAIS: &str = include_str!("../assets/essais/groupes-auto.txt");
 
     fn champs(l: &str) -> Vec<String> {

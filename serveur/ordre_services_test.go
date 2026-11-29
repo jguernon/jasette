@@ -32,9 +32,9 @@ func lireOrdre(t *testing.T, c *Client) trameOrdre {
 	return tr
 }
 
-// La marque ordre_services : toujours envoyée (liste, jamais null), nettoyée,
-// prise telle quelle (sans union), absente ou mal formée = rien ne change,
-// vide d'un client en retard = ignorée, gardée sur disque et diffusée.
+// The ordre_services mark: always sent (a list, never null), cleaned,
+// taken as is (no merge), absent or malformed = nothing changes,
+// empty from a lagging client = ignored, saved on disk and broadcast.
 func TestMarquesOrdreServices(t *testing.T) {
 	s, c := serveurEssai(t)
 	autre := &Client{srv: s, nom: "autre", evs: make(chan []byte, 16)}
@@ -45,7 +45,7 @@ func TestMarquesOrdreServices(t *testing.T) {
 		t.Fatalf("défaut : %+v", m)
 	}
 
-	// Migration d'un client : l'ordre local part, nettoyé.
+	// A client's migration: the local order is sent, cleaned.
 	s.recevoirMarques(c, json.RawMessage(`{"version":0,"ordre_services":["signal","","google","signal","`+strings.Repeat("x", 40)+`","x"]}`))
 	m := lireOrdre(t, c).Marques
 	if strings.Join(m.Ordre, ",") != "signal,google,x" || m.Version != 1 {
@@ -55,7 +55,7 @@ func TestMarquesOrdreServices(t *testing.T) {
 		t.Fatalf("diffusion : %+v", d)
 	}
 
-	// Absent, null ou mal formé : rien ne change (le reste de la trame compte).
+	// Absent, null or malformed: nothing changes (the rest of the frame counts).
 	s.recevoirMarques(c, json.RawMessage(`{"version":1,"favoris":["123"],"ordre_services":[1,2]}`))
 	m = lireOrdre(t, c).Marques
 	if strings.Join(m.Ordre, ",") != "signal,google,x" || strings.Join(m.Favoris, ",") != "123" || m.Version != 2 {
@@ -67,7 +67,7 @@ func TestMarquesOrdreServices(t *testing.T) {
 		t.Fatalf("null : %+v", m)
 	}
 
-	// Client en retard : son ordre est pris tel quel (pas d'union) ; vide, ignoré.
+	// Lagging client: its order is taken as is (no merge); empty, ignored.
 	s.recevoirMarques(c, json.RawMessage(`{"version":1,"ordre_services":["x","messenger"]}`))
 	if m = lireOrdre(t, c).Marques; strings.Join(m.Ordre, ",") != "x,messenger" || m.Version != 3 {
 		t.Fatalf("en retard : %+v", m)
@@ -78,13 +78,13 @@ func TestMarquesOrdreServices(t *testing.T) {
 		t.Fatalf("vide en retard : %+v", m)
 	}
 
-	// À jour, une liste vide est prise : retour à l'ordre par défaut.
+	// Up to date, an empty list is taken: back to the default order.
 	s.recevoirMarques(c, json.RawMessage(`{"version":3,"ordre_services":[]}`))
 	if m = lireOrdre(t, c).Marques; len(m.Ordre) != 0 || m.Version != 4 {
 		t.Fatalf("vide à jour : %+v", m)
 	}
 
-	// Plus de 32 noms : bornée.
+	// More than 32 names: bounded.
 	noms := make([]string, 40)
 	for i := range noms {
 		noms[i] = `"s` + itoa(int64(i)) + `"`
@@ -98,7 +98,7 @@ func TestMarquesOrdreServices(t *testing.T) {
 	}
 }
 
-// Un ancien marques.json (sans ordre_services) se lit : ordre vide, envoyé `[]`.
+// An old marques.json (without ordre_services) is readable: empty order, sent as `[]`.
 func TestMarquesOrdreServicesAncienFichier(t *testing.T) {
 	serveurEssai(t)
 	if err := ecrireAtomique(marquesPath(), []byte(`{"head":[],"favoris":["1"],"version":3}`)); err != nil {

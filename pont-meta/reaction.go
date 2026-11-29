@@ -1,7 +1,7 @@
 package main
 
-// Les réactions envoyées d'ici (commande « react ») : une seule par personne
-// et par message (Messenger remplace l'ancienne) ; un emoji vide retire la mienne.
+// Reactions sent from here (« react » command): only one per person
+// and per message (Messenger replaces the old one); an empty emoji removes mine.
 
 import (
 	"context"
@@ -20,7 +20,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
 
-// Ma réaction actuelle sur un message ("" s'il n'y en a pas).
+// My current reaction on a message ("" if none).
 func myReaction(l []Reaction) string {
 	for _, r := range l {
 		if r.FromMe {
@@ -30,7 +30,7 @@ func myReaction(l []Reaction) string {
 	return ""
 }
 
-// Remplace ma réaction.
+// Replaces my reaction.
 func setMyReaction(l []Reaction, actor int64, emoji string) []Reaction {
 	out := make([]Reaction, 0, len(l)+1)
 	for _, r := range l {
@@ -47,7 +47,7 @@ func setMyReaction(l []Reaction, actor int64, emoji string) []Reaction {
 	return out
 }
 
-// Deux listes de réactions identiques (sans regarder les noms affichés) ?
+// Two identical reaction lists (ignoring display names)?
 func sameReactions(a, b []Reaction) bool {
 	if len(a) != len(b) {
 		return false
@@ -60,7 +60,7 @@ func sameReactions(a, b []Reaction) bool {
 	return true
 }
 
-// Annonce un message à l'interface, sans condition.
+// Announces a message to the interface, unconditionally.
 func (p *Pont) emitNow(r *msgRow) {
 	p.mu.Lock()
 	out := p.msgOut(r)
@@ -104,7 +104,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		return
 	}
 
-	// Tout de suite à l'écran ; remis comme avant si Messenger refuse.
+	// Shown on screen right away; restored if Messenger refuses.
 	r.Reactions = setMyReaction(r.Reactions, me, emoji)
 	p.putMsg(r)
 	p.emitNow(r)
@@ -125,7 +125,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 	}
 }
 
-// Un fil normal : la tâche SendReactionTask (emoji vide = retrait), comme mautrix-meta.
+// A normal thread: the SendReactionTask task (empty emoji = removal), like mautrix-meta.
 func (p *Pont) reactFB(thread int64, msgID string, me int64, emoji string) error {
 	cli := p.client()
 	if cli == nil {
@@ -157,7 +157,7 @@ func (p *Pont) reactFB(thread int64, msgID string, me int64, emoji string) error
 	return nil
 }
 
-// Un fil chiffré : un ReactionMessage par le canal chiffré (texte vide = retrait).
+// An encrypted thread: a ReactionMessage over the encrypted channel (empty text = removal).
 func (p *Pont) reactE2EE(c *convState, r *msgRow, me int64, emoji string) error {
 	if err := p.waitE2EE(p.ctx, time.Minute); err != nil {
 		return err
@@ -175,7 +175,7 @@ func (p *Pont) reactE2EE(c *convState, r *msgRow, me int64, emoji string) error 
 		key.FromMe = proto.Bool(true)
 	}
 	if chat.Server != waTypes.MessengerServer && chat.Server != waTypes.DefaultUserServer {
-		// Un groupe : l'auteur du message visé.
+		// A group: the author of the target message.
 		sender := r.WASender
 		switch {
 		case r.FromMe:

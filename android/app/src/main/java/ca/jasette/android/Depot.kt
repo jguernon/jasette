@@ -15,46 +15,46 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * L'état de Jasette, partagé par le service et l'interface : les deux ponts,
- * les conversations des deux comptes mélangées, les messages, les avatars.
+ * Jasette's state, shared by the service and the UI: the two bridges,
+ * the conversations of both accounts merged, the messages, the avatars.
  *
- * Tout l'état vit dans des « snapshots » Compose et n'est modifié que sur le
- * fil principal : les nouvelles des ponts y sont renvoyées par [principal].
- * C'est l'équivalent de `nouvelle()` / `nouvelle_meta()` de src/main.rs.
+ * All state lives in Compose "snapshots" and is only changed on the
+ * main thread: bridge news is posted back to it through [principal].
+ * It is the equivalent of `nouvelle()` / `nouvelle_meta()` in src/main.rs.
  */
 object Depot {
     private val principal = Handler(Looper.getMainLooper())
     private lateinit var appli: Context
 
-    /** Un pont par service : Google, puis le pont Meta lancé une fois par service Meta. */
+    /** One bridge per service: Google, then the Meta bridge started once per Meta service. */
     private val ponts = HashMap<Service, Pont>()
     private var enMarche = false
-    /** Le dépôt tourne-t-il ? (réponse depuis une notification, NotifAuto.kt) */
+    /** Is the store running? (reply from a notification, NotifAuto.kt) */
     val demarre get() = enMarche
-    /** Change à chaque arrêt : les nouvelles d'un pont d'avant sont ignorées. */
+    /** Changes at every stop: news from an earlier bridge is ignored. */
     private var generation = 0
-    /** En mode client : la connexion au serveur Jasette, partagée par les trois services. */
+    /** In client mode: the connection to the Jasette server, shared by the three services. */
     private var connexion: ConnexionServeur? = null
 
-    /** La connexion au serveur Jasette (mode client), pour les aperçus de liens. */
+    /** The connection to the Jasette server (client mode), for link previews. */
     fun connexionServeur(): ConnexionServeur? = connexion
 
-    /** Le serveur Jasette jumelé (mode « client »), ou null : « Sur cet appareil ». */
+    /** The paired Jasette server ("client" mode), or null: « Sur cet appareil » (On this device). */
     var serveur by mutableStateOf<ConfigServeur?>(null)
         private set
 
-    // ---- Ce que l'interface affiche ----
+    // ---- What the UI displays ----
 
-    /** La présence en ligne des conversations individuelles (Presence.kt, PROTOCOLE.md §5.10). */
+    /** Online presence of one-to-one conversations (Presence.kt, PROTOCOLE.md §5.10). */
     val presences = mutableStateMapOf<String, Presence>()
 
-    /** Qui écrit, par conversation (Presence.kt). */
+    /** Who is typing, per conversation (Presence.kt). */
     val ecrits = mutableStateMapOf<String, Ecrit>()
 
-    /** Quelqu'un écrit-il dans cette conversation (et le réglage le montre-t-il) ? */
+    /** Is someone typing in this conversation (and does the setting show it)? */
     fun ecritDe(id: String): Ecrit? = if (!Marques.presenceEnLigne) null else ecrits[id]
 
-    /** Une ligne `typing` d'un pont (ids déjà préfixés). Jasette n'envoie jamais le sien. */
+    /** A `typing` line from a bridge (ids already prefixed). Jasette never sends its own. */
     private fun recevoirEcrit(v: JSONObject) {
         if (!Marques.presenceEnLigne) return
         val conv = v.chaine("conv")
@@ -65,7 +65,7 @@ object Depot {
         }
         val e = Ecrit(v.chaine("name"), System.currentTimeMillis())
         if (ecrits.put(conv, e) == null) Sons.ecrit(conv)
-        // Sans nouvelle depuis 6 s : les « … » s'en vont.
+        // No news for 6 s: the "…" goes away.
         principal.postDelayed({
             if (ecrits[conv] === e) {
                 ecrits.remove(conv)
@@ -74,79 +74,79 @@ object Depot {
         }, ECRIT_DUREE_MS)
     }
 
-    /** La présence d'une conversation à montrer (réglage activé, pas un groupe), ou null. */
+    /** The presence of a conversation to show (setting on, not a group), or null. */
     fun presenceDe(c: Conv): Presence? = if (!Marques.presenceEnLigne || c.group) null else presences[c.id]
 
-    /** Les conversations (boîte de réception) des deux comptes, les plus récentes d'abord. */
+    /** The conversations (inbox) of both accounts, most recent first. */
     val convs = mutableStateListOf<Conv>()
     /**
-     * Les grands espaces (`large`, PROTOCOLE.md §5.13) qui demandent mon
-     * attention : une mention ou une réponse à moi reçue depuis la dernière
-     * lecture. En mémoire seulement ; oublié quand la conversation est lue.
+     * The large spaces (`large`, PROTOCOLE.md §5.13) that need my
+     * attention: a mention or a reply to me received since the last
+     * read. In memory only; forgotten when the conversation is read.
      */
     val attention = mutableStateMapOf<String, Boolean>()
-    /** Les conversations archivées, à part (comme `archives` du bureau), les plus récentes d'abord. */
+    /** Archived conversations, kept apart (like the desktop's `archives`), most recent first. */
     val archives = mutableStateListOf<Conv>()
-    /** Les services à qui on a demandé leurs archives, et ceux qui ont répondu. */
+    /** The services asked for their archives, and those that answered. */
     private val archivesDemandees = mutableStateMapOf<Service, Boolean>()
     val archivesRecues = mutableStateMapOf<Service, Boolean>()
-    /** La vue Archives a été ouverte : un pont qui (re)devient prêt renvoie ses archives. */
+    /** The Archives view was opened: a bridge that becomes ready (again) resends its archives. */
     private var archivesVoulues = false
     val messages = mutableStateMapOf<String, List<Msg>>()
-    /** Y a-t-il des messages plus anciens à charger ? */
+    /** Are there older messages to load? */
     val plusAnciens = mutableStateMapOf<String, Boolean>()
-    /** conv → photo (fichier local). Aussi l'icône d'un espace parent (« d:g81 », §5.13). */
+    /** conv → photo (local file). Also a parent space's icon ("d:g81", §5.13). */
     val avatars = mutableStateMapOf<String, String>()
     /**
-     * La photo des auteurs dans les groupes et les espaces (`sender_avatar`,
-     * §5.13) : préfixe du service + `sender_id` → fichier local.
+     * Authors' photos in groups and spaces (`sender_avatar`,
+     * §5.13): service prefix + `sender_id` → local file.
      */
     val avatarsAuteurs = mutableStateMapOf<String, String>()
 
     /**
-     * La mosaïque d'un groupe sans image propre (`avatars_groupe`, §5.13) :
-     * conv → ses premiers membres (2 à 4), dessinés par [ui.Avatar] comme au bureau.
+     * The mosaic of a group without its own image (`avatars_groupe`, §5.13):
+     * conv → its first members (2 to 4), drawn by [ui.Avatar] as on desktop.
      */
     val mosaiques = mutableStateMapOf<String, List<MembreMosaique>>()
 
     /**
-     * La photo d'une conversation : la sienne, sinon l'icône de son espace
-     * parent (`avatars[préfixe + parent]`, §5.13) ; null : les initiales.
+     * A conversation's photo: its own, otherwise the icon of its parent
+     * space (`avatars[prefix + parent]`, §5.13); null: the initials.
      */
     fun avatarDe(c: Conv): String? = avatars[c.id]
         ?: c.parent.takeIf { it.isNotEmpty() }?.let { avatars[c.service.prefixe + it] }
 
-    /** La photo de l'auteur de [m] (groupe ou espace), ou null. */
+    /** The photo of [m]'s author (group or space), or null. */
     fun avatarAuteur(m: Msg): String? =
         m.senderId.takeIf { it.isNotEmpty() }?.let { avatarsAuteurs[Service.de(m.conv).prefixe + it] }
-    /** media_id → fichier téléchargé. */
+    /** media_id → downloaded file. */
     val medias = mutableStateMapOf<String, String>()
     val echecs = mutableStateMapOf<String, Boolean>()
-    /** La vignette (jpg) d'une vidéo en cours d'envoi : media_id local → fichier. */
+    /** The thumbnail (jpg) of a video being sent: local media_id → file. */
     val vignettes = mutableStateMapOf<String, String>()
-    /** Les envois pas encore confirmés : tmp_id → commande `send` ou `send_media` (pour Réessayer). */
+    /** Sends not yet confirmed: tmp_id → `send` or `send_media` command (for Retry). */
     private val envois = HashMap<String, String>()
-    /** Les réactions d'avant une réaction optimiste : id du message → (conv, réactions). */
+    /** Reactions before an optimistic reaction: message id → (conv, reactions). */
     private val reactionsAvant = HashMap<String, Pair<String, List<Reaction>>>()
     private val demandes = HashSet<String>()
-    /** Les pièces en cours de téléchargement (l'interface montre « Téléchargement… »). */
+    /** Attachments being downloaded (the UI shows « Téléchargement… »). */
     val telechargements = mutableStateMapOf<String, Boolean>()
-    /** Les pièces à ouvrir dès qu'elles arrivent (un clic sur un fichier pas encore là). */
+    /** Attachments to open as soon as they arrive (a click on a file not there yet). */
     private val ouvrirApres = HashSet<String>()
-    /** Les conversations dont le service a déjà répondu `messages` depuis qu'il est prêt (pas le cache). */
+    /** Conversations whose service already answered `messages` since it became ready (not the cache). */
     private val fraiches = HashSet<String>()
-    /** Les conversations dont on attend la réponse `messages` (une seule demande à la fois). */
+    /** Conversations awaiting a `messages` reply (one request at a time). */
     private val demandesFil = HashSet<String>()
 
-    /** L'état de chaque compte. */
+    /** The state of each account. */
     val etats = mutableStateMapOf<Service, Etat>().apply { Service.entries.forEach { put(it, Etat.DEMARRAGE) } }
     /**
-     * Les services à montrer, dans l'ordre : sur cet appareil, Google, Messenger
-     * et Instagram ; en mode client, ceux que le serveur annonce dans `auth ok`
-     * (les trois premiers tant qu'il n'a pas répondu). Un service absent d'ici
-     * n'apparaît nulle part (réglages, filtres, nouveau message). Rendus dans
-     * l'ordre de l'utilisateur ([ServicesCaches.ordre], la marque `ordre_services`) : la barre, la
-     * recherche, Nouveau, les réglages et les canaux les montrent ainsi.
+     * The services to show, in order: on this device, Google, Messenger
+     * and Instagram; in client mode, those the server announces in `auth ok`
+     * (the first three until it has answered). A service missing from here
+     * appears nowhere (settings, filters, new message). Rendered in the
+     * user's order ([ServicesCaches.ordre], the `ordre_services` mark): the bar,
+     * search, New, settings and channels show them that way.
      */
     var services: List<Service>
         get() = Service.ordonnes(ca.jasette.android.ui.ServicesCaches.ordre, servicesBruts)
@@ -154,73 +154,73 @@ object Depot {
     private var servicesBruts by mutableStateOf(Service.LOCAUX)
 
     /**
-     * « Utiliser les SMS du téléphone » : en mode autonome, Google Messages est
-     * servi par [PontSms] (les SMS et MMS de l'appareil) au lieu du pont Go.
-     * Gardé dans les préférences « reglages » ; sans effet en mode client.
+     * « Utiliser les SMS du téléphone » (Use the phone's SMS): in standalone mode, Google Messages is
+     * served by [PontSms] (the device's SMS and MMS) instead of the Go bridge.
+     * Kept in the "reglages" preferences; no effect in client mode.
      */
     var modeSms by mutableStateOf(false)
         private set
 
-    /** Les SMS du téléphone sont-ils en service (mode autonome) ? */
+    /** Is the phone's SMS in use (standalone mode)? */
     val smsActif: Boolean get() = modeSms && serveur == null
 
-    /** Une conversation SMS du téléphone ? (pas d'envoi de photos, pas de réactions) */
+    /** A phone SMS conversation? (no photo sending, no reactions) */
     fun estSms(id: String) = smsActif && SmsJson.threadDe(id) != null
 
-    /** Le nom du compte : courriel Google, nom Messenger ou Instagram. */
+    /** The account name: Google email, Messenger or Instagram name. */
     val noms = mutableStateMapOf<Service, String>()
-    /** Ma photo dans chaque service (`avatar_moi`). */
+    /** My photo in each service (`avatar_moi`). */
     val avatarsMoi = mutableStateMapOf<Service, String>()
 
     private fun monAvatar(service: Service, chemin: String) {
         if (chemin.isEmpty()) return
         avatarsMoi[service] = chemin
-        // Comme au bureau : dès qu'une photo existe, on la prend par défaut.
+        // As on desktop: as soon as a photo exists, it is used by default.
         if (Marques.avatarSource.isEmpty()) Marques.choisirAvatar(service.cle)
     }
-    /** WhatsApp et Signal, pendant l'association : le texte du code QR à afficher (`ev qr`). */
+    /** WhatsApp and Signal, during pairing: the QR code text to display (`ev qr`). */
     val qr = mutableStateMapOf<Service, String>()
     /**
-     * Telegram : l'étape de la connexion (`ev login_step` : « code »,
-     * « password »), l'indice du mot de passe, et l'application réglée
-     * (`ev api` : api_id et api_hash de my.telegram.org).
+     * Telegram: the login step (`ev login_step`: "code",
+     * "password"), the password hint, and the configured application
+     * (`ev api`: api_id and api_hash from my.telegram.org).
      */
     var etapeTelegram by mutableStateOf<String?>(null)
 
-    /** Discord : le code QR a été lu (le nom du compte) ; reste à confirmer sur le téléphone. */
+    /** Discord: the QR code was scanned (the account name); still to confirm on the phone. */
     var qrLuDiscord by mutableStateOf<String?>(null)
     var indiceTelegram by mutableStateOf<String?>(null)
     var apiTelegram by mutableStateOf<Boolean?>(null)
-    /** WhatsApp, « Associer avec un numéro de téléphone » : le code à taper (`ev pair_code`). */
+    /** WhatsApp, « Associer avec un numéro de téléphone »: the code to type (`ev pair_code`). */
     val codeAssociation = mutableStateMapOf<Service, String>()
-    /** L'emoji à toucher sur le téléphone pendant l'association Google. */
+    /** The emoji to tap on the phone during Google pairing. */
     var emoji by mutableStateOf<String?>(null)
-    /** Messenger a un historique chiffré à restaurer avec le NIP. */
+    /** Messenger has an encrypted history to restore with the PIN. */
     var besoinNip by mutableStateOf(false)
     var erreurNip by mutableStateOf<String?>(null)
     var erreur by mutableStateOf<String?>(null)
-    /** La conversation dont on attend les messages. */
+    /** The conversation whose messages are awaited. */
     var chargement by mutableStateOf<String?>(null)
 
-    /** L'interface est-elle à l'écran, et quelle conversation est ouverte ? (notifications) */
+    /** Is the UI on screen, and which conversation is open? (notifications) */
     var visible = false
     var ouverte: String? = null
-    /** Une conversation à ouvrir (notification touchée). */
+    /** A conversation to open (notification tapped). */
     var aOuvrir by mutableStateOf<String?>(null)
 
-    /** Le service affiche une notification pour un nouveau message. */
+    /** The service shows a notification for a new message. */
     var notifier: ((Msg, Conv?) -> Unit)? = null
 
     private var envoiSeq = 0
 
-    // ---- Les ponts ----
+    // ---- The bridges ----
 
-    /** Le service au premier plan met sa notification à jour quand le mode change. */
+    /** The foreground service updates its notification when the mode changes. */
     var surChangementMode: (() -> Unit)? = null
 
     /**
-     * Lance les ponts (une seule fois) : locaux, ou, en mode client, les trois
-     * services du serveur Jasette (aucun pont local ne tourne alors).
+     * Starts the bridges (only once): local ones, or, in client mode, the three
+     * services of the Jasette server (no local bridge runs then).
      */
     fun demarrer(ctx: Context) {
         if (enMarche) return
@@ -230,7 +230,7 @@ object Depot {
         Marques.surNotesContacts = { oui -> principal.post { notesContactsReglees(oui) } }
         Marques.surStories = { oui -> principal.post { storiesReglees(oui) } }
         Stories.demarrer()
-        // Une entrée « Contacts Google » venue du bureau : appliquée ici si la permission y est déjà.
+        // A « Contacts Google » entry coming from desktop: applied here if the permission is already granted.
         Marques.surContactsPerso = { m -> ContactsGoogle.appliquerRecues(appli, m) }
         Sons.init(ctx)
         generation++
@@ -238,7 +238,7 @@ object Depot {
         serveur = cfg
         modeSms = appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).getBoolean(CLE_SMS, false)
         if (cfg != null) {
-            // Les marques : le serveur est la source (Marques.recu, sur le fil principal).
+            // The marks: the server is the source (Marques.recu, on the main thread).
             val g = generation
             val cx = ConnexionServeur(
                 cfg, ConnexionServeur.dossierCache(appli, cfg.adresse),
@@ -256,14 +256,14 @@ object Depot {
         CacheConvs.initialiser(appli)
         CacheConvs.servicesGardes().forEach { connus[it] = true }
         if (cfg != null) {
-            // WhatsApp, Signal et X attendent que le serveur les annonce (servicesOfferts) ;
-            // ceux qu'il offrait la dernière fois (gardés en cache) se montrent déjà.
+            // WhatsApp, Signal and X wait for the server to announce them (servicesOfferts);
+            // those it offered last time (kept in cache) show up already.
             services = Service.LOCAUX + CacheConvs.servicesGardes().filter { it.serveurSeulement }
             chargerCache()
             Service.LOCAUX.forEach { lancer(it) }
         } else {
-            // Sur cet appareil : les ponts embarqués, plus WhatsApp, Signal et X
-            // si leur pont a été compilé dans l'APK (sinon, absents sans erreur).
+            // On this device: the embedded bridges, plus WhatsApp, Signal and X
+            // if their bridge was compiled into the APK (otherwise, absent without error).
             services = Service.LOCAUX + Service.entries.filter { it.serveurSeulement && embarque(it) }
             chargerCache()
             services.forEach { lancer(it) }
@@ -271,9 +271,9 @@ object Depot {
     }
 
     /**
-     * Avant toute connexion : les listes gardées par [CacheConvs] s'affichent
-     * tout de suite (lues ici, elles sont petites), puis les messages gardés
-     * arrivent d'un fil à part. Ce qu'un service a déjà envoyé n'est pas écrasé.
+     * Before any connection: the lists kept by [CacheConvs] show
+     * right away (read here, they are small), then the kept messages
+     * arrive from a separate thread. What a service has already sent is not overwritten.
      */
     private fun chargerCache() {
         for (s in services) {
@@ -297,7 +297,7 @@ object Depot {
         }
     }
 
-    /** [deja] (venu du service) d'abord ; les messages gardés qui n'y sont pas s'y ajoutent, dans l'ordre. */
+    /** [deja] (from the service) first; kept messages not in it are added, in order. */
     private fun ajouterAnciens(deja: List<Msg>, gardes: List<Msg>): List<Msg> {
         val ids = deja.mapTo(HashSet()) { it.id }
         val (locaux, confirmes) = deja.partition { it.local }
@@ -305,12 +305,12 @@ object Depot {
     }
 
     /**
-     * La réponse `messages` (non `older`) fusionnée avec ce qu'on montre déjà
-     * (le cache, ou une réponse précédente), par id de message, sans doublon,
-     * dans l'ordre. Les envois locaux pas encore confirmés restent à la fin.
-     * Une vraie réponse du service ([autorite], pas `cache:true`) fait foi sur
-     * sa période : un message gardé qui tombe entre son plus vieux et son plus
-     * récent message, mais qu'elle n'a pas, a été supprimé entre-temps.
+     * The `messages` reply (not `older`) merged with what is already shown
+     * (the cache, or an earlier reply), by message id, without duplicates,
+     * in order. Local sends not yet confirmed stay at the end.
+     * A real reply from the service ([autorite], not `cache:true`) is authoritative over
+     * its period: a kept message that falls between its oldest and its most
+     * recent message, but that it lacks, was deleted in the meantime.
      */
     private fun fusionner(liste: List<Msg>, items: List<Msg>, autorite: Boolean): List<Msg> {
         val recus = items.filter { !it.local }.distinctBy { it.id }
@@ -334,9 +334,9 @@ object Depot {
     }
 
     /**
-     * Le serveur vient d'annoncer ses services (`auth ok`, à chaque connexion) :
-     * WhatsApp, Signal et X s'abonnent s'ils sont offerts, et disparaissent
-     * (conversations comprises) s'ils ne le sont plus.
+     * The server just announced its services (`auth ok`, at every connection):
+     * WhatsApp, Signal and X subscribe if they are offered, and disappear
+     * (conversations included) if they no longer are.
      */
     private fun servicesOfferts(cles: List<String>) {
         if (!enMarche || connexion == null) return
@@ -352,16 +352,16 @@ object Depot {
                 avatarsMoi.remove(s)
             }
         }
-        // Les trois services de toujours restent abonnés (le serveur dit lui-même s'il ne les offre pas).
+        // The three long-standing services stay subscribed (the server itself says if it doesn't offer them).
         services = if (offerts.isEmpty()) Service.LOCAUX else offerts
     }
 
     fun etat(service: Service): Etat = etats[service] ?: Etat.DEMARRAGE
 
     /**
-     * Change l'état d'un service en notant depuis quand (le résumé de
-     * Réglages → Comptes attend 30 s avant de parler d'une reconnexion), et
-     * retient les services vus connectés : eux seuls comptent dans ce résumé.
+     * Changes a service's state, noting since when (the summary in
+     * Settings → Accounts waits 30 s before mentioning a reconnection), and
+     * remembers the services seen connected: only they count in that summary.
      */
     private fun poserEtat(service: Service, etat: Etat) {
         if (etats[service] != etat) etatDepuis[service] = System.currentTimeMillis()
@@ -369,26 +369,26 @@ object Depot {
         if (etat == Etat.PRET) connus[service] = true
     }
 
-    /** Depuis quand (ms) chaque service est dans son état. */
+    /** Since when (ms) each service has been in its state. */
     val etatDepuis = mutableStateMapOf<Service, Long>()
 
     /**
-     * Les services vus connectés : dans cette session, ou dont des
-     * conversations sont gardées en cache. Un service jamais associé n'y est
-     * pas ; un service déconnecté exprès en sort.
+     * Services seen connected: in this session, or whose
+     * conversations are kept in cache. A never-paired service is not
+     * in it; a service disconnected on purpose leaves it.
      */
     val connus = mutableStateMapOf<Service, Boolean>()
 
-    /** Mode client : depuis quand (ms) le serveur ne répond pas ; 0 s'il répond (ou sans serveur). */
+    /** Client mode: since when (ms) the server has not been answering; 0 if it answers (or no server). */
     val serveurCoupeDepuis: Long get() = connexion?.coupeDepuis ?: 0
 
-    /** En mode client : le serveur Jasette garde les photos des contacts perso. */
+    /** In client mode: the Jasette server keeps the photos of personal contacts. */
     val avecServeur: Boolean get() = connexion != null
 
     /**
-     * Mode client : téléverse une photo de contact perso et rend son chemin sur
-     * le serveur (lève une exception en cas d'échec) ; null sans serveur.
-     * Bloquant : hors du fil principal.
+     * Client mode: uploads a personal contact's photo and returns its path on
+     * the server (throws on failure); null without a server.
+     * Blocking: off the main thread.
      */
     fun televerserPhotoPerso(local: java.io.File): String? = connexion?.televerserPhoto(local)
 
@@ -403,22 +403,22 @@ object Depot {
         Marques.brancher(null, null)
     }
 
-    /** Passe en mode client ([config]) ou revient « Sur cet appareil » (null). */
+    /** Switches to client mode ([config]) or back to « Sur cet appareil » (null). */
     private fun changerMode(config: ConfigServeur?) {
         val relancer = enMarche
         ConfigServeur.garder(appli, config)
         arreter()
         vider()
-        // Autre serveur, ou plus de serveur : le cache des conversations ne vaut plus.
+        // Another server, or no server anymore: the conversation cache is no longer valid.
         CacheConvs.toutEffacer()
-        // Les copies des fichiers d'un serveur abandonné ne servent plus.
+        // Copies of files from an abandoned server are no longer useful.
         if (config == null) File(appli.filesDir, "distant").deleteRecursively()
         serveur = config
         if (relancer) demarrer(appli)
         surChangementMode?.invoke()
     }
 
-    /** Oublie tout ce qui vient des ponts d'avant. */
+    /** Forgets everything that came from earlier bridges. */
     private fun vider() {
         convs.clear()
         archives.clear()
@@ -459,7 +459,7 @@ object Depot {
         chargement = null
     }
 
-    /** Les variables d'environnement que les ponts lisent déjà. */
+    /** The environment variables the bridges already read. */
     private fun environnement(): Map<String, String> {
         val donnees = File(appli.filesDir, "jasette").apply { mkdirs() }
         val media = File(appli.filesDir, "media").apply { mkdirs() }
@@ -470,19 +470,19 @@ object Depot {
             "HOME" to appli.filesDir.path,
             "TMPDIR" to tmp.path,
             "SSL_CERT_DIR" to "/system/etc/security/cacerts",
-            // « Afficher qui est en ligne » (PROTOCOLE.md §5.10) ; ensuite, la commande `presence`.
+            // « Afficher qui est en ligne » (Show who's online, PROTOCOLE.md §5.10); then, the `presence` command.
             "JASETTE_PRESENCE" to if (Marques.presenceEnLigne) "1" else "0",
-            // « Afficher les notes de mes contacts » (§5.12) ; ensuite, la commande `notes_contacts`.
+            // « Afficher les notes de mes contacts » (§5.12); then, the `notes_contacts` command.
             "JASETTE_NOTES" to if (Marques.notesContacts) "1" else "0",
-            // « Afficher les stories Facebook et Instagram » (§5.15) ; ensuite, la commande `stories`.
+            // « Afficher les stories Facebook et Instagram » (§5.15); then, the `stories` command.
             "JASETTE_STORIES" to if (Marques.stories) "1" else "0",
         )
     }
 
     /**
-     * Le réglage « Afficher les notes de mes contacts » vient de changer : le
-     * pont Instagram local reçoit `notes_contacts` (en mode client, le
-     * serveur prévient le sien) ; désactivé, les notes sont oubliées.
+     * The « Afficher les notes de mes contacts » setting just changed: the
+     * local Instagram bridge receives `notes_contacts` (in client mode, the
+     * server notifies its own); when off, notes are forgotten.
      */
     private fun notesContactsReglees(oui: Boolean) {
         Notes.contactsRegles(oui)
@@ -491,9 +491,9 @@ object Depot {
     }
 
     /**
-     * Le réglage « Afficher les stories Facebook et Instagram » vient de
-     * changer : les ponts Instagram et Messenger locaux reçoivent `stories` (en
-     * mode client, le serveur prévient les siens) ; désactivé, tout est oublié.
+     * The « Afficher les stories Facebook et Instagram » setting just
+     * changed: the local Instagram and Messenger bridges receive `stories` (in
+     * client mode, the server notifies its own); when off, everything is forgotten.
      */
     private fun storiesReglees(oui: Boolean) {
         Stories.regle(oui)
@@ -503,13 +503,13 @@ object Depot {
         }
     }
 
-    /** Les services dont le pont suit la présence. */
+    /** The services whose bridge tracks presence. */
     private val SERVICES_PRESENCE = listOf(Service.MESSENGER, Service.INSTAGRAM, Service.WHATSAPP, Service.TELEGRAM, Service.DISCORD)
 
     /**
-     * Le réglage « Afficher qui est en ligne » vient de changer : les ponts
-     * locaux reçoivent la commande `presence` (en mode client, le serveur
-     * prévient les siens) ; désactivé, tout est oublié.
+     * The « Afficher qui est en ligne » setting just changed: the local
+     * bridges receive the `presence` command (in client mode, the server
+     * notifies its own); when off, everything is forgotten.
      */
     private fun presenceReglee(oui: Boolean) {
         if (!oui) {
@@ -520,7 +520,7 @@ object Depot {
         for (s in SERVICES_PRESENCE) (ponts[s] as? PontLocal)?.envoyer(JSONObject().put("cmd", "presence").put("on", oui))
     }
 
-    /** Une ligne `presence` d'un pont (ids déjà préfixés). */
+    /** A `presence` line from a bridge (ids already prefixed). */
     private fun recevoirPresence(v: JSONObject) {
         if (!Marques.presenceEnLigne) return
         val item = v.optJSONObject("item") ?: return
@@ -531,7 +531,7 @@ object Depot {
 
     private fun executable(nom: String) = File(appli.applicationInfo.nativeLibraryDir, nom)
 
-    /** Le pont de WhatsApp, Signal ou X embarqué dans l'APK (lib*.so de build-ponts.sh). */
+    /** The WhatsApp, Signal or X bridge embedded in the APK (lib*.so from build-ponts.sh). */
     private fun executableDe(service: Service): File? = when (service) {
         Service.WHATSAPP -> executable("libjasette-wa.so")
         Service.SIGNAL -> executable("libjasette-signal.so")
@@ -544,25 +544,25 @@ object Depot {
         else -> null
     }
 
-    /** Ce pont a-t-il été compilé dans l'APK ? (le pont Signal demande libsignal, parfois absente) */
+    /** Was this bridge compiled into the APK? (the Signal bridge needs libsignal, sometimes missing) */
     private fun embarque(service: Service): Boolean = executableDe(service)?.isFile == true
 
     /**
-     * Lance le pont d'un service. Le pont Meta sert Messenger ou Instagram selon
-     * JASETTE_META_SERVICE, chacun avec son dossier (<données>/messenger ou /instagram).
-     * WhatsApp, Signal et X : sur le serveur, ou en pont local s'il est embarqué.
-     * Chaque pont range ses données dans <données>/<service> (whatsapp, signal, x).
+     * Starts a service's bridge. The Meta bridge serves Messenger or Instagram depending on
+     * JASETTE_META_SERVICE, each with its own folder (<data>/messenger or /instagram).
+     * WhatsApp, Signal and X: on the server, or as a local bridge if embedded.
+     * Each bridge keeps its data in <data>/<service> (whatsapp, signal, x).
      */
     private fun lancer(service: Service) {
         if (service.serveurSeulement && connexion == null && !embarque(service)) return
         val g = generation
-        // Le pont lancé ici : les nouvelles d'un pont remplacé (Google ↔ SMS) sont ignorées.
+        // The bridge started here: news from a replaced bridge (Google ↔ SMS) is ignored.
         var lui: Pont? = null
-        // Depuis le fil de lecture : préfixe du service, puis le fil principal.
+        // From the reader thread: service prefix, then the main thread.
         val recu: (JSONObject) -> Unit = { v ->
             if (service.meta) prefixerMeta(v, service)
             principal.post {
-                // Un service que le serveur n'offre plus : ses dernières nouvelles sont ignorées.
+                // A service the server no longer offers: its last news is ignored.
                 if (g == generation && ponts[service] === lui && (!service.serveurSeulement || service in services)) {
                     if (service.meta) nouvelleMeta(v, service) else nouvelle(v, Service.GOOGLE)
                 }
@@ -572,14 +572,14 @@ object Depot {
             val cx = connexion
             val p = when {
                 cx != null -> PontDistant(service.cle, cx, recu)
-                // Les SMS du téléphone à la place de Google Messages (PontSms).
+                // The phone's SMS instead of Google Messages (PontSms).
                 service == Service.GOOGLE && modeSms -> PontSms(appli, recu)
                 service == Service.GOOGLE -> PontLocal("google", executable("libjasette-pont.so"), environnement(), recu)
                 service.serveurSeulement -> PontLocal(service.cle, executableDe(service)!!, environnement(), recu)
                 else -> {
                     val env = environnement() + ("JASETTE_META_SERVICE" to service.cle)
-                    // Instagram a changé de protocole : son propre pont (instameow),
-                    // comme au bureau ; l'ancien pont Meta y plante (« base_url not found »).
+                    // Instagram changed protocol: its own bridge (instameow),
+                    // as on desktop; the old Meta bridge crashes on it ("base_url not found").
                     val ig = executable("libjasette-ig.so")
                     val bin = if (service == Service.INSTAGRAM && ig.isFile) ig else executable("libjasette-meta.so")
                     PontLocal(service.cle, bin, env, recu)
@@ -594,7 +594,7 @@ object Depot {
         }
     }
 
-    /** Une commande, envoyée au bon pont selon le préfixe de ses ids. */
+    /** A command, sent to the right bridge according to its ids' prefix. */
     fun commande(v: JSONObject) {
         val service = deprefixerMeta(v) ?: Service.GOOGLE
         ponts[service]?.envoyer(v)
@@ -604,21 +604,21 @@ object Depot {
         ponts[service]?.envoyer(v)
     }
 
-    // ---- Le serveur Jasette (réglages et accueil) ----
+    // ---- The Jasette server (settings and welcome) ----
 
-    /** « Utiliser mon serveur Jasette » choisi : le formulaire est affiché. */
+    /** « Utiliser mon serveur Jasette » chosen: the form is shown. */
     var choixClient by mutableStateOf(false)
-    /** Étape 1 faite : le code de vérification à faire confirmer. */
+    /** Step 1 done: the verification code to have confirmed. */
     var verifClient by mutableStateOf<Verification?>(null)
     var serveurOccupe by mutableStateOf(false)
         private set
     var erreurServeur by mutableStateOf<String?>(null)
-    /** Un jumelage vient de réussir (l'écran du serveur peut se refermer). */
+    /** A pairing just succeeded (the server screen can close). */
     var jumelageReussi by mutableStateOf(false)
-    /** L'accueil : « Autonome » choisi, on passe au choix du premier service. */
+    /** Welcome: « Autonome » (Standalone) chosen, on to choosing the first service. */
     var accueilAutonome by mutableStateOf(false)
 
-    /** La connexion MCP du serveur (Claude) : dernier état reçu, demande en cours, erreur. */
+    /** The server's MCP connection (Claude): last state received, request in progress, error. */
     var mcp by mutableStateOf<EtatMcp?>(null)
         private set
     var mcpOccupe by mutableStateOf(false)
@@ -626,7 +626,7 @@ object Depot {
     var mcpErreur by mutableStateOf<String?>(null)
         private set
 
-    /** Une trame `mcp` au serveur (`etat`, `ouvrir`, `fermer`, `regenerer`, `envoi`). */
+    /** An `mcp` frame to the server (`etat`, `ouvrir`, `fermer`, `regenerer`, `envoi`). */
     fun actionMcp(action: String, envoi: Boolean? = null) {
         val cx = connexion ?: return
         if (mcpOccupe) return
@@ -663,7 +663,7 @@ object Depot {
         }, "serveur-jumelage").start()
     }
 
-    /** Client, étape 1 : se brancher et calculer le code de vérification (rien de secret ne part). */
+    /** Client, step 1: connect and compute the verification code (nothing secret is sent). */
     fun verifierClient(adresse: String, code: String) {
         val a = adresse.trim()
         val c = code.filter { it.isDigit() }
@@ -677,7 +677,7 @@ object Depot {
         }
     }
 
-    /** Client, étape 2 : les codes correspondent, on jumelle ; le mode devient « client ». */
+    /** Client, step 2: the codes match, we pair; the mode becomes "client". */
     fun jumelerClient() {
         val v = verifClient ?: return
         val nom = Jumelage.nomAppareil(appli)
@@ -697,7 +697,7 @@ object Depot {
         erreurServeur = t("Jumelage annulé : les codes ne correspondaient pas.")
     }
 
-    /** « Sur cet appareil » : plus de serveur, les ponts locaux reprennent. */
+    /** « Sur cet appareil »: no more server, the local bridges resume. */
     fun utiliserCetAppareil() {
         choixClient = false
         verifClient = null
@@ -705,15 +705,15 @@ object Depot {
         if (serveur != null) changerMode(null)
     }
 
-    // ---- Les comptes ----
+    // ---- The accounts ----
 
-    /** Les cookies de la fenêtre de connexion Google : le téléphone montrera des emojis. */
+    /** The cookies from the Google login window: the phone will show emojis. */
     fun connecterGoogle(cookies: Map<String, String>) {
         erreur = null
         commande(Service.GOOGLE, JSONObject().put("cmd", "google").put("cookies", JSONObject(cookies)))
     }
 
-    /** Les cookies de messenger.com, facebook.com ou instagram.com. */
+    /** The cookies of messenger.com, facebook.com or instagram.com. */
     fun connecterMeta(service: Service, cookies: Map<String, String>, plateforme: String) {
         erreur = null
         commande(
@@ -723,16 +723,16 @@ object Depot {
     }
 
     fun deconnecter(service: Service) {
-        // SMS du téléphone : « Déconnecter » revient au choix (Google ou SMS), rien n'est effacé du téléphone.
+        // Phone SMS: « Déconnecter » (Disconnect) goes back to the choice (Google or SMS), nothing is erased from the phone.
         if (service == Service.GOOGLE && smsActif) {
             utiliserSms(appli, false)
             return
         }
-        // Déconnecté exprès : son absence n'est plus un problème.
+        // Disconnected on purpose: its absence is no longer a problem.
         connus.remove(service)
         qr.remove(service)
         codeAssociation.remove(service)
-        // Le service est déconnecté : son cache (listes et messages) est effacé.
+        // The service is disconnected: its cache (lists and messages) is erased.
         oublier(service)
         for (k in messages.keys.filter { Service.de(it) == service }) {
             messages.remove(k)
@@ -741,19 +741,19 @@ object Depot {
         fraiches.removeAll { Service.de(it) == service }
         demandesFil.removeAll { Service.de(it) == service }
         CacheConvs.effacer(service)
-        // Les ponts WhatsApp, Signal et X ne connaissent que « unpair ».
+        // The WhatsApp, Signal and X bridges only know "unpair".
         val cmd = if (service == Service.GOOGLE || service.serveurSeulement) "unpair" else "logout"
         commande(service, JSONObject().put("cmd", cmd))
     }
 
     /**
-     * Passe Google Messages aux SMS du téléphone ([oui]) ou revient au pont
-     * Google (pas encore connecté : le bouton « Se connecter »). Le choix est
-     * gardé ; les conversations et le cache de l'autre source sont oubliés.
+     * Switches Google Messages to the phone's SMS ([oui]) or back to the
+     * Google bridge (not connected yet: the « Se connecter » button). The choice is
+     * kept; the conversations and cache of the other source are forgotten.
      */
     fun utiliserSms(ctx: Context, oui: Boolean) {
         ctx.applicationContext.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).edit().putBoolean(CLE_SMS, oui).apply()
-        // Même choix qu'avant : le pont repart quand même (ex. accès aux SMS redonné).
+        // Same choice as before: the bridge restarts anyway (e.g. SMS access granted again).
         modeSms = oui
         if (!enMarche || serveur != null) return
         ponts.remove(Service.GOOGLE)?.arreter()
@@ -773,14 +773,14 @@ object Depot {
         lancer(Service.GOOGLE)
     }
 
-    /** WhatsApp ou Signal : association par code QR (`pair`, puis des `ev qr`). */
+    /** WhatsApp or Signal: pairing by QR code (`pair`, then `ev qr` events). */
     fun associerQr(service: Service) {
         erreur = null
         codeAssociation.remove(service)
         commande(service, JSONObject().put("cmd", "pair"))
     }
 
-    /** WhatsApp : « Associer avec un numéro de téléphone » (`pair_phone`, puis `ev pair_code`). */
+    /** WhatsApp: « Associer avec un numéro de téléphone » (`pair_phone`, then `ev pair_code`). */
     fun associerTelephone(numero: String) {
         erreur = null
         codeAssociation.remove(Service.WHATSAPP)
@@ -788,13 +788,13 @@ object Depot {
         commande(Service.WHATSAPP, JSONObject().put("cmd", "pair_phone").put("number", numero))
     }
 
-    /** Telegram : l'api_id et l'api_hash de l'application de l'utilisateur (gardés par le pont, 0600). */
+    /** Telegram: the api_id and api_hash of the user's application (kept by the bridge, 0600). */
     fun telegramApi(id: String, hash: String) {
         erreur = null
         commande(Service.TELEGRAM, JSONObject().put("cmd", "api").put("api_id", id).put("api_hash", hash))
     }
 
-    /** Telegram : le numéro → Telegram envoie un code dans l'app (`ev login_step`). */
+    /** Telegram: the number → Telegram sends a code in the app (`ev login_step`). */
     fun telegramNumero(numero: String) {
         erreur = null
         qr.remove(Service.TELEGRAM)
@@ -802,14 +802,14 @@ object Depot {
         commande(Service.TELEGRAM, JSONObject().put("cmd", "login").put("number", numero))
     }
 
-    /** Telegram : le code reçu. */
+    /** Telegram: the code received. */
     fun telegramCode(code: String) {
         erreur = null
         etapeTelegram = "attente"
         commande(Service.TELEGRAM, JSONObject().put("cmd", "login_code").put("code", code))
     }
 
-    /** Telegram : le mot de passe (vérification en deux étapes). */
+    /** Telegram: the password (two-step verification). */
     fun telegramMotDePasse(mdp: String) {
         erreur = null
         etapeTelegram = "attente"
@@ -817,8 +817,8 @@ object Depot {
     }
 
     /**
-     * Bluesky : l'identifiant et un mot de passe d'app (avec l'accès aux
-     * messages privés). Le pont ne garde que les jetons de session.
+     * Bluesky: the handle and an app password (with access to
+     * direct messages). The bridge only keeps the session tokens.
      */
     fun blueskyConnexion(identifiant: String, motDePasse: String) {
         erreur = null
@@ -826,7 +826,7 @@ object Depot {
         commande(Service.BLUESKY, JSONObject().put("cmd", "login").put("number", identifiant).put("password", motDePasse))
     }
 
-    /** Discord : la connexion par code QR (`pair`, puis des `ev qr`). */
+    /** Discord: login by QR code (`pair`, then `ev qr` events). */
     fun discordQr() {
         erreur = null
         qrLuDiscord = null
@@ -834,7 +834,7 @@ object Depot {
         commande(Service.DISCORD, JSONObject().put("cmd", "pair"))
     }
 
-    /** Discord : le jeton du compte, collé à la main (gardé par le pont seul, 0600). */
+    /** Discord: the account token, pasted by hand (kept by the bridge alone, 0600). */
     fun discordJeton(jeton: String) {
         erreur = null
         qrLuDiscord = null
@@ -843,19 +843,19 @@ object Depot {
         commande(Service.DISCORD, JSONObject().put("cmd", "login").put("token", jeton))
     }
 
-    /** X : les cookies de x.com et le code X Chat, en un seul essai (X verrouille après quelques codes faux). */
+    /** X: the x.com cookies and the X Chat code, in a single try (X locks after a few wrong codes). */
     fun connecterX(cookies: Map<String, String>, pin: String) {
         erreur = null
         commande(Service.X, JSONObject().put("cmd", "login").put("cookies", JSONObject(cookies)).put("pin", pin))
     }
 
-    /** Le NIP Messenger (6 chiffres) ; une chaîne vide refuse la restauration. */
+    /** The Messenger PIN (6 digits); an empty string declines the restore. */
     fun envoyerNip(nip: String) {
         erreurNip = null
         commande(Service.MESSENGER, JSONObject().put("cmd", "history_pin").put("pin", nip))
     }
 
-    // ---- Les nouvelles ----
+    // ---- The news ----
 
     private fun nouvelleMeta(v: JSONObject, service: Service) {
         when (v.chaine("ev")) {
@@ -874,9 +874,9 @@ object Depot {
                     Stories.oublier(service)
                 }
                 if (apres == Etat.PRET && avant != Etat.PRET && service == Service.INSTAGRAM) Notes.demanderListe(force = true)
-                // Le pont n'écoute plus : sa présence ne vaut plus rien.
+                // The bridge no longer listens: its presence is worthless.
                 if (apres != Etat.PRET) presences.keys.filter { Service.de(it) == service }.forEach { presences.remove(it) }
-                // Hors association, le QR et le code n'ont plus de sens.
+                // Outside pairing, the QR and the code no longer make sense.
                 if (apres != Etat.ASSOCIATION) {
                     qr.remove(service)
                     codeAssociation.remove(service)
@@ -892,14 +892,14 @@ object Depot {
                 codeAssociation.remove(service)
                 poserEtat(service, Etat.CONNEXION)
             }
-            // WhatsApp et Signal : un code QR (renouvelé) à scanner.
+            // WhatsApp and Signal: a (renewed) QR code to scan.
             "qr" -> v.chaine("code").ifEmpty { v.chaine("data") }.let {
                 if (it.isNotEmpty()) qr[service] = it
                 if (service == Service.DISCORD) qrLuDiscord = null
             }
-            // Discord : le code QR a été lu ; le téléphone demande de confirmer.
+            // Discord: the QR code was scanned; the phone asks to confirm.
             "qr_scanned" -> if (service == Service.DISCORD) qrLuDiscord = v.chaine("name")
-            // WhatsApp : le code à taper sur le téléphone ; les QR cessent.
+            // WhatsApp: the code to type on the phone; the QRs stop.
             "pair_code" -> v.chaine("code").let {
                 if (it.isNotEmpty()) {
                     codeAssociation[service] = it
@@ -907,7 +907,7 @@ object Depot {
                 }
             }
             "account" -> v.chaine("name").let { if (it.isNotEmpty()) noms[service] = it else noms.remove(service) }
-            // Telegram : l'étape suivante de la connexion, et l'application réglée.
+            // Telegram: the next login step, and the configured application.
             "login_step" -> {
                 val etape = v.chaine("step")
                 if (etape == "password") {
@@ -931,9 +931,9 @@ object Depot {
             }
             "search" -> recevoirRecherche(v, service)
             "presence" -> recevoirPresence(v)
-            // « Quoi de neuf ? » (§5.12) : ma note, le résultat d'une publication, les notes des contacts.
+            // « Quoi de neuf ? » (§5.12): my note, a post's result, the contacts' notes.
             "note_moi", "note_result", "notes" -> Notes.recevoir(v, service)
-            // Les stories des contacts (§5.15) : le cercle autour des avatars.
+            // Contacts' stories (§5.15): the ring around the avatars.
             "stories" -> Stories.recevoir(v, service)
             "hello", "e2ee" -> {}
             "error" -> {
@@ -945,7 +945,7 @@ object Depot {
                     demandesFil.removeAll { Service.de(it) == service }
                 }
                 if (texte.isNotEmpty()) erreur = "${service.court} : ${t(texte)}"
-                // Telegram : le code ou le mot de passe refusé, on peut réessayer.
+                // Telegram: code or password refused, can try again.
                 if (service == Service.TELEGRAM && etapeTelegram == "attente") etapeTelegram = null
             }
             "pont_ferme" -> pontFerme(service)
@@ -965,9 +965,9 @@ object Depot {
                     }
                     Etat.PRET -> {
                         emoji = null
-                        // Prêt : on demande la liste. Le pont l'envoie seul à son
-                        // démarrage, mais un client d'un serveur Jasette branché
-                        // plus tard ne la recevrait jamais (pas rejouée).
+                        // Ready: we ask for the list. The bridge sends it on its own at
+                        // startup, but a client of a Jasette server connected
+                        // later would never get it (not replayed).
                         if (avant != Etat.PRET) {
                             commande(Service.GOOGLE, JSONObject().put("cmd", "conversations").put("count", 50))
                             filsAuPret(Service.GOOGLE)
@@ -990,7 +990,7 @@ object Depot {
                 val nouvelles = (0 until items.length())
                     .map { Conv.de(items.getJSONObject(it)) }
                     .filter { vues.add(it.id) }
-                // Chaque pont ne remplace que ses propres conversations (archives à part).
+                // Each bridge only replaces its own conversations (archives kept apart).
                 if (v.chaine("folder") == "archive" || v.optBoolean("archive")) {
                     remplacerArchives(archives.filter { it.service != service } + nouvelles)
                     archivesRecues[service] = true
@@ -1020,7 +1020,7 @@ object Depot {
                     CacheConvs.noterListes()
                 }
             }
-            // La photo d'un auteur (§5.13) : « service » dit lequel ; à défaut, le pont qui l'envoie.
+            // An author's photo (§5.13): "service" says which one; failing that, the bridge sending it.
             "sender_avatar" -> {
                 val id = v.chaine("id")
                 val path = v.chaine("path")
@@ -1028,13 +1028,13 @@ object Depot {
                 if (id.isNotEmpty() && path.isNotEmpty()) avatarsAuteurs[s.prefixe + id] = path
             }
             "avatars_groupe" -> {
-                // La mosaïque des membres d'un groupe sans image (dessinée par ui.Avatar).
+                // The mosaic of a group's members without an image (drawn by ui.Avatar).
                 val conv = v.chaine("conv")
                 val membres = MembreMosaique.liste(v.optJSONArray("members"))
                 if (conv.isEmpty() || membres.isEmpty()) return
                 mosaiques[conv] = membres
-                // Une version d'avant gardait la photo du premier membre comme image du
-                // groupe : on l'oublie pour laisser voir la mosaïque.
+                // An earlier version kept the first member's photo as the group's
+                // image: forget it so the mosaic shows.
                 if (avatars[conv]?.let { p -> membres.any { it.photo == p } } == true) avatars.remove(conv)
                 CacheConvs.noterListes()
             }
@@ -1048,7 +1048,7 @@ object Depot {
                     medias[id] = path
                     echecs.remove(id)
                     if (ouvrirApres.remove(id)) ouvrirFichier(id, path)
-                    // Le fichier est gardé avec les messages de sa conversation.
+                    // The file is kept with its conversation's messages.
                     for ((conv, liste) in messages) {
                         if (liste.any { m -> m.attachments.any { it.mediaId == id } }) CacheConvs.noterFil(conv)
                     }
@@ -1062,8 +1062,8 @@ object Depot {
                 val arr = v.optJSONArray("items")
                 val items = (0 until (arr?.length() ?: 0)).map { Msg.de(arr!!.getJSONObject(it)) }
                 val older = v.optBoolean("older")
-                // Le serveur Jasette répond d'abord depuis son propre cache (`cache:true`),
-                // puis le service répond pour de vrai : les deux se fusionnent pareil.
+                // The Jasette server first answers from its own cache (`cache:true`),
+                // then the service answers for real: both are merged the same way.
                 val duCache = v.optBoolean("cache")
                 val liste = messages[conv].orEmpty()
                 if (older) {
@@ -1072,7 +1072,7 @@ object Depot {
                 } else {
                     val fusion = fusionner(liste, items, autorite = !duCache)
                     messages[conv] = fusion
-                    // Des messages gardés plus vieux que la réponse : on pourra en demander d'autres.
+                    // Kept messages older than the reply: more can be requested.
                     val plusVieux = items.minOfOrNull { it.time }?.let { d -> fusion.any { !it.local && it.time < d } } ?: false
                     plusAnciens[conv] = v.optBoolean("more") || plusVieux
                     if (!duCache) {
@@ -1089,7 +1089,7 @@ object Depot {
                 recevoirMessage(m)
             }
             "typing" -> recevoirEcrit(v)
-            // Ponts Meta : une conversation supprimée (ici, sur un autre appareil ou dans l'app).
+            // Meta bridges: a conversation deleted (here, on another device or in the app).
             "deleted" -> {
                 val id = v.chaine("conv")
                 if (id.isEmpty()) return
@@ -1097,9 +1097,9 @@ object Depot {
                 if (archives.any { it.id == id }) remplacerArchives(archives.filter { it.id != id })
                 messages.remove(id)
                 CacheConvs.noterFil(id)
-                // Une suppression explicite (ici ou ailleurs) : ses marques partent aussi.
-                // C'est, avec Depot.supprimer, le seul retrait automatique de marques :
-                // une conversation simplement absente (service coupé, liste rechargée) les garde.
+                // An explicit deletion (here or elsewhere): its marks go too.
+                // Together with Depot.supprimer, this is the only automatic removal of marks:
+                // a conversation merely absent (service off, list reloaded) keeps them.
                 Marques.oublier(id)
             }
             "sent" -> {
@@ -1112,7 +1112,7 @@ object Depot {
                     }
                 }
             }
-            // Les contacts du téléphone trouvés par le pont Google (ids : les numéros, sans préfixe).
+            // The phone's contacts found by the Google bridge (ids: the numbers, unprefixed).
             "search" -> recevoirRecherche(v, Service.GOOGLE)
             "error" -> {
                 val texte = v.chaine("text")
@@ -1147,16 +1147,16 @@ object Depot {
         }
         messages[m.conv] = liste
         CacheConvs.noterFil(m.conv)
-        // Le message est là : plus de « … ».
+        // The message is here: no more "…".
         if (nouveau && !m.fromMe) {
             if (ecrits.remove(m.conv) != null) Sons.ecritParti(m.conv)
             Sons.recu(m.conv, m.time)
         }
 
         val conv = conv(m.conv)
-        // Un grand espace (§5.13) : une mention ou une réponse à moi demande mon
-        // attention : une pastille « @ » dans l'onglet Groupes, jamais un retour
-        // dans la boîte de réception (§5.13).
+        // A large space (§5.13): a mention or a reply to me needs my
+        // attention: an "@" badge on the Groups tab, never a return
+        // to the inbox (§5.13).
         if (nouveau && !ouverteIci && conv?.large == true && demandeAttention(m)) attention[m.conv] = true
         if (conv != null) {
             var c = conv
@@ -1169,16 +1169,16 @@ object Depot {
                 remplacerArchives(archives.map { if (it.id == c.id) c else it })
             }
         }
-        // Archives de Jasette : un message reçu ramène la conversation dans la boîte de réception.
+        // Jasette archives: a received message brings the conversation back to the inbox.
         if (nouveau && !m.fromMe) Marques.desarchiverSiRecu(m.conv, m.time)
         if (nouveau && !m.fromMe) {
             if (ouverteIci) {
                 commande(JSONObject().put("cmd", "read").put("conv", m.conv).put("msg", m.id))
             } else if (!Marques.estPrivee(m.conv) && notifierMessage(conv, m) && !RegroupementAuto.promo(conv) && notificationPermise(m.conv)) {
-                // Liste privée : aucune notification, même neutre (rien ne trahit la conversation).
-                // En sourdine (Sourdine.kt) ou en spam (Spam.kt) : aucune notification, ni son, ni vibration, ni voiture.
-                // Une promotion regroupée (RegroupementAuto.kt) : aucune non plus.
-                // Un grand espace hors de la boîte de réception : seulement sur mention ou réponse (§5.13).
+                // Private list: no notification at all, not even neutral (nothing gives the conversation away).
+                // Muted (Sourdine.kt) or spam (Spam.kt): no notification, no sound, no vibration, no car.
+                // A grouped promotion (RegroupementAuto.kt): none either.
+                // A large space outside the inbox: only on mention or reply (§5.13).
                 notifier?.invoke(m, conv)
             }
         }
@@ -1188,10 +1188,10 @@ object Depot {
         val triee = liste.sortedByDescending { it.time }
         convs.clear()
         convs.addAll(triee)
-        // Les conversations marquées (Head, favoris, épingles) : gardées pour quand leur service sera absent.
+        // Marked conversations (Head, favorites, pins): kept for when their service is absent.
         CacheMarques.noter(triee)
         CacheConvs.noterListes()
-        // Le partage direct : les conversations récentes, republiées (groupé).
+        // Direct share: the recent conversations, republished (batched).
         Raccourcis.noter()
     }
 
@@ -1203,44 +1203,44 @@ object Depot {
         CacheConvs.noterListes()
     }
 
-    /** Une conversation, dans la boîte de réception ou les archives. */
+    /** A conversation, in the inbox or the archives. */
     fun conv(id: String): Conv? = convs.firstOrNull { it.id == id } ?: archives.firstOrNull { it.id == id }
 
-    /** Archivée par Jasette (`Marques.archives`) : seulement pour les services qui n'archivent pas eux-mêmes. */
+    /** Archived by Jasette (`Marques.archives`): only for services that don't archive themselves. */
     fun archiveeJasette(id: String) = !Service.de(id).archiveNatif && Marques.estArchivee(id)
 
-    /** Archivée, par son service ou par Jasette. */
+    /** Archived, by its service or by Jasette. */
     fun estArchivee(c: Conv) = c.archived || archives.any { it.id == c.id } || archiveeJasette(c.id)
 
-    /** La boîte de réception (et les vues Favoris et par service) : sans les archives de Jasette ni le spam (Spam.kt). */
+    /** The inbox (and the Favorites and per-service views): without Jasette's archives or spam (Spam.kt). */
     val boite: List<Conv> get() = convs.filter { !archiveeJasette(it.id) && !Marques.estPrivee(it.id) && !Marques.estSpam(it.id) }
 
     /**
-     * La conversation va-t-elle dans la boîte de réception (vue Tout et vues
-     * par service) ? Toujours sans `large` ; un grand espace, jamais (§5.13).
+     * Does the conversation go in the inbox (All view and per-service
+     * views)? Always without `large`; a large space, never (§5.13).
      */
     fun dansBoite(c: Conv): Boolean =
         dansBoiteDeReception(c)
 
-    /** Ce que montre la boîte de réception (vue Tout et vues par service) : [boite] selon [dansBoite]. */
+    /** What the inbox shows (All view and per-service views): [boite] filtered by [dansBoite]. */
     val inbox: List<Conv> get() = boite.filter { dansBoite(it) }
 
-    /** L'onglet Groupes : les grands espaces (`large`), sans les archives de Jasette ni les privées. */
+    /** The Groups tab: the large spaces (`large`), without Jasette's archives or private ones. */
     val groupes: List<Conv> get() = boite.filter { it.large }
 
-    /** La vue Archives : celles des services et celles de Jasette, ensemble, les plus récentes d'abord. */
+    /** The Archives view: the services' and Jasette's, together, most recent first. */
     val toutesArchives: List<Conv>
         get() = (archives + convs.filter { archiveeJasette(it.id) }).distinctBy { it.id }
             .filter { !Marques.estPrivee(it.id) && !Marques.estSpam(it.id) }.sortedByDescending { it.time }
 
-    /** La vue Privées : les conversations de la Liste privée (boîte et archives), les plus récentes d'abord. */
+    /** The Private view: the conversations of the Private list (inbox and archives), most recent first. */
     val privees: List<Conv>
         get() = (convs + archives).filter { Marques.estPrivee(it.id) }.distinctBy { it.id }.sortedByDescending { it.time }
 
     /**
-     * Un compte déconnecté : ses conversations disparaissent de la liste (et des
-     * archives). Ses marques (Head, favoris, épingles) restent : elles s'affichent
-     * depuis [CacheMarques].
+     * A disconnected account: its conversations disappear from the list (and the
+     * archives). Its marks (Head, favorites, pins) remain: they are displayed
+     * from [CacheMarques].
      */
     private fun oublier(service: Service) {
         if (convs.any { it.service == service }) remplacerConvs(convs.filter { it.service != service })
@@ -1249,19 +1249,19 @@ object Depot {
         archivesRecues.remove(service)
     }
 
-    // ---- Les archives ----
+    // ---- The archives ----
 
     /**
-     * La vue Archives s'ouvre : chaque pont prêt reçoit
-     * `{"cmd":"conversations","folder":"archive"}` (une fois ; le bureau fait
-     * pareil au premier clic sur l'icône des archives).
+     * The Archives view opens: each ready bridge receives
+     * `{"cmd":"conversations","folder":"archive"}` (once; the desktop does
+     * the same on the first click on the archives icon).
      */
     fun chargerArchives() {
         archivesVoulues = true
         for (s in Service.entries) if (pret(s)) demanderArchives(s)
     }
 
-    /** Un pont (re)devient prêt : s'il le faut, il renvoie ses archives. */
+    /** A bridge becomes ready (again): if needed, it resends its archives. */
     private fun pretPourArchives(service: Service) {
         if (!archivesVoulues) return
         archivesDemandees.remove(service)
@@ -1273,11 +1273,11 @@ object Depot {
         commande(service, JSONObject().put("cmd", "conversations").put("folder", "archive").put("count", 100))
     }
 
-    /** Les archives sont-elles encore attendues d'un pont ? */
+    /** Are archives still awaited from a bridge? */
     val archivesEnAttente get() = archivesDemandees.keys.any { archivesRecues[it] != true }
 
 
-    /** Un pont s'est arrêté tout seul : on le relance après quelques secondes. */
+    /** A bridge stopped on its own: restart it after a few seconds. */
     private fun pontFerme(service: Service) {
         if (!enMarche) return
         poserEtat(service, Etat.ARRETE)
@@ -1286,13 +1286,13 @@ object Depot {
         }, 5000)
     }
 
-    // ---- Les actions de l'interface ----
+    // ---- UI actions ----
 
     /**
-     * Ouvre une conversation : ses messages gardés s'affichent tout de suite,
-     * et le service est interrogé une fois (depuis qu'il est prêt) ; sa réponse
-     * se fusionne à l'écran. L'indicateur de chargement ne paraît que si l'on
-     * n'a encore aucun message à montrer.
+     * Opens a conversation: its kept messages show right away,
+     * and the service is queried once (since it became ready); its reply
+     * is merged on screen. The loading indicator only appears if there
+     * is no message to show yet.
      */
     fun ouvrir(id: String) {
         ouverte = id
@@ -1301,11 +1301,11 @@ object Depot {
             if (vide) chargement = id
             demanderFil(id)
         }
-        // Messages gardés, service pas encore prêt : « lu » partira quand il le sera (filsAuPret).
+        // Kept messages, service not ready yet: "read" will go out when it is (filsAuPret).
         if (!vide && pret(Service.de(id))) marquerLu(id)
     }
 
-    /** Charge les derniers messages sans ouvrir ni marquer lu (écran de la voiture, Voiture.kt). */
+    /** Loads the latest messages without opening or marking read (car screen, Voiture.kt). */
     fun prechargerFil(id: String) {
         if (id !in fraiches) demanderFil(id)
     }
@@ -1316,9 +1316,9 @@ object Depot {
     }
 
     /**
-     * Un service (re)devient prêt : ses réponses d'avant ne sont plus sûres
-     * (des messages ont pu arriver pendant la coupure). La conversation ouverte
-     * est redemandée ; les autres le seront à leur ouverture.
+     * A service becomes ready (again): its earlier replies are no longer reliable
+     * (messages may have arrived during the outage). The open conversation
+     * is requested again; the others will be when opened.
      */
     private fun filsAuPret(service: Service) {
         fraiches.removeAll { Service.de(it) == service }
@@ -1340,7 +1340,7 @@ object Depot {
     fun marquerLu(id: String) {
         val dernier = messages[id]?.lastOrNull { !it.local }
         if (dernier != null) commande(JSONObject().put("cmd", "read").put("conv", id).put("msg", dernier.id))
-        // Lue : un grand espace ne demande plus mon attention (§5.13).
+        // Read: a large space no longer needs my attention (§5.13).
         attention.remove(id)
         if (convs.any { it.id == id && (it.unread || it.mentions > 0) }) {
             remplacerConvs(convs.map { if (it.id == id) it.copy(unread = false, mentions = 0) else it })
@@ -1348,9 +1348,9 @@ object Depot {
     }
 
     /**
-     * « Tout marquer comme lu » (§5.13) : chaque espace de [ids] est marqué lu
-     * ici tout de suite, et reçoit un `read` ordinaire (avec `msg` si l'on
-     * connaît son dernier message ; sinon le pont prend le dernier qu'il connaît).
+     * « Tout marquer comme lu » (Mark all as read, §5.13): each space in [ids] is marked read
+     * here right away, and receives an ordinary `read` (with `msg` if its
+     * last message is known; otherwise the bridge takes the last one it knows).
      */
     fun marquerTousLus(ids: Collection<String>) {
         val lus = ids.toSet()
@@ -1369,10 +1369,10 @@ object Depot {
     fun pret(service: Service) = etat(service) == Etat.PRET
 
     /**
-     * Archive ou désarchive, et le montre tout de suite. Google et WhatsApp : par
-     * leur pont (le téléphone confirmera par une nouvelle « conversation ») ; les
-     * autres : par les archives de Jasette (`Marques.archives`, partagées par le
-     * serveur). « Annuler » appelle simplement l'inverse.
+     * Archives or unarchives, and shows it right away. Google and WhatsApp: through
+     * their bridge (the phone will confirm with a new "conversation"); the
+     * others: through Jasette's archives (`Marques.archives`, shared by the
+     * server). « Annuler » (Undo) simply calls the reverse.
      */
     fun archiver(id: String, archiver: Boolean) {
         if (!Service.de(id).archiveNatif) {
@@ -1380,10 +1380,10 @@ object Depot {
             return
         }
         commande(JSONObject().put("cmd", "archive").put("conv", id).put("archived", archiver))
-        // Une conversation peut se trouver dans les deux listes (une liste du
-        // service arrivée avant que l'archivage y soit pris en compte) : on la
-        // retire des deux avant de la mettre d'un seul côté, sinon un geste
-        // suivant la croyait encore « archivée » dans la boîte (et l'inverse).
+        // A conversation can be in both lists (a service list
+        // that arrived before the archiving was taken into account): it is
+        // removed from both before being put on one side only, otherwise a later
+        // gesture still thought it « archivée » in the inbox (and vice versa).
         val c = (if (archiver) convs.firstOrNull { it.id == id } else archives.firstOrNull { it.id == id })
             ?: convs.firstOrNull { it.id == id } ?: archives.firstOrNull { it.id == id } ?: return
         val autres = convs.filter { it.id != id }
@@ -1397,23 +1397,23 @@ object Depot {
         }
     }
 
-    // ---- Nouveau message ----
+    // ---- New message ----
 
     /**
-     * Les personnes trouvées pour « À : » : (id, nom). Les ids Meta sont préfixés ;
-     * ceux de Google sont des numéros (sans préfixe, donc `Service.de` vaut GOOGLE).
+     * The people found for « À : » (To:): (id, name). Meta ids are prefixed;
+     * Google's are numbers (unprefixed, so `Service.de` gives GOOGLE).
      */
     val resultatsMeta = mutableStateListOf<Pair<String, String>>()
-    /** Le numéro affiché d'un contact trouvé par Google, par id. */
+    /** The displayed number of a contact found by Google, by id. */
     val numerosContacts = mutableStateMapOf<String, String>()
     private var requeteContacts = ""
-    /** Les services interrogés par la dernière recherche (null : tous). */
+    /** The services queried by the last search (null: all). */
     private var servicesContacts: Set<Service>? = null
 
     /**
-     * « À : » a changé : Messenger et Instagram cherchent parmi les amis et
-     * contacts, Google parmi les contacts du téléphone (aussi par numéro),
-     * WhatsApp et Signal parmi leurs contacts et groupes (aussi par numéro).
+     * « À : » changed: Messenger and Instagram search among friends and
+     * contacts, Google among the phone's contacts (also by number),
+     * WhatsApp and Signal among their contacts and groups (also by number).
      */
     fun chercherContacts(texte: String, montre: Set<Service>? = null) {
         val q = texte.trim()
@@ -1427,7 +1427,7 @@ object Depot {
         val numero = estNumero(q)
         for (s in services) {
             if (!pret(s) || !(s.cherchePersonnes || s == Service.GOOGLE)) continue
-            // La puce de service choisie : seulement ses ponts.
+            // The chosen service chip: only its bridges.
             if (montre != null && s !in montre) continue
             if (numero && !s.chercheNumeros) continue
             commande(s, cmd())
@@ -1435,13 +1435,13 @@ object Depot {
     }
 
     /**
-     * Les résultats d'une recherche de personnes : ceux de chaque service
-     * remplacent les siens (comme `resultats_meta`), si la requête est encore la bonne.
+     * The results of a people search: each service's results
+     * replace its own (like `resultats_meta`), if the query is still current.
      */
     private fun recevoirRecherche(v: JSONObject, service: Service) {
         val items = v.optJSONArray("items")
         val q = v.chaine("query")
-        // Pour diagnostiquer par logcat, sans les noms : service, longueur, nombre.
+        // For diagnosing via logcat, without names: service, length, count.
         Log.d(
             "jasette",
             "search ${service.court} : requête ${q.length} car., ${items?.length() ?: 0} résultat(s)" +
@@ -1462,18 +1462,18 @@ object Depot {
     }
 
     /**
-     * Crée (ou retrouve) une conversation avec la commande `new` : un numéro par
-     * Google Messages, ou l'id d'une personne trouvée sur Messenger ou Instagram.
-     * Le pont répond par une nouvelle « conversation » avec open, qui l'ouvre.
+     * Creates (or finds) a conversation with the `new` command: a number through
+     * Google Messages, or the id of a person found on Messenger or Instagram.
+     * The bridge answers with a new "conversation" with open, which opens it.
      */
     fun nouvelleConversation(service: Service, numero: String) {
         commande(service, JSONObject().put("cmd", "new").put("number", numero.removePrefix(service.prefixe)))
     }
 
     /**
-     * Crée un groupe (commande `create_group`, §5.6 bis du protocole) avec des
-     * personnes d'un même service ([membres] : ids sans préfixe). Le pont
-     * répond par la conversation avec open, qui l'ouvre, ou par une erreur.
+     * Creates a group (`create_group` command, §5.6 bis of the protocol) with
+     * people from a single service ([membres]: unprefixed ids). The bridge
+     * answers with the conversation with open, which opens it, or with an error.
      */
     fun creerGroupe(service: Service, membres: List<String>, nom: String) {
         val m = JSONArray()
@@ -1482,9 +1482,9 @@ object Depot {
     }
 
     /**
-     * Supprime une conversation (Google, Messenger et Instagram : commande
-     * `delete`). Retirée tout de suite ; le pont confirme par l'événement
-     * `deleted` (Meta) ou, s'il échoue, la remet par sa liste et une erreur.
+     * Deletes a conversation (Google, Messenger and Instagram: `delete`
+     * command). Removed right away; the bridge confirms with the `deleted`
+     * event (Meta) or, if it fails, puts it back through its list and an error.
      */
     fun supprimer(id: String) {
         commande(JSONObject().put("cmd", "delete").put("conv", id))
@@ -1495,7 +1495,7 @@ object Depot {
         Marques.oublier(id)
     }
 
-    /** Envoie un texte ; rend le tmp_id de la bulle locale (pour suivre l'envoi), ou null s'il n'y a rien à envoyer. */
+    /** Sends a text; returns the tmp_id of the local bubble (to track the send), or null if there is nothing to send. */
     fun envoyer(conv: String, texte: String, emojiRapide: Boolean = false): String? {
         val t = texte.trim()
         if (t.isEmpty()) return null
@@ -1514,13 +1514,13 @@ object Depot {
         return tmp
     }
 
-    // ---- Envoyer des fichiers ----
+    // ---- Sending files ----
 
     /**
-     * Envoie un fichier déjà copié dans le cache de l'app (`send_media`, comme
-     * `envoyer_fichier` du bureau) : une bulle locale « Envoi… » le montre tout
-     * de suite. En mode client, le serveur reçoit d'abord le fichier (`put`).
-     * [texte] part avec le fichier (ponts Meta seulement ; Google l'envoie à part).
+     * Sends a file already copied into the app cache (`send_media`, like the
+     * desktop's `envoyer_fichier`): a local « Envoi… » bubble shows it right
+     * away. In client mode, the server first receives the file (`put`).
+     * [texte] goes with the file (Meta bridges only; Google sends it separately).
      */
     fun envoyerFichier(conv: String, fichier: File, mime: String, nom: String, texte: String, vignette: String?): String {
         envoiSeq++
@@ -1547,7 +1547,7 @@ object Depot {
         val cmd = JSONObject().put("cmd", "send_media").put("conv", conv).put("path", fichier.path)
             .put("tmp_id", tmp).put("mime", mime)
         if (texte.isNotEmpty()) cmd.put("text", texte)
-        // commande() retire les préfixes sur place : on garde une copie intacte.
+        // commande() strips the prefixes in place: keep an intact copy.
         envois[tmp] = cmd.toString()
         commande(cmd)
         return tmp
@@ -1555,18 +1555,18 @@ object Depot {
 
     fun peutReessayer(tmp: String) = envois.containsKey(tmp)
 
-    /** Renvoie un message ou un fichier dont l'envoi a échoué (même tmp_id). */
+    /** Resends a message or file whose send failed (same tmp_id). */
     fun reessayer(conv: String, tmp: String) {
         val cmd = envois[tmp] ?: return
         messages[conv] = messages[conv].orEmpty().map { if (it.tmpId == tmp) it.copy(status = "ENVOI") else it }
         commande(JSONObject(cmd))
     }
 
-    // ---- Les réactions ----
+    // ---- Reactions ----
 
     /**
-     * Réagit à un message (`react`), tout de suite à l'écran. Re-choisir ma
-     * réaction la retire (emoji vide). Une erreur `react` revient en arrière.
+     * Reacts to a message (`react`), right away on screen. Picking my
+     * reaction again removes it (empty emoji). A `react` error rolls back.
      */
     fun reagir(conv: String, msg: String, emoji: String) {
         val liste = messages[conv] ?: return
@@ -1580,7 +1580,7 @@ object Depot {
         commande(JSONObject().put("cmd", "react").put("conv", conv).put("id", msg).put("emoji", choix))
     }
 
-    /** Un pont a refusé une réaction : les réactions optimistes reviennent en arrière. */
+    /** A bridge refused a reaction: the optimistic reactions roll back. */
     private fun annulerReactions() {
         for ((msg, avant) in reactionsAvant) {
             val (conv, reactions) = avant
@@ -1591,11 +1591,11 @@ object Depot {
     }
 
     /**
-     * Demande une pièce au pont. Les images ne sont demandées que quand elles
-     * paraissent à l'écran (PieceImage, Galerie) : rien pour les fils fermés ni
-     * l'historique hors écran. Un échec n'est pas redemandé de lui-même
-     * ([aDemanderMedia]) ; [ouvrirPiece] le réessaie. [original] : la pleine
-     * résolution (Discord ne donne sinon qu'une vignette).
+     * Requests an attachment from the bridge. Images are only requested when they
+     * appear on screen (PieceImage, Galerie): nothing for closed threads or
+     * off-screen history. A failure is not re-requested on its own
+     * ([aDemanderMedia]); [ouvrirPiece] retries it. [original]: full
+     * resolution (otherwise Discord only gives a thumbnail).
      */
     fun telecharger(p: Piece, original: Boolean = false) {
         val id = p.mediaId
@@ -1608,10 +1608,10 @@ object Depot {
     }
 
     /**
-     * Un clic sur une pièce qui n'est pas une image (PDF, document…), envoyée
-     * ou reçue : ouverte tout de suite si le fichier est là, sinon téléchargée
-     * puis ouverte à son arrivée (`media`). Un échec se réessaie ainsi ; un
-     * fichier disparu (copie d'envoi effacée) est redemandé.
+     * A click on an attachment that is not an image (PDF, document…), sent
+     * or received: opened right away if the file is there, otherwise downloaded
+     * then opened when it arrives (`media`). A failure is retried this way; a
+     * vanished file (erased send copy) is requested again.
      */
     fun ouvrirPiece(p: Piece) {
         val id = p.mediaId
@@ -1622,7 +1622,7 @@ object Depot {
             return
         }
         if (chemin != null) medias.remove(id)
-        // Une copie locale d'envoi (« local:… ») perdue : rien à demander aux ponts.
+        // A lost local send copy ("local:…"): nothing to ask the bridges.
         if (id.startsWith("local:")) {
             echecs[id] = true
             return
@@ -1633,7 +1633,7 @@ object Depot {
         telecharger(p, original = true)
     }
 
-    /** Les pièces demandées par [ouvrirPiece] (leur type et leur nom, pour l'Intent). */
+    /** The attachments requested by [ouvrirPiece] (their type and name, for the Intent). */
     private val piecesOuvertes = HashMap<String, Piece>()
 
     private fun ouvrirFichier(id: String, chemin: String) {
@@ -1648,14 +1648,14 @@ object Depot {
 }
 
 /**
- * Un membre de la mosaïque d'un groupe (`avatars_groupe`) : son nom, sa couleur
- * « #rrggbb » (vide : celle par défaut) et sa photo (null : ses initiales).
+ * A member of a group's mosaic (`avatars_groupe`): name, color
+ * "#rrggbb" (empty: the default one) and photo (null: initials).
  */
 data class MembreMosaique(val nom: String, val couleur: String, val photo: String?) {
     fun json(): org.json.JSONObject = org.json.JSONObject().put("name", nom).put("color", couleur).put("path", photo.orEmpty())
 
     companion object {
-        /** Les membres d'un tableau `members` (quatre au plus). */
+        /** The members of a `members` array (four at most). */
         fun liste(a: org.json.JSONArray?): List<MembreMosaique> {
             if (a == null) return emptyList()
             return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { m ->

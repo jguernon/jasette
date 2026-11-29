@@ -30,8 +30,8 @@ func lireStories(t *testing.T, c *Client) trameStories {
 	return tr
 }
 
-// stories : faux par défaut ; stories_ouvertes s'unit (l'heure la plus
-// récente gagne, même d'un client en retard) et se purge après 48 h.
+// stories: false by default; stories_ouvertes merges (the most
+// recent time wins, even from a lagging client) and is purged after 48 h.
 func TestMarquesStories(t *testing.T) {
 	s, c := serveurEssai(t)
 	s.recevoirMarques(c, json.RawMessage(`{"version":0}`))
@@ -47,14 +47,14 @@ func TestMarquesStories(t *testing.T) {
 	if !*m.Stories || len(m.Ouvertes) != 1 || m.Ouvertes["i:1"] != maint {
 		t.Fatalf("changées : %+v", m)
 	}
-	// Un client en retard, avec une heure plus ancienne pour i:1 et une autre
-	// conversation : union, l'heure la plus récente reste.
+	// A lagging client, with an older time for i:1 and another
+	// conversation: merge, the most recent time remains.
 	s.recevoirMarques(c, json.RawMessage(`{"version":0,"stories_ouvertes":{"i:1":`+strconv.FormatInt(maint-1000, 10)+`,"m:3":`+n+`}}`))
 	m = lireStories(t, c).Marques
 	if len(m.Ouvertes) != 2 || m.Ouvertes["i:1"] != maint || m.Ouvertes["m:3"] != maint {
 		t.Fatalf("union : %+v", m)
 	}
-	// Vide : rien n'est retiré.
+	// Empty: nothing is removed.
 	s.recevoirMarques(c, json.RawMessage(`{"version":`+itoa(m.Version)+`,"stories_ouvertes":{}}`))
 	if m2 := lireStories(t, c).Marques; len(m2.Ouvertes) != 2 || m2.Version != m.Version {
 		t.Fatalf("vide : %+v", m2)
@@ -64,8 +64,8 @@ func TestMarquesStories(t *testing.T) {
 	}
 }
 
-// stories est gardé par pont, rejoué, puis oublié et plus relayé quand le
-// réglage est désactivé ; jamais relayé avant qu'il soit activé.
+// stories is kept per bridge, replayed, then forgotten and no longer relayed when the
+// setting is disabled; never relayed before it is enabled.
 func TestStoriesRelais(t *testing.T) {
 	s, c := serveurEssai(t)
 	p := &Pont{svc: "instagram", srv: s, dernier: map[string][]byte{}, demandes: map[string]demande{},

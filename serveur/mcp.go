@@ -1,26 +1,26 @@
-// Le serveur MCP de Jasette : Claude (claude.ai, Claude Code) lit les
-// messageries réunies par ce serveur (PROTOCOLE.md, §9).
+// Jasette's MCP server: Claude (claude.ai, Claude Code) reads the
+// messaging services gathered by this server (PROTOCOLE.md, §9).
 //
-//   - Fermé par défaut. Il s'ouvre par Réglages > Serveur Jasette > « Ouvrir
-//     ma connexion MCP » (trame `mcp` du protocole), ou `--mcp ouvrir`.
-//   - Transport Streamable HTTP, sur son propre port (47810 par défaut,
-//     --mcp-port), sur les mêmes interfaces que le serveur (toutes, sauf
-//     --ecoute). Chaque requête exige le jeton : en-tête
-//     « Authorization: Bearer <jeton> », ou l'URL secrète /mcp/<jeton> pour
-//     les clients qui ne savent pas envoyer d'en-tête (claude.ai).
-//   - Le jeton (32 octets aléatoires) est gardé dans <données>/serveur/mcp.json
-//     (0600) ; jamais écrit dans les journaux. Fermer le révoque ;
-//     « Régénérer » le remplace.
-//   - Outils en lecture seulement : lister_conversations, lire_messages,
-//     chercher_messages, etat_services. Lire ne marque rien comme lu : le
-//     serveur n'envoie jamais `read` aux ponts, et leur commande `messages`
-//     ne marque rien. Les réponses des ponts aux demandes du MCP ne vont
-//     qu'au MCP (et au cache), jamais aux appareils : leur interface ne les
-//     prend donc pas pour une conversation ouverte.
-//   - envoyer_message : seulement si l'utilisateur l'a permis (case à part,
-//     désactivée par défaut, remise à non à la fermeture), limité en débit.
-//   - Chaque appel d'outil est journalisé (nom, service, conversation, durée,
-//     résultat), jamais le contenu des messages ni le texte cherché.
+//   - Closed by default. It is opened via Réglages > Serveur Jasette > « Ouvrir
+//     ma connexion MCP » (protocol frame `mcp`), or `--mcp ouvrir`.
+//   - Streamable HTTP transport, on its own port (47810 by default,
+//     --mcp-port), on the same interfaces as the server (all, unless
+//     --ecoute). Every request requires the token: header
+//     « Authorization: Bearer <jeton> », or the secret URL /mcp/<jeton> for
+//     clients that cannot send headers (claude.ai).
+//   - The token (32 random bytes) is kept in <data>/serveur/mcp.json
+//     (0600); never written to the logs. Closing revokes it;
+//     « Régénérer » (regenerate) replaces it.
+//   - Read-only tools: lister_conversations, lire_messages,
+//     chercher_messages, etat_services. Reading marks nothing as read: the
+//     server never sends `read` to the bridges, and their `messages` command
+//     marks nothing. Bridge replies to MCP requests go only
+//     to the MCP (and the cache), never to devices: so their UI does not
+//     mistake them for an opened conversation.
+//   - envoyer_message: only if the user allowed it (separate checkbox,
+//     off by default, reset to no on close), rate-limited.
+//   - Every tool call is logged (name, service, conversation, duration,
+//     result), never the message content or the search text.
 package main
 
 import (
@@ -56,13 +56,13 @@ const (
 	mcpTexteMax       = 4000
 )
 
-// ---- La configuration (mcp.json) ----
+// ---- The configuration (mcp.json) ----
 
 type ConfigMCP struct {
 	Ouvert bool   `json:"ouvert"`
 	Jeton  string `json:"jeton,omitempty"`
 	Envoi  bool   `json:"envoi"`
-	Depuis int64  `json:"depuis,omitempty"` // le jeton courant a été créé à cette heure (s)
+	Depuis int64  `json:"depuis,omitempty"` // the current token was created at this time (s)
 }
 
 func mcpPath() string { return filepath.Join(serveurDir(), "mcp.json") }
@@ -94,8 +94,8 @@ func nouveauJetonMCP() string {
 
 var errMCPFerme = errors.New("la connexion MCP est fermée")
 
-// actionMCP applique une action à mcp.json, sous le verrou du serveur.
-// Actions : etat, ouvrir, fermer, regenerer, envoi (avec `envoi`).
+// actionMCP applies an action to mcp.json, under the server lock.
+// Actions: etat, ouvrir, fermer, regenerer, envoi (with `envoi`).
 func actionMCP(action string, envoi *bool) (ConfigMCP, error) {
 	var c ConfigMCP
 	err := avecVerrou(func() error {
@@ -134,8 +134,8 @@ func actionMCP(action string, envoi *bool) (ConfigMCP, error) {
 	return c, err
 }
 
-// cmdMCP : `jasette-serveur --mcp <action>` (le serveur en marche voit le
-// changement dans les 2 secondes).
+// cmdMCP: `jasette-serveur --mcp <action>` (the running server sees the
+// change within 2 seconds).
 func cmdMCP(action string, port int) int {
 	var envoi *bool
 	switch action {
@@ -165,7 +165,7 @@ func cmdMCP(action string, port int) int {
 	return 0
 }
 
-// adressesLocales : les adresses IPv4 de cette machine (sans Docker), puis 127.0.0.1.
+// adressesLocales: this machine's IPv4 addresses (without Docker), then 127.0.0.1.
 func adressesLocales() []string {
 	var r []string
 	ifs, _ := net.Interfaces()
@@ -173,7 +173,7 @@ func adressesLocales() []string {
 		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		// Les ponts de Docker et des machines virtuelles ne mènent pas ici.
+		// Docker and virtual machine bridges do not lead here.
 		if n := i.Name; strings.HasPrefix(n, "docker") || strings.HasPrefix(n, "br-") ||
 			strings.HasPrefix(n, "veth") || strings.HasPrefix(n, "virbr") {
 			continue
@@ -189,20 +189,20 @@ func adressesLocales() []string {
 	return append(r, "127.0.0.1")
 }
 
-// ---- Le service HTTP ----
+// ---- The HTTP service ----
 
 type ServiceMCP struct {
 	srv     *Serveur
-	adresse string // hôte:port d'écoute
+	adresse string // listen host:port
 	port    int
 
 	mu      sync.Mutex
 	cfg     ConfigMCP
 	http    *http.Server
-	handler http.Handler // le serveur MCP du jeton et du réglage d'envoi courants
-	erreur  string       // la dernière erreur d'écoute
+	handler http.Handler // the MCP server for the current token and send setting
+	erreur  string       // the last listen error
 
-	refus      *Limiteur // jetons faux, par adresse
+	refus      *Limiteur // wrong tokens, per address
 	envoisMin  *Limiteur
 	envoisHeur *Limiteur
 }
@@ -216,8 +216,8 @@ func nouveauServiceMCP(srv *Serveur, hote string, port int) *ServiceMCP {
 	}
 }
 
-// surveiller : applique mcp.json au lancement, puis à chaque changement
-// (par --mcp, pendant que le serveur tourne).
+// surveiller: applies mcp.json at startup, then on every change
+// (by --mcp, while the server runs).
 func (m *ServiceMCP) surveiller() {
 	var vu time.Time
 	for {
@@ -236,8 +236,8 @@ func (m *ServiceMCP) surveiller() {
 	}
 }
 
-// appliquer : ouvre ou ferme l'écoute, refait le serveur MCP si le jeton ou
-// le réglage d'envoi a changé (les sessions de l'ancien jeton tombent).
+// appliquer: opens or closes the listener, rebuilds the MCP server if the token or
+// the send setting changed (sessions of the old token drop).
 func (m *ServiceMCP) appliquer(c ConfigMCP) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -287,7 +287,7 @@ func (m *ServiceMCP) appliquer(c ConfigMCP) {
 	}
 }
 
-// etat : ce qu'on répond à la trame `mcp`.
+// etat: what we answer to the `mcp` frame.
 func (m *ServiceMCP) etat() map[string]any {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -312,8 +312,8 @@ func memeJeton(a, b string) bool {
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
 }
 
-// ServeHTTP : le jeton d'abord (en-tête Bearer, ou /mcp/<jeton>), puis le
-// serveur MCP. On ne journalise jamais l'URL (elle peut porter le jeton).
+// ServeHTTP: the token first (Bearer header, or /mcp/<jeton>), then the
+// MCP server. The URL is never logged (it may carry the token).
 func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(ip); err == nil {
@@ -359,7 +359,7 @@ func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.ServeHTTP(w, r2)
 }
 
-// ---- Le serveur MCP et ses outils ----
+// ---- The MCP server and its tools ----
 
 const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn.
 Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn. Utilisez-les tels que lister_conversations les rend.
@@ -413,9 +413,9 @@ func (m *ServiceMCP) construire(envoi bool) http.Handler {
 	}
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
 		SessionTimeout: 30 * time.Minute,
-		// Le jeton protège déjà chaque requête ; derrière un tunnel ou un
-		// mandataire (claude.ai), les requêtes arrivent sur 127.0.0.1 avec le
-		// nom public dans Host : la protection de l'hôte local les refuserait.
+		// The token already protects every request; behind a tunnel or a
+		// proxy (claude.ai), requests arrive on 127.0.0.1 with the
+		// public name in Host: the localhost protection would refuse them.
 		DisableLocalhostProtection: true,
 	})
 }
@@ -431,7 +431,7 @@ func resumeFiltre(svc, marque string) string {
 	return r
 }
 
-// journal1 : chaque appel d'outil va au journal (sans contenu de message).
+// journal1: every tool call goes to the log (without message content).
 func journal1[In, Out any](nom string, resume func(In) string, f mcp.ToolHandlerFor[In, Out]) mcp.ToolHandlerFor[In, Out] {
 	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		debut := time.Now()
@@ -445,7 +445,7 @@ func journal1[In, Out any](nom string, resume func(In) string, f mcp.ToolHandler
 	}
 }
 
-// ---- Les données des ponts, telles que gardées ----
+// ---- The bridges' data, as kept ----
 
 type convPont struct {
 	ID       string   `json:"id"`
@@ -508,7 +508,7 @@ func cmpOr(v ...string) string {
 	return ""
 }
 
-// svcDeId : le service et l'id du pont d'un id préfixé.
+// svcDeId: the service and bridge id of a prefixed id.
 func svcDeId(id string) (string, string) {
 	for svc, p := range prefixeService {
 		if p != "" && strings.HasPrefix(id, p) {
@@ -518,8 +518,8 @@ func svcDeId(id string) (string, string) {
 	return "google", id
 }
 
-// convsGardees : les conversations des listes gardées d'un service
-// (boîte de réception, puis archives, marquées Archived).
+// convsGardees: the conversations of a service's kept lists
+// (inbox, then archives, marked Archived).
 func (c *Cache) convsGardees() []convPont {
 	c.mu.Lock()
 	listes := map[string]json.RawMessage{}
@@ -550,16 +550,16 @@ func (c *Cache) convsGardees() []convPont {
 	return r
 }
 
-// listeFraiche : la boîte de réception a-t-elle été reçue du pont depuis moins de `age` ?
+// listeFraiche: was the inbox received from the bridge less than `age` ago?
 func (c *Cache) listeFraiche(age time.Duration) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return !c.listeMaj.IsZero() && time.Since(c.listeMaj) < age
 }
 
-// rafraichirListe : si le service est prêt et que sa liste gardée manque ou
-// date de plus d'une minute, la redemande au pont (10 s au plus ; sinon la
-// liste gardée sert telle quelle).
+// rafraichirListe: if the service is ready and its kept list is missing or
+// older than a minute, asks the bridge again (10 s at most; otherwise the
+// kept list is used as is).
 func (m *ServiceMCP) rafraichirListe(ctx context.Context, p *Pont) {
 	if !m.etatDe(p).pret || p.cache.listeFraiche(time.Minute) {
 		return
@@ -567,7 +567,7 @@ func (m *ServiceMCP) rafraichirListe(ctx context.Context, p *Pont) {
 	_, _ = m.demanderPont(ctx, p, "conversations", "inbox", map[string]any{"cmd": "conversations", "count": 100}, 10*time.Second)
 }
 
-// rafraichirListes : rafraichirListe pour plusieurs services, en parallèle.
+// rafraichirListes: rafraichirListe for several services, in parallel.
 func (m *ServiceMCP) rafraichirListes(ctx context.Context, svcs []string) {
 	var wg sync.WaitGroup
 	for _, svc := range svcs {
@@ -585,7 +585,7 @@ func (c *Cache) aDesListes() bool {
 	return ok
 }
 
-// dernierGarde : le dernier message gardé d'une conversation.
+// dernierGarde: the last kept message of a conversation.
 func (c *Cache) dernierGarde(conv string) (msgPont, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -600,8 +600,8 @@ func (c *Cache) dernierGarde(conv string) (msgPont, bool) {
 	return m, true
 }
 
-// copieGardee : les messages gardés d'une conversation (du plus vieux au
-// plus récent), s'il en reste d'autres, et si la copie est à jour.
+// copieGardee: the kept messages of a conversation (oldest to
+// newest), whether there are more, and whether the copy is up to date.
 func (c *Cache) copieGardee(conv string) (items []json.RawMessage, more, ajour, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -621,7 +621,7 @@ func (c *Cache) nbCopies() int {
 	return len(c.convs)
 }
 
-// chercherGarde : les messages gardés dont le texte contient q (déjà plié).
+// chercherGarde: the kept messages whose text contains q (already folded).
 func (c *Cache) chercherGarde(q string) []msgPont {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -654,13 +654,13 @@ var plieur = strings.NewReplacer(
 
 func plierTexte(s string) string { return plieur.Replace(strings.ToLower(s)) }
 
-// ---- Les demandes du MCP aux ponts ----
+// ---- MCP requests to the bridges ----
 
-// attenteMCP : une réponse de pont attendue par le MCP. Sous srv.mu.
+// attenteMCP: a bridge reply awaited by the MCP. Under srv.mu.
 type attenteMCP struct {
 	sorte, cle string
 	ch         chan reponseMCP
-	erreur     string // une erreur du pont vue en attendant (envoi)
+	erreur     string // a bridge error seen while waiting (send)
 }
 
 type reponseMCP struct {
@@ -675,8 +675,8 @@ func cleMessages(conv string, ancien bool) string {
 	return conv
 }
 
-// livrerMCP : donne la ligne à la première attente de cette sorte et clé.
-// Sous srv.mu.
+// livrerMCP: hands the line to the first waiter of this kind and key.
+// Under srv.mu.
 func (p *Pont) livrerMCP(sorte, cle string, ligne []byte) bool {
 	for i, a := range p.mcpAttentes {
 		if a.sorte == sorte && a.cle == cle {
@@ -688,8 +688,8 @@ func (p *Pont) livrerMCP(sorte, cle string, ligne []byte) bool {
 	return false
 }
 
-// erreurMCP : une erreur du pont pour la première attente de cette sorte.
-// Sous srv.mu.
+// erreurMCP: a bridge error for the first waiter of this kind.
+// Under srv.mu.
 func (p *Pont) erreurMCP(sorte, texte string) bool {
 	for i, a := range p.mcpAttentes {
 		if a.sorte == sorte {
@@ -710,8 +710,8 @@ func (p *Pont) attendMCP(sorte string) *attenteMCP {
 	return nil
 }
 
-// demanderPont envoie une commande au pont et attend la réponse que recu()
-// lui remet (sorte, clé).
+// demanderPont sends a command to the bridge and waits for the reply that recu()
+// hands it (kind, key).
 func (m *ServiceMCP) demanderPont(ctx context.Context, p *Pont, sorte, cle string, cmd map[string]any, delai time.Duration) (reponseMCP, error) {
 	a := &attenteMCP{sorte: sorte, cle: cle, ch: make(chan reponseMCP, 1)}
 	srv := m.srv
@@ -748,7 +748,7 @@ func (m *ServiceMCP) demanderPont(ctx context.Context, p *Pont, sorte, cle strin
 	}
 }
 
-// ---- Les outils ----
+// ---- The tools ----
 
 type etatPont struct {
 	pret   bool
@@ -797,9 +797,9 @@ func (m *ServiceMCP) services(filtre string) ([]string, error) {
 	return nil, fmt.Errorf("service inconnu ou non offert : %q (offerts : %s)", filtre, strings.Join(tous, ", "))
 }
 
-// privees : les conversations de la Liste privée (marque `privees`, §5.5).
-// Le MCP ne les montre jamais : ni liste, ni lecture, ni recherche, ni
-// compte, ni envoi ; une conversation privée y est « inconnue ».
+// privees: the conversations of the Private List (mark `privees`, §5.5).
+// The MCP never shows them: no listing, reading, search,
+// count or sending; a private conversation is « inconnue » (unknown) there.
 func (m *ServiceMCP) privees() map[string]bool {
 	m.srv.mu.Lock()
 	defer m.srv.mu.Unlock()
@@ -1204,7 +1204,7 @@ func (m *ServiceMCP) outilChercher(ctx context.Context, _ *mcp.CallToolRequest, 
 			noms[c.ID] = c.Name
 		}
 		ajouter(svc, noms, p.cache.chercherGarde(q))
-		// Google : son pont n'a pas de recherche ; les autres cherchent dans leur base.
+		// Google: its bridge has no search; the others search their database.
 		if svc == "google" || !m.etatDe(p).pret {
 			continue
 		}
@@ -1357,7 +1357,7 @@ func (m *ServiceMCP) outilEnvoyer(ctx context.Context, _ *mcp.CallToolRequest, e
 	return nil, out, nil
 }
 
-// ---- La trame `mcp` des clients (PROTOCOLE.md, §9.3) ----
+// ---- The clients' `mcp` frame (PROTOCOLE.md, §9.3) ----
 
 func (c *Client) trameMCP(id int64, action string, envoi *bool) {
 	m := c.srv.mcp

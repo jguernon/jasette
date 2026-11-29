@@ -1,11 +1,11 @@
 package main
 
-// Pièces jointes (téléchargement / envoi) et avatars.
+// Attachments (download / upload) and avatars.
 //
-// Le champ « key » d'une pièce jointe (base64 dans le JSON) contient le
-// « AttachmentPointer » de Signal en protobuf : où trouver le fichier chiffré
-// sur le CDN de Signal, sa clé et son empreinte. Signal garde les pièces
-// jointes environ 45 jours sur ses serveurs.
+// An attachment's « key » field (base64 in the JSON) holds Signal's
+// « AttachmentPointer » as protobuf: where to find the encrypted file
+// on Signal's CDN, its key and its digest. Signal keeps attachments
+// about 45 days on its servers.
 
 import (
 	"bytes"
@@ -32,7 +32,7 @@ import (
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/types"
 )
 
-// Une pièce jointe, téléchargée une seule fois.
+// An attachment, downloaded only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -79,7 +79,7 @@ func (p *Pont) download(cmd Cmd) {
 
 func avatarDir() string { return filepath.Join(mediaDir(), "avatars") }
 
-// L'image gardée pour un identifiant, si elle est assez récente (maxAge 0 : toujours).
+// The image kept for an identifier, if recent enough (maxAge 0: always).
 func avatarFresh(id string, maxAge time.Duration) (string, bool) {
 	matches, _ := filepath.Glob(filepath.Join(avatarDir(), hashName(id)+".*"))
 	for _, m := range matches {
@@ -102,7 +102,7 @@ func removeAvatar(id string) error {
 	return errors.Join(errs...)
 }
 
-// Une seule image par personne/fil : on retire les anciennes.
+// Only one image per person/thread: remove the old ones.
 func saveAvatar(id string, data []byte) error {
 	_, err := saveAvatarPath(id, data)
 	return err
@@ -120,11 +120,11 @@ func saveAvatarPath(id string, data []byte) (string, error) {
 	return path, nil
 }
 
-// Pas d'image de profil.
+// No profile picture.
 var errPasDImage = errors.New("pas d'image")
 
-// L'image d'une personne : la photo du carnet d'adresses du téléphone si on
-// l'a reçue, sinon la photo de son profil Signal (chiffrée avec sa clé de profil).
+// A person's image: the photo from the phone's address book if we
+// received it, otherwise their Signal profile photo (encrypted with their profile key).
 func (p *Pont) contactAvatar(ctx context.Context, cli *signalmeow.Client, aci string) (string, error) {
 	if path, ok := avatarFresh("contact:"+aci, 0); ok {
 		return path, nil
@@ -150,7 +150,7 @@ func (p *Pont) contactAvatar(ctx context.Context, cli *signalmeow.Client, aci st
 	return saveAvatarPath("profil:"+aci, data)
 }
 
-// L'image d'un groupe (chiffrée avec la clé du groupe).
+// A group's image (encrypted with the group key).
 func (p *Pont) groupAvatar(ctx context.Context, cli *signalmeow.Client, gid, avatarPath string) (string, error) {
 	if path, ok := avatarFresh("fil:"+gid, 7*24*time.Hour); ok {
 		return path, nil
@@ -169,7 +169,7 @@ func (p *Pont) groupAvatar(ctx context.Context, cli *signalmeow.Client, gid, ava
 	return saveAvatarPath("fil:"+gid, data)
 }
 
-// Les avatars des fils : la personne (1-à-1) ou l'image du groupe.
+// Thread avatars: the person (1-to-1) or the group image.
 func (p *Pont) avatars(convs []string) {
 	cli := p.client()
 	if cli == nil {
@@ -230,7 +230,7 @@ func (p *Pont) myAvatarDownload() {
 	emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
 }
 
-// ---- Envoi de fichiers ----
+// ---- Sending files ----
 
 func readMedia(path, mime string) ([]byte, string, error) {
 	data, err := os.ReadFile(path)
@@ -258,14 +258,14 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Un message vocal enregistré par l'interface (pw-record, en ogg).
+// A voice message recorded by the UI (pw-record, in ogg).
 func isVoiceNote(path, mime string) bool {
 	return strings.HasPrefix(mime, "audio/") &&
 		(strings.HasPrefix(filepath.Base(path), "vocal-") || mime == "audio/ogg" || mime == "audio/opus")
 }
 
-// Convertit un vocal en AAC (le format des vocaux de Signal), sans fichier
-// temporaire : ffmpeg lit l'entrée standard et écrit la sortie standard.
+// Converts a voice message to AAC (Signal's voice format), without a temporary
+// file: ffmpeg reads standard input and writes standard output.
 func toAAC(ctx context.Context, data []byte) ([]byte, error) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		return nil, errors.New("ffmpeg absent")
@@ -283,8 +283,8 @@ func toAAC(ctx context.Context, data []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// Chiffre et téléverse un fichier sur le CDN de Signal. Rend le pointeur à
-// mettre dans le message, et la pièce jointe locale pour l'interface.
+// Encrypts and uploads a file to Signal's CDN. Returns the pointer to
+// put in the message, and the local attachment for the UI.
 func (p *Pont) uploadMedia(ctx context.Context, cli *signalmeow.Client, path, mime string) (*signalpb.AttachmentPointer, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -318,15 +318,15 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *signalmeow.Client, path, mi
 	return ptr, localAttachment(path, mime, data, ptr), nil
 }
 
-// La pièce jointe locale d'un envoi (déjà présente : pas besoin de la télécharger).
+// The local attachment of an outgoing message (already present: no need to download it).
 func localAttachment(path, mime string, data []byte, ptr *signalpb.AttachmentPointer) []Attachment {
 	a := Attachment{MediaID: "local:" + hashName(path+time.Now().String()), Mime: mime, Name: filepath.Base(path), Size: int64(len(data))}
 	if ptr.GetFlags()&uint32(signalpb.AttachmentPointer_VOICE_MESSAGE) != 0 {
 		a.Name = "message vocal"
 	}
 	a.W, a.H = int64(ptr.GetWidth()), int64(ptr.GetHeight())
-	// Copie dans pieces/ : l'interface la trouve sans téléchargement. Le
-	// pointeur reste dans « key » (pour la retélécharger au besoin).
+	// Copy into pieces/: the UI finds it without downloading. The
+	// pointer stays in « key » (to re-download it if needed).
 	dst := filepath.Join(mediaDir(), "pieces", hashName(a.MediaID)+extension(mime, data))
 	if writeWhole(dst, data) == nil {
 		a.Key, _ = proto.Marshal(ptr)

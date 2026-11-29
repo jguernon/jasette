@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- X : dessin à nous (pas le logo officiel). Carré noir, X blanc (un trait
-     épais, un trait fin). Un liseré gris suit l'arrondi de formeLogo (30 %)
-     pour que le carré reste visible sur les thèmes sombres. -->
+<!-- X: our own drawing (not the official logo). Black square, white X (a thick
+     stroke, a thin stroke). A gray border follows formeLogo's rounding (30%)
+     so the square stays visible on dark themes. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
@@ -15,11 +15,11 @@
         android:strokeColor="#4A4A4A"
         android:strokeWidth="1"
         android:pathData="M14.4,0.5H33.6A13.9,13.9 0 0,1 47.5,14.4V33.6A13.9,13.9 0 0,1 33.6,47.5H14.4A13.9,13.9 0 0,1 0.5,33.6V14.4A13.9,13.9 0 0,1 14.4,0.5Z" />
-    <!-- Le trait épais, du haut à gauche au bas à droite. -->
+    <!-- The thick stroke, from top left to bottom right. -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M12.5,12H19.5L35.5,36H28.5Z" />
-    <!-- Le trait fin, du haut à droite au bas à gauche. -->
+    <!-- The thin stroke, from top right to bottom left. -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"

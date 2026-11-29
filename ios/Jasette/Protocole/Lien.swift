@@ -1,8 +1,8 @@
-// Jasette iOS — la connexion TLS épinglée au serveur Jasette (PROTOCOLE.md §1).
+// Jasette iOS — the pinned TLS connection to the Jasette server (PROTOCOLE.md §1).
 //
-// TCP + TLS 1.3 (Network.framework). Aucune autorité de certification : seule
-// compte l'empreinte SHA-256 du certificat feuille (DER), en hexadécimal
-// minuscule. Les trames sont des lignes JSON terminées par « \n ».
+// TCP + TLS 1.3 (Network.framework). No certificate authority: only the
+// SHA-256 fingerprint of the leaf certificate (DER) counts, in lowercase
+// hexadecimal. Frames are JSON lines terminated by « \n ».
 
 import CryptoKit
 import Foundation
@@ -11,7 +11,7 @@ import Network
 let VERSION_PROTOCOLE = "jasette/1"
 let PORT_PAR_DEFAUT: UInt16 = 47800
 
-/// Une connexion ratée. [empreinte] ou [refus] : on attend 60 s avant de réessayer.
+/// A failed connection. [empreinte] or [refus]: we wait 60 s before retrying.
 struct ErreurLien: LocalizedError {
     let texte: String
     var empreinte = false
@@ -23,7 +23,7 @@ func hex<S: Sequence>(_ d: S) -> String where S.Element == UInt8 {
     d.map { String(format: "%02x", $0) }.joined()
 }
 
-/// Sépare « hôte », « hôte:port », « [ipv6]:port » ou une IPv6 nue.
+/// Splits « hôte », « hôte:port », « [ipv6]:port » or a bare IPv6 (host, host:port).
 func hotePort(_ adresse: String) throws -> (String, UInt16) {
     let a = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
     if a.isEmpty { throw ErreurLien(texte: t("adresse vide")) }
@@ -70,9 +70,9 @@ extension Dictionary where Key == String, Value == Any {
     func chaines(_ k: String) -> [String] { (self[k] as? [Any])?.compactMap { $0 as? String } ?? [] }
 }
 
-// MARK: - Le lien
+// MARK: - The link
 
-/// Une boîte partagée avec le bloc de vérification TLS (il tourne sur une autre file).
+/// A box shared with the TLS verification block (it runs on another queue).
 private final class Vue: @unchecked Sendable {
     private let verrou = NSLock()
     private var _empreinte: String?
@@ -82,13 +82,13 @@ private final class Vue: @unchecked Sendable {
     }
 }
 
-/// Une connexion TLS : lignes JSON dans les deux sens. Un seul lecteur à la fois.
+/// A TLS connection: JSON lines both ways. Only one reader at a time.
 final class Lien: @unchecked Sendable {
     private let cx: NWConnection
     private var tampon = Data()
     private var cherche = 0
     let empreinte: String
-    /// Le nonce de l'accueil du serveur (base64, tel quel).
+    /// The nonce from the server's greeting (base64, as is).
     private(set) var nonce = ""
 
     private init(cx: NWConnection, empreinte: String) {
@@ -96,7 +96,7 @@ final class Lien: @unchecked Sendable {
         self.empreinte = empreinte
     }
 
-    /// Écrit une ligne (l'ordre des envois est garanti par NWConnection).
+    /// Writes a line (the send order is guaranteed by NWConnection).
     func ecrire(_ ligne: String) {
         cx.send(content: Data((ligne + "\n").utf8), completion: .contentProcessed { [weak self] err in
             if err != nil { self?.fermer() }
@@ -107,7 +107,7 @@ final class Lien: @unchecked Sendable {
 
     func fermer() { cx.cancel() }
 
-    /// La ligne suivante, ou nil si la connexion est fermée.
+    /// The next line, or nil if the connection is closed.
     func ligne() async throws -> String? {
         while true {
             if let i = tampon[cherche...].firstIndex(of: 0x0A) {
@@ -123,7 +123,7 @@ final class Lien: @unchecked Sendable {
         }
     }
 
-    /// Une trame JSON (erreur si la connexion est fermée ou la ligne illisible).
+    /// A JSON frame (error if the connection is closed or the line unreadable).
     func lire() async throws -> [String: Any] {
         guard let l = try await ligne() else { throw ErreurLien(texte: t("connexion fermée")) }
         guard let o = lireJSON(l) else { throw ErreurLien(texte: t("réponse inattendue du serveur")) }
@@ -141,7 +141,7 @@ final class Lien: @unchecked Sendable {
         }
     }
 
-    /// Coupe la connexion si [secondes] passent avant l'appel du retour.
+    /// Cuts the connection if [secondes] pass before the callback is called.
     func minuterie(_ secondes: Double) -> () -> Void {
         let w = DispatchWorkItem { [weak self] in self?.fermer() }
         DispatchQueue.global().asyncAfter(deadline: .now() + secondes, execute: w)
@@ -149,8 +149,8 @@ final class Lien: @unchecked Sendable {
     }
 
     /**
-     * TCP + TLS 1.3, avec l'empreinte [attendue] exigée (ou seulement retenue
-     * si nil), puis lecture de l'accueil du serveur (§2).
+     * TCP + TLS 1.3, with the [attendue] fingerprint required (or only remembered
+     * if nil), then reads the server's greeting (§2).
      */
     static func ouvrir(adresse: String, attendue: String?) async throws -> Lien {
         let (hote, port) = try hotePort(adresse)
@@ -159,9 +159,9 @@ final class Lien: @unchecked Sendable {
         let tls = NWProtocolTLS.Options()
         let sp = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(sp, .TLSv13)
-        // « jasette-serveur » : le nom SNI (ignoré par le serveur).
+        // « jasette-serveur »: the SNI name (ignored by the server).
         sec_protocol_options_set_tls_server_name(sp, "jasette-serveur")
-        // Pas d'autorité de certification : seule l'empreinte compte.
+        // No certificate authority: only the fingerprint counts.
         sec_protocol_options_set_verify_block(sp, { _, confiance, fini in
             let t = sec_trust_copy_ref(confiance).takeRetainedValue()
             guard let chaine = SecTrustCopyCertificateChain(t) as? [SecCertificate], let feuille = chaine.first else {
@@ -195,7 +195,7 @@ final class Lien: @unchecked Sendable {
             throw ErreurLien(texte: t("pas de certificat"))
         }
         let lien = Lien(cx: cx, empreinte: e)
-        // Le serveur parle le premier ; 20 s au plus.
+        // The server speaks first; 20 s at most.
         let annuler = lien.minuterie(20)
         defer { annuler() }
         let bonjour: [String: Any]

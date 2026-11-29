@@ -1,23 +1,23 @@
 package main
 
-// Les stories Facebook des contacts (PROTOCOLE.md, §5.15) : qui a une story
-// active, pour un cercle autour de son avatar. Jasette n'affiche pas la
-// story, ne télécharge aucun média et ne marque jamais rien comme vu : le lien
-// https://www.facebook.com/stories/<id> l'ouvre dans le navigateur ou l'app
-// Facebook.
+// Contacts' Facebook stories (PROTOCOLE.md, §5.15): who has an active
+// story, for a ring around their avatar. Jasette doesn't display the
+// story, downloads no media and never marks anything as seen: the link
+// https://www.facebook.com/stories/<id> opens it in the browser or the
+// Facebook app.
 //
-// La synchro de Messenger ne les donne pas (storyContactSyncFromBucket arrive
-// vide). Il faut le plateau des stories de facebook.com : une requête GraphQL
-// web, en lecture, avec la session du pont (une session « Avec Facebook » :
-// celle de messenger.com ne parle pas à facebook.com). Son doc_id change avec
-// le site : il n'y a pas de valeur par défaut, il se règle sans recompiler dans
-// <données>/messenger/stories-docs.json :
+// Messenger's sync doesn't provide them (storyContactSyncFromBucket arrives
+// empty). It takes facebook.com's stories tray: a read-only web GraphQL
+// request, with the bridge's session (a « Avec Facebook » session:
+// messenger.com's doesn't talk to facebook.com). Its doc_id changes with
+// the site: there's no default; it's set without recompiling in
+// <data>/messenger/stories-docs.json:
 //
 //	{"nom":"StoriesTrayRectangularQuery","doc_id":"…","variables":{…}}
 //
-// Seulement si le réglage `stories` est activé (JASETTE_STORIES=1 au
-// lancement, puis la commande `stories`), au plus toutes les 20 minutes.
-// Sinon, l'événement `stories` dit pourquoi (`indispo`), une fois.
+// Only if the `stories` setting is on (JASETTE_STORIES=1 at
+// launch, then the `stories` command), at most every 20 minutes.
+// Otherwise, the `stories` event says why (`indispo`), once.
 
 import (
 	"bytes"
@@ -46,7 +46,7 @@ type docStories struct {
 	Variables json.RawMessage `json:"variables"`
 }
 
-// lireDocStories : <données>/messenger/stories-docs.json, lu à chaque fois.
+// lireDocStories: <data>/messenger/stories-docs.json, read every time.
 func lireDocStories() (docStories, bool) {
 	var d docStories
 	b, err := os.ReadFile(filepath.Join(metaDir(), "stories-docs.json"))
@@ -116,8 +116,8 @@ func (p *Pont) storiesLoop() {
 	}
 }
 
-// emitStoriesIndispo : aucune story Facebook, et pourquoi (texte pour
-// l'utilisateur).
+// emitStoriesIndispo: no Facebook stories, and why (text for
+// the user).
 func emitStoriesIndispo(raison string) {
 	emit("stories", map[string]any{"items": []any{}, "time": time.Now().UnixMilli(), "indispo": raison})
 }
@@ -177,28 +177,28 @@ func (p *Pont) lireStories() error {
 	return nil
 }
 
-// graphQLStories : la requête du plateau, une seule fois.
+// graphQLStories: the tray request, a single attempt.
 func (p *Pont) graphQLStories(doc docStories) ([]byte, error) {
 	return p.graphQLDoc(p.ctx, doc.Nom, doc.DocID, doc.Variables)
 }
 
-// storyFB : un « bucket » du plateau : la personne et ses stories.
+// storyFB: one tray « bucket »: the person and their stories.
 type storyFB struct {
 	Owner  string
-	Latest int64 // ms (0 : inconnue)
-	Until  int64 // ms (0 : inconnue)
+	Latest int64 // ms (0: unknown)
+	Until  int64 // ms (0: unknown)
 	Seen   bool
 }
 
-// analyserStoriesFB : la réponse change de forme avec le site ; on cherche
-// donc, partout, les objets qui ont un `story_bucket_owner` (ou `owner`
-// d'un nœud StoryBucket) avec un id : la personne. Sous ce nœud : l'heure la
-// plus récente (`creation_time`, en secondes), l'échéance (`expiration_time`)
-// et « déjà vu » (`is_bucket_seen_by_viewer`, `is_seen_by_viewer`, ou
+// analyserStoriesFB: the response's shape changes with the site; so we look
+// everywhere for objects with a `story_bucket_owner` (or the `owner`
+// of a StoryBucket node) with an id: the person. Under that node: the most
+// recent time (`creation_time`, in seconds), the expiry (`expiration_time`)
+// and « already seen » (`is_bucket_seen_by_viewer`, `is_seen_by_viewer`, or
 // `seen_by_viewer`).
 func analyserStoriesFB(corps []byte) ([]storyFB, error) {
 	corps = bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(corps), []byte("for (;;);")))
-	// Plusieurs objets JSON à la suite (réponse en flux) : le premier compte.
+	// Several JSON objects in a row (streamed response): the first one counts.
 	d := json.NewDecoder(bytes.NewReader(corps))
 	d.UseNumber()
 	var racine map[string]any
@@ -287,8 +287,8 @@ func vuBucket(m map[string]any) (vu, connu bool) {
 	return false, false
 }
 
-// heuresBucket : la plus récente `creation_time` et la plus lointaine
-// `expiration_time` sous ce nœud (secondes → ms).
+// heuresBucket: the latest `creation_time` and the furthest
+// `expiration_time` under this node (seconds → ms).
 func heuresBucket(m map[string]any) (latest, until int64) {
 	var parcourir func(v any)
 	parcourir = func(v any) {

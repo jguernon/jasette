@@ -1,13 +1,13 @@
-// « Ce que j'écoute » (serveur/PROTOCOLE.md, §5.12) : la note musicale.
+// « Ce que j'écoute » ("What I'm listening to", serveur/PROTOCOLE.md, §5.12): the music note.
 //
-// Aucune API Spotify : le lecteur local, par MPRIS sur D-Bus
-// (`org.mpris.MediaPlayer2.spotify`), sondé toutes les 30 s par un fil à part,
-// seulement si le partage est actif sur cet appareil. Le moteur (pur, testé)
-// décide quand publier : au plus une fois toutes les 15 minutes, seulement si
-// le texte change ; l'artiste (ou le genre) retenu est celui qui a joué le
-// plus longtemps pendant la période ; effacement une seule fois, après
-// 20 minutes sans lecture. Le genre vient de MusicBrainz (format « genre »
-// seulement), une requête par seconde au plus, avec un cache local.
+// No Spotify API: the local player, through MPRIS on D-Bus
+// (`org.mpris.MediaPlayer2.spotify`), polled every 30 s by a separate thread,
+// only if sharing is on for this device. The engine (pure, tested)
+// decides when to publish: at most once every 15 minutes, only if
+// the text changes; the artist (or genre) chosen is the one that played the
+// longest during the period; cleared only once, after
+// 20 minutes without playback. The genre comes from MusicBrainz (« genre »
+// format only), at most one request per second, with a local cache.
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,41 +16,41 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-/// Au plus une publication musicale par période de 15 minutes.
+/// At most one music publication per 15-minute period.
 pub const PERIODE_MS: i64 = 15 * 60_000;
-/// La note musicale s'efface après 20 minutes sans lecture.
+/// The music note is cleared after 20 minutes without playback.
 pub const SILENCE_MS: i64 = 20 * 60_000;
-/// Un écart entre deux sondages plus long ne compte pas en entier.
+/// A longer gap between two polls doesn't count in full.
 const ECART_MAX_MS: i64 = 90_000;
-/// On attend le genre au plus autant avant de publier sans lui.
+/// We wait for the genre at most this long before publishing without it.
 const ATTENTE_GENRE_MS: i64 = 30_000;
 
-/// Ce que joue Spotify.
+/// What Spotify is playing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lecture {
     pub titre: String,
     pub artiste: String,
-    /// Un balado : le nom de l'émission (sinon vide).
+    /// A podcast: the show's name (otherwise empty).
     pub emission: String,
     pub balado: bool,
     pub joue: bool,
 }
 
-/// Le genre d'un artiste : pas encore connu (requête en cours), ou connu (peut-être aucun).
+/// An artist's genre: not known yet (request in progress), or known (maybe none).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Genre {
     Attente,
     Connu(Option<String>),
 }
 
-/// Ce que le moteur demande.
+/// What the engine asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Publier(String),
     Effacer,
 }
 
-/// Ce qui a joué pendant la période : une clé (artiste, émission ou titre) et sa durée.
+/// What played during the period: a key (artist, show or title) and its duration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Joue {
     lecture: Lecture,
@@ -59,23 +59,23 @@ struct Joue {
 
 #[derive(Debug, Default)]
 pub struct Moteur {
-    /// Début de la période en cours (ms) ; 0 : aucune.
+    /// Start of the current period (ms); 0: none.
     debut: i64,
-    /// La dernière publication musicale (ms) et son texte.
+    /// The last music publication (ms) and its text.
     publie_a: i64,
     publie: Option<String>,
-    /// Dernier sondage, dernière lecture entendue (ms).
+    /// Last poll, last playback heard (ms).
     dernier_sondage: i64,
     derniere_lecture: i64,
-    /// La note musicale a déjà été effacée après le silence.
+    /// The music note has already been cleared after the silence.
     efface: bool,
     periode: Vec<(String, Joue)>,
 }
 
 impl Moteur {
-    /// Un sondage, à l'heure `maintenant` (ms). `musicale` : la note actuelle
-    /// (sur un des services) vient de la musique. `format` : "artiste" (ou
-    /// vide), "genre" ou "titre". `limite` : la longueur maximale du texte.
+    /// A poll, at time `maintenant` (ms). `musicale`: the current note
+    /// (on one of the services) comes from the music. `format`: "artiste" (or
+    /// empty), "genre" or "titre". `limite`: the maximum text length.
     pub fn sondage(
         &mut self,
         maintenant: i64,
@@ -101,13 +101,13 @@ impl Moteur {
                 }
                 None => self.periode.push((cle, Joue { lecture: l.clone(), ms: ecart })),
             }
-            // Première publication tout de suite ; ensuite, à la fin de chaque période.
-            // (Après un effacement, la musique qui reprend se publie aussi tout de suite.)
+            // First publication right away; then, at the end of each period.
+            // (After a clear, music that resumes is also published right away.)
             let due = self.publie_a == 0 || maintenant - self.publie_a >= PERIODE_MS;
             if !due || (self.publie.is_some() && maintenant - self.debut < PERIODE_MS) {
                 return None;
             }
-            // Ce qui a joué le plus longtemps (à égalité : le plus récent).
+            // What played the longest (on a tie: the most recent).
             let gagnant = self.periode.iter().rev().max_by_key(|(_, j)| j.ms).map(|(_, j)| j.lecture.clone())?;
             let g = if format == "genre" && !gagnant.balado {
                 match genre(&gagnant.artiste) {
@@ -119,7 +119,7 @@ impl Moteur {
                 None
             };
             let texte = tronquer(&texte_note(&gagnant, format, g.as_deref(), anglais), limite);
-            // La période est jugée : la suivante commence.
+            // The period is judged: the next one starts.
             self.periode.clear();
             self.debut = maintenant;
             if musicale && self.publie.as_deref() == Some(texte.as_str()) {
@@ -130,7 +130,7 @@ impl Moteur {
             self.efface = false;
             return Some(Action::Publier(texte));
         }
-        // Rien ne joue : une pause n'efface rien, 20 minutes de silence si.
+        // Nothing playing: a pause clears nothing, 20 minutes of silence does.
         if self.publie.is_some() && !self.efface && self.derniere_lecture > 0 && maintenant - self.derniere_lecture >= SILENCE_MS {
             self.efface = true;
             self.publie = None;
@@ -150,7 +150,7 @@ fn cle_de(l: &Lecture, format: &str) -> String {
     }
 }
 
-/// Le texte de la note, avant troncature.
+/// The note's text, before truncation.
 pub fn texte_note(l: &Lecture, format: &str, genre: Option<&str>, anglais: bool) -> String {
     let emission = if l.emission.is_empty() { &l.artiste } else { &l.emission };
     let ecoute = if anglais { "Listening to" } else { "Écoute" };
@@ -167,7 +167,7 @@ pub fn texte_note(l: &Lecture, format: &str, genre: Option<&str>, anglais: bool)
     }
 }
 
-/// Tronque à `max` caractères (points de code), avec « … ».
+/// Truncates to `max` characters (code points), with « … ».
 pub fn tronquer(s: &str, max: usize) -> String {
     if s.chars().count() <= max || max == 0 {
         return s.to_string();
@@ -177,8 +177,8 @@ pub fn tronquer(s: &str, max: usize) -> String {
     r
 }
 
-/// Les genres courants (étiquettes MusicBrainz) : clé, en français avec
-/// l'article, en anglais.
+/// Common genres (MusicBrainz tags): key, in French with
+/// the article, in English.
 const GENRES: [(&str, &str, &str); 24] = [
     ("rock", "du rock", "rock"),
     ("pop", "de la pop", "pop"),
@@ -211,7 +211,7 @@ fn genre_francais(g: &str) -> String {
     if let Some((_, fr, _)) = GENRES.iter().find(|(k, _, _)| *k == b) {
         return fr.to_string();
     }
-    // Un genre rare : tel quel, avec l'article.
+    // A rare genre: as is, with the article.
     if b.starts_with(['a', 'e', 'é', 'i', 'o', 'u', 'h']) { format!("de l'{g}") } else { format!("du {g}") }
 }
 
@@ -220,8 +220,8 @@ fn genre_anglais(g: &str) -> String {
     GENRES.iter().find(|(k, _, _)| *k == b).map(|(_, _, en)| en.to_string()).unwrap_or_else(|| g.to_string())
 }
 
-/// Le genre d'une réponse MusicBrainz (`/ws/2/artist/?query=…&fmt=json`) :
-/// l'étiquette la plus votée du premier artiste.
+/// The genre from a MusicBrainz answer (`/ws/2/artist/?query=…&fmt=json`):
+/// the most-voted tag of the first artist.
 pub fn genre_musicbrainz(v: &Value) -> Option<String> {
     let tags = v.get("artists")?.as_array()?.first()?.get("tags")?.as_array()?;
     tags.iter()
@@ -232,24 +232,24 @@ pub fn genre_musicbrainz(v: &Value) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Le lecteur (MPRIS) et MusicBrainz, hors du fil de l'interface
+// The player (MPRIS) and MusicBrainz, off the UI thread
 // ---------------------------------------------------------------------------
 
-/// Ce que le fil de la musique partage avec l'interface.
+/// What the music thread shares with the UI.
 #[derive(Default)]
 pub struct Lecteur {
-    /// Sonder MPRIS (le partage est actif sur cet appareil).
+    /// Poll MPRIS (sharing is on for this device).
     pub actif: AtomicBool,
-    /// Le dernier sondage : rien (Spotify absent ou arrêté), ou ce qui joue.
+    /// The last poll: nothing (Spotify absent or stopped), or what's playing.
     pub derniere: Mutex<Option<Option<Lecture>>>,
-    /// Les genres connus (artiste → genre) et les artistes à chercher.
+    /// Known genres (artist → genre) and the artists to look up.
     genres: Mutex<HashMap<String, Option<String>>>,
     a_chercher: Mutex<Vec<String>>,
     lance: AtomicBool,
 }
 
 impl Lecteur {
-    /// Lance le fil (une seule fois) ; il ne fait rien tant que `actif` est faux.
+    /// Starts the thread (only once); it does nothing while `actif` is false.
     pub fn demarrer(self: &Arc<Self>, cache_genres: PathBuf) {
         if self.lance.swap(true, Ordering::SeqCst) {
             return;
@@ -264,7 +264,7 @@ impl Lecteur {
         let _ = std::thread::Builder::new().name("musique".into()).spawn(move || moi.boucle(cache_genres));
     }
 
-    /// Le genre d'un artiste ; inconnu, il est mis en file pour MusicBrainz.
+    /// An artist's genre; if unknown, it is queued for MusicBrainz.
     pub fn genre(&self, artiste: &str) -> Genre {
         let cle = artiste.trim().to_lowercase();
         if let Some(g) = self.genres.lock().ok().and_then(|g| g.get(&cle).cloned()) {
@@ -287,7 +287,7 @@ impl Lecteur {
             if !self.actif.load(Ordering::Relaxed) {
                 continue;
             }
-            // MusicBrainz : un artiste à la fois, une requête par seconde au plus.
+            // MusicBrainz: one artist at a time, at most one request per second.
             let artiste = self.a_chercher.lock().ok().and_then(|mut f| (!f.is_empty()).then(|| f.remove(0)));
             if let Some(a) = artiste {
                 if let Some(t) = derniere_requete {
@@ -328,13 +328,13 @@ impl Lecteur {
 }
 
 enum Absent {
-    /// Spotify n'est pas lancé.
+    /// Spotify isn't running.
     Lecteur,
-    /// Le bus lui-même ne répond plus.
+    /// The bus itself no longer answers.
     Bus,
 }
 
-/// Ce que joue Spotify, par MPRIS ; Ok(None) : rien.
+/// What Spotify is playing, through MPRIS; Ok(None): nothing.
 fn lire_mpris(c: &zbus::blocking::Connection) -> Result<Option<Lecture>, Absent> {
     use zbus::zvariant::OwnedValue;
     let p = zbus::blocking::Proxy::new(c, "org.mpris.MediaPlayer2.spotify", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player")
@@ -350,7 +350,7 @@ fn lire_mpris(c: &zbus::blocking::Connection) -> Result<Option<Lecture>, Absent>
     };
     let artistes: Vec<String> =
         meta.get("xesam:artist").and_then(|v| Vec::<String>::try_from(v.try_clone().ok()?).ok()).unwrap_or_default();
-    // mpris:trackid est un chemin d'objet (parfois une chaîne).
+    // mpris:trackid is an object path (sometimes a string).
     let piste = meta
         .get("mpris:trackid")
         .and_then(|v| {
@@ -364,7 +364,7 @@ fn lire_mpris(c: &zbus::blocking::Connection) -> Result<Option<Lecture>, Absent>
     Ok(Some(lecture_de(&statut, &texte("xesam:title"), &artistes, &texte("xesam:album"), &piste)))
 }
 
-/// Une lecture à partir des champs MPRIS.
+/// A playback from the MPRIS fields.
 pub fn lecture_de(statut: &str, titre: &str, artistes: &[String], album: &str, piste: &str) -> Lecture {
     let balado = piste.contains("spotify:episode:") || piste.contains("/episode/");
     let artiste = artistes.iter().filter(|a| !a.trim().is_empty()).cloned().collect::<Vec<_>>().join(", ");
@@ -377,7 +377,7 @@ pub fn lecture_de(statut: &str, titre: &str, artistes: &[String], album: &str, p
     }
 }
 
-/// MusicBrainz : le genre d'un artiste (None : aucun, ou erreur).
+/// MusicBrainz: an artist's genre (None: none, or error).
 fn chercher_genre(artiste: &str) -> Option<String> {
     let nom = artiste.replace('"', " ");
     let requete = format!("artist:\"{nom}\"");
@@ -436,7 +436,7 @@ mod essais {
 
     #[test]
     fn musicbrainz() {
-        // Une réponse comme celles de /ws/2/artist/?query=…&fmt=json (abrégée).
+        // An answer like those from /ws/2/artist/?query=…&fmt=json (shortened).
         let v = json!({"created": "2026-11-26T00:00:00.000Z", "count": 2, "offset": 0, "artists": [
             {"id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56", "name": "Daft Punk", "score": 100,
              "tags": [{"count": 3, "name": "house"}, {"count": 12, "name": "electronic"}, {"count": 5, "name": "french"}]},
@@ -452,23 +452,23 @@ mod essais {
         let mut m = Moteur::default();
         let t0 = 1_000_000_000_000;
         let a = chanson("Daft Punk", "One More Time");
-        // Premier sondage avec musique : publication tout de suite.
+        // First poll with music: publish right away.
         assert_eq!(m.sondage(t0, Some(&a), false, "", false, 60, &sans_genre), Some(Action::Publier("🎵 Écoute Daft Punk".into())));
-        // Une autre chanson, 30 s plus tard : rien avant 15 minutes.
+        // Another song, 30 s later: nothing before 15 minutes.
         let b = chanson("Justice", "D.A.N.C.E.");
         let mut t = t0;
         let mut publications = 0;
         for _ in 0..60 {
             t += MIN / 2;
-            // Justice joue 20 min, Daft Punk (de nouveau) les 10 dernières.
+            // Justice plays 20 min, Daft Punk (again) the last 10.
             let l = if t - t0 <= 20 * MIN { &b } else { &a };
             if let Some(Action::Publier(_)) = m.sondage(t, Some(l), true, "", false, 60, &sans_genre) {
                 publications += 1;
             }
         }
-        // 30 minutes : deux périodes jugées au plus.
+        // 30 minutes: at most two periods judged.
         assert!(publications <= 2, "{publications}");
-        // Pause de 19 min : rien ; à 20 min : effacement, une seule fois.
+        // 19 min pause: nothing; at 20 min: cleared, only once.
         let pause = t;
         let arret = Lecture { joue: false, ..a.clone() };
         for k in 1..=38 {
@@ -488,7 +488,7 @@ mod essais {
         assert!(m.sondage(t0, Some(&a), false, "", false, 60, &sans_genre).is_some());
         let mut t = t0;
         let mut r = None;
-        // 15 minutes : Justice 11 min, puis Daft Punk 4 min (le dernier).
+        // 15 minutes: Justice 11 min, then Daft Punk 4 min (the last one).
         while t < t0 + 15 * MIN {
             t += MIN / 2;
             let l = if t - t0 <= 11 * MIN { &b } else { &a };
@@ -497,7 +497,7 @@ mod essais {
             }
         }
         assert_eq!(r, Some(Action::Publier("🎵 Écoute Justice".into())));
-        // Même texte, note encore musicale : pas de nouvelle publication.
+        // Same text, note still musical: no new publication.
         let mut t2 = t;
         let mut encore = None;
         while t2 < t + 16 * MIN {
@@ -507,7 +507,7 @@ mod essais {
             }
         }
         assert_eq!(encore, None);
-        // La note n'est plus musicale (écrite à la main) : la musique passe par-dessus.
+        // The note is no longer musical (written by hand): the music goes over it.
         let mut t3 = t2;
         let mut apres = None;
         while t3 < t2 + 16 * MIN && apres.is_none() {

@@ -1,6 +1,6 @@
 package main
 
-// Les nouvelles de X (socket XChat et API REST), traduites pour l'interface.
+// X's updates (XChat socket and REST API), translated for the UI.
 
 import (
 	"cmp"
@@ -17,7 +17,7 @@ import (
 	"go.mau.fi/mautrix-twitter/pkg/twittermeow/methods"
 )
 
-// Un événement de X. « rest » : il vient de l'API REST (identifiants « a-b »).
+// An X event. « rest »: it comes from the REST API (ids « a-b »).
 func (p *Pont) onEvent(ctx context.Context, evt types.TwitterEvent, rest bool) {
 	convOf := func(id string) string {
 		if rest {
@@ -30,7 +30,7 @@ func (p *Pont) onEvent(ctx context.Context, evt types.TwitterEvent, rest bool) {
 	case *types.Message:
 		conv := convOf(e.ConversationID)
 		if rest {
-			// Un fil XChat : XChat fait foi (l'API REST donnerait des doublons).
+			// An XChat thread: XChat is authoritative (the REST API would give duplicates).
 			p.mu.Lock()
 			c := p.convs[conv]
 			xchat := c != nil && c.XChat
@@ -166,14 +166,14 @@ func (p *Pont) onEvent(ctx context.Context, evt types.TwitterEvent, rest bool) {
 		log.Debug().Str("fil", e.ConversationID).Str("msg", e.MessageID).Msg("message XChat illisible")
 
 	case *types.PollingError:
-		// Traité dans onPolling.
+		// Handled in onPolling.
 
 	default:
 		log.Debug().Type("type", evt).Msg("événement ignoré")
 	}
 }
 
-// Le temps (ms) d'un événement : celui du message visé s'il est connu.
+// An event's time (ms): that of the target message if known.
 func (p *Pont) timeOf(id, fallback string) int64 {
 	if r := p.getMsg(id); r != nil {
 		return r.Time
@@ -235,7 +235,7 @@ func (p *Pont) handleMessage(conv string, m *types.Message) {
 	p.liveRow(r)
 }
 
-// Range un message venu en direct (ou d'un rattrapage) et l'annonce.
+// Stores a message received live (or from a catch-up) and announces it.
 func (p *Pont) liveRow(r *msgRow) {
 	nouveau := p.getMsg(r.ID) == nil
 	changed := p.storeRow(r)
@@ -253,7 +253,7 @@ func (p *Pont) handleTyping(conv, sender string) {
 		return
 	}
 	emit("typing", map[string]any{"conv": conv, "on": true})
-	// X n'annonce pas la fin : on l'éteint après quelques secondes de silence.
+	// X doesn't announce the end: we turn it off after a few seconds of silence.
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if t := p.typing[conv]; t != nil {
@@ -275,7 +275,7 @@ func (p *Pont) react(msgID, sender, emoji string) {
 	p.emitMsg(r, false)
 }
 
-// ---- Conversion d'un message X ----
+// ---- Converting an X message ----
 
 const unsupportedText = "🔒 Message chiffré dans un format que Jasette ne sait pas encore lire : ouvre X pour le voir."
 const undecryptableText = "🔒 Message chiffré illisible (clé du fil manquante)."
@@ -293,7 +293,7 @@ func (p *Pont) noticeRow(conv, id, sender, ms, text string) *msgRow {
 		return nil
 	}
 	if old := p.getMsg(id); old != nil && old.Text != unsupportedText && old.Text != undecryptableText {
-		// Déjà lu autrement (par exemple par le socket) : on garde.
+		// Already read another way (e.g. via the socket): keep it.
 		return nil
 	}
 	fromMe := sender != "" && sender == p.myID()
@@ -312,7 +312,7 @@ func statusOf(fromMe bool) string {
 	return "INCOMING_COMPLETE"
 }
 
-// Un message X (XChat ou REST) au format de l'interface.
+// An X message (XChat or REST) in the UI format.
 func (p *Pont) xRow(conv string, m *types.Message) *msgRow {
 	id := cmp.Or(m.SequenceID, m.ID, m.MessageData.ID)
 	if id == "" || conv == "" {
@@ -327,7 +327,7 @@ func (p *Pont) xRow(conv string, m *types.Message) *msgRow {
 	fromMe := sender != "" && sender == p.myID()
 	text := d.Text
 	if d.Entities != nil {
-		// Les liens t.co : l'adresse complète.
+		// t.co links: the full address.
 		for _, u := range d.Entities.URLs {
 			if u.URL != "" && u.ExpandedURL != "" {
 				text = strings.ReplaceAll(text, u.URL, u.ExpandedURL)
@@ -342,7 +342,7 @@ func (p *Pont) xRow(conv string, m *types.Message) *msgRow {
 	for i, a := range atts {
 		if att, link := p.convertAttachment(conv, id, i, a, cmp.Or(d.ConversationKeyVersion, m.ConversationKeyVersion)); att != nil {
 			out = append(out, *att)
-			// L'API REST met le lien t.co de la photo dans le texte.
+			// The REST API puts the photo's t.co link in the text.
 			if link != "" {
 				text = strings.TrimSpace(strings.ReplaceAll(text, link, ""))
 			}
@@ -377,7 +377,7 @@ func (p *Pont) xRow(conv string, m *types.Message) *msgRow {
 	return r
 }
 
-// Une pièce jointe X. Rend aussi le lien t.co qui la représente dans le texte.
+// An X attachment. Also returns the t.co link that stands for it in the text.
 func (p *Pont) convertAttachment(conv, msgID string, index int, a *types.Attachment, keyVersion string) (*Attachment, string) {
 	if a == nil {
 		return nil, ""
@@ -403,7 +403,7 @@ func (p *Pont) convertAttachment(conv, msgID string, index int, a *types.Attachm
 	case a.Media != nil:
 		info, mimeType = a.Media, "image/jpeg"
 	default:
-		// Carte de lien ou publication : le lien est déjà dans le texte.
+		// Link card or post: the link is already in the text.
 		return nil, ""
 	}
 	url := ""
@@ -424,7 +424,7 @@ func (p *Pont) convertAttachment(conv, msgID string, index int, a *types.Attachm
 	}
 	k := mediaKey{URL: url, Mime: mimeType}
 	if info.MediaHashKey != "" {
-		// Média XChat : chiffré avec la clé du fil (voir media.go).
+		// XChat media: encrypted with the thread key (see media.go).
 		k.Conv, k.Hash, k.Ver = conv, info.MediaHashKey, keyVersion
 	}
 	key, _ := json.Marshal(k)
@@ -464,7 +464,7 @@ func decodeB64(s string) ([]byte, error) {
 	return base64.RawStdEncoding.DecodeString(s)
 }
 
-// ---- Le cache des messages ----
+// ---- The message cache ----
 
 func mediaSummary(atts []Attachment) string {
 	if len(atts) == 0 {
@@ -473,7 +473,7 @@ func mediaSummary(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// La première chaîne non vide.
+// The first non-empty string.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -499,7 +499,7 @@ func setReaction(l []Reaction, actor int64, emoji string, fromMe bool) []Reactio
 	return out
 }
 
-// Range un message. Vrai s'il est nouveau ou changé (à montrer en direct).
+// Stores a message. True if it is new or changed (to show live).
 func (p *Pont) storeRow(r *msgRow) bool {
 	old := p.getMsg(r.ID)
 	if old != nil {
@@ -512,7 +512,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 		if len(r.Reactions) == 0 && len(old.Reactions) > 0 {
 			r.Reactions = old.Reactions
 		}
-		// Une pièce jointe envoyée d'ici : la copie locale reste la bonne.
+		// An attachment sent from here: the local copy stays the right one.
 		if len(old.Attachments) > 0 && strings.HasPrefix(old.Attachments[0].MediaID, "local:") && len(r.Attachments) == len(old.Attachments) {
 			r.Attachments, r.Media = old.Attachments, old.Media
 		}
@@ -525,7 +525,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 	return old.Text != r.Text || len(old.Attachments) != len(r.Attachments) || old.TmpID != r.TmpID || !sameReactions(old.Reactions, r.Reactions)
 }
 
-// Garde le dernier message d'un fil pour l'aperçu.
+// Keeps a thread's last message for the preview.
 func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -554,7 +554,7 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.saveConv(conv, c)
 }
 
-// Après une modification : l'aperçu suit si c'était le dernier message.
+// After an edit: the preview follows if it was the last message.
 func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	p.mu.Lock()
 	c := p.convs[conv]
@@ -565,9 +565,9 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	}
 }
 
-// Annonce un message à l'interface. Une mise à jour (nouveau=false) n'est
-// envoyée que si l'interface a déjà ce message affiché, pour ne pas faire
-// sonner une notification pour un vieux message.
+// Announces a message to the interface. An update (nouveau=false) is only
+// sent if the interface already shows this message, so as not to
+// ring a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]
@@ -580,7 +580,7 @@ func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	emit("message", map[string]any{"item": out})
 }
 
-// Les accusés : mes messages jusqu'à « ts » passent à lus.
+// Receipts: my messages up to « ts » become read.
 func (p *Pont) markMineRead(conv string, ts int64, status string) {
 	for _, r := range p.myRecentMsgs(conv, ts, 30) {
 		if r.Status == status || r.Status == "OUTGOING_READ" {

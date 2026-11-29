@@ -14,14 +14,14 @@ import ca.jasette.android.ui.EcranPartage
 import ca.jasette.android.ui.JasetteTheme
 
 /**
- * La cible du menu de partage d'Android (ACTION_SEND et ACTION_SEND_MULTIPLE) :
- * une fenêtre légère, translucide, qui monte par-dessus l'app d'origine. On y
- * choisit une ou plusieurs conversations récentes, on ajoute un message si on
- * veut, et on envoie ; elle se ferme ensuite et l'app d'origine revient.
+ * The target of Android's share menu (ACTION_SEND and ACTION_SEND_MULTIPLE):
+ * a light, translucent window that rises over the originating app. There you
+ * choose one or several recent conversations, add a message if you
+ * want, and send; it then closes and the originating app comes back.
  *
- * Ouverte par un raccourci de partage direct ([Raccourcis]), la conversation
- * est déjà choisie (EXTRA_SHORTCUT_ID). Les conversations privées n'y
- * apparaissent jamais.
+ * Opened by a direct share shortcut ([Raccourcis]), the conversation
+ * is already chosen (EXTRA_SHORTCUT_ID). Private conversations never
+ * appear there.
  */
 class PartageActivity : ComponentActivity() {
 
@@ -31,8 +31,8 @@ class PartageActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(0),
         )
         super.onCreate(savedInstanceState)
-        // Les ponts (ou la connexion au serveur) : déjà en marche, ou lancés ici.
-        // Depot.demarrer montre tout de suite la liste gardée sur disque (CacheConvs).
+        // The bridges (or the server connection): already running, or started here.
+        // Depot.demarrer immediately shows the list kept on disk (CacheConvs).
         PontService.canaux(this)
         PontService.lancer(this)
         Depot.demarrer(this)
@@ -49,7 +49,7 @@ class PartageActivity : ComponentActivity() {
     }
 }
 
-/** Ce qu'une autre app partage : un texte (ou un lien), et des fichiers. */
+/** What another app shares: a text (or a link), and files. */
 class Partage(val texte: String, val sujet: String, val uris: List<Uri>) {
     val vide get() = texte.isBlank() && uris.isEmpty()
 
@@ -79,9 +79,9 @@ class Partage(val texte: String, val sujet: String, val uris: List<Uri>) {
         }
 
         /**
-         * Seulement les content:// des autres apps : jamais un file:// ni un
-         * fichier de Jasette elle-même (une app malveillante pourrait sinon
-         * faire envoyer nos fichiers privés à un contact).
+         * Only other apps' content:// URIs: never a file:// nor a
+         * file of Jasette itself (a malicious app could otherwise
+         * have our private files sent to a contact).
          */
         private fun sure(u: Uri, paquet: String): Boolean =
             u.scheme == ContentResolver.SCHEME_CONTENT &&

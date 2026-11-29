@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** version.json (paquets/empaqueter.sh) et la comparaison des versions. */
+/** version.json (paquets/empaqueter.sh) and version comparison. */
 class VersionDispoTest {
     private val sha = "e1bf67ebe922b0a1a8b0e79b1b6a27d8fe2f90af8ce323c049de195f851bec48"
 
@@ -58,7 +58,7 @@ class VersionDispoTest {
         assertNull(VersionDispo.lire(json(code = "-3")))
         assertNull(VersionDispo.lire(json(sha256 = "abc")))
         assertNull(VersionDispo.lire(json(sha256 = "z".repeat(64))))
-        // Pas de HTTP en clair, pas d'autre hôte.
+        // No plain HTTP, no other host.
         assertNull(VersionDispo.lire(json(url = "http://jonathanguernon.net/jasette/telecharger/jasette.apk")))
         assertNull(VersionDispo.lire(json(url = "https://exemple.com/jasette.apk")))
         assertNull(VersionDispo.lire(json(url = "https://jonathanguernon.net.exemple.com/jasette.apk")))
@@ -83,7 +83,7 @@ class VersionDispoTest {
         assertFalse(VersionDispo.plusRecente(v, 10112L))
         assertFalse(VersionDispo.plusRecente(v, 10200L))
         assertFalse(VersionDispo.plusRecente(null, 0L))
-        // Grands versionCode (Long) : pas de débordement.
+        // Large versionCodes (Long): no overflow.
         val grand = VersionDispo.lire(json(code = "3000000000"))
         assertTrue(VersionDispo.plusRecente(grand, Int.MAX_VALUE.toLong()))
     }

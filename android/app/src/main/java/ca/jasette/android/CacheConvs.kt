@@ -11,24 +11,24 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
- * Le cache local des conversations et des messages : de quoi tout montrer dès
- * le lancement, avant que les services soient connectés, et ouvrir une
- * conversation sans attendre sa réponse.
+ * The local cache of conversations and messages: enough to show everything at
+ * launch, before the services are connected, and to open a
+ * conversation without waiting for its reply.
  *
- * Rangé dans les fichiers privés de l'app (`<files>/cache-convs/`) :
- * - `listes/<service>.json` : la dernière liste de conversations du service
- *   (boîte de réception et archives, [MAX_CONVS] chacune au plus) et les
- *   photos déjà téléchargées de ces conversations ;
- * - `fils/<service>-<empreinte>.json` : les [MAX_MSGS] derniers messages d'une
- *   conversation, et les fichiers déjà téléchargés de leurs pièces jointes ;
- *   [MAX_CONVS] conversations par service au plus (les plus récentes).
+ * Stored in the app's private files (`<files>/cache-convs/`):
+ * - `listes/<service>.json`: the service's last conversation list
+ *   (inbox and archives, [MAX_CONVS] each at most) and the
+ *   already downloaded photos of these conversations;
+ * - `fils/<service>-<hash>.json`: the [MAX_MSGS] last messages of a
+ *   conversation, and the already downloaded files of their attachments;
+ *   [MAX_CONVS] conversations per service at most (the most recent).
  *
- * [Depot] signale ce qui change ([noterListes], [noterFil]) sur le fil
- * principal ; l'écriture est groupée ([DELAI_MS] après le premier changement)
- * et se fait sur un fil à part : jamais une écriture par événement. Les
- * photos et pièces jointes elles-mêmes ne sont pas copiées : elles sont déjà
- * dans des dossiers durables (`<files>/media` des ponts locaux,
- * `<files>/distant/<hôte>` des copies d'un serveur), jamais vidés au démarrage.
+ * [Depot] reports what changes ([noterListes], [noterFil]) on the main
+ * thread; writing is batched ([DELAI_MS] after the first change)
+ * and done on a separate thread: never one write per event. The
+ * photos and attachments themselves are not copied: they are already
+ * in durable folders (`<files>/media` of the local bridges,
+ * `<files>/distant/<host>` for a server's copies), never emptied at startup.
  */
 object CacheConvs {
     private const val MAX_CONVS = 200
@@ -37,22 +37,22 @@ object CacheConvs {
     private const val ETIQUETTE = "jasette"
 
     private val principal = Handler(Looper.getMainLooper())
-    /** Un seul fil d'écriture : les écritures et les effacements gardent leur ordre. */
+    /** A single write thread: writes and erasures keep their order. */
     private val ecrivain = Executors.newSingleThreadExecutor { r -> Thread(r, "cache-convs").apply { isDaemon = true } }
     private val verrou = Any()
     private var dossier: File? = null
 
-    /** Incrémenté à chaque effacement complet : une écriture ou une lecture d'avant est abandonnée. */
+    /** Incremented at each full erasure: an earlier write or read is abandoned. */
     @Volatile private var epoque = 0
-    /** Pareil, par service (effacement d'un seul service). */
+    /** Same, per service (erasure of a single service). */
     private val epoquesService = IntArray(Service.entries.size)
 
-    // Sur le fil principal seulement.
+    // On the main thread only.
     private var listesSales = false
     private val filsSales = HashSet<String>()
     private var prevu = false
     private val ecriture = Runnable { ecrire() }
-    /** Les fils du disque ont-ils été relus (dans ce processus) ? Avant, on n'élague rien. */
+    /** Have the disk threads been reread (in this process)? Before that, nothing is pruned. */
     private var filsCharges = false
     private var lectureFils = false
 
@@ -64,9 +64,9 @@ object CacheConvs {
         if (dossier == null) dossier = racine(ctx)
     }
 
-    // ---- Lecture (au démarrage) ----
+    // ---- Reading (at startup) ----
 
-    /** Ce qu'on a gardé de la liste d'un service. */
+    /** What we kept of a service's list. */
     class Listes(
         val convs: List<Conv>,
         val archives: List<Conv>,
@@ -74,13 +74,13 @@ object CacheConvs {
         val mosaiques: Map<String, List<MembreMosaique>> = emptyMap(),
     )
 
-    /** Les services dont une liste est gardée (pour les montrer avant que le serveur les annonce). */
+    /** The services with a kept list (to show them before the server announces them). */
     fun servicesGardes(): List<Service> {
         val d = listes() ?: return emptyList()
         return Service.entries.filter { File(d, "${it.cle}.json").isFile }
     }
 
-    /** La liste gardée d'un service, ou null. Petite : lue sur le fil principal, avant la connexion. */
+    /** A service's kept list, or null. Small: read on the main thread, before connecting. */
     fun lireListes(service: Service): Listes? {
         val f = File(listes() ?: return null, "${service.cle}.json")
         if (!f.isFile) return null
@@ -99,7 +99,7 @@ object CacheConvs {
                     if (p.isNotEmpty() && File(p).isFile) av[k] = p
                 }
             }
-            // Les mosaïques des groupes sans image ; une photo disparue redevient des initiales.
+            // Mosaics of groups without an image; a vanished photo becomes initials again.
             val mo = HashMap<String, List<MembreMosaique>>()
             o.optJSONObject("mosaiques")?.let { m ->
                 for (k in m.keys()) {
@@ -114,12 +114,12 @@ object CacheConvs {
         }
     }
 
-    /** Ce qu'on a gardé d'une conversation. */
+    /** What we kept of a conversation. */
     class Fil(val conv: String, val messages: List<Msg>, val plus: Boolean, val medias: Map<String, String>)
 
     /**
-     * Relit les fils gardés des [services] sur un fil à part, puis les passe à
-     * [recu] sur le fil principal (une seule fois par processus).
+     * Rereads the kept threads of [services] on a separate thread, then passes them to
+     * [recu] on the main thread (only once per process).
      */
     fun lireFils(services: Collection<Service>, recu: (List<Fil>) -> Unit) {
         if (filsCharges || lectureFils) return
@@ -156,22 +156,22 @@ object CacheConvs {
                 lectureFils = false
                 filsCharges = true
                 if (e != epoque) return@post
-                // Un service effacé pendant la lecture : ses fils ne reviennent pas.
+                // A service erased during reading: its threads don't come back.
                 recu(lus.filter { epoques[Service.de(it.conv)] == epoquesService[Service.de(it.conv).ordinal] })
             }
         }
     }
 
-    // ---- Écriture (groupée) ----
+    // ---- Writing (batched) ----
 
-    /** Les listes de conversations ont changé. */
+    /** The conversation lists changed. */
     fun noterListes() {
         if (dossier == null) return
         listesSales = true
         prevoir()
     }
 
-    /** Les messages d'une conversation ont changé. */
+    /** A conversation's messages changed. */
     fun noterFil(conv: String) {
         if (dossier == null || conv.isEmpty()) return
         filsSales.add(conv)
@@ -184,7 +184,7 @@ object CacheConvs {
         principal.postDelayed(ecriture, DELAI_MS)
     }
 
-    /** Écrit tout de suite ce qui attend (l'app passe en arrière-plan ou s'arrête). */
+    /** Writes what is pending right away (the app goes to the background or stops). */
     fun ecrireMaintenant() {
         if (prevu) ecrire()
     }
@@ -195,9 +195,9 @@ object CacheConvs {
     private fun nomFil(conv: String) = "${Service.de(conv).cle}-${empreinte(conv)}.json"
 
     /**
-     * Prend sur le fil principal une copie de ce qui a changé (listes et
-     * messages sont immuables : copier les références suffit), puis écrit sur
-     * le fil d'écriture.
+     * Takes on the main thread a copy of what changed (lists and
+     * messages are immutable: copying the references is enough), then writes on
+     * the write thread.
      */
     private fun ecrire() {
         principal.removeCallbacks(ecriture)
@@ -206,9 +206,9 @@ object CacheConvs {
         val fl = fils() ?: return
         val e = epoque
 
-        // Les listes : seulement les services montrés, et jamais une liste vide
-        // (un service coupé ou pas encore prêt garde la sienne ; on n'efface
-        // qu'à la déconnexion, par effacer()).
+        // Lists: only the services shown, and never an empty list
+        // (a service that is off or not ready yet keeps its own; we only erase
+        // on disconnection, through effacer()).
         val listesAEcrire = ArrayList<Pair<Service, JSONObject?>>()
         if (listesSales) {
             listesSales = false
@@ -218,7 +218,7 @@ object CacheConvs {
                 val c = convs.filter { it.service == s }.take(MAX_CONVS)
                 val a = archives.filter { it.service == s }.take(MAX_CONVS)
                 if (c.isEmpty() && a.isEmpty()) continue
-                // Avec l'icône des espaces parents (§5.13), gardée sous l'id préfixé du parent.
+                // With the parent spaces' icon (§5.13), kept under the parent's prefixed id.
                 val cles = (c + a).map { it.id } + c.filter { it.parent.isNotEmpty() }.map { s.prefixe + it.parent }
                 val av = cles.distinct().mapNotNull { k -> Depot.avatars[k]?.let { k to it } }
                 listesAEcrire.add(s to JSONObject().apply {
@@ -234,7 +234,7 @@ object CacheConvs {
             }
         }
 
-        // Les fils : les MAX_MSGS derniers messages confirmés de chaque conversation changée.
+        // Threads: the MAX_MSGS last confirmed messages of each changed conversation.
         val gardes = convsGardees()
         val filsAEcrire = ArrayList<Pair<String, JSONObject?>>()
         for (conv in filsSales) {
@@ -247,13 +247,13 @@ object CacheConvs {
             for (m in msgs) for (p in m.attachments) {
                 Depot.medias[p.mediaId]?.let { if (!p.mediaId.startsWith("local:")) med.put(p.mediaId, it) }
             }
-            // « Plus anciens » : vrai aussi si on a coupé des messages plus vieux.
+            // "Older": also true if older messages were cut.
             val plus = Depot.plusAnciens[conv] != false || Depot.messages[conv].orEmpty().count { !it.local } > msgs.size
             filsAEcrire.add(nomFil(conv) to JSONObject().put("conv", conv).put("plus", plus).put("medias", med)
                 .put("items", JSONArray(msgs.map { it.json() })))
         }
         filsSales.clear()
-        // Les fils sortis des MAX_CONVS plus récents de leur service : effacés.
+        // Threads that left the MAX_CONVS most recent of their service: erased.
         val aEffacer = if (gardes == null) emptyList() else {
             Depot.messages.keys.filter { it !in gardes }.map { nomFil(it) }
         }
@@ -277,9 +277,9 @@ object CacheConvs {
     }
 
     /**
-     * Les conversations dont on garde les messages : les [MAX_CONVS] plus
-     * récentes (dernier message) de chaque service. Null tant que les fils du
-     * disque n'ont pas été relus (on ne connaît pas encore tout).
+     * The conversations whose messages we keep: the [MAX_CONVS] most
+     * recent (last message) of each service. Null until the disk
+     * threads have been reread (we don't know everything yet).
      */
     private fun convsGardees(): Set<String>? {
         if (!filsCharges) return null
@@ -289,7 +289,7 @@ object CacheConvs {
         return parService.values.flatMap { l -> l.sortedByDescending { it.second }.take(MAX_CONVS).map { it.first } }.toSet()
     }
 
-    /** Fichier temporaire puis renommage : jamais un cache à moitié écrit. */
+    /** Temporary file then rename: never a half-written cache. */
     private fun ecrireFichier(f: File, texte: String) {
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(texte)
@@ -299,9 +299,9 @@ object CacheConvs {
         }
     }
 
-    // ---- Effacement ----
+    // ---- Erasure ----
 
-    /** Un service est déconnecté (« Déconnecter », unpair) : son cache part. */
+    /** A service is disconnected (« Déconnecter », unpair): its cache goes. */
     fun effacer(service: Service) {
         val d = dossier ?: return
         epoquesService[service.ordinal]++
@@ -315,7 +315,7 @@ object CacheConvs {
         }
     }
 
-    /** Changement de mode (autre serveur, ou plus de serveur) : tout le cache part. */
+    /** Mode change (another server, or no server anymore): the whole cache goes. */
     fun toutEffacer() {
         val d = dossier ?: return
         principal.removeCallbacks(ecriture)

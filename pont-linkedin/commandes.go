@@ -1,8 +1,8 @@
 package main
 
-// Les commandes de l'interface : historique, envoi, réactions, lu,
-// demandes de message, recherche. Chacune est une action de l'utilisateur ;
-// le pont n'en fait aucune de lui-même.
+// The interface's commands: history, send, reactions, read,
+// message requests, search. Each is a user action;
+// the bridge does none of them on its own.
 
 import (
 	"bytes"
@@ -36,11 +36,11 @@ func (p *Pont) knownConv(id string) bool {
 	return p.convs[id] != nil
 }
 
-// ---- L'historique ----
+// ---- History ----
 
-// messages : une page d'historique (20 messages au plus, jamais marquée
-// comme lue : seul « read » le fait). Une seule page par demande. Hors
-// connexion : ce qu'on a en mémoire.
+// messages: one page of history (20 messages at most, never marked
+// as read: only « read » does that). One page per request. When
+// offline: what we have in memory.
 func (p *Pont) messages(cmd Cmd) {
 	id := cmd.Conv
 	count := int(cmd.Count)
@@ -79,8 +79,8 @@ func (p *Pont) messages(cmd Cmd) {
 	}
 }
 
-// pageHistorique : la page la plus récente, ou celle d'avant (curseur de
-// la page précédente, sinon l'heure du message le plus vieux).
+// pageHistorique: the most recent page, or the one before (cursor of
+// the previous page, otherwise the time of the oldest message).
 func (p *Pont) pageHistorique(ctx context.Context, cli liAPI, me string, cmd Cmd, count int) (*pageMessage, error) {
 	urn := urnConv(cmd.Conv, me)
 	if cmd.Before == "" && cmd.BeforeT <= 0 {
@@ -102,9 +102,9 @@ func (p *Pont) pageHistorique(ctx context.Context, cli liAPI, me string, cmd Cmd
 	return cli.GetMessagesBefore(ctx, urn, time.UnixMilli(avant-1), count)
 }
 
-// appliquerPage : les messages d'une page, du plus vieux au plus récent,
-// gardés en mémoire. Les réactions sont celles des résumés (anonymes, sauf
-// les miennes) : demander qui a réagi serait une requête par émoji.
+// appliquerPage: a page's messages, oldest to newest, kept in
+// memory. Reactions are those of the summaries (anonymous, except
+// mine): asking who reacted would take one request per emoji.
 func (p *Pont) appliquerPage(id, me string, page *pageMessage, older bool) []Message {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -117,7 +117,7 @@ func (p *Pont) appliquerPage(id, me string, page *pageMessage, older bool) []Mes
 	sort.SliceStable(l, func(i, j int) bool { return l[i].DeliveredAt.Before(l[j].DeliveredAt.Time) })
 	items := []Message{}
 	for _, lm := range l {
-		// Les noms des auteurs : ce que la page en dit.
+		// The authors' names: what the page says about them.
 		if pe := personneDe(lm.Sender); pe.ID != "" && pe.ID != me && pe.Nom != "" {
 			if old := c.membre(pe.ID); old != nil {
 				old.Nom = pe.Nom
@@ -142,7 +142,7 @@ func (p *Pont) appliquerPage(id, me string, page *pageMessage, older bool) []Mes
 	return items
 }
 
-// cachedPage : une page tirée de la mémoire (hors connexion).
+// cachedPage: a page taken from memory (offline).
 func (p *Pont) cachedPage(id, before string, count int) ([]Message, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -160,9 +160,9 @@ func (p *Pont) cachedPage(id, before string, count int) ([]Message, bool) {
 	return append([]Message{}, l[start:end]...), start > 0
 }
 
-// ---- L'envoi ----
+// ---- Sending ----
 
-// expliquer : les refus courants de LinkedIn, en clair.
+// expliquer: LinkedIn's common refusals, in plain words.
 func expliquer(err error) error {
 	var re *linkedingo.ResponseError
 	if errors.As(err, &re) {
@@ -196,7 +196,7 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// lireFichier : le fichier à envoyer (20 Mo au plus) et son type.
+// lireFichier: the file to send (20 MB at most) and its type.
 func lireFichier(path, mimeType string) ([]byte, string, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -221,7 +221,7 @@ func lireFichier(path, mimeType string) ([]byte, string, error) {
 	return data, mimeType, nil
 }
 
-// rendu : la pièce jointe téléversée, telle que le site l'envoie.
+// rendu: the uploaded attachment, as the website sends it.
 func rendu(urn linkedingo.URN, nom, mimeType string, taille int) linkedingo.SendRenderContent {
 	if strings.HasPrefix(mimeType, "video/") {
 		return linkedingo.SendRenderContent{Video: &linkedingo.SendVideo{
@@ -285,7 +285,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mimeType string) {
 	c := p.convs[cmd.Conv]
 	etat := linkedingo.ConversationState("")
 	if c != nil && c.Pending {
-		// Répondre à une demande, c'est l'accepter (comme le site).
+		// Replying to a request accepts it (like the website).
 		etat = linkedingo.ConversationStateAccepted
 	}
 	var rc []linkedingo.SendRenderContent
@@ -336,7 +336,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mimeType string) {
 		}
 		lm := resp.Data
 		if lm.EntityURN.IsEmpty() {
-			// Pas d'id dans la réponse : le direct apportera le message.
+			// No id in the response: the live feed will bring the message.
 			p.mu.Unlock()
 			p.emitConv(cmd.Conv)
 			return
@@ -362,7 +362,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mimeType string) {
 				}
 			}
 		}
-		// Le direct ne la rattachera plus : déjà là.
+		// The live feed won't attach it anymore: already there.
 		l := p.envois[cmd.Conv]
 		for i, e := range l {
 			if e.tmp == tmp {
@@ -386,10 +386,10 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mimeType string) {
 	p.emitConv(cmd.Conv)
 }
 
-// ---- Réactions ----
+// ---- Reactions ----
 
-// react : comme les autres services de Jasette, une réaction à la fois : la
-// nouvelle remplace la mienne ; vide, la mienne est retirée.
+// react: like Jasette's other services, one reaction at a time: the
+// new one replaces mine; empty, mine is removed.
 func (p *Pont) react(cmd Cmd) {
 	fail := func(err error) {
 		emit("error", map[string]any{"where": "react", "text": err.Error(), "conv": cmd.Conv, "id": cmd.ID})
@@ -439,7 +439,7 @@ func (p *Pont) react(cmd Cmd) {
 			return
 		}
 	}
-	// Tout de suite à l'écran (le direct confirmera).
+	// On screen right away (the live feed will confirm).
 	p.mu.Lock()
 	m = p.trouver(cmd.Conv, cmd.ID)
 	var out Message
@@ -462,10 +462,10 @@ func (p *Pont) react(cmd Cmd) {
 	}
 }
 
-// ---- Lu ----
+// ---- Read ----
 
-// markRead : la conversation lue chez LinkedIn. La seule commande qui marque
-// lu, sur une action de l'utilisateur, et seulement si elle est non lue.
+// markRead: the conversation marked read at LinkedIn. The only command that
+// marks read, on a user action, and only if it is unread.
 func (p *Pont) markRead(cmd Cmd) {
 	p.mu.Lock()
 	c := p.convs[cmd.Conv]
@@ -493,11 +493,11 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// ---- Demandes de message ----
+// ---- Message requests ----
 
-// acceptRequest : « Accepter ». LinkedIn n'a pas de geste à part : la
-// demande s'accepte chez lui à la première réponse. Ici, elle passe dans la
-// boîte de réception.
+// acceptRequest: « Accepter » (Accept). LinkedIn has no separate gesture: the
+// request is accepted on its side at the first reply. Here, it moves to the
+// inbox.
 func (p *Pont) acceptRequest(cmd Cmd) {
 	p.mu.Lock()
 	c := p.convs[cmd.Conv]
@@ -513,8 +513,8 @@ func (p *Pont) acceptRequest(cmd Cmd) {
 	p.emitConv(cmd.Conv)
 }
 
-// ignoreRequest : « Ignorer » : cachée dans Jasette (rien n'est dit à
-// LinkedIn ni à l'expéditeur) ; un nouveau message la fait revenir.
+// ignoreRequest: « Ignorer » (Ignore): hidden in Jasette (nothing is told to
+// LinkedIn or the sender); a new message brings it back.
 func (p *Pont) ignoreRequest(cmd Cmd) {
 	p.mu.Lock()
 	c := p.convs[cmd.Conv]
@@ -530,10 +530,10 @@ func (p *Pont) ignoreRequest(cmd Cmd) {
 	emit("deleted", map[string]any{"conv": cmd.Conv})
 }
 
-// ---- Recherche ----
+// ---- Search ----
 
-// search : parmi les personnes des conversations à deux connues (rien n'est
-// demandé à LinkedIn). Les résultats ouvrent la conversation existante.
+// search: among the people of known one-on-one conversations (nothing is
+// asked of LinkedIn). Results open the existing conversation.
 func (p *Pont) search(q string) {
 	type item struct {
 		ID   string `json:"id"`
@@ -562,9 +562,9 @@ func (p *Pont) search(q string) {
 	}
 }
 
-// newChat : un résultat de « search » (une conversation connue) s'ouvre.
-// Jasette ne commence pas de conversation LinkedIn (linkedingo enverrait
-// un premier message « New chat »).
+// newChat: a « search » result (a known conversation) opens.
+// Jasette does not start LinkedIn conversations (linkedingo would send
+// a first « New chat » message).
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimPrefix(strings.TrimSpace(firstOf(cmd.Number, cmd.ID, cmd.Conv, cmd.Text)), "l:")
 	p.mu.Lock()
@@ -582,7 +582,7 @@ func (p *Pont) newChat(cmd Cmd) {
 	emit("conversation", map[string]any{"item": item, "open": true})
 }
 
-// searchMessages : les messages en mémoire dont le texte contient « text ».
+// searchMessages: the in-memory messages whose text contains « text ».
 func (p *Pont) searchMessages(text string, limit int) {
 	items := []map[string]any{}
 	defer func() {
@@ -617,14 +617,14 @@ func (p *Pont) searchMessages(text string, limit int) {
 	}
 }
 
-// plier : minuscules, sans accents (comme `plier` de l'interface).
+// plier: lowercase, without accents (like the UI's `plier`).
 func plier(s string) string {
 	r := strings.NewReplacer("à", "a", "â", "a", "ä", "a", "á", "a", "é", "e", "è", "e", "ê", "e", "ë", "e",
 		"î", "i", "ï", "i", "ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c", "œ", "oe", "æ", "ae")
 	return r.Replace(strings.ToLower(s))
 }
 
-// dimensions : largeur et hauteur d'une image (0 si inconnues).
+// dimensions: width and height of an image (0 if unknown).
 func dimensions(data []byte) (int, int) {
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
 		return cfg.Width, cfg.Height

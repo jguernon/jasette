@@ -23,9 +23,9 @@ func lireSons(t *testing.T, c *Client) string {
 	return tr.Marques.Sons
 }
 
-// sons_conversation : "bulle" par défaut ; une chaîne inconnue donne "bulle" ;
-// un booléen (premiers clients) : vrai "bulle", faux "aucun" ; absent, rien
-// ne change ; gardé sur disque.
+// sons_conversation: "bulle" by default; an unknown string gives "bulle";
+// a boolean (early clients): true "bulle", false "aucun"; absent, nothing
+// changes; saved on disk.
 func TestSonsConversation(t *testing.T) {
 	s, c := serveurEssai(t)
 	v := int64(0)
@@ -44,7 +44,7 @@ func TestSonsConversation(t *testing.T) {
 	}
 	for _, cas := range []struct{ champ, attendu string }{
 		{`"bois"`, "bois"},
-		{``, "bois"}, // absent : rien ne change
+		{``, "bois"}, // absent: nothing changes
 		{`null`, "bois"},
 		{`"verre"`, "verre"},
 		{`false`, "aucun"},
@@ -60,7 +60,7 @@ func TestSonsConversation(t *testing.T) {
 	if m := chargerMarques(); m.SonsConversation != "bois" {
 		t.Fatalf("relu : %q", m.SonsConversation)
 	}
-	// Un fichier d'avant ce réglage : "bulle".
+	// A file from before this setting: "bulle".
 	t.Setenv("JASETTE_DATA", t.TempDir())
 	if err := ecrireAtomique(marquesPath(), []byte(`{"head":["a"],"version":3}`)); err != nil {
 		t.Fatal(err)

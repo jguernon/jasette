@@ -6,7 +6,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Un aperçu du service sans image (reel Facebook dans Messenger) prend celle que Jasette a cherchée. */
+/** A service preview without an image (Facebook reel in Messenger) takes the one Jasette fetched. */
 class ApercuSansImageTest {
     private val service = LienApercu(
         url = "https://www.facebook.com/share/r/1ALWXsFjZY/", title = "Reel de Camille", description = "", site = "facebook.com",

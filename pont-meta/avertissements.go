@@ -1,10 +1,10 @@
 package main
 
-// Les avertissements de décodage de messagix (journal global de zerolog) :
-// des centaines par démarrage (« Failed to set int64 » quand Meta ajoute une
-// colonne à une table, « Skipping dependency… » pour les procédures que
-// messagix ne connaît pas). Ils ne disent rien de neuf d'une fois à l'autre :
-// on les compte, et une ligne de résumé les remplace.
+// messagix decoding warnings (zerolog global log): hundreds per
+// startup ("Failed to set int64" when Meta adds a column to a table,
+// "Skipping dependency…" for procedures messagix doesn't know).
+// They say nothing new from one time to the next: we count them,
+// and a single summary line replaces them.
 
 import (
 	"encoding/json"
@@ -30,11 +30,11 @@ var bruitMessagix = map[string]bool{
 	"Struct has more fields than the data slice": true,
 }
 
-// filtreBruit laisse passer le reste du journal global tel quel.
+// filtreBruit passes the rest of the global log through unchanged.
 type filtreBruit struct {
 	sortie io.Writer
 	mu     sync.Mutex
-	// « table.champ » (ou la procédure) -> nombre, depuis le dernier résumé.
+	// "table.field" (or the procedure) -> count, since the last summary.
 	comptes map[string]int
 	total   int
 }
@@ -69,7 +69,7 @@ func (f *filtreBruit) Write(b []byte) (int, error) {
 	return f.sortie.Write(b)
 }
 
-// Le résumé depuis le dernier appel : total, et les cinq clés les plus vues.
+// The summary since the last call: total, and the five most frequent keys.
 func (f *filtreBruit) resume() (int, string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -97,7 +97,7 @@ func itoa(n int) string { return idStr(int64(n)) }
 
 var bruit *filtreBruit
 
-// Branche le filtre sur le journal global (celui de messagix).
+// Hooks the filter onto the global log (messagix's).
 func filtrerBruitMessagix(sortie io.Writer) {
 	bruit = &filtreBruit{sortie: sortie, comptes: map[string]int{}}
 	zlog.Logger = zerolog.New(bruit).With().Timestamp().Logger()

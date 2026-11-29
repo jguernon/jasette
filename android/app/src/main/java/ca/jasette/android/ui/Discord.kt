@@ -43,10 +43,10 @@ import ca.jasette.android.Service
 import ca.jasette.android.t
 
 /**
- * La connexion de Discord (PROTOCOLE.md §5.4) : un code QR à scanner avec
- * l'app Discord d'un autre appareil (`pair`), ou, en second choix, le jeton
- * du compte collé à la main (`login`). L'écran se ferme tout seul une fois
- * connecté.
+ * Discord login (PROTOCOLE.md §5.4): a QR code to scan with
+ * the Discord app on another device (`pair`), or, as a second choice, the account
+ * token pasted by hand (`login`). The screen closes on its own once
+ * connected.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +87,7 @@ fun AssociationDiscord(fini: () -> Unit) {
                         )
                     }
                     parQr -> {
-                        // EtapeQr envoie « pair » ; un nouveau « pair » remplace le précédent.
+                        // EtapeQr sends "pair"; a new "pair" replaces the previous one.
                         EtapeQr(Service.DISCORD)
                         TextButton(shape = formeBouton, onClick = { parQr = false; Depot.deconnecter(Service.DISCORD) }) {
                             Text(t("Recommencer"), color = P.accent)

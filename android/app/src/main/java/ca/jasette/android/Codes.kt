@@ -1,29 +1,29 @@
 package ca.jasette.android
 
-// Les codes de vérification (2FA, connexion, confirmation) des messages
-// reçus : « Votre code est 482913 », « G-123456 is your Google verification
-// code », « Code : 12-34-56 », « Your code is K7Q2M9 ». Le fil montre sous la
-// bulle un petit bouton qui copie le code seul (sans tirets).
+// Verification codes (2FA, login, confirmation) in received
+// messages: « Votre code est 482913 », « G-123456 is your Google verification
+// code », « Code : 12-34-56 », « Your code is K7Q2M9 ». The thread shows under the
+// bubble a small button that copies the code alone (without dashes).
 //
-// La même logique, pas à pas, que src/codes.rs (bureau) : toute modification
-// se fait des deux côtés, avec les mêmes essais (CodesTest.kt).
+// The same logic, step by step, as src/codes.rs (desktop): any change
+// is made on both sides, with the same test cases (CodesTest.kt).
 //
-// Il faut un mot-clé (code, vérification, OTP, PIN, NIP, 2FA, confirm…) et un
-// seul code plausible : 4 à 8 chiffres (seuls, en groupes égaux « 12-34-56 »,
-// « 123 456 », ou derrière un préfixe « G- »), sinon un code de 4 à 8 lettres
-// majuscules et chiffres mêlés. Les numéros de téléphone, montants, dates,
-// heures, années et adresses sont écartés ; dans le doute, rien.
+// It takes a keyword (code, vérification, OTP, PIN, NIP, 2FA, confirm…) and a
+// single plausible code: 4 to 8 digits (alone, in equal groups "12-34-56",
+// "123 456", or behind a "G-" prefix), otherwise a code of 4 to 8 mixed
+// uppercase letters and digits. Phone numbers, amounts, dates,
+// times, years and addresses are ruled out; when in doubt, nothing.
 
-/** Au-delà, ce n'est plus un texto de code (une infolettre qui parle de « code »). */
+/** Beyond this, it's no longer a code text (a newsletter talking about "code"). */
 private const val LONGUEUR_MAX = 400
 
-/** Les expressions où « code » ne veut pas dire un code à usage unique. */
+/** The phrases where "code" doesn't mean a one-time code. */
 private val FAUX_CODES = listOf(
     "code postal", "postal code", "zip code", "code promo", "promo code", "code de réduction",
     "discount code", "coupon code", "code coupon",
 )
 
-/** Les mots-clés : (racine, mot entier ?). Une racine commence un mot ; un mot entier finit aussi là. */
+/** The keywords: (root, whole word?). A root starts a word; a whole word also ends there. */
 private val MOTS_CLES = listOf(
     "code" to false, "passcode" to false, "verif" to false, "vérif" to false, "otp" to true,
     "pin" to true, "nip" to true, "2fa" to true, "confirm" to false, "authenti" to false,
@@ -31,14 +31,14 @@ private val MOTS_CLES = listOf(
     "validation" to false,
 )
 
-/** Juste après un nombre : un montant, une durée, une distance, une adresse. */
+/** Right after a number: an amount, a duration, a distance, an address. */
 private val MOTS_APRES = setOf(
     "$", "€", "£", "%", "dollar", "dollars", "usd", "cad", "eur", "euros", "km", "kg", "lb", "lbs", "points", "pts",
     "min", "minutes", "sec", "secondes", "seconds", "heures", "hours", "jours", "days", "rue", "avenue", "av", "ave",
     "boul", "boulevard", "chemin", "ch", "st", "street", "road", "blvd",
 )
 
-/** Juste avant un nombre (un ou deux mots plus tôt) : un compte, une carte, une commande, un suivi. */
+/** Right before a number (one or two words earlier): an account, a card, an order, a tracking number. */
 private val MOTS_AVANT = setOf(
     "ending", "ends", "terminant", "finissant", "commande", "order", "compte", "account", "carte", "card", "facture",
     "invoice", "suivi", "tracking", "colis", "vol", "flight", "chambre",
@@ -125,7 +125,7 @@ private fun candidatsChiffres(t: CharArray, original: CharArray): List<CandidatC
         }
         val fin = j
         i = fin
-        // « G-123456 », « FB-12345 » : une ou deux majuscules, un tiret, les chiffres.
+        // "G-123456", "FB-12345": one or two capitals, a dash, the digits.
         if (groupes.size == 1 && debut >= 2 && t[debut - 1] == '-') {
             var k = debut - 1
             while (k > 0 && majusculeAscii(original[k - 1])) k--
@@ -145,11 +145,11 @@ private fun candidatsChiffres(t: CharArray, original: CharArray): List<CandidatC
             if (egaux && l0 in 2..4 && groupes.size <= 4 && n in 4..8 && nombreIsole(t, debut, fin)) {
                 v += CandidatCode(chiffres, debut, fin)
             }
-            // Sinon : un téléphone, une date (2025-03-14) ; dans le doute, rien.
+            // Otherwise: a phone number, a date (2025-03-14); when in doubt, nothing.
             continue
         }
         if (n !in 4..8 || !nombreIsole(t, debut, fin)) continue
-        // Une année.
+        // A year.
         if (n == 4 && chiffres.toInt() in 1900..2099) continue
         v += CandidatCode(chiffres, debut, fin)
     }
@@ -163,7 +163,7 @@ private fun candidatsAlphanumeriques(original: CharArray): List<CandidatCode> {
         if (!alnumAscii(original[i]) || (i > 0 && lettreOuChiffre(original[i - 1]))) { i++; continue }
         val debut = i
         while (i < original.size && alnumAscii(original[i])) i++
-        // Collé à une autre lettre (accentuée) : un mot, pas un code.
+        // Stuck to another (accented) letter: a word, not a code.
         if (i < original.size && lettreOuChiffre(original[i])) continue
         val mot = String(original, debut, i - debut)
         val chiffres = mot.count { chiffreAscii(it) }
@@ -175,13 +175,13 @@ private fun candidatsAlphanumeriques(original: CharArray): List<CandidatCode> {
     return v
 }
 
-/** Le code de vérification d'un message reçu, à copier (sans tirets) ; null s'il n'y en a pas, ou dans le doute. */
+/** The verification code of a received message, to copy (without dashes); null if there is none, or when in doubt. */
 fun codeVerification(texte: String): String? {
     val original = texte.toCharArray()
     if (original.isEmpty() || texte.codePointCount(0, texte.length) > LONGUEUR_MAX) return null
-    // En minuscules, caractère pour caractère (les positions restent les mêmes).
+    // Lowercased, character by character (positions stay the same).
     val t = CharArray(original.size) { original[it].lowercaseChar() }
-    // Les « code postal », « code promo »… ne comptent pas.
+    // « code postal », « code promo »… don't count.
     for (f in FAUX_CODES) {
         var i = 0
         while (i + f.length <= t.size) {
@@ -197,13 +197,13 @@ fun codeVerification(texte: String): String? {
     if (cles.isEmpty()) return null
     var candidats = candidatsChiffres(t, original)
     if (candidats.isEmpty()) {
-        // Le mot-clé lui-même (« 2FA ») n'est pas un code.
+        // The keyword itself ("2FA") is not a code.
         candidats = candidatsAlphanumeriques(original).filter { c -> cles.none { (a, b) -> a < c.fin && c.debut < b } }
     }
     return choisir(candidats, cles)
 }
 
-/** Un seul code : lui. Plusieurs : le plus proche d'un mot-clé, s'il n'y en a qu'un à cette distance. */
+/** A single code: that one. Several: the one closest to a keyword, if only one is at that distance. */
 private fun choisir(candidats: List<CandidatCode>, cles: List<Pair<Int, Int>>): String? {
     val premier = candidats.firstOrNull() ?: return null
     if (candidats.all { it.valeur == premier.valeur }) return premier.valeur

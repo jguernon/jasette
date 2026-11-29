@@ -1,10 +1,10 @@
-// « Quoi de neuf ? » : les notes et statuts (PROTOCOLE.md, §5.12).
+// « Quoi de neuf ? » (What's new?): notes and statuses (PROTOCOLE.md, §5.12).
 //
-// Les commandes note_set, note_clear et notes_list passent telles quelles au
-// pont du service choisi par le client (une trame par service) ; le serveur
-// garde le dernier note_moi de chaque pont et la dernière liste `notes`
-// d'Instagram pour les rejouer (ponts.go). Ici : le réglage notes_contacts,
-// transmis au pont Instagram comme presence_en_ligne.
+// The note_set, note_clear and notes_list commands pass as is to the
+// bridge of the service chosen by the client (one frame per service); the server
+// keeps each bridge's last note_moi and Instagram's last `notes` list
+// to replay them (ponts.go). Here: the notes_contacts setting,
+// passed to the Instagram bridge like presence_en_ligne.
 package main
 
 import (
@@ -12,7 +12,7 @@ import (
 	"errors"
 )
 
-// Le pont qui lit les notes des contacts.
+// The bridge that reads contacts' notes.
 const serviceNotesContacts = "instagram"
 
 func envNotes(on bool) string {
@@ -22,9 +22,9 @@ func envNotes(on bool) string {
 	return "JASETTE_NOTES=0"
 }
 
-// notesContactsChange : la marque notes_contacts vient de changer. Le pont
-// Instagram reçoit la commande (sans redémarrer) ; désactivée, la liste gardée
-// est oubliée. À appeler sous s.mu.
+// notesContactsChange: the notes_contacts mark just changed. The Instagram
+// bridge receives the command (without restarting); when disabled, the kept list
+// is forgotten. Call under s.mu.
 func (s *Serveur) notesContactsChange(on bool) {
 	p := s.ponts[serviceNotesContacts]
 	if p == nil {

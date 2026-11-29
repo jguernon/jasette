@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// Un message diffusé passe devant 10 Mo de fichiers en cours d'envoi : au
-// plus un morceau déjà parti le précède.
+// A broadcast message overtakes 10 MB of files being sent: at most
+// one chunk already sent precedes it.
 func TestMessageAvantFichiers(t *testing.T) {
 	dossier := t.TempDir()
 	gros := filepath.Join(dossier, "gros.png")
@@ -29,7 +29,7 @@ func TestMessageAvantFichiers(t *testing.T) {
 	for range getsSimultanes {
 		go c.ouvrierGets()
 	}
-	// Plusieurs fichiers demandés, le même gros fichier chaque fois.
+	// Several files requested, the same big file each time.
 	for i := range 5 {
 		c.demanderGet(int64(i+1), gros, "")
 	}
@@ -54,7 +54,7 @@ func TestMessageAvantFichiers(t *testing.T) {
 			break
 		}
 		if !bytes.HasPrefix(l, []byte(`{"fichier"`)) {
-			continue // un ping
+			continue // a ping
 		}
 		morceaux++
 		octets += len(l)
@@ -64,14 +64,14 @@ func TestMessageAvantFichiers(t *testing.T) {
 	}
 }
 
-// Les réponses (pong, erreurs) passent aussi avant les fichiers.
+// Replies (pong, errors) also go before files.
 func TestReponseAvantFichiers(t *testing.T) {
 	s := &Serveur{clients: map[*Client]struct{}{}}
 	serveurCote, clientCote := net.Pipe()
 	defer clientCote.Close()
 	c := nouveauClient(s, serveurCote, "essai", "h", "local")
 	defer c.fermer()
-	// Deux morceaux en file avant l'écrivain, puis une réponse.
+	// Two chunks queued before the writer, then a reply.
 	c.fichiers <- envoi{[]byte(`{"fichier":{"id":1}}`), "fichiers"}
 	c.fichiers <- envoi{[]byte(`{"fichier":{"id":1}}`), "fichiers"}
 	c.envoyerA(map[string]any{"pong": 1})
@@ -87,8 +87,8 @@ func TestReponseAvantFichiers(t *testing.T) {
 	}
 }
 
-// Une file de `get` trop longue : les plus vieux sont abandonnés, et le
-// client le sait (erreur, fin).
+// A `get` queue that is too long: the oldest are dropped, and the
+// client knows it (error, end).
 func TestGetsAbandonnes(t *testing.T) {
 	s := &Serveur{clients: map[*Client]struct{}{}}
 	c := nouveauClient(s, nil, "essai", "h", "local")
@@ -115,7 +115,7 @@ func TestGetsAbandonnes(t *testing.T) {
 	if json.Unmarshal(e.t, &r) != nil || r.Fichier.ID != 1 || r.Fichier.Erreur == "" || !r.Fichier.Fin {
 		t.Fatalf("abandon : %s", e.t)
 	}
-	// Une demande trop vieille n'est pas servie.
+	// A request that is too old is not served.
 	c.getsAttente[0].quand = time.Now().Add(-2 * getAgeMax)
 	g, ok := c.prochainGet()
 	if !ok || g.id != 7 {
@@ -123,8 +123,8 @@ func TestGetsAbandonnes(t *testing.T) {
 	}
 }
 
-// La réponse `media` ne va qu'aux appareils qui ont demandé le fichier ;
-// sans demande connue, elle part à tous (comme avant).
+// The `media` reply only goes to the devices that requested the file;
+// with no known request, it goes to everyone (as before).
 func TestMediaRoutee(t *testing.T) {
 	s := &Serveur{clients: map[*Client]struct{}{}}
 	pc := &Client{srv: s, nom: "pc", hachage: "a", evs: make(chan []byte, 4)}
@@ -145,15 +145,15 @@ func TestMediaRoutee(t *testing.T) {
 	if s.origine("/m/pieces/x.webp") != "fichiers/discord" {
 		t.Fatal("origine du fichier oubliée")
 	}
-	// Une seconde réponse (personne ne l'attend plus) : à tous.
+	// A second reply (no one awaits it anymore): to everyone.
 	p.recu([]byte(`{"ev":"media","media_id":"dc:1","path":"/m/pieces/x.webp"}`))
 	if len(pc.evs) != 2 || len(fold.evs) != 1 {
 		t.Fatalf("diffusée : pc %d, fold %d", len(pc.evs), len(fold.evs))
 	}
 }
 
-// La trace : une ligne quand le débit dépasse le seuil, avec la sorte
-// dominante, puis plus rien pendant une minute.
+// The trace: one line when the rate exceeds the threshold, with the dominant
+// kind, then nothing for a minute.
 func TestTraceDebit(t *testing.T) {
 	var d compteurDebit
 	t0 := time.Unix(1000, 0)
@@ -175,7 +175,7 @@ func TestTraceDebit(t *testing.T) {
 	if l := d.ajouter("fold", "fichiers/discord", 50<<20, t0.Add(80*time.Second)); l == "" {
 		t.Fatal("rien après la pause")
 	}
-	// Un débit faible : rien.
+	// A low rate: nothing.
 	var calme compteurDebit
 	for i := range 100 {
 		if l := calme.ajouter("pc", "google/message", 1000, t0.Add(time.Duration(i)*time.Second)); l != "" {
@@ -197,7 +197,7 @@ func TestSorteDe(t *testing.T) {
 	}
 }
 
-// Le seau : une avance, puis le débit.
+// The bucket: a burst, then the rate.
 func TestSeau(t *testing.T) {
 	t0 := time.Unix(0, 0)
 	s := nouveauSeau(1<<20, 512<<10)

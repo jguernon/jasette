@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// La mosaïque d'un groupe sans image : pas moi, pas de doublon, ceux qui ont
-// une photo d'abord, quatre au plus.
+// The mosaic of a group without an image: not me, no duplicates, those with
+// a photo first, four at most.
 func TestMembresMosaique(t *testing.T) {
 	p := &Pont{contacts: map[int64]*contact{}, me: 1}
 	p.contacts[2] = &contact{Name: "Deux"}

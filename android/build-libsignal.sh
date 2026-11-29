@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Jasette Android — compile libsignal-ffi (Rust) pour aarch64-linux-android.
+# Jasette Android — builds libsignal-ffi (Rust) for aarch64-linux-android.
 #
-# Le pont Signal (../pont-signal) a besoin de libsignal_ffi.a pour se lier.
-# Ce script la compile avec le NDK, une fois : la compilation est longue, et
-# build-ponts.sh (lancé par Gradle) ne fait que vérifier si elle existe. Sans
-# elle, le pont Signal n'est pas embarqué et Signal reste absent de l'app.
+# The Signal bridge (../pont-signal) needs libsignal_ffi.a to link.
+# This script builds it with the NDK, once: the build is long, and
+# build-ponts.sh (run by Gradle) only checks whether it exists. Without
+# it, the Signal bridge is not embedded and Signal stays absent from the app.
 #
-# Les sources de libsignal (.cache/libsignal, la version demandée par
-# signalmeow) et protoc (.cache/protoc) viennent de ../pont-signal/build.sh.
-# Tout reste dans ../.cache :
+# The libsignal sources (.cache/libsignal, the version requested by
+# signalmeow) and protoc (.cache/protoc) come from ../pont-signal/build.sh.
+# Everything stays in ../.cache:
 #   .cache/libsignal-target/aarch64-linux-android/release/libsignal_ffi.a
-#   .cache/cargo-home (registre de cargo)
+#   .cache/cargo-home (cargo registry)
 set -euo pipefail
 
 ICI="$(cd "$(dirname "$0")" && pwd)"
@@ -30,11 +30,11 @@ BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [[ -x "$C/protoc/bin/protoc" ]] || { echo "protoc absent : lance d'abord ../pont-signal/build.sh" >&2; exit 1; }
 
 mkdir -p "$C/gotmp"
-# bindgen (boring-sys) refuse la cible Android sans numéro d'API : on la lui
-# donne avec BINDGEN_EXTRA_CLANG_ARGS.
+# bindgen (boring-sys) refuses the Android target without an API level: we
+# give it one with BINDGEN_EXTRA_CLANG_ARGS.
 cd "$C/libsignal"
-# RUSTUP_TOOLCHAIN=stable : la chaîne déjà installée (avec la cible
-# aarch64-linux-android), pas celle épinglée par libsignal.
+# RUSTUP_TOOLCHAIN=stable: the toolchain already installed (with the
+# aarch64-linux-android target), not the one pinned by libsignal.
 env \
     PATH="$C/protoc/bin:$HOME/.cargo/bin:$PATH" \
     PROTOC="$C/protoc/bin/protoc" \

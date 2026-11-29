@@ -1,7 +1,7 @@
 package main
 
-// La conversion des messages de Discord vers le format de Jasette. Rien ici
-// ne parle au réseau : ces fonctions sont testées seules (convert_test.go).
+// Conversion of Discord messages to Jasette's format. Nothing here
+// talks to the network: these functions are tested alone (convert_test.go).
 
 import (
 	"encoding/json"
@@ -15,10 +15,10 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// L'époque des identifiants de Discord (« snowflakes ») : 2015-01-01.
+// The epoch of Discord ids ("snowflakes"): 2015-01-01.
 const discordEpoch = 1420070400000
 
-// snowflakeTime : le moment (ms) où l'id a été créé ; 0 s'il est illisible.
+// snowflakeTime: the moment (ms) the id was created; 0 if unreadable.
 func snowflakeTime(id string) int64 {
 	n, err := strconv.ParseUint(id, 10, 64)
 	if err != nil || n == 0 {
@@ -27,7 +27,7 @@ func snowflakeTime(id string) int64 {
 	return int64(n>>22) + discordEpoch
 }
 
-// compareIDs compare deux snowflakes (-1, 0, 1) ; vide = le plus petit.
+// compareIDs compares two snowflakes (-1, 0, 1); empty = the smallest.
 func compareIDs(a, b string) int {
 	if len(a) != len(b) {
 		if len(a) < len(b) {
@@ -38,13 +38,13 @@ func compareIDs(a, b string) int {
 	return strings.Compare(a, b)
 }
 
-// generateNonce : un snowflake de l'heure actuelle, comme le client web (et
-// mautrix-discord) le met dans chaque envoi.
+// generateNonce: a snowflake of the current time, as the web client (and
+// mautrix-discord) puts in each send.
 func generateNonce() string {
 	return strconv.FormatInt((time.Now().UnixMilli()-discordEpoch)<<22, 10)
 }
 
-// resolver : les noms connus du pont (personnes, salons).
+// resolver: the names known to the bridge (people, channels).
 type resolver interface {
 	userName(id string) string
 	channelName(id string) string
@@ -60,9 +60,9 @@ var (
 	reCommand = regexp.MustCompile(`</([^:>]+):\d+>`)
 )
 
-// renderContent : le texte d'un message, mentions et emojis du serveur
-// remplacés par leur nom. La mise en forme (**gras**, `code`…) reste telle
-// quelle, comme dans les notifications de Discord.
+// renderContent: a message's text, with mentions and server emojis
+// replaced by their name. Formatting (**bold**, `code`…) stays as
+// is, like in Discord's notifications.
 func renderContent(s string, r resolver) string {
 	if !strings.Contains(s, "<") {
 		return s
@@ -105,7 +105,7 @@ func renderContent(s string, r resolver) string {
 	return s
 }
 
-// emojiText : l'emoji d'une réaction ; « :nom: » pour un emoji d'un serveur.
+// emojiText: a reaction's emoji; ":name:" for a server emoji.
 func emojiText(e *discordgo.Emoji) string {
 	if e == nil {
 		return ""
@@ -116,7 +116,7 @@ func emojiText(e *discordgo.Emoji) string {
 	return e.Name
 }
 
-// emojiAPI : l'emoji tel que l'API l'attend dans l'adresse d'une réaction.
+// emojiAPI: the emoji as the API expects it in a reaction's URL.
 func emojiAPI(e *discordgo.Emoji) string {
 	if e.ID != "" {
 		return e.Name + ":" + e.ID
@@ -124,13 +124,13 @@ func emojiAPI(e *discordgo.Emoji) string {
 	return e.Name
 }
 
-// mediaKey : de quoi retrouver une pièce jointe (Attachment.Key).
+// mediaKey: what's needed to find an attachment again (Attachment.Key).
 type mediaKey struct {
 	URL     string `json:"u"`
 	Channel string `json:"c,omitempty"`
 	Message string `json:"m,omitempty"`
 	ID      string `json:"a,omitempty"`
-	// Les dimensions et la taille : de quoi demander une vignette (media.go).
+	// Dimensions and size: what's needed to request a thumbnail (media.go).
 	W    int `json:"w,omitempty"`
 	H    int `json:"h,omitempty"`
 	Size int `json:"s,omitempty"`
@@ -201,7 +201,7 @@ func mediaSummary(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// previewOf : l'aperçu d'un message dans la liste.
+// previewOf: a message's preview in the list.
 func previewOf(text string, atts []Attachment) string {
 	if len(atts) == 0 {
 		return text
@@ -228,9 +228,9 @@ func shorten(s string, n int) string {
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
 
-// linkPreviewOf : l'aperçu du premier lien, tel que Discord l'a fabriqué
-// (embed « link », « article », « video »…). L'image est une adresse https
-// que l'interface ira chercher elle-même (mêmes garde-fous que ses aperçus).
+// linkPreviewOf: the first link's preview, as Discord built it
+// (embed "link", "article", "video"…). The image is an https URL
+// the UI fetches itself (same safeguards as its previews).
 func linkPreviewOf(m *discordgo.Message) *LinkPreview {
 	for _, e := range m.Embeds {
 		if e == nil || e.URL == "" {
@@ -268,8 +268,8 @@ func linkPreviewOf(m *discordgo.Message) *LinkPreview {
 	return nil
 }
 
-// embedText : le texte d'un message sans contenu fait seulement d'un embed
-// riche (le message d'une application, par exemple).
+// embedText: the text of a message with no content, made only of a rich
+// embed (an application's message, for example).
 func embedText(m *discordgo.Message) string {
 	for _, e := range m.Embeds {
 		if e == nil {
@@ -292,8 +292,8 @@ func embedText(m *discordgo.Message) string {
 	return ""
 }
 
-// systemText : le texte d'un message de service (ajout au groupe, appel…) ;
-// vide pour un message ordinaire.
+// systemText: the text of a service message (added to group, call…);
+// empty for an ordinary message.
 func systemText(m *discordgo.Message, who string, r resolver) string {
 	target := func() string {
 		if len(m.Mentions) > 0 && m.Mentions[0] != nil {
@@ -325,9 +325,9 @@ func systemText(m *discordgo.Message, who string, r resolver) string {
 	return ""
 }
 
-// reactionsOf : les réactions telles que Discord les donne avec un message
-// (un nombre par emoji, et « me ») : une entrée par personne, celle des
-// autres sans nom (Discord ne dit pas qui, seulement combien).
+// reactionsOf: reactions as Discord gives them with a message
+// (a count per emoji, and "me"): one entry per person, the others'
+// without a name (Discord doesn't say who, only how many).
 func reactionsOf(m *discordgo.Message) []Reaction {
 	var out []Reaction
 	for _, r := range m.Reactions {
@@ -347,8 +347,8 @@ func reactionsOf(m *discordgo.Message) []Reaction {
 	return out
 }
 
-// convertMessage : un message de Discord pour l'interface. « reply » est le
-// message cité, s'il est connu (sinon ReferencedMessage, s'il est là).
+// convertMessage: a Discord message for the UI. "reply" is the
+// quoted message, if known (otherwise ReferencedMessage, if present).
 func convertMessage(m *discordgo.Message, r resolver) Message {
 	me := r.meID()
 	fromMe := m.Author != nil && m.Author.ID == me
@@ -434,14 +434,14 @@ func convertMessage(m *discordgo.Message, r resolver) Message {
 	return out
 }
 
-// retired : un message retiré ; il reste, barré, comme chez les autres services.
+// retired: a removed message; it stays, struck through, like on the other services.
 func retired(m Message) Message {
 	m.Text, m.Media, m.Attachments, m.ReplyTo, m.ReplyText, m.Reactions, m.LinkPreview = "🚫 Message retiré", "", nil, "", "", nil, nil
 	m.System = "deleted"
 	return m
 }
 
-// textBody : le texte d'un message sans la ligne citée (pour les aperçus).
+// textBody: a message's text without the quoted line (for previews).
 func textBody(m Message) string {
 	if m.ReplyText != "" {
 		return strings.TrimPrefix(m.Text, quoteLine(m.ReplyText))

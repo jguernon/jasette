@@ -13,12 +13,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 
 /**
- * Les notifications de message comme les veut Android Auto (« Build messaging
- * apps for Android Auto ») : une action Répondre (RemoteInput, sémantique
- * REPLY, sans interface) et une action invisible Marquer comme lu (sémantique
- * MARK_AS_READ, sans interface), toutes deux reçues par [AutoRecepteur],
- * jamais par une activité. Android Auto lit alors le message à voix haute et
- * fait dicter la réponse ; le téléphone montre aussi Répondre dans la
+ * Message notifications the way Android Auto wants them ("Build messaging
+ * apps for Android Auto"): a Reply action (RemoteInput, REPLY
+ * semantics, no UI) and an invisible Mark as read action (MARK_AS_READ
+ * semantics, no UI), both received by [AutoRecepteur],
+ * never by an activity. Android Auto then reads the message aloud and
+ * has the reply dictated; the phone also shows Reply in the
  * notification.
  */
 object NotifAuto {
@@ -27,22 +27,22 @@ object NotifAuto {
     const val EXTRA_CONV = "conv"
     const val CLE_REPONSE = "reponse"
 
-    /** Peut-on répondre depuis la notification ? Pas en lecture seule, ni dans un grand espace (§5.13). */
+    /** Can one reply from the notification? Not when read-only, nor in a large space (§5.13). */
     fun peutRepondre(c: Conv?): Boolean = c == null || (!c.readOnly && !c.announce && !c.large)
 
-    /** Les actions de la voiture ont-elles leur place ? Jamais pour un grand espace (Canaux, §5.13) ni une promotion regroupée. */
+    /** Do the car actions belong? Never for a large space (Channels, §5.13) nor a grouped promotion. */
     fun pourVoiture(c: Conv?): Boolean = c?.large != true && !RegroupementAuto.promo(c) && (c == null || !Marques.estSpam(c.id))
 
     private fun intention(ctx: Context, action: String, conv: String): Intent =
         Intent(ctx, AutoRecepteur::class.java)
             .setAction(action)
-            // Une donnée par conversation : un PendingIntent distinct pour chacune.
+            // One data URI per conversation: a distinct PendingIntent for each.
             .setData(Uri.fromParts("jasette", conv, action))
             .putExtra(EXTRA_CONV, conv)
 
-    /** « Répondre » : RemoteInput, SEMANTIC_ACTION_REPLY, sans interface (la voiture dicte). */
+    /** "Reply": RemoteInput, SEMANTIC_ACTION_REPLY, no UI (the car dictates). */
     fun actionRepondre(ctx: Context, conv: String): NotificationCompat.Action {
-        // RemoteInput remplit l'intention : elle doit rester modifiable (Android 12+).
+        // RemoteInput fills in the intent: it must stay mutable (Android 12+).
         val drapeaux = PendingIntent.FLAG_UPDATE_CURRENT or
             (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         val pi = PendingIntent.getBroadcast(ctx, 0, intention(ctx, ACTION_REPONDRE, conv), drapeaux)
@@ -55,7 +55,7 @@ object NotifAuto {
             .build()
     }
 
-    /** « Marquer comme lu » : SEMANTIC_ACTION_MARK_AS_READ, sans interface, ajoutée en action invisible. */
+    /** "Mark as read": SEMANTIC_ACTION_MARK_AS_READ, no UI, added as an invisible action. */
     fun actionLu(ctx: Context, conv: String): NotificationCompat.Action {
         val pi = PendingIntent.getBroadcast(
             ctx, 0, intention(ctx, ACTION_LU, conv),
@@ -67,28 +67,28 @@ object NotifAuto {
             .build()
     }
 
-    /** Ajoute Répondre (visible) et Marquer comme lu (invisible) à une notification de message. */
+    /** Adds Reply (visible) and Mark as read (invisible) to a message notification. */
     fun equiper(ctx: Context, b: NotificationCompat.Builder, conv: Conv?, id: String): NotificationCompat.Builder {
         if (!pourVoiture(conv)) return b
         if (peutRepondre(conv)) b.addAction(actionRepondre(ctx, id))
         return b.addInvisibleAction(actionLu(ctx, id))
     }
 
-    // ---- La notification de chaque conversation, gardée pour la compléter ----
+    // ---- Each conversation's notification, kept to extend it ----
 
-    /** La dernière notification construite par conversation : son Builder et son MessagingStyle. */
+    /** The last notification built per conversation: its Builder and its MessagingStyle. */
     private class Courante(val builder: NotificationCompat.Builder, val style: NotificationCompat.MessagingStyle)
 
     private val courantes = object : LinkedHashMap<String, Courante>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Courante>?) = size > 40
     }
 
-    /** Messages gardés dans une notification (Android Auto lit les non-lus, du plus ancien au plus récent). */
+    /** Messages kept in a notification (Android Auto reads the unread ones, oldest to newest). */
     private const val MAX_MESSAGES = 10
 
     /**
-     * Le style d'une nouvelle notification de [conv] : celui de la notification
-     * encore affichée, complété (les messages non lus s'accumulent), ou [neuf].
+     * The style of a new notification of [conv]: that of the notification
+     * still displayed, extended (unread messages accumulate), or [neuf].
      */
     fun style(ctx: Context, conv: String, neuf: () -> NotificationCompat.MessagingStyle): NotificationCompat.MessagingStyle {
         val c = synchronized(courantes) { courantes[conv] }
@@ -116,10 +116,10 @@ object NotifAuto {
     }
 
     /**
-     * Après une réponse : la notification montre mon message (MessagingStyle,
-     * personne = moi), sans son ni vibration. Le renvoi arrête aussi
-     * l'indicateur « réponse en cours » d'Android. Sans notification gardée
-     * (processus relancé), elle est simplement retirée.
+     * After a reply: the notification shows my message (MessagingStyle,
+     * person = me), without sound or vibration. Re-posting also stops
+     * Android's "reply in progress" indicator. With no kept notification
+     * (process restarted), it is simply removed.
      */
     fun ajouterReponse(ctx: Context, conv: String, texte: String?) {
         val nm = NotificationManagerCompat.from(ctx)
@@ -132,7 +132,7 @@ object NotifAuto {
         if (!texte.isNullOrBlank()) {
             val m = c.style.messages
             while (m.size >= MAX_MESSAGES) m.removeAt(0)
-            // Personne nulle : le message est de l'utilisateur (la Person « moi » du style).
+            // Null person: the message is from the user (the style's "me" Person).
             c.style.addMessage(texte, System.currentTimeMillis(), null as androidx.core.app.Person?)
         }
         c.builder.setStyle(c.style).setOnlyAlertOnce(true).setSilent(true).setWhen(System.currentTimeMillis())
@@ -142,7 +142,7 @@ object NotifAuto {
         }
     }
 
-    /** Marquée comme lue (voiture ou téléphone) : la notification disparaît. */
+    /** Marked as read (car or phone): the notification disappears. */
     fun retirer(ctx: Context, conv: String) {
         oublier(conv)
         NotificationManagerCompat.from(ctx).cancel(PontService.idNotification(conv))
@@ -150,9 +150,9 @@ object NotifAuto {
 }
 
 /**
- * Reçoit Répondre et Marquer comme lu des notifications (Android Auto ou le
- * téléphone). La réponse prend le chemin d'envoi normal ([Depot.envoyer] :
- * la bulle « envoi… », le mode serveur ou local, les SMS du téléphone).
+ * Receives Reply and Mark as read from notifications (Android Auto or the
+ * phone). The reply takes the normal send path ([Depot.envoyer]:
+ * the "sending…" bubble, server or local mode, the phone's SMS).
  */
 class AutoRecepteur : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -167,13 +167,13 @@ class AutoRecepteur : BroadcastReceiver() {
                 }
                 quandPret(ctx, conv) {
                     Depot.envoyer(conv, texte)
-                    // Répondre, c'est avoir lu (comme dans l'app, où l'on répond conversation ouverte).
+                    // Replying means having read (as in the app, where you reply with the conversation open).
                     Depot.marquerLu(conv)
                 }
                 NotifAuto.ajouterReponse(ctx, conv, texte)
             }
             NotifAuto.ACTION_LU -> {
-                // Comme ouvrir la conversation dans l'app : le « lu » part au service.
+                // Like opening the conversation in the app: the "read" goes to the service.
                 quandPret(ctx, conv) { Depot.marquerLu(conv) }
                 NotifAuto.retirer(ctx, conv)
             }
@@ -182,9 +182,9 @@ class AutoRecepteur : BroadcastReceiver() {
 
     companion object {
         /**
-         * Lance [action] sur le fil principal dès que le service de [conv] est
-         * prêt. Processus relancé : le service au premier plan (et le dépôt)
-         * redémarre d'abord ; on attend 30 s au plus.
+         * Runs [action] on the main thread as soon as [conv]'s service is
+         * ready. Process restarted: the foreground service (and the store)
+         * restarts first; we wait 30 s at most.
          */
         fun quandPret(ctx: Context, conv: String, action: () -> Unit) {
             val principal = Handler(Looper.getMainLooper())

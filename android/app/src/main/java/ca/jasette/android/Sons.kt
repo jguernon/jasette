@@ -10,41 +10,41 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Les sons des conversations, comme Messenger (marque `sons_conversation`,
- * serveur/PROTOCOLE.md §5.5) : un jeu (Bulle, Bois, Verre) pour l'envoi et la
- * réception, plus « écrit » (les « … ») et l'émoji rapide, communs aux jeux.
- * Les mp3 sont dans res/raw (copies de assets/sons, normalisées : `GAIN_RAW`).
+ * Conversation sounds, like Messenger (`sons_conversation` mark,
+ * serveur/PROTOCOLE.md §5.5): a set (Bulle, Bois, Verre) for sending and
+ * receiving, plus "écrit" (the "…") and the quick emoji, shared by the sets.
+ * The mp3s are in res/raw (copies of assets/sons, normalized: `GAIN_RAW`).
  *
- * Seulement dans la conversation ouverte et visible, l'app au premier plan,
- * et jamais si la sonnerie est coupée (silencieux ou vibreur). SoundPool, en
- * « sonification d'assistance » (le volume des sons de l'interface).
+ * Only in the open, visible conversation, with the app in the foreground,
+ * and never if the ringer is off (silent or vibrate). SoundPool, as
+ * "assistance sonification" (the UI sounds volume).
  */
 object Sons {
     enum class Son { ENVOYE, RECU, ECRIT, EMOJI }
 
-    /** Les jeux, dans l'ordre des Réglages : (id, nom). */
+    /** The sets, in Settings order: (id, name). */
     val JEUX = listOf("bulle" to "Bulle", "bois" to "Bois", "verre" to "Verre", "aucun" to "Aucun son")
 
-    /** Le volume au cran 100 % (celui d'avant le curseur), relatif aux mp3 d'assets/sons. */
+    /** The volume at the 100% step (the one before the slider), relative to the mp3s in assets/sons. */
     private const val VOLUME = 0.5f
 
     /**
-     * Les crans du curseur de volume (Réglages > Sons), en % : 100 garde le
-     * volume d'avant, jusqu'à 200 pour monter, 0 coupe les sons (le jeu reste).
-     * Comme au bureau (src/sons.rs).
+     * The volume slider steps (Settings > Sounds), in %: 100 keeps the
+     * previous volume, up to 200 to go louder, 0 mutes the sounds (the set stays).
+     * As on desktop (src/sons.rs).
      */
     val CRANS_VOLUME = listOf(0, 25, 50, 75, 100, 125, 150, 175, 200)
 
-    /** Le volume choisi sur cet appareil (préférences locales, jamais synchronisé). */
+    /** The volume chosen on this device (local preferences, never synced). */
     var volume by mutableIntStateOf(100)
         private set
     private var prefs: android.content.SharedPreferences? = null
 
     /**
-     * SoundPool ne monte pas au-dessus de 1 : les copies de res/raw sont donc
-     * normalisées (crête vers -1,5 dBFS) et jouées plus bas d'autant, en dB
-     * (mesuré : écart de crête RMS avec assets/sons). Plafonner à 1 garde
-     * ainsi la crête sous -1,5 dBFS : le limiteur.
+     * SoundPool doesn't go above 1: the res/raw copies are therefore
+     * normalized (peak toward -1.5 dBFS) and played lower by as much, in dB
+     * (measured: RMS peak difference with assets/sons). Capping at 1 thus keeps
+     * the peak under -1.5 dBFS: the limiter.
      */
     private val GAIN_RAW = mapOf(
         R.raw.ecrit to 4.62f, R.raw.emoji to 27.1f,
@@ -53,35 +53,35 @@ object Sons {
         R.raw.envoye_verre to 19.65f, R.raw.recu_verre to 20.25f,
     )
 
-    /** Le cran le plus proche d'un volume (une valeur venue d'ailleurs). */
+    /** The nearest step for a volume (a value from elsewhere). */
     fun cran(v: Int): Int = CRANS_VOLUME.indices.minByOrNull { kotlin.math.abs(CRANS_VOLUME[it] - v) } ?: 4
 
-    /** Le gain d'un cran, sur une courbe au carré (25 % ≈ -24 dB, 200 % ≈ +12 dB). */
+    /** A step's gain, on a squared curve (25% ≈ -24 dB, 200% ≈ +12 dB). */
     fun gain(v: Int): Float {
         val r = v.coerceIn(0, 200) / 100f
         return VOLUME * r * r
     }
 
-    /** Le volume SoundPool d'un fichier de res/raw au volume [v], plafonné à 1. */
+    /** The SoundPool volume of a res/raw file at volume [v], capped at 1. */
     private fun volumePool(r: Int, v: Int): Float =
         (gain(v) * Math.pow(10.0, -(GAIN_RAW[r] ?: 0f) / 20.0).toFloat()).coerceAtMost(1f)
 
-    /** Réglages > Sons : poser un cran (gardé tout de suite). */
+    /** Settings > Sounds: set a step (saved right away). */
     fun choisirVolume(v: Int) {
         if (v == volume) return
         volume = v
         prefs?.edit()?.putInt("volume_sons", v)?.apply()
     }
-    /** Au plus un son de réception par 400 ms. */
+    /** At most one receive sound per 400 ms. */
     private const val ECART_RECU_MS = 400L
-    /** Les « … » ne resonnent que s'ils avaient disparu depuis au moins 3 s. */
+    /** The "…" only sound again if they had disappeared for at least 3 s. */
     private const val ECART_ECRIT_MS = 3_000L
-    /** Un message plus vieux n'est pas « nouveau » (synchro, rattrapage). */
+    /** An older message is not "new" (sync, catch-up). */
     private const val RECU_RECENT_MS = 120_000L
 
     private var pool: SoundPool? = null
     private var audio: AudioManager? = null
-    /** Le fichier (res/raw) → l'id SoundPool. */
+    /** The file (res/raw) → the SoundPool id. */
     private val charges = HashMap<Int, Int>()
     private var dernierRecu = 0L
     private val ecritParti = HashMap<String, Long>()
@@ -117,7 +117,7 @@ object Sons {
         else -> if (son == Son.ENVOYE) R.raw.envoye_bulle else R.raw.recu_bulle
     }
 
-    /** Joue un son de [jeu] au volume choisi, si la sonnerie n'est pas coupée. */
+    /** Plays a sound of [jeu] at the chosen volume, if the ringer isn't off. */
     fun jouer(jeu: String, son: Son) {
         val r = fichier(jeu, son) ?: return
         if (volume <= 0 || audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
@@ -126,15 +126,15 @@ object Sons {
         pool?.play(id, v, v, 1, 0, 1f)
     }
 
-    /** La conversation est-elle ouverte et visible (l'app au premier plan) ? */
+    /** Is the conversation open and visible (app in the foreground)? */
     private fun ici(conv: String) = Depot.visible && Depot.ouverte == conv && Marques.sonsConversation != "aucun" && volume > 0
 
-    /** Mon message part (bulle locale) ; [emoji] : l'émoji rapide. */
+    /** My message goes out (local bubble); [emoji]: the quick emoji. */
     fun envoi(conv: String, emoji: Boolean) {
         if (ici(conv)) jouer(Marques.sonsConversation, if (emoji) Son.EMOJI else Son.ENVOYE)
     }
 
-    /** Un nouveau message reçu (pas l'historique, ni une réaction), d'heure [temps] (ms). */
+    /** A new received message (not history, nor a reaction), at time [temps] (ms). */
     fun recu(conv: String, temps: Long) {
         if (!ici(conv) || temps < System.currentTimeMillis() - RECU_RECENT_MS) return
         val t = SystemClock.elapsedRealtime()
@@ -143,21 +143,21 @@ object Sons {
         jouer(Marques.sonsConversation, Son.RECU)
     }
 
-    /** Les « … » apparaissent. */
+    /** The "…" appear. */
     fun ecrit(conv: String) {
         val parti = ecritParti[conv]
         if (parti != null && SystemClock.elapsedRealtime() - parti < ECART_ECRIT_MS) return
         if (ici(conv)) jouer(Marques.sonsConversation, Son.ECRIT)
     }
 
-    /** Les « … » viennent de disparaître. */
+    /** The "…" just disappeared. */
     fun ecritParti(conv: String) {
         val t = SystemClock.elapsedRealtime()
         ecritParti.entries.removeAll { t - it.value >= ECART_ECRIT_MS }
         ecritParti[conv] = t
     }
 
-    /** Réglages > Sons : l'aperçu d'un jeu, l'envoi puis la réception 0,5 s après. */
+    /** Settings > Sounds: a set's preview, the send then the receive 0.5 s later. */
     fun apercu(jeu: String) {
         if (jeu == "aucun") return
         jouer(jeu, Son.ENVOYE)

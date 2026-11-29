@@ -45,10 +45,10 @@ import ca.jasette.android.Service
 import ca.jasette.android.t
 
 /**
- * La connexion de Bluesky sur cet appareil (pont embarqué) : l'identifiant
- * (nom d'utilisateur ou courriel) et un mot de passe d'app avec l'accès aux
- * messages privés. PROTOCOLE.md §5.4. L'écran se ferme tout seul une fois
- * connecté.
+ * Bluesky login on this device (embedded bridge): the handle
+ * (username or email) and an app password with access to
+ * direct messages. PROTOCOLE.md §5.4. The screen closes on its own once
+ * connected.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

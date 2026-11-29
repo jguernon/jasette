@@ -1,13 +1,13 @@
-//! L'onglet Groupes (PROTOCOLE.md, §5.13) : les grands espaces seulement —
-//! serveurs Discord et leurs salons, canaux et supergroupes Telegram,
-//! communautés WhatsApp, canaux de diffusion et discussions de communauté
-//! de Messenger. Les groupes de personnes restent dans la boîte de réception.
+//! The Groups tab (PROTOCOLE.md, §5.13): large spaces only —
+//! Discord servers and their channels, Telegram channels and supergroups,
+//! WhatsApp communities, Messenger broadcast channels and community
+//! chats. Groups of people stay in the inbox.
 //!
-//! Une section repliable par service (badge, nombre d'espaces non lus ;
-//! l'état replié est gardé dans les réglages de cet appareil). Rien n'y est
-//! propre à un service : les conversations d'un même `parent` (serveur
-//! Discord, communauté WhatsApp…) se rangent sous lui, qui s'ouvre sur ses
-//! salons rangés par catégorie.
+//! One collapsible section per service (badge, number of unread spaces;
+//! the collapsed state is kept in this device's settings). Nothing here is
+//! specific to a service: conversations with the same `parent` (Discord
+//! server, WhatsApp community…) are filed under it, and it opens onto its
+//! channels sorted by category.
 
 use super::*;
 
@@ -15,9 +15,9 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
     if anglais() { en } else { fr }
 }
 
-/// L'ordre des sections par défaut : les services qui ont le plus de grands
-/// espaces d'abord. Un ordre choisi dans « Dans la boîte de réception »
-/// (`ordre_services`) le remplace.
+/// Default section order: services with the most large
+/// spaces first. An order chosen in « Dans la boîte de réception »
+/// (`ordre_services`) replaces it.
 const ORDRE_GROUPES: [Service; 11] = [
     Service::Discord,
     Service::Reddit,
@@ -32,7 +32,7 @@ const ORDRE_GROUPES: [Service; 11] = [
     Service::GoogleMessages,
 ];
 
-/// L'icône d'un grand espace selon sa sorte.
+/// The icon of a large space, by its kind.
 fn icone_sorte(c: &Conv) -> &'static str {
     match c.kind.as_str() {
         "server" if c.announce => "megaphone",
@@ -44,21 +44,21 @@ fn icone_sorte(c: &Conv) -> &'static str {
     }
 }
 
-/// Le rang d'un salon Discord : sans catégorie d'abord, puis par position
-/// de catégorie, position du salon et nom.
+/// The rank of a Discord channel: uncategorized first, then by category
+/// position, channel position and name.
 fn rang_salon(c: &Conv) -> (bool, i64, String, i64, String) {
     (!c.section.is_empty(), c.section_order, plier(&c.section), c.order, plier(&c.name))
 }
 
-/// La clé d'un parent, préfixée comme un id de conversation (« d:g81 »,
-/// « w:4101@g.us »), ou "" sans parent.
+/// A parent's key, prefixed like a conversation id (« d:g81 »,
+/// « w:4101@g.us »), or "" without a parent.
 pub(crate) fn cle_parent(c: &Conv) -> String {
     if c.parent.is_empty() { String::new() } else { format!("{}{}", service_de(&c.id).prefixe(), c.parent) }
 }
 
-/// Les parents d'une section et leurs espaces, dans l'ordre d'apparition.
-/// Une conversation qui est elle-même un parent (communauté WhatsApp) va
-/// avec ses enfants.
+/// A section's parents and their spaces, in order of appearance.
+/// A conversation that is itself a parent (WhatsApp community) goes
+/// with its children.
 fn parents<'a>(miens: &[&'a Conv]) -> Vec<(String, Vec<&'a Conv>)> {
     let mut l: Vec<(String, Vec<&'a Conv>)> = Vec::new();
     for c in miens {
@@ -79,14 +79,14 @@ fn parents<'a>(miens: &[&'a Conv]) -> Vec<(String, Vec<&'a Conv>)> {
     l
 }
 
-/// « Tout marquer comme lu » : les espaces à marquer parmi [espaces] (ceux
-/// que [garder] accepte) — seulement ceux qui ont des non-lus ou des
+/// « Tout marquer comme lu » (mark all as read): the spaces to mark among [espaces] (those
+/// that [garder] accepts) — only those with unread messages or
 /// mentions.
 pub(crate) fn a_marquer_lu<'a>(espaces: impl Iterator<Item = &'a Conv>, garder: impl Fn(&Conv) -> bool) -> Vec<String> {
     espaces.filter(|c| c.large && (c.unread || c.mentions > 0) && garder(c)).map(|c| c.id.clone()).collect()
 }
 
-/// Une pastille de nombre, dans la ligne (pas posée en coin).
+/// A count badge, inline (not placed in a corner).
 fn compteur(texte: String, couleur: Hsla) -> Div {
     div()
         .flex_none()
@@ -104,7 +104,7 @@ fn compteur(texte: String, couleur: Hsla) -> Div {
         .child(texte)
 }
 
-/// Le sous-titre du fil d'un grand espace : « Pixel Nord · Discord »,
+/// The thread subtitle of a large space: « Pixel Nord · Discord »,
 /// « Canal · Telegram »…
 pub(crate) fn detail_espace(c: &Conv, service: Service) -> String {
     let lieu = if !c.parent_name.is_empty() {
@@ -126,13 +126,13 @@ pub(crate) fn detail_espace(c: &Conv, service: Service) -> String {
 }
 
 impl Jasette {
-    /// Les grands espaces visibles (sans les privés ; recherche et « non lus
-    /// seulement » compris), par service.
+    /// Visible large spaces (excluding private ones; search and « non lus
+    /// seulement » applied), by service.
     fn espaces(&self) -> Vec<&Conv> {
         self.convs.iter().filter(|c| c.large && self.correspond(c)).collect()
     }
 
-    /// La liste de l'onglet Groupes (à la place de la liste des conversations).
+    /// The Groups tab list (in place of the conversation list).
     pub(crate) fn liste_groupes(&self, haut: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let mut col = div()
             .id("groupes")
@@ -172,7 +172,7 @@ impl Jasette {
             let non_lus = miens.iter().filter(|c| c.unread).count();
             let a_marquer = a_marquer_lu(miens.iter().copied(), |_| true);
             let cle = svc.id_rail();
-            // Une recherche ouvre toutes les sections.
+            // A search opens all sections.
             let replie = self.filtre.is_empty() && self.reglages.groupes_replies.iter().any(|x| x == cle);
             col = col.child(
                 div()
@@ -219,8 +219,8 @@ impl Jasette {
         col
     }
 
-    /// Le bouton « enveloppe ouverte » : demande « Tout marquer comme lu ? »
-    /// pour [ids] (caché s'il n'y a rien à marquer).
+    /// The "open envelope" button: asks « Tout marquer comme lu ? »
+    /// for [ids] (hidden if there's nothing to mark).
     fn bouton_tout_lu(&self, id: String, cible: String, ids: Vec<String>, cx: &mut Context<Self>) -> Option<AnyElement> {
         if ids.is_empty() {
             return None;
@@ -244,7 +244,7 @@ impl Jasette {
         )
     }
 
-    /// La confirmation de « Tout marquer comme lu », posée sur la fenêtre.
+    /// The « Tout marquer comme lu » confirmation, placed over the window.
     pub(crate) fn modale_tout_lu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (cible, ids) = self.confirmer_tout_lu.as_ref()?;
         let n = ids.len();
@@ -320,8 +320,8 @@ impl Jasette {
         )
     }
 
-    /// Marque lus, tout de suite ici, les espaces [ids], et envoie un `read`
-    /// ordinaire pour chacun (les ponts les étalent, §5.13).
+    /// Marks spaces [ids] as read, right away here, and sends an ordinary
+    /// `read` for each (the bridges spread them out, §5.13).
     fn tout_marquer_lu(&mut self, ids: &[String]) {
         for id in ids {
             self.attention.remove(id);
@@ -339,8 +339,8 @@ impl Jasette {
         }
     }
 
-    /// Le nom d'un parent : son `parent_name`, sinon le nom de la
-    /// conversation parente, sinon un mot selon la sorte.
+    /// A parent's name: its `parent_name`, otherwise the parent conversation's
+    /// name, otherwise a word based on its kind.
     fn nom_parent(&self, cle: &str, salons: &[&Conv]) -> String {
         salons
             .iter()
@@ -354,9 +354,9 @@ impl Jasette {
             })
     }
 
-    /// Les espaces d'une section : une ligne par parent (serveur,
-    /// communauté…), qui s'ouvre sur ses salons, et une par espace sans
-    /// parent ; les plus actifs d'abord. Rien de propre à un service.
+    /// A section's spaces: one row per parent (server,
+    /// community…), which opens onto its channels, and one per space without a
+    /// parent; most active first. Nothing service-specific.
     fn espaces_service(&self, mut col: gpui::Stateful<Div>, miens: &[&Conv], cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         enum Ligne<'a> {
             Parent(String, Vec<&'a Conv>),
@@ -381,13 +381,13 @@ impl Jasette {
         col
     }
 
-    /// Un parent (serveur Discord, communauté…) : icône, nom, salons, non-lus.
+    /// A parent (Discord server, community…): icon, name, channels, unread.
     fn ligne_parent(&self, cle: &str, salons: &[&Conv], cx: &mut Context<Self>) -> impl IntoElement {
         let nom = self.nom_parent(cle, salons);
         let non_lus = salons.iter().filter(|c| c.unread).count();
         let mentions: u32 = salons.iter().map(|c| self.mentions_espace(c)).sum();
         let temps = salons.iter().map(|c| c.time).max().unwrap_or(0);
-        // Les salons, sans la conversation parente (une communauté) elle-même.
+        // The channels, without the parent conversation (a community) itself.
         let n = salons.iter().filter(|c| c.id != cle).count().max(1);
         let enfants: Vec<&&Conv> = salons.iter().filter(|c| c.id != cle).collect();
         let (un, plusieurs) = if enfants.iter().any(|c| matches!(c.kind.as_str(), "server" | "subreddit")) {
@@ -446,14 +446,14 @@ impl Jasette {
             )
     }
 
-    /// Les mentions non lues d'un espace : celles du service, ou une reçue ici.
+    /// A space's unread mentions: the service's, or one received here.
     fn mentions_espace(&self, c: &Conv) -> u32 {
         (if c.unread { c.mentions } else { 0 }).max(self.attention.contains(&c.id) as u32)
     }
 
-    /// Un parent ouvert : son en-tête (retour, icône, nom, Tout marquer comme
-    /// lu), la conversation parente s'il y en a une, puis ses salons rangés
-    /// par catégorie.
+    /// An opened parent: its header (back, icon, name, Mark all as
+    /// read), the parent conversation if there is one, then its channels sorted
+    /// by category.
     fn salons_parent(&self, mut col: gpui::Stateful<Div>, cle: &str, mut salons: Vec<&Conv>, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         salons.sort_by_key(|c| (c.id != cle, rang_salon(c)));
         let enfants: Vec<&Conv> = salons.iter().copied().filter(|c| c.id != cle).collect();
@@ -505,14 +505,14 @@ impl Jasette {
                     );
                 }
             }
-            // Les salons (avec catégories) en lignes compactes « # nom » ; les
-            // autres espaces avec leur photo et leur aperçu.
+            // Channels (with categories) as compact « # nom » rows; the
+            // other spaces with their photo and preview.
             col = if conv.kind == "server" { col.child(self.ligne_salon(conv, cx)) } else { col.child(self.ligne_espace(conv, 12., cx)) };
         }
         col
     }
 
-    /// Un salon : « # nom », non lus et mentions.
+    /// A channel: « # nom », unread and mentions.
     fn ligne_salon(&self, conv: &Conv, cx: &mut Context<Self>) -> impl IntoElement {
         let choisie = self.choisie.as_deref() == Some(conv.id.as_str());
         let id = conv.id.clone();
@@ -551,7 +551,7 @@ impl Jasette {
             })
     }
 
-    /// Une ligne d'espace : photo, icône de la sorte, nom, aperçu, heure.
+    /// A space row: photo, kind icon, name, preview, time.
     fn ligne_espace(&self, conv: &Conv, retrait: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let choisie = self.choisie.as_deref() == Some(conv.id.as_str());
         let id = conv.id.clone();
@@ -599,7 +599,7 @@ impl Jasette {
                                     .text_color(th().texte_fort)
                                     .child(texte_emoji(nom, th().texte_fort, Some(if conv.unread { FontWeight::BOLD } else { FontWeight::SEMIBOLD }))),
                             )
-                            // En sourdine (src/sourdine.rs) : la cloche barrée.
+                            // Muted (src/sourdine.rs): the crossed-out bell.
                             .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(12. + self.plus_liste(), th().texte_pale)))
                             .child(
                                 div()
@@ -657,7 +657,7 @@ mod essais {
         ] {
             assert!(service_de(id) == svc, "{id}");
         }
-        // Les ids d'un pont Discord arrivent préfixés, salons et parents compris.
+        // A Discord bridge's ids arrive prefixed, channels and parents included.
         let mut l = serde_json::json!({"ev": "conversations", "items": [{"id": "g1:2", "parent": "g1"}, {"id": "123"}]});
         prefixer_meta(&mut l, Service::Discord);
         assert_eq!(l["items"][0]["id"], "d:g1:2");
@@ -676,17 +676,17 @@ mod essais {
             conv(serde_json::json!({"id": "d:g6:1", "name": "d", "large": true, "unread": true, "parent": "g6"})),
             conv(serde_json::json!({"id": "d:42", "name": "e", "unread": true})),
         ];
-        // Tout le service : les espaces non lus ou mentionnés, pas les messages privés.
+        // The whole service: unread or mentioned spaces, not private messages.
         assert_eq!(a_marquer_lu(l.iter(), |_| true), vec!["d:g5:1", "d:g5:3", "d:g6:1"]);
-        // Un parent ouvert : seulement ses salons.
+        // An opened parent: only its channels.
         assert_eq!(a_marquer_lu(l.iter(), |c| cle_parent(c) == "d:g5"), vec!["d:g5:1", "d:g5:3"]);
         assert!(a_marquer_lu(l[1..2].iter(), |_| true).is_empty());
     }
 
     #[test]
     fn parents_generiques() {
-        // Une communauté (conversation parente dans la liste) et un service
-        // quelconque : même règle que les serveurs Discord.
+        // A community (parent conversation in the list) and any
+        // service: same rule as Discord servers.
         let l = [
             conv(serde_json::json!({"id": "w:4101@g.us", "name": "Quartier", "large": true, "kind": "community"})),
             conv(serde_json::json!({"id": "w:4102@g.us", "name": "Annonces", "large": true, "parent": "4101@g.us"})),
@@ -707,8 +707,8 @@ mod essais {
     fn boite_et_groupes() {
         let salon = conv(serde_json::json!({"id": "d:g5:11", "name": "général", "large": true, "kind": "server", "parent": "g5"}));
         let groupe = conv(serde_json::json!({"id": "w:1@g.us", "name": "Chalet", "group": true}));
-        // Un groupe de personnes reste dans la boîte ; un salon n'y va jamais,
-        // même avec des mentions non lues (« inbox = chat »).
+        // A group of people stays in the inbox; a channel never goes there,
+        // even with unread mentions (« inbox = chat »).
         assert!(!hors_boite(&groupe));
         assert!(hors_boite(&salon));
         let mentionne = conv(serde_json::json!({"id": "d:g5:12", "name": "x", "large": true, "unread": true, "mentions": 2}));

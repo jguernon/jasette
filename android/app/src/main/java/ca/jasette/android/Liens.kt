@@ -23,10 +23,10 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
- * L'aperçu d'un lien (PROTOCOLE.md, §5.9) : `link_preview` d'un message
- * (fourni par le service), ou fait par Jasette. La vignette : [image] (un
- * fichier local), [imageUrl] (à aller chercher) ou [imageMedia] (une pièce à
- * demander au pont).
+ * A link preview (PROTOCOLE.md, §5.9): a message's `link_preview`
+ * (provided by the service), or made by Jasette. The thumbnail: [image] (a
+ * local file), [imageUrl] (to fetch) or [imageMedia] (an attachment to
+ * request from the bridge).
  */
 data class LienApercu(
     val url: String,
@@ -45,20 +45,20 @@ data class LienApercu(
         return o
     }
 
-    /** Le domaine affiché sous la carte. */
+    /** The domain shown under the card. */
     val domaine get() = Liens.hote(url)?.removePrefix("www.") ?: ""
 
     /**
-     * Aucune source d'image (ni fichier, ni adresse, ni pièce) : Messenger en
-     * envoie ainsi pour un reel Facebook partagé. Jasette cherche alors elle-même
-     * l'aperçu de [url] pour en prendre l'image ([completePar]).
+     * No image source (no file, address or attachment): Messenger
+     * sends them this way for a shared Facebook reel. Jasette then fetches the
+     * preview of [url] itself to take its image ([completePar]).
      */
     val sansImage get() = image.isEmpty() && imageUrl.isEmpty() && imageMedia == null
 
     /**
-     * Cet aperçu (du service) complété par celui que Jasette a cherché : l'image
-     * de [c], et ses titre, description et site là où le service n'en a pas mis.
-     * Sans [c] (pas encore trouvé) : celui-ci tel quel.
+     * This preview (from the service) completed by the one Jasette fetched: the image
+     * of [c], and its title, description and site where the service put none.
+     * Without [c] (not found yet): this one as is.
      */
     fun completePar(c: LienApercu?): LienApercu {
         if (c == null) return this
@@ -88,7 +88,7 @@ data class LienApercu(
     }
 }
 
-/** Les liens dans le texte, et les aperçus faits nous-mêmes (sans serveur Jasette). */
+/** Links in the text, and previews we make ourselves (without a Jasette server). */
 object Liens {
     private const val ETIQUETTE = "jasette-liens"
     private const val DELAI_MS = 5000
@@ -96,9 +96,9 @@ object Liens {
     private const val IMAGE_MAX = 8 shl 20
     private const val LARGEUR = 640
     /**
-     * Facebook et Instagram refusent leurs pages à un navigateur non connecté,
-     * mais donnent leurs balises au robot d'aperçus de Facebook : pour leurs
-     * pages seulement, on se présente comme lui.
+     * Facebook and Instagram refuse their pages to a logged-out browser,
+     * but give their tags to Facebook's preview crawler: for their
+     * pages only, we present ourselves as it.
      */
     private const val UA_ROBOT_FB = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 
@@ -116,19 +116,19 @@ object Liens {
             c.code == 0xFE0F || c.code == 0x200D || c.code == 0x200B || c.code == 0x2060
 
     /**
-     * Les adresses du texte (http(s) et www.) : leur plage et l'adresse à ouvrir
-     * (`www.…` devient `https://www.…`), sans la ponctuation finale.
+     * The text's addresses (http(s) and www.): their range and the address to open
+     * (`www.…` becomes `https://www.…`), without the trailing punctuation.
      */
     /**
-     * [texte] sans le lien qui mène à [url] (sinon sans le premier lien), et
-     * sans les espaces laissés autour.
+     * [texte] without the link leading to [url] (otherwise without the first link), and
+     * without the spaces left around it.
      */
     fun sansLien(texte: String, url: String): String {
         val liens = trouver(texte)
         val (plage, _) = liens.firstOrNull { it.second == url || it.second.trimEnd('/') == url.trimEnd('/') }
             ?: liens.firstOrNull() ?: return texte
-        // La ponctuation qui suivait l'adresse seule (« Lis ça : https://… . »)
-        // ne veut plus rien dire ; un « : » qui l'annonçait non plus.
+        // The punctuation that followed the lone address (« Lis ça : https://… . »)
+        // no longer means anything; nor does a ":" that announced it.
         var avant = texte.substring(0, plage.first).trimEnd()
         var apres = texte.substring(plage.last + 1).trimStart()
         if (apres.all { it in ".,;:!?…" }) apres = ""
@@ -197,9 +197,9 @@ object Liens {
         url.substringAfter("://").split('/', '?', '#', ':').firstOrNull()?.lowercase()?.takeIf { it.isNotEmpty() }
     }
 
-    // ---- Les garde-fous du réseau ----
+    // ---- Network safeguards ----
 
-    /** Les adresses qu'un aperçu ne joint jamais (réseau local, boucle, plages réservées). */
+    /** Addresses a preview never reaches (local network, loopback, reserved ranges). */
     fun ipInterdite(a: InetAddress): Boolean {
         if (a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return true
         val o = a.address.map { it.toInt() and 0xff }
@@ -214,7 +214,7 @@ object Liens {
         }
     }
 
-    /** http(s), un vrai nom d'hôte, pas d'identifiants, et un nom qui ne mène à aucune adresse interdite. */
+    /** http(s), a real host name, no credentials, and a name that leads to no forbidden address. */
     private fun acceptable(u: URL): Boolean {
         if (u.protocol != "http" && u.protocol != "https") return false
         if (u.userInfo != null) return false
@@ -229,7 +229,7 @@ object Liens {
         }
     }
 
-    /** GET avec les garde-fous : 5 s, 5 redirections au plus, chaque adresse vérifiée. */
+    /** GET with the safeguards: 5 s, 5 redirects at most, each address checked. */
     private fun ouvrir(url: String, accepte: String): HttpURLConnection? {
         var u = URL(url)
         repeat(6) {
@@ -276,8 +276,8 @@ object Liens {
         MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(16).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     /**
-     * L'aperçu d'une page, du cache (7 jours ; 6 h pour un échec) ou du réseau.
-     * null : pas d'aperçu. Bloquant : hors du fil principal.
+     * A page's preview, from the cache (7 days; 6 h for a failure) or the network.
+     * null: no preview. Blocking: off the main thread.
      */
     fun chercher(url: String, dossier: File): LienApercu? {
         val k = cle(url)
@@ -324,7 +324,7 @@ object Liens {
         }
     }
 
-    /** Une image (8 Mio au plus), réduite à 640 px de large, en JPEG dans [sortie]. */
+    /** An image (8 MiB at most), scaled to 640 px wide, as JPEG into [sortie]. */
     fun image(url: String, sortie: File): String? {
         if (sortie.isFile) return sortie.path
         val c = try {
@@ -358,7 +358,7 @@ object Liens {
         }
     }
 
-    // ---- Les balises OpenGraph et Twitter card ----
+    // ---- OpenGraph and Twitter card tags ----
 
     private val reMeta = Regex("<meta\\b([^>]*)>", RegexOption.IGNORE_CASE)
     private val reAttr = Regex("([a-zA-Z:_-]+)\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))")
@@ -404,9 +404,9 @@ object Liens {
 }
 
 /**
- * Les aperçus de liens de l'interface : ceux que Jasette a faits (adresse →
- * aperçu ; null : en cours ou aucun), les images `image_url` des services, et
- * le réglage « Aperçus des liens ».
+ * The UI's link previews: those Jasette made (address →
+ * preview; null: in progress or none), the services' `image_url` images, and
+ * the « Aperçus des liens » setting.
  */
 object Apercus {
     val pages = mutableStateMapOf<String, LienApercu?>()
@@ -416,7 +416,7 @@ object Apercus {
     private var prefs: SharedPreferences? = null
     private var dossier: File? = null
 
-    /** Réglages > Apparence > « Aperçus des liens » (activé par défaut). */
+    /** Settings > Appearance > « Aperçus des liens » (on by default). */
     var actifs by mutableStateOf(true)
         private set
 
@@ -432,9 +432,9 @@ object Apercus {
     }
 
     /**
-     * Ce qu'il faut chercher pour ces messages (les plus récents d'abord) : la
-     * vignette des aperçus du service, et l'aperçu de la première adresse des
-     * autres (si le réglage le permet). À appeler sur le fil principal.
+     * What to fetch for these messages (most recent first): the
+     * thumbnail of the service's previews, and the preview of the first address of the
+     * others (if the setting allows). To be called on the main thread.
      */
     fun demander(msgs: List<Msg>, serveur: ConnexionServeur?) {
         val d = dossier ?: return
@@ -442,8 +442,8 @@ object Apercus {
             val lp = m.apercu
             if (lp != null) {
                 if (lp.image.isNotEmpty()) continue
-                // Un aperçu du service sans aucune image (un reel Facebook partagé dans
-                // Messenger) : on cherche celui de son adresse, pour l'image.
+                // A service preview without any image (a Facebook reel shared in
+                // Messenger): fetch the one for its address, for the image.
                 if (lp.sansImage) {
                     if (!actifs) continue
                     val u = adresse(lp, m.text) ?: continue
@@ -479,27 +479,27 @@ object Apercus {
         }
     }
 
-    /** Par le serveur Jasette s'il répond, sinon nous-mêmes. */
+    /** Through the Jasette server if it answers, otherwise ourselves. */
     private fun page(u: String, serveur: ConnexionServeur?, d: File): LienApercu? {
         if (serveur != null && !serveur.ferme) {
             try {
                 val r = serveur.apercu(u)
                 return if (r == null) null else LienApercu.de(r.put("url", u))
             } catch (_: Exception) {
-                // Pas de réponse (serveur d'avant les aperçus, coupure) : on le fait ici.
+                // No answer (server older than previews, outage): do it here.
             }
         }
         return Liens.chercher(u, d)
     }
 
-    /** L'adresse dont chercher l'aperçu quand celui du service n'a pas d'image : la sienne, sinon la première du texte. */
+    /** The address whose preview to fetch when the service's has no image: its own, otherwise the first in the text. */
     private fun adresse(lp: LienApercu, texte: String): String? = lp.url.trim().ifEmpty { null } ?: Liens.premier(texte)
 
-    /** L'aperçu à montrer sous ce message, et le fichier de sa vignette. */
+    /** The preview to show under this message, and its thumbnail's file. */
     fun de(m: Msg): Pair<LienApercu, String?>? {
         val lp = m.apercu
         if (lp != null && lp.sansImage && actifs) {
-            // Sans image du service : celle de l'aperçu cherché par Jasette, s'il y en a un.
+            // No image from the service: the one from the preview fetched by Jasette, if any.
             val a = lp.completePar(adresse(lp, m.text)?.let { pages[it] })
             return a to a.image.ifEmpty { null }
         }

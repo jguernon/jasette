@@ -1,7 +1,7 @@
-// Les aperçus de liens fournis par le service (PROTOCOLE.md, §5.9) : titre,
-// description, site et vignette d'une adresse du message, tels que le service
-// les envoie avec lui. L'interface les montre en priorité sur ceux qu'elle
-// irait chercher elle-même.
+// Link previews provided by the service (PROTOCOLE.md, §5.9): title,
+// description, site and thumbnail of an address in the message, as the service
+// sends them along with it. The interface shows them in preference to those it
+// would fetch itself.
 package main
 
 import (
@@ -15,21 +15,21 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/instameow/slidetypes"
 )
 
-// LinkPreview : le champ « link_preview » d'un message (absent s'il n'y en a pas).
+// LinkPreview: a message's « link_preview » field (absent if there is none).
 type LinkPreview struct {
 	URL         string `json:"url"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
 	Site        string `json:"site,omitempty"`
-	// La vignette : un fichier écrit par le pont (dossier des médias),
-	// l'adresse https d'une image que l'interface ira chercher, ou une pièce
-	// à demander au pont (commande « download », comme une pièce jointe).
+	// The thumbnail: a file written by the bridge (media folder),
+	// the https address of an image the interface will fetch, or an item
+	// to request from the bridge (command « download », like an attachment).
 	Image      string      `json:"image,omitempty"`
 	ImageURL   string      `json:"image_url,omitempty"`
 	ImageMedia *Attachment `json:"image_media,omitempty"`
 }
 
-// nouvelApercu : nil s'il n'y a ni adresse, ni rien à montrer.
+// nouvelApercu: nil if there is no address and nothing to show.
 func nouvelApercu(url, titre, description, site string) *LinkPreview {
 	url, titre, description = strings.TrimSpace(url), strings.TrimSpace(titre), strings.TrimSpace(description)
 	if url == "" || titre == "" && description == "" {
@@ -38,8 +38,8 @@ func nouvelApercu(url, titre, description, site string) *LinkPreview {
 	return &LinkPreview{URL: url, Title: titre, Description: description, Site: strings.TrimSpace(site)}
 }
 
-// vignetteApercu : écrit une vignette (JPEG, PNG…) dans <médias>/apercus,
-// nommée d'après son contenu ; rend son chemin, ou "" en cas d'échec.
+// vignetteApercu: writes a thumbnail (JPEG, PNG…) to <media>/apercus,
+// named after its content; returns its path, or "" on failure.
 func vignetteApercu(data []byte) string {
 	if len(data) == 0 || len(data) > 4<<20 {
 		return ""
@@ -61,8 +61,8 @@ func vignetteApercu(data []byte) string {
 	return chemin
 }
 
-// apercuIG : l'aperçu d'un partage d'Instagram qui mène à une adresse web
-// (titre, légende, auteur) ; nil sinon.
+// apercuIG: the preview of an Instagram share that leads to a web address
+// (title, caption, author); nil otherwise.
 func apercuIG(x *slidetypes.XMAContent) *LinkPreview {
 	if x == nil {
 		return nil
@@ -79,7 +79,7 @@ func apercuIG(x *slidetypes.XMAContent) *LinkPreview {
 	return nouvelApercu(lien, cmp.Or(titre, x.HeaderTitleText), cmp.Or(x.SubtitleText, x.CaptionBodyText), site)
 }
 
-// contientLien : le texte a-t-il déjà une adresse web ?
+// contientLien: does the text already have a web address?
 func contientLien(texte string) bool {
 	t := strings.ToLower(texte)
 	return strings.Contains(t, "http://") || strings.Contains(t, "https://") || strings.Contains(t, "www.")

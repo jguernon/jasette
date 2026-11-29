@@ -46,15 +46,15 @@ import ca.jasette.android.Service
 import ca.jasette.android.t
 
 /**
- * La connexion de Telegram sur cet appareil (mode « Sur cet appareil », pont
- * embarqué) : PROTOCOLE.md §5.4.
+ * Telegram login on this device (« Sur cet appareil » mode, embedded
+ * bridge): PROTOCOLE.md §5.4.
  *
- * 1. L'application (api_id, api_hash de my.telegram.org), si elle manque.
- * 2. Le numéro (`login`), puis le code reçu dans Telegram (`login_code`), puis
- *    le mot de passe s'il y en a un (`login_password`) ; ou bien le code QR
- *    (`pair`), à scanner sur un autre appareil connecté à Telegram.
+ * 1. The application (api_id, api_hash from my.telegram.org), if missing.
+ * 2. The number (`login`), then the code received in Telegram (`login_code`), then
+ *    the password if there is one (`login_password`); or else the QR code
+ *    (`pair`), to scan on another device logged into Telegram.
  *
- * L'écran se ferme tout seul quand Telegram est connecté.
+ * The screen closes on its own when Telegram is connected.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,7 +113,7 @@ fun AssociationTelegram(fini: () -> Unit) {
     }
 }
 
-/** L'application Telegram de l'utilisateur : l'explication, le lien et les deux champs. */
+/** The user's Telegram application: the explanation, the link and the two fields. */
 @Composable
 fun ApiTelegram() {
     val ctx = LocalContext.current

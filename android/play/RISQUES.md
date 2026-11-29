@@ -1,210 +1,210 @@
-# Risques de refus sur Google Play, et recommandation
+# Rejection risks on Google Play, and recommendation
 
-État des lieux au 25 novembre 2026. Je ne suis pas avocat. Ce qui suit lit les
-politiques publiques de Google Play et les conditions des services. Personne ne
-peut prédire avec certitude une décision d'examen.
+Status as of November 25, 2026. I am not a lawyer. What follows reads
+Google Play's public policies and the services' terms. Nobody
+can predict a review decision with certainty.
 
-## Ce que fait Jasette, vu par Google
+## What Jasette does, as seen by Google
 
-L'app Android complète (l'AAB construit, `ca.jasette` 0.1.0, versionCode 1000) :
+The full Android app (the built AAB, `ca.jasette` 0.1.0, versionCode 1000):
 
-- embarque cinq exécutables Go (`libjasette-pont/meta/wa/signal/x.so`), lancés
-  depuis `nativeLibraryDir` ;
-- se connecte comme **client web ou « appareil lié » non officiel** à Messenger,
-  Instagram, WhatsApp, Signal et X (bibliothèques mautrix : la même base que
-  Beeper), et à Google Messages par le serveur Jasette de l'utilisateur ;
-- récupère les cookies de session après une connexion dans une WebView ;
-- tourne en service au premier plan `remoteMessaging` ;
-- montre dans l'app les logos des services (`res/drawable-nodpi/service_*.png`).
+- embeds five Go executables (`libjasette-pont/meta/wa/signal/x.so`), launched
+  from `nativeLibraryDir`;
+- connects as an **unofficial web client or « linked device »** to Messenger,
+  Instagram, WhatsApp, Signal and X (mautrix libraries: the same base as
+  Beeper), and to Google Messages through the user's Jasette server;
+- retrieves session cookies after a login in a WebView;
+- runs as a `remoteMessaging` foreground service;
+- shows the services' logos in the app (`res/drawable-nodpi/service_*.png`).
 
-## Les politiques en jeu
+## The policies at stake
 
-### 1. Usage abusif de l'appareil et du réseau : le risque n° 1
+### 1. Device and network abuse: risk no. 1
 
-[Device and Network Abuse](https://support.google.com/googleplay/android-developer/answer/16559646) :
+[Device and Network Abuse](https://support.google.com/googleplay/android-developer/answer/16559646):
 
 > « We don't allow apps that interfere with, disrupt, damage, or access in an
 > unauthorized manner […] application programming interfaces (APIs), or
 > services »
-> Exemple de violation : « Apps that access or use a service or API in a
+> Example of a violation: « Apps that access or use a service or API in a
 > manner that violates its terms of service. »
 
-Or les conditions des services visés interdisent ce que fait Jasette, plus ou
-moins clairement :
+Yet the terms of the targeted services forbid what Jasette does, more or
+less clearly:
 
-| Service | Clause | Risque |
+| Service | Clause | Risk |
 |---|---|---|
-| **WhatsApp** | [Conditions](https://www.whatsapp.com/legal/terms-of-service) : interdit d'accéder au service « through automated or other means » non autorisés et d'offrir un logiciel qui « function[s] substantially the same as our Services » de façon non autorisée. Meta bannit régulièrement les comptes qui passent par des clients modifiés. | **Élevé**, pour l'app et pour les utilisateurs (bannissement du numéro) |
-| **Messenger / Instagram** | Conditions de Meta : pas d'accès automatisé sans permission. Meta dépose des plaintes de propriété intellectuelle auprès des magasins d'apps. | **Élevé** |
-| **X** | Les conditions d'X interdisent d'accéder au service autrement que par ses interfaces publiées. X est connu pour ses poursuites. | **Moyen à élevé** |
-| **Signal** | [Conditions](https://signal.org/legal/) : « You must not […] access, use, modify […] our Services in unauthorized manners ». Signal s'est déjà opposé publiquement aux clients tiers qui utilisent ses serveurs (LibreSignal, 2016). | **Moyen** |
-| **Google Messages** | Protocole non officiel de « Messages pour le Web ». Ici, c'est **Google lui-même** qui examine l'app. Sur Android, il passe déjà par le serveur Jasette. | **Moyen** |
+| **WhatsApp** | [Terms](https://www.whatsapp.com/legal/terms-of-service): forbids accessing the service « through automated or other means » that are not authorized and offering software that « function[s] substantially the same as our Services » in an unauthorized way. Meta regularly bans accounts that go through modified clients. | **High**, for the app and for users (number ban) |
+| **Messenger / Instagram** | Meta's terms: no automated access without permission. Meta files intellectual property complaints with app stores. | **High** |
+| **X** | X's terms forbid accessing the service other than through its published interfaces. X is known for its lawsuits. | **Medium to high** |
+| **Signal** | [Terms](https://signal.org/legal/): « You must not […] access, use, modify […] our Services in unauthorized manners ». Signal has already publicly opposed third-party clients that use its servers (LibreSignal, 2016). | **Medium** |
+| **Google Messages** | Unofficial « Messages for Web » protocol. Here, it is **Google itself** that reviews the app. On Android, it already goes through the Jasette server. | **Medium** |
 
-En pratique, l'examen de Play vérifie surtout la fiche, les permissions, les
-déclarations et le comportement visible. Il analyse rarement les protocoles.
-Le danger vient surtout **après** la publication : une plainte de Meta ou d'X
-mène au retrait de l'app et à un **avertissement** (*strike*) sur le compte.
-Plusieurs avertissements peuvent faire **fermer le compte de développeur**, avec
-tous les comptes associés et toutes les apps, y compris tes futurs jeux.
+In practice, Play's review mostly checks the listing, the permissions, the
+declarations and the visible behavior. It rarely analyzes protocols.
+The danger comes mostly **after** publication: a complaint from Meta or X
+leads to the app's removal and a **strike** on the account.
+Several strikes can get the **developer account terminated**, along with
+all associated accounts and all apps, including your future games.
 
-**Précédent favorable** : Beeper (Automattic) est sur Google Play, catégorie
-Communication, avec des connexions « sur l'appareil » vers WhatsApp, Signal,
-Messenger, Instagram, X et Google Messages, sur la même base mautrix
-([FAQ Beeper](https://beeper.com/faq), [annonce Android](https://blog.beeper.com/2024/04/09/beeper-is-now-available/)).
-Le concept passe donc l'examen. Mais Beeper est une entreprise qui a des
-juristes, et rien ne dit qu'elle n'a pas d'entente. Beeper Mini (iMessage),
-elle, a quitté le Play Store
+**Favorable precedent**: Beeper (Automattic) is on Google Play, in the
+Communication category, with « on-device » connections to WhatsApp, Signal,
+Messenger, Instagram, X and Google Messages, on the same mautrix base
+([Beeper FAQ](https://beeper.com/faq), [Android announcement](https://blog.beeper.com/2024/04/09/beeper-is-now-available/)).
+So the concept passes review. But Beeper is a company with
+lawyers, and nothing says it has no agreement. Beeper Mini (iMessage),
+for its part, left the Play Store
 ([Android Central](https://androidcentral.com/apps-software/beeper-mini-removed-from-the-play-store)).
 
-### 2. Usurpation d'identité et propriété intellectuelle
+### 2. Impersonation and intellectual property
 
 [Impersonation](https://support.google.com/googleplay/android-developer/answer/9888374),
 [Intellectual Property](https://support.google.com/googleplay/android-developer/answer/9888072),
-[Metadata](https://support.google.com/googleplay/android-developer/answer/9898842) :
+[Metadata](https://support.google.com/googleplay/android-developer/answer/9898842):
 
-- Interdit : suggérer un lien avec une marque (« Don't imply that your app is
-  related to or authorized by someone that it isn't »), copier un logo, mettre
-  des noms de tiers dans le titre ou l'icône.
-- **Ce qui est déjà fait** : titre, icône et bannière sans aucune marque de
-  tiers ; la description nomme les services comme compatibilité, avec une
-  mention « non affilié » explicite.
-- **À surveiller** : les **logos des services dans l'app** (pastilles de
-  service, écrans de connexion) et donc **dans les captures**. L'usage
-  nominatif (« ceci est ta conversation WhatsApp ») est défendable, mais c'est
-  ce qui déclenche une plainte de marque. Mesure simple : dans les captures,
-  préfère les vues où les pastilles sont petites. Pour la variante `play`,
-  envisage des pastilles neutres (initiale et couleur).
+- Forbidden: suggesting a link with a brand (« Don't imply that your app is
+  related to or authorized by someone that it isn't »), copying a logo, putting
+  third-party names in the title or the icon.
+- **Already done**: title, icon and banner without any third-party
+  brand; the description names the services as compatibility, with an explicit
+  « not affiliated » notice.
+- **To watch**: the **services' logos in the app** (service
+  badges, login screens) and therefore **in the screenshots**. Nominative
+  use (« this is your WhatsApp conversation ») is defensible, but it is
+  what triggers a trademark complaint. Simple measure: in the screenshots,
+  prefer views where the badges are small. For the `play` variant,
+  consider neutral badges (initial and color).
 
-### 3. Code exécutable embarqué ou téléchargé : faible
+### 3. Embedded or downloaded executable code: low
 
-La même politique interdit de **télécharger** du code exécutable (« an app may
+The same policy forbids **downloading** executable code (« an app may
 not download executable code (such as dex, JAR, .so files) from a source other
-than Google Play »). Les ponts de Jasette sont **dans l'AAB**, signés et
-examinés avec lui, et Jasette ne télécharge aucun code. Les lancer depuis
-`nativeLibraryDir` est exactement ce qu'Android permet (W^X). Termux et
-d'autres font pareil. **Risque faible**, à condition de ne jamais ajouter de
-mise à jour des ponts hors de Play.
+than Google Play »). Jasette's bridges are **in the AAB**, signed and
+reviewed with it, and Jasette downloads no code. Launching them from
+`nativeLibraryDir` is exactly what Android allows (W^X). Termux and
+others do the same. **Low risk**, provided no update of the bridges
+outside Play is ever added.
 
-### 4. Service au premier plan `remoteMessaging` : moyen
+### 4. `remoteMessaging` foreground service: medium
 
-Déclaration obligatoire, avec une vidéo ([aide](https://support.google.com/googleplay/android-developer/answer/13392821)).
-Le cas d'usage officiel est « relayer des messages texte vers un autre
-appareil ». Jasette est l'**autre appareil**, le client web ou appareil lié :
-c'est défendable, et c'est encore plus net en mode Client (le serveur relaie).
-Les réponses sont prêtes dans `FORMULAIRES.md` § 13, avec le repli
-`specialUse`. Un premier refus ici est courant et se corrige.
+Mandatory declaration, with a video ([help](https://support.google.com/googleplay/android-developer/answer/13392821)).
+The official use case is « relaying text messages to another
+device ». Jasette is the **other device**, the web client or linked device:
+that is defensible, and even clearer in Client mode (the server relays).
+The answers are ready in `FORMULAIRES.md` § 13, with the
+`specialUse` fallback. A first rejection here is common and can be fixed.
 
-### 5. Accès pour l'examen : moyen
+### 5. Access for review: medium
 
-Sans compte de test qui fonctionne, Play refuse avec « impossible d'accéder à
-l'app ». La parade : un compte Instagram ou Messenger secondaire, sans double
-authentification (`FORMULAIRES.md` § 4), ou mieux, un **mode démo** (voir plus
-bas).
+Without a working test account, Play rejects with « unable to access
+the app ». The countermeasure: a secondary Instagram or Messenger account, without two-factor
+authentication (`FORMULAIRES.md` § 4), or better, a **demo mode** (see
+below).
 
-### 6. Cohérence de la confidentialité : faible, mais à corriger
+### 6. Privacy consistency: low, but to be fixed
 
-La page dit « aucune collecte », mais le formulaire Sécurité des données doit
-déclarer une « collecte » au sens de Google. Le paragraphe à ajouter est prêt
-dans `FORMULAIRES.md` § 1.
+The page says « no collection », but the Data safety form must
+declare a « collection » in Google's sense. The paragraph to add is ready
+in `FORMULAIRES.md` § 1.
 
-### 7. Exigences techniques : en règle
+### 7. Technical requirements: compliant
 
-- `targetSdk 36` : c'est le minimum exigé depuis le 31 août 2026 pour les
-  nouvelles apps et les mises à jour
-  ([exigences d'API cible](https://developer.android.com/google/play/requirements/target-sdk)).
-- AAB signé avec la clé d'importation. `bundletool validate` passe.
-- Pages mémoire de 16 Ko : les `.so` Go sont alignés sur 0x4000 (vérifié avec
-  `readelf`), et BundleConfig dit `PAGE_ALIGNMENT_16K`.
-- `extractNativeLibs="true"` dans le manifeste fusionné, et `.so` compressés
-  dans les APK que Play génère (vérifié avec `bundletool build-apks`, appareil
-  arm64 et APK universel). Android les extrait donc dans `nativeLibraryDir` à
-  l'installation depuis Play, comme pour l'APK du site.
-- Aucune permission « à haut risque » (SMS, journal d'appels, accessibilité,
-  tous les fichiers). Les contacts n'ont pas de formulaire dédié.
+- `targetSdk 36`: the minimum required since August 31, 2026 for
+  new apps and updates
+  ([target API requirements](https://developer.android.com/google/play/requirements/target-sdk)).
+- AAB signed with the upload key. `bundletool validate` passes.
+- 16 KB memory pages: the Go `.so` files are aligned on 0x4000 (checked with
+  `readelf`), and BundleConfig says `PAGE_ALIGNMENT_16K`.
+- `extractNativeLibs="true"` in the merged manifest, and `.so` files compressed
+  in the APKs that Play generates (checked with `bundletool build-apks`, arm64
+  device and universal APK). Android therefore extracts them into `nativeLibraryDir` at
+  install from Play, as for the website APK.
+- No « high-risk » permission (SMS, call log, accessibility,
+  all files). Contacts have no dedicated form.
 
 ---
 
-## Recommandation honnête
+## Honest recommendation
 
-### Option A : publier l'app complète
+### Option A: publish the full app
 
-- **Pour** : c'est l'app réelle ; Beeper montre que le concept passe l'examen ;
-  rien à développer.
-- **Contre** : l'app viole elle-même les conditions de WhatsApp, Meta et X,
-  donc l'exemple écrit de la politique « Device and Network Abuse ». Il suffit
-  d'une plainte pour un retrait et un avertissement, sur un **compte personnel**
-  que tu voudras peut-être utiliser pour tes jeux. Si tu choisis A, retire au
-  moins **WhatsApp** de la version Play : c'est le service le plus agressif et
-  celui qui expose le plus les utilisateurs (bannissement).
+- **For**: it is the real app; Beeper shows the concept passes review;
+  nothing to develop.
+- **Against**: the app itself violates the terms of WhatsApp, Meta and X,
+  hence the written example of the « Device and Network Abuse » policy. A single
+  complaint is enough for a removal and a strike, on a **personal account**
+  that you may want to use for your games. If you choose A, remove at
+  least **WhatsApp** from the Play version: it is the most aggressive service and
+  the one that exposes users the most (bans).
 
-### Option B, recommandée : une variante `play`, « client du serveur Jasette » avec mode démo
+### Option B, recommended: a `play` variant, « Jasette server client » with demo mode
 
-L'app Play ne parle qu'**au serveur Jasette de l'utilisateur**, une machine qui
-lui appartient. Les ponts tournent sur ce serveur, hors de l'app.
+The Play app talks only **to the user's Jasette server**, a machine that
+belongs to them. The bridges run on that server, outside the app.
 
-- La clause « accède à un service en violation de ses conditions » ne vise plus
-  l'app elle-même. Le risque principal tombe de « élevé » à « faible » ou
-  « moyen » (la fiche décrit toujours à quoi sert le serveur).
-- Plus d'exécutables embarqués : l'AAB passe d'environ 57 Mo à environ 25 Mo.
-- Le service au premier plan colle mot pour mot au cas `remoteMessaging`.
-- L'app complète (Autonome) reste sur ton site et sur GitHub (APK signé, et
-  Obtainium ou F-Droid plus tard).
-- **Inconvénient franc** : sur Play, seuls ceux qui installent un serveur
-  pourront s'en servir. La fiche Play devient surtout une vitrine et une porte
-  d'entrée vers la version complète.
+- The « accesses a service in violation of its terms » clause no longer targets
+  the app itself. The main risk drops from « high » to « low » or
+  « medium » (the listing still describes what the server is for).
+- No more embedded executables: the AAB goes from about 57 MB to about 25 MB.
+- The foreground service matches the `remoteMessaging` case word for word.
+- The full app (Standalone) stays on your website and on GitHub (signed APK, and
+  Obtainium or F-Droid later).
+- **Frank drawback**: on Play, only those who install a server
+  can use it. The Play listing mostly becomes a showcase and a gateway
+  to the full version.
 
-Avec B, **commence par la piste de test fermée** (obligatoire de toute façon,
-voir `GUIDE.md`) : l'examen se fait déjà à ce moment-là, sans exposition
-publique.
+With B, **start with the closed testing track** (mandatory anyway,
+see `GUIDE.md`): the review already happens at that point, without public
+exposure.
 
-### La variante `play`, en détail (non implémentée : elle touche `Depot.kt` et l'interface)
+### The `play` variant, in detail (not implemented: it touches `Depot.kt` and the interface)
 
 1. **`app/build.gradle.kts`**
 
    ```kotlin
    flavorDimensions += "distribution"
    productFlavors {
-       create("complet") { dimension = "distribution" }   // site, GitHub
+       create("complet") { dimension = "distribution" }   // website, GitHub
        create("play") {
            dimension = "distribution"
            buildConfigField("boolean", "PONTS", "false")
        }
    }
-   // jniLibs pour « complet » seulement (au lieu de main) :
+   // jniLibs for « complet » only (instead of main):
    sourceSets["complet"].jniLibs.directories.add(rootProject.file("../.cache/android-jni").path)
    ```
 
-   Il faut aussi `buildConfigField("boolean", "PONTS", "true")` pour
-   `complet`, `buildFeatures { buildConfig = true }`, et brancher la tâche
-   `ponts` sur `preCompleteBuild` plutôt que sur `preBuild`.
-   `compiler.sh --aab` construirait `bundlePlayRelease`, et `--release`
-   construirait `assembleCompletRelease`.
+   It also needs `buildConfigField("boolean", "PONTS", "true")` for
+   `complet`, `buildFeatures { buildConfig = true }`, and hooking the
+   `ponts` task onto `preCompleteBuild` rather than `preBuild`.
+   `compiler.sh --aab` would build `bundlePlayRelease`, and `--release`
+   would build `assembleCompletRelease`.
 
-2. **`Depot.kt`** : aujourd'hui, Google et Meta se lancent sans vérifier
-   `embarque()`. Il faut faire passer **tous** les services par `embarque()`.
-   Si `BuildConfig.PONTS` est faux, le mode Autonome n'existe pas : le
-   démarrage va directement au jumelage Client.
-3. **Interface (`ui/`, à faire quand l'autre agent aura fini)** : l'écran
-   « Comment utiliser Jasette ici ? » cache « Autonome » et ajoute
+2. **`Depot.kt`**: today, Google and Meta start without checking
+   `embarque()`. **All** services must go through `embarque()`.
+   If `BuildConfig.PONTS` is false, Standalone mode does not exist:
+   startup goes straight to Client pairing.
+3. **Interface (`ui/`, to do once the other agent is done)**: the
+   « Comment utiliser Jasette ici ? » screen hides « Autonome » and adds
    « Essayer la démo ».
-4. **Mode démo** (environ une journée) : un `PontDemo` qui rejoue en Kotlin les
-   conversations inventées de `.cache/captures/faux-pont.py` (mêmes
-   événements JSON, avatars en `assets/`). Il sert trois fois : l'examinateur
-   teste sans compte ni serveur, les captures Play deviennent faciles, et un
-   curieux peut essayer l'app avant d'installer un serveur.
-5. **Fiche** : enlever la puce « Autonome », mettre « Client » en tête, et
-   ajouter « Il faut un serveur Jasette (gratuit, Linux) : voir le site » au
-   début de la description.
-6. **Identifiant** : garde `ca.jasette` pour Play. L'APK complet du site, signé
-   avec la même clé (si tu choisis « ta propre clé » dans Play App Signing, voir
-   `GUIDE.md`), peut alors s'installer par-dessus. Mais Play remplacera ensuite
-   la version complète par la version Play à chaque mise à jour automatique.
-   Pour l'éviter, donne au flavor `complet` un `applicationIdSuffix = ".complet"`
-   (deux apps distinctes). C'est le choix le plus clair si les deux versions
-   coexistent.
+4. **Demo mode** (about a day): a `PontDemo` that replays in Kotlin the
+   made-up conversations of `.cache/captures/faux-pont.py` (same
+   JSON events, avatars in `assets/`). It serves three purposes: the reviewer
+   tests without an account or server, the Play screenshots become easy, and a
+   curious person can try the app before installing a server.
+5. **Listing**: remove the « Autonome » bullet, put « Client » first, and
+   add « A Jasette server is required (free, Linux): see the website » at the
+   start of the description.
+6. **Identifier**: keep `ca.jasette` for Play. The website's full APK, signed
+   with the same key (if you choose « your own key » in Play App Signing, see
+   `GUIDE.md`), can then be installed over it. But Play will then replace
+   the full version with the Play version on every automatic update.
+   To avoid that, give the `complet` flavor an `applicationIdSuffix = ".complet"`
+   (two distinct apps). That is the clearest choice if both versions
+   coexist.
 
-### En bref
+### In short
 
-- **Le plus sûr** : B, piste fermée d'abord.
-- **Le plus utile, mais risqué** : A sans WhatsApp.
-- **À éviter** : A avec les six services sur ton seul compte personnel.
+- **The safest**: B, closed track first.
+- **The most useful, but risky**: A without WhatsApp.
+- **To avoid**: A with all six services on your only personal account.

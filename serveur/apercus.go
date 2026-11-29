@@ -1,11 +1,11 @@
-// Les aperçus de liens (PROTOCOLE.md, §5.9) : le serveur va chercher la page
-// d'une adresse vue dans un message, en lit les balises OpenGraph et Twitter
-// card (titre, description, image, nom du site) et garde le résultat sur le
-// disque. Ainsi, chaque appareil n'a pas à aller chercher la page lui-même.
+// Link previews (PROTOCOLE.md, §5.9): the server fetches the page of an
+// address seen in a message, reads its OpenGraph and Twitter card tags
+// (title, description, image, site name) and keeps the result on disk.
+// That way, each device doesn't have to fetch the page itself.
 //
-// Garde-fous : 5 s par requête, 2 Mio de HTML lus au plus, 5 redirections,
-// et jamais d'adresse privée ou locale (vérifiée à la connexion même, après
-// la résolution du nom : un nom qui pointe vers 127.0.0.1 est refusé aussi).
+// Safeguards: 5 s per request, at most 2 MiB of HTML read, 5 redirects,
+// and never a private or local address (checked at connect time, after
+// name resolution: a name pointing to 127.0.0.1 is refused too).
 package main
 
 import (
@@ -42,21 +42,21 @@ import (
 
 const (
 	apercuDelai        = 5 * time.Second
-	apercuHTMLMax      = 2 << 20 // HTML lu au plus
-	apercuImageMax     = 8 << 20 // image téléchargée au plus
-	apercuLargeur      = 640     // l'image est réduite à cette largeur
+	apercuHTMLMax      = 2 << 20 // max HTML read
+	apercuImageMax     = 8 << 20 // max image downloaded
+	apercuLargeur      = 640     // the image is scaled down to this width
 	apercuRedirections = 5
 	apercuDureeOK      = 7 * 24 * time.Hour
 	apercuDureeEchec   = 6 * time.Hour
 	apercuSimultanes   = 4
-	// User-Agent d'un navigateur courant : bien des sites ne donnent leurs
-	// balises qu'à un navigateur.
+	// User-Agent of a common browser: many sites only give their tags
+	// to a browser.
 	apercuUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
-// Facebook et Instagram refusent leurs pages (HTTP 400, page de connexion) à
-// un navigateur non connecté, mais donnent leurs balises OpenGraph au robot
-// d'aperçus de Facebook : on se présente comme lui pour leurs pages seulement.
+// Facebook and Instagram refuse their pages (HTTP 400, login page) to a
+// logged-out browser, but give their OpenGraph tags to Facebook's preview
+// crawler: we pose as it, for their pages only.
 const apercuUARobotFB = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 
 func domaineMeta(hote string) bool {
@@ -76,15 +76,15 @@ func uaPour(hote string) string {
 	return apercuUA
 }
 
-// Apercu : ce qu'on montre sous le message. Image : chemin d'un fichier du
-// dossier des médias (servi par `get`, §6.1), vide s'il n'y en a pas.
+// Apercu: what is shown under the message. Image: path of a file in the
+// media folder (served by `get`, §6.1), empty if there is none.
 type Apercu struct {
 	URL         string `json:"url"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
 	Site        string `json:"site,omitempty"`
 	Image       string `json:"image,omitempty"`
-	// Pour le cache : quand, et pourquoi il n'y en a pas.
+	// For the cache: when, and why there is none.
 	Quand  int64  `json:"quand,omitempty"`
 	Erreur string `json:"erreur,omitempty"`
 }
@@ -96,8 +96,8 @@ var (
 	apercusJeton        = make(chan struct{}, apercuSimultanes)
 )
 
-// ipInterdite : les adresses qu'un aperçu ne joint jamais (réseau local,
-// boucle, lien local, réservées…).
+// ipInterdite: the addresses a preview never reaches (local network,
+// loopback, link-local, reserved…).
 func ipInterdite(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	if !ip.IsValid() || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
@@ -124,8 +124,8 @@ var plagesInterdites = func() []netip.Prefix {
 	return l
 }()
 
-// clientApercus : un client HTTP qui refuse de se connecter à une adresse
-// interdite (contrôle fait sur l'adresse réellement jointe, après DNS).
+// clientApercus: an HTTP client that refuses to connect to a forbidden
+// address (checked on the address actually reached, after DNS).
 var clientApercus = func() *http.Client {
 	dial := &net.Dialer{
 		Timeout: apercuDelai,
@@ -162,8 +162,8 @@ var clientApercus = func() *http.Client {
 	}
 }()
 
-// adresseAcceptable : http(s), un nom d'hôte, pas d'identifiants, et pas
-// d'adresse IP interdite écrite en clair (le reste est vérifié à la connexion).
+// adresseAcceptable: http(s), a host name, no credentials, and no forbidden
+// IP address written literally (the rest is checked at connect time).
 func adresseAcceptable(u *url.URL) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return errors.New("seulement http et https")
@@ -181,7 +181,7 @@ func adresseAcceptable(u *url.URL) error {
 	return nil
 }
 
-// normaliserURL : « www.exemple.com » devient « https://www.exemple.com ».
+// normaliserURL: « www.exemple.com » becomes « https://www.exemple.com ».
 func normaliserURL(brute string) (*url.URL, error) {
 	brute = strings.TrimSpace(brute)
 	if len(brute) > 2048 {
@@ -206,7 +206,7 @@ func cleApercu(u string) string {
 	return hex.EncodeToString(h[:16])
 }
 
-// apercuEnCache : l'aperçu gardé, s'il est encore frais.
+// apercuEnCache: the stored preview, if it is still fresh.
 func apercuEnCache(cle string) *Apercu {
 	b, err := os.ReadFile(filepath.Join(apercusDir(), cle+".json"))
 	if err != nil {
@@ -238,8 +238,8 @@ func garderApercu(cle string, a *Apercu) {
 	}
 }
 
-// apercuDe : l'aperçu d'une adresse, du cache ou du réseau. Deux demandes de
-// la même adresse en même temps n'en font qu'une.
+// apercuDe: the preview of an address, from the cache or the network. Two
+// requests for the same address at the same time make only one.
 func apercuDe(brute string) *Apercu {
 	u, err := normaliserURL(brute)
 	if err != nil {
@@ -287,7 +287,7 @@ func requeteApercu(ctx context.Context, u string, accepte string) (*http.Respons
 	return clientApercus.Do(req)
 }
 
-// chercherApercu : la page, ses balises, puis l'image (réduite).
+// chercherApercu: the page, its tags, then the image (scaled down).
 func chercherApercu(u *url.URL, cle string) *Apercu {
 	ctx, annule := context.WithTimeout(context.Background(), apercuDelai)
 	defer annule()
@@ -332,8 +332,8 @@ func resumerErreur(err error) string {
 	return s
 }
 
-// lireBalises : OpenGraph d'abord, puis Twitter card, puis <title> et la
-// description ordinaire. Image : adresse absolue (relative à la page).
+// lireBalises: OpenGraph first, then Twitter card, then <title> and the
+// plain description. Image: absolute address (relative to the page).
 func lireBalises(corps []byte, typeContenu string, base *url.URL) *Apercu {
 	var r io.Reader = bytes.NewReader(corps)
 	if lr, err := charset.NewReader(r, typeContenu); err == nil {
@@ -353,9 +353,9 @@ func lireBalises(corps []byte, typeContenu string, base *url.URL) *Apercu {
 		switch tt {
 		case html.StartTagToken, html.SelfClosingTagToken:
 			if tag == "body" {
-				// Les balises utiles sont dans <head> ; certains sites les
-				// mettent plus loin, mais on s'arrête au premier <body> qui
-				// suit des balises déjà trouvées.
+				// The useful tags are in <head>; some sites put them
+				// further down, but we stop at the first <body> that
+				// follows tags already found.
 				if len(m) > 0 {
 					goto fini
 				}
@@ -442,8 +442,8 @@ func couper(s string, n int) string {
 	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
 
-// telechargerImage : l'image de l'aperçu, réduite à 640 px de large, en JPEG,
-// dans <médias>/apercus. Rend son chemin, ou "" si elle n'a pas pu être lue.
+// telechargerImage: the preview image, scaled to 640 px wide, as JPEG, in
+// <media>/apercus. Returns its path, or "" if it couldn't be read.
 func telechargerImage(adresse, cle string) string {
 	u, err := url.Parse(adresse)
 	if err != nil || adresseAcceptable(u) != nil {
@@ -485,8 +485,8 @@ func telechargerImage(adresse, cle string) string {
 	return chemin
 }
 
-// reduire : au plus `largeur` px de large (et 2 × largeur de haut), sur fond
-// blanc (le JPEG n'a pas de transparence).
+// reduire: at most `largeur` px wide (and 2 × largeur high), on a white
+// background (JPEG has no transparency).
 func reduire(img image.Image, largeur int) image.Image {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -504,7 +504,7 @@ func reduire(img image.Image, largeur int) image.Image {
 	return dst
 }
 
-// trameApercu : la réponse à {"apercu":{"id","url"}}, à ce client seul.
+// trameApercu: the reply to {"apercu":{"id","url"}}, to this client only.
 func (c *Client) trameApercu(id int64, adresse string) {
 	a := apercuDe(adresse)
 	r := map[string]any{"id": id, "url": adresse}
@@ -521,7 +521,7 @@ func (c *Client) trameApercu(id int64, adresse string) {
 	c.envoyerA(map[string]any{"apercu": r})
 }
 
-// cmdApercu : jasette-serveur --apercu URL (essai en ligne de commande).
+// cmdApercu: jasette-serveur --apercu URL (command-line test).
 func cmdApercu(adresse string) int {
 	a := apercuDe(adresse)
 	b, _ := json.MarshalIndent(a, "", "  ")

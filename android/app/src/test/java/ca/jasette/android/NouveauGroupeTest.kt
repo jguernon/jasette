@@ -17,9 +17,9 @@ class NouveauGroupeTest {
         c = c.avecFiltre(Service.WHATSAPP).basculerGroupe()
         assertTrue(c.groupe)
         assertTrue(!c.montre(Service.X) && c.montre(Service.WHATSAPP))
-        // « Tout » fait sortir du mode groupe.
+        // « Tout » exits group mode.
         assertFalse(c.avecFiltre(null).groupe)
-        // La première personne fixe le service.
+        // The first person sets the service.
         c = c.basculer("w:15145550101@s.whatsapp.net", "Ana")
         assertEquals(Service.WHATSAPP, c.filtre)
         assertTrue(!c.pucePermise(null) && !c.pucePermise(Service.SIGNAL))
@@ -29,12 +29,12 @@ class NouveauGroupeTest {
         c = c.basculer("w:+15145550103", "+15145550103")
         assertTrue(c.pret)
         assertEquals(listOf("15145550101@s.whatsapp.net", "+15145550103"), c.membres)
-        // La toucher de nouveau l'enlève ; plus personne : les puces reviennent.
+        // Tapping them again removes them; nobody left: the chips come back.
         c = c.basculer("w:15145550101@s.whatsapp.net", "")
         assertFalse(c.pret)
         c = c.basculer("w:+15145550103", "")
         assertTrue(c.choisis.isEmpty() && c.pucePermise(null) && c.pucePermise(Service.SIGNAL))
-        // Sortir du mode groupe oublie tout le monde.
+        // Leaving group mode forgets everyone.
         c = c.avecFiltre(Service.MESSENGER).basculer("m:100", "Cy").basculerGroupe()
         assertTrue(!c.groupe && c.choisis.isEmpty())
     }

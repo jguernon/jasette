@@ -14,23 +14,23 @@ import ca.jasette.android.Msg
 import ca.jasette.android.emojiSeul
 
 /*
- * Un message qui n'est qu'un émoji : deux fois plus gros, sans bulle, et un
- * « pop » élastique (0 → 1,25 → 0,95 → 1, 420 ms) quand il arrive en direct,
- * reçu ou envoyé (l'emoji rapide compris). Jamais à l'ouverture du fil ni
- * pour l'historique chargé ensuite.
+ * A message that is just one emoji: twice as big, no bubble, and an
+ * elastic "pop" (0 → 1.25 → 0.95 → 1, 420 ms) when it arrives live,
+ * received or sent (quick emoji included). Never when opening the thread nor
+ * for history loaded afterwards.
  */
 
-/** La durée du pop. */
+/** The pop's duration. */
 private const val DUREE_POP = 420
 
-/** Le grossissement d'un émoji seul par rapport à la taille du texte. */
+/** The enlargement of a lone emoji relative to the text size. */
 const val ECHELLE_EMOJI_SEUL = 3f
 
 /**
- * Les arrivées en direct d'un fil : les messages déjà là au premier passage
- * sont « vus » ; ensuite, un nouveau dernier message (récent) qui n'est qu'un
- * émoji reçoit son heure de pop. La confirmation d'un envoi (tmp_id → id)
- * garde le pop de l'envoi local.
+ * A thread's live arrivals: messages already there on the first pass
+ * are "seen"; after that, a new (recent) last message that is just an
+ * emoji gets its pop time. A send's confirmation (tmp_id → id)
+ * keeps the local send's pop.
  */
 class PopsEmoji {
     private val vus = HashSet<String>()
@@ -48,7 +48,7 @@ class PopsEmoji {
         val neuf = dernier.id !in vus && (dernier.tmpId.isEmpty() || dernier.tmpId !in vus)
         liste.forEach { voir(it) }
         val maintenant = System.currentTimeMillis()
-        // « Récent » : un rattrapage d'historique au retour du réseau ne rebondit pas.
+        // "Recent": a history catch-up when the network returns doesn't bounce.
         if (neuf && emojiSeul(dernier.text) && maintenant - dernier.time < 60_000) debuts[dernier.id] = maintenant
     }
 
@@ -57,18 +57,18 @@ class PopsEmoji {
         if (m.tmpId.isNotEmpty()) vus += m.tmpId
     }
 
-    /** L'heure du pop de [m], s'il est encore en cours. */
+    /** The pop time of [m], if it is still running. */
     fun debut(m: Msg): Long? {
         val d = debuts[m.id] ?: debuts[m.tmpId.ifEmpty { m.id }] ?: return null
         return d.takeIf { System.currentTimeMillis() - it < DUREE_POP + 200 }
     }
 }
 
-/** Le pop élastique, si [debut] est là et que le système permet les animations. */
+/** The elastic pop, if [debut] is there and the system allows animations. */
 @Composable
 fun Modifier.popElastique(debut: Long?): Modifier {
     val ctx = LocalContext.current
-    // « Supprimer les animations » : l'échelle des animations à 0.
+    // "Remove animations": the animation scale at 0.
     val anime = remember {
         runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }
             .getOrDefault(1f) > 0f

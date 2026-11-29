@@ -1,6 +1,6 @@
-// Les clients : connexion TLS, jumelage ou authentification, puis échange
-// de lignes JSON (commandes vers les ponts, événements, fichiers, ping).
-// Le détail des trames est dans PROTOCOLE.md.
+// Clients: TLS connection, pairing or authentication, then exchange of
+// JSON lines (commands to bridges, events, files, ping).
+// Frame details are in PROTOCOLE.md.
 package main
 
 import (
@@ -23,12 +23,12 @@ import (
 )
 
 const (
-	tailleLigneMax  = 4 << 20   // une trame, morceaux de fichiers compris
-	tailleDepotMax  = 200 << 20 // un fichier téléversé
-	tailleMorceau   = 192 << 10 // morceau de fichier envoyé (avant base64)
+	tailleLigneMax  = 4 << 20   // one frame, file chunks included
+	tailleDepotMax  = 200 << 20 // one uploaded file
+	tailleMorceau   = 192 << 10 // file chunk sent (before base64)
 	intervallePing  = 25 * time.Second
-	delaiSilence    = 90 * time.Second // sans rien recevoir : client perdu
-	delaiAccueil    = 20 * time.Second // poignée de main TLS + auth/jumelage
+	delaiSilence    = 90 * time.Second // with nothing received: client lost
+	delaiAccueil    = 20 * time.Second // TLS handshake + auth/pairing
 	dureeDepots     = time.Hour
 	getsSimultanes  = 2
 	depotsSimultane = 8
@@ -36,56 +36,56 @@ const (
 
 type racine struct {
 	chemin          string
-	mediasSeulement bool // dans les données : seulement les images, sons, vidéos, PDF
+	mediasSeulement bool // in the data folder: only images, sounds, videos, PDFs
 }
 
 type Serveur struct {
 	mu      sync.Mutex
 	clients map[*Client]struct{}
 	ponts   map[string]*Pont
-	marques Marques // sous mu ; voir marques.go
+	marques Marques // under mu; see marques.go
 
 	empreinte string
 	racines   []racine
-	interdit  string // le dossier du serveur lui-même : jamais servi
+	interdit  string // the server's own folder: never served
 	depots    string
 	limiteur  *Limiteur
-	mcp       *ServiceMCP // le serveur MCP (mcp.go)
+	mcp       *ServiceMCP // the MCP server (mcp.go)
 
-	// Sous mu : le pont d'où vient chaque fichier annoncé par `media` (trace).
+	// Under mu: the bridge each file announced by `media` comes from (trace).
 	origines map[string]string
 }
 
 type Client struct {
 	srv     *Serveur
-	conn    net.Conn // *tls.Conn ; une autre connexion dans les tests
+	conn    net.Conn // *tls.Conn; another connection in tests
 	nom     string
 	hachage string
 	adresse string
 
-	// Les files d'envoi (envoi.go) : evs et reponses passent avant fichiers.
-	evs      chan []byte // événements diffusés : jamais bloquant
-	reponses chan envoi  // réponses à ce client seul : bloquant
-	fichiers chan envoi  // morceaux de fichiers : bloquant, débit plafonné
+	// The send queues (envoi.go): evs and reponses go before fichiers.
+	evs      chan []byte // broadcast events: never blocking
+	reponses chan envoi  // replies to this client only: blocking
+	fichiers chan envoi  // file chunks: blocking, rate-capped
 	fini     chan struct{}
 	unique   sync.Once
 
-	filesGets                  // les `get` en attente (envoi.go)
-	depots    map[int64]*depot // lu et écrit par le seul fil de lecture
+	filesGets                  // pending `get`s (envoi.go)
+	depots    map[int64]*depot // read and written by the reader goroutine only
 }
 
 type depot struct {
 	f      *os.File
 	chemin string
 	taille int64
-	// contact : une photo de contact perso (`"garder":"contact"`).
+	// contact: a custom contact photo (`"garder":"contact"`).
 	contact bool
 }
 
-// ---- Diffusion ----
+// ---- Broadcast ----
 
-// diffuserVerrouille envoie une trame à tous les clients (sous srv.mu).
-// Un client trop lent pour suivre est débranché ; il se reconnectera.
+// diffuserVerrouille sends a frame to all clients (under srv.mu).
+// A client too slow to keep up is disconnected; it will reconnect.
 func (s *Serveur) diffuserVerrouille(trame []byte) {
 	for c := range s.clients {
 		select {
@@ -97,8 +97,8 @@ func (s *Serveur) diffuserVerrouille(trame []byte) {
 	}
 }
 
-// inscrire ajoute un client et lui rejoue les marques, puis l'état de
-// chaque pont, sans trou ni doublon avec la diffusion.
+// inscrire adds a client and replays the marks to it, then each bridge's
+// state, with no gap or duplicate relative to the broadcast.
 func (s *Serveur) inscrire(c *Client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -140,8 +140,8 @@ func (s *Serveur) servicesTries() []string {
 	return r
 }
 
-// surveillerRevocations débranche les appareils retirés de appareils.json
-// (par --revoquer, pendant que le serveur tourne).
+// surveillerRevocations disconnects devices removed from appareils.json
+// (by --revoquer, while the server is running).
 func (s *Serveur) surveillerRevocations() {
 	var vu time.Time
 	for range time.Tick(3 * time.Second) {
@@ -173,7 +173,7 @@ func (s *Serveur) surveillerRevocations() {
 	}
 }
 
-// nettoyerDepots efface les téléversements de plus d'une heure.
+// nettoyerDepots deletes uploads older than an hour.
 func (s *Serveur) nettoyerDepots() {
 	for {
 		entrees, _ := os.ReadDir(s.depots)
@@ -186,7 +186,7 @@ func (s *Serveur) nettoyerDepots() {
 	}
 }
 
-// ---- Accueil d'une connexion ----
+// ---- Accepting a connection ----
 
 type accueil struct {
 	Jumeler *struct {
@@ -318,7 +318,7 @@ func (c *Client) boucle(lu *bufio.Reader) {
 	}
 }
 
-// envoyerA : une réponse pour ce client seulement (bloque si sa file est pleine).
+// envoyerA: a reply for this client only (blocks if its queue is full).
 func (c *Client) envoyerA(v any) {
 	t, err := json.Marshal(v)
 	if err != nil {
@@ -356,8 +356,8 @@ type trame struct {
 		Nom     string `json:"nom"`
 		Donnees string `json:"donnees"`
 		Fin     bool   `json:"fin"`
-		// Garder : "contact" pour une photo de contact perso (gardée sous
-		// <médias>/contacts, pas effacée au bout d'une heure).
+		// Garder: "contact" for a custom contact photo (kept under
+		// <media>/contacts, not deleted after an hour).
 		Garder string `json:"garder"`
 	} `json:"put"`
 }
@@ -373,7 +373,7 @@ func (c *Client) trame(ligne []byte) {
 	case t.Ping != nil:
 		c.envoyerA(map[string]json.RawMessage{"pong": t.Ping})
 	case t.Pong != nil:
-		// signe de vie : le délai de lecture est déjà repoussé
+		// sign of life: the read deadline is already pushed back
 	case t.Marques != nil:
 		c.srv.recevoirMarques(c, t.Marques)
 	case t.Mcp != nil:
@@ -385,8 +385,8 @@ func (c *Client) trame(ligne []byte) {
 	case t.Rejouer != "":
 		c.srv.rejouer(c, t.Rejouer)
 	case t.Get != nil:
-		// En file, sans bloquer la lecture : une commande (`send`…) ne
-		// doit jamais attendre derrière des fichiers.
+		// Queued, without blocking reading: a command (`send`…) must
+		// never wait behind files.
 		c.demanderGet(t.Get.ID, t.Get.Chemin, t.Get.Sha256)
 	case t.Put != nil:
 		c.deposer(t.Put.ID, t.Put.Nom, t.Put.Donnees, t.Put.Fin, t.Put.Garder)
@@ -422,8 +422,8 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 		}
 		ancien := len(tete.Before) > 0 && string(tete.Before) != `""` && string(tete.Before) != "null"
 		if !ancien {
-			// Réponse immédiate depuis le cache, à ce client seul, avant
-			// celle du pont (même file : l'ordre est garanti).
+			// Immediate reply from the cache, to this client only, before
+			// the bridge's (same queue: order is guaranteed).
 			if t := p.cache.reponse(tete.Conv, tete.Count); t != nil {
 				select {
 				case c.evs <- emballer(svc, t):
@@ -439,15 +439,15 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 		}
 		c.srv.mu.Unlock()
 	case "download":
-		// La réponse `media` reviendra à cet appareil seulement (envoi.go).
+		// The `media` reply will come back to this device only (envoi.go).
 		c.srv.mu.Lock()
 		p.noterTelechargement(tete.Media, c.hachage)
 		c.srv.mu.Unlock()
 	case "quit":
-		// Le pont appartient au serveur : un client qui part ne l'arrête pas.
+		// The bridge belongs to the server: a client leaving doesn't stop it.
 		return
 	case "send_media":
-		// Le pont lira ce fichier : seulement ce qu'un client a téléversé.
+		// The bridge will read this file: only what a client uploaded.
 		if !sousRacine(c.srv.depots, tete.Path) {
 			c.erreurSvc(svc, "send_media : téléversez d'abord le fichier (put)")
 			return
@@ -458,7 +458,7 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 	}
 }
 
-// compacter : une seule ligne, quoi qu'ait envoyé le client.
+// compacter: a single line, whatever the client sent.
 func compacter(b []byte) []byte {
 	var v any
 	if json.Unmarshal(b, &v) != nil {
@@ -468,7 +468,7 @@ func compacter(b []byte) []byte {
 	return out
 }
 
-// ---- Fichiers ----
+// ---- Files ----
 
 var extensionsMedias = map[string]bool{
 	".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true, ".heic": true, ".bmp": true,
@@ -477,10 +477,10 @@ var extensionsMedias = map[string]bool{
 	".pdf": true, ".vcf": true,
 }
 
-// cheminPermis : le chemin réel (liens résolus) d'un fichier qu'on peut
-// servir, ou une erreur. Seulement sous les racines des médias et des
-// données, jamais le dossier du serveur, et dans les données seulement des
-// médias.
+// cheminPermis: the real path (links resolved) of a file that may be
+// served, or an error. Only under the media and data roots, never the
+// server folder, and in the data folder only media
+// files.
 func (s *Serveur) cheminPermis(demande string) (string, error) {
 	refus := errors.New("chemin refusé")
 	if demande == "" || !filepath.IsAbs(demande) || strings.ContainsRune(demande, 0) {
@@ -510,8 +510,8 @@ func (s *Serveur) cheminPermis(demande string) (string, error) {
 	return "", refus
 }
 
-// sousRacine : `chemin` (déjà nettoyé, liens résolus si possible) est-il
-// strictement sous `racine` ?
+// sousRacine: is `chemin` (already cleaned, links resolved if possible)
+// strictly under `racine`?
 func sousRacine(racine, chemin string) bool {
 	if racine == "" || chemin == "" || !filepath.IsAbs(chemin) {
 		return false
@@ -535,7 +535,7 @@ func (c *Client) servirFichier(id int64, demande, shaConnu string) {
 		echec(err.Error())
 		return
 	}
-	// O_NOFOLLOW : le dernier élément ne peut pas devenir un lien entre-temps.
+	// O_NOFOLLOW: the last element can't become a link in the meantime.
 	f, err := os.OpenFile(reel, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		echec("fichier illisible")
@@ -638,7 +638,7 @@ func (c *Client) deposer(id int64, nom, donnees string, fin bool, garder string)
 		}
 		delete(c.depots, id)
 		if d.contact {
-			// Une photo de contact perso : gardée pour de bon, sous les médias.
+			// A custom contact photo: kept for good, under the media folder.
 			garde, err := garderPhotoContact(d.chemin)
 			if err != nil {
 				c.envoyerA(map[string]any{"depose": map[string]any{"id": id, "erreur": err.Error()}})
@@ -669,7 +669,7 @@ func nomDeFichier(nom string) string {
 	return nom
 }
 
-// ---- Outils ----
+// ---- Utilities ----
 
 func lireLigne(lu *bufio.Reader, max int) ([]byte, error) {
 	var ligne []byte
@@ -712,9 +712,9 @@ func hoteDe(a net.Addr) string {
 	return a.String()
 }
 
-// ---- Limiteur d'essais (anti force brute) ----
+// ---- Attempt limiter (anti brute force) ----
 
-// Limiteur : au plus `max` essais par clé (adresse) sur une fenêtre glissante.
+// Limiteur: at most `max` attempts per key (address) over a sliding window.
 type Limiteur struct {
 	mu      sync.Mutex
 	max     int
@@ -741,7 +741,7 @@ func (l *Limiteur) permis(cle string) bool {
 		return false
 	}
 	l.essais[cle] = append(garde, now)
-	if len(l.essais) > 10000 { // ménage
+	if len(l.essais) > 10000 { // cleanup
 		for k, v := range l.essais {
 			if len(v) == 0 || now.Sub(v[len(v)-1]) > l.fenetre {
 				delete(l.essais, k)
@@ -751,7 +751,7 @@ func (l *Limiteur) permis(cle string) bool {
 	return true
 }
 
-// depasse : la clé a-t-elle déjà épuisé ses essais (sans en compter un) ?
+// depasse: has the key already used up its attempts (without counting one)?
 func (l *Limiteur) depasse(cle string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

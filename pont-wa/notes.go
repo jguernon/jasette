@@ -1,9 +1,9 @@
 package main
 
-// « Quoi de neuf ? » sur WhatsApp (PROTOCOLE.md, §5.12) : le texte « Infos »
-// du profil (SetStatusMessage de whatsmeow), éphémère 24 h comme une note.
-// Avant la première note, le pont lit et garde l'ancien texte (GetUserInfo
-// de mon propre compte) ; l'effacement le remet.
+// « Quoi de neuf ? » (What's new?) on WhatsApp (PROTOCOLE.md, §5.12): the profile's « Infos »
+// text (whatsmeow's SetStatusMessage), ephemeral for 24 h like a note.
+// Before the first note, the bridge reads and keeps the old text (GetUserInfo
+// of my own account); clearing restores it.
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func (p *Pont) estPret() bool {
 	return p.ready && p.cli != nil
 }
 
-// infosActuelles : mon texte « Infos » actuel.
+// infosActuelles: my current « Infos » (About) text.
 func (p *Pont) infosActuelles(ctx context.Context) (string, error) {
 	cli := p.client()
 	if cli == nil || cli.Store.ID == nil {
@@ -46,7 +46,7 @@ func (p *Pont) ecrireInfos(ctx context.Context, texte string, duree time.Duratio
 
 func (p *Pont) publierNoteWA(ctx context.Context, texte string, _ int, e *etatNote) (string, error) {
 	if e.Ancienne == nil && e.Text == "" {
-		// La bio d'avant : si on ne peut pas la lire, on ne l'écrase pas.
+		// The previous bio: if we can't read it, don't overwrite it.
 		ancienne, err := p.infosActuelles(ctx)
 		if err != nil {
 			return "", erreurNote("Le texte « Infos » de WhatsApp n'a pas pu être lu : rien n'a été changé.")
@@ -68,10 +68,10 @@ func (p *Pont) effacerNoteWA(ctx context.Context, e *etatNote) error {
 	if cli == nil {
 		return erreurNote("WhatsApp n'est pas connecté.")
 	}
-	// Le statut de 24 h n'est pas le texte « Infos » classique (GetUserInfo) :
-	// on l'efface (texte nul) au lieu d'y réécrire l'ancien texte avec une
-	// durée de 0, que WhatsApp refuse (400). Le texte « Infos » classique
-	// n'a jamais été touché.
+	// The 24 h status is not the classic « Infos » text (GetUserInfo):
+	// clear it (null text) instead of rewriting the old text into it with a
+	// duration of 0, which WhatsApp refuses (400). The classic « Infos » text
+	// was never touched.
 	err := cli.SetStatusMessage(ctx, types.SetStatusInput{Text: nil})
 	if err != nil {
 		log.Warn().Err(err).Msg("note WhatsApp : effacement (texte nul) refusé, essai avec un texte vide")

@@ -1,4 +1,4 @@
-// Jasette Android — Google Messages et Messenger, avec les ponts Go du bureau.
+// Jasette Android — Google Messages and Messenger, with the desktop's Go bridges.
 pluginManagement {
     repositories {
         google()

@@ -49,35 +49,35 @@ import androidx.compose.ui.unit.dp
 import ca.jasette.android.R
 import kotlin.math.sqrt
 
-// ---- Les thèmes : Sombre, Verre et EGA (ceux du bureau, `enum Theme` de src/main.rs), Live et Sirène ----
+// ---- Themes: Dark, Glass and EGA (the desktop's, `enum Theme` in src/main.rs), Live and Sirène ----
 
-/** Les thèmes, gardés dans le réglage « theme » par leur id. */
+/** The themes, kept in the "theme" setting by their id. */
 enum class Theme(val id: String) {
     SOMBRE("sombre"),
     VERRE("verre"),
-    /** L'écran 16 couleurs d'un PC des années 80 : palette EGA, police IBM VGA 8x16, coins carrés. */
+    /** The 16-color screen of an 80s PC: EGA palette, IBM VGA 8x16 font, square corners. */
     EGA("ega"),
-    /** La messagerie bleue des années 2000 : ciel en dégradé, en-tête bleu brillant, cadres verts (Retro.kt). */
+    /** The blue messenger of the 2000s: gradient sky, shiny blue header, green frames (Retro.kt). */
     LIVE("live"),
-    /** La messagerie verte des années 2000, look Windows 2000 : gris, reliefs, barre de titre verte (Retro.kt). */
+    /** The green messenger of the 2000s, Windows 2000 look: gray, bevels, green title bar (Retro.kt). */
     SIRENE("sirene");
 
     companion object {
-        /** Le thème d'un id des réglages ; sombre par défaut. */
+        /** The theme for a settings id; dark by default. */
         fun depuis(id: String?) = entries.firstOrNull { it.id == id } ?: SOMBRE
     }
 }
 
-/** Une couleur 0xRRGGBB opaque. */
+/** An opaque 0xRRGGBB color. */
 fun couleur(hex: Long) = Color(0xFF000000 or hex)
 private fun c(hex: Long) = couleur(hex)
-/** Une couleur 0xRRGGBB à l'opacité donnée. */
+/** A 0xRRGGBB color at the given opacity. */
 private fun ca(hex: Long, a: Float) = c(hex).copy(alpha = a)
-/** Blanc à l'opacité donnée. */
+/** White at the given opacity. */
 private fun blanc(a: Float) = Color.White.copy(alpha = a)
 private val TRANSPARENT = Color.Transparent
 
-// Les couleurs du verre (constantes du haut de src/main.rs).
+// The glass colors (constants at the top of src/main.rs).
 private const val ACCENT = 0x3b82f6L
 private const val ACCENT_2 = 0x8b5cf6L
 private const val PECHE = 0xffa878L
@@ -88,7 +88,7 @@ private const val TEXTE_PALE = 0x9a9a9dL
 private const val SUCCES = 0x16a34aL
 private const val DANGER = 0xdc2626L
 
-// La palette EGA exacte (adaptateur IBM EGA, comme ega-theme.css).
+// The exact EGA palette (IBM EGA adapter, like ega-theme.css).
 const val EGA_NOIR = 0x000000L
 const val EGA_BLEU = 0x0000aaL
 const val EGA_GRIS_CLAIR = 0xaaaaaaL
@@ -100,13 +100,13 @@ const val EGA_MAGENTA_VIF = 0xff55ffL
 const val EGA_JAUNE = 0xffff55L
 const val EGA_BLANC = 0xffffffL
 
-/** Le gris des fenêtres Windows 2000 (Sirène). */
+/** The gray of Windows 2000 windows (Sirène). */
 const val GRIS_2000 = 0xd4d0c8L
 
 /**
- * Une teinte pastel du thème verre (`TEINTES` du bureau) : son id gardé dans
- * les réglages, son nom affiché, l'angle de son fond, puis les trois couleurs
- * des halos (la première est l'accent, la deuxième finit le dégradé des bulles envoyées).
+ * A pastel tint of the glass theme (the desktop's `TEINTES`): its id kept in
+ * the settings, its displayed name, its background angle, then the three colors
+ * of the halos (the first is the accent, the second ends the sent bubbles' gradient).
  */
 class Teinte(val id: String, val nom: String, val angle: Float, val accent: Long, val accent2: Long, val halo: Long)
 
@@ -121,41 +121,41 @@ val TEINTES = listOf(
     Teinte("corail", "Corail", 5f, 0xd93b3bL, 0xe0613aL, 0xffc078L),
 )
 
-/** Une couleur HSL comme `hsla()` de gpui (teinte en degrés). */
+/** An HSL color like gpui's `hsla()` (hue in degrees). */
 fun hsl(angle: Float, s: Float, l: Float) = Color.hsl(((angle % 360f) + 360f) % 360f, s, l)
 
-/** Le fond du verre d'une teinte (la lavande garde son fond d'origine, --ss-well). */
+/** The glass background of a tint (lavender keeps its original background, --ss-well). */
 private fun fondVerre(t: Teinte) = if (t.id == "lavande") c(FOND_VERRE) else hsl(t.angle, 0.4f, 0.935f)
 
 /**
- * Les couleurs d'un thème (`struct Palette` du bureau), plus ce qu'Android
- * ajoute : le fond des écrans et de leur barre du haut, les remplissages
- * d'accent (bulles envoyées, boutons), le texte posé dessus, etc.
+ * A theme's colors (the desktop's `struct Palette`), plus what Android
+ * adds: the screens' background and their top bar, the accent
+ * fills (sent bubbles, buttons), the text on top of them, etc.
  */
 class Palette(
     val theme: Theme,
-    /** Le fond de la fenêtre (sous les halos du verre). */
+    /** The window background (under the glass halos). */
     val fond: Color,
-    /** Le fond d'un écran posé sur la fenêtre (la liste, les réglages). */
+    /** The background of a screen laid on the window (the list, the settings). */
     val ecran: Color,
-    /** La barre du haut des écrans. */
+    /** The screens' top bar. */
     val barre: Color,
-    /** Le rail et la barre du bas. */
+    /** The rail and the bottom bar. */
     val liste: Color,
     val fil: Color,
-    /** Bulle reçue, pièce jointe, champ de la barre d'envoi, groupes des réglages. */
+    /** Received bubble, attachment, send bar field, settings groups. */
     val surface: Color,
-    /** Le liseré d'une bulle reçue (transparent en sombre). */
+    /** A received bubble's border (transparent in dark). */
     val bordBulle: Color,
-    /** Le liseré des cartes et des groupes (transparent en sombre). */
+    /** The border of cards and groups (transparent in dark). */
     val bordCarte: Color,
-    /** Le trait entre deux rangées d'un groupe. */
+    /** The line between two rows of a group. */
     val filet: Color,
     val champ: Color,
     val choisi: Color,
     val survol: Color,
     val traitFin: Color,
-    /** Menus, feuilles du bas et dialogues : opaques. */
+    /** Menus, bottom sheets and dialogs: opaque. */
     val menu: Color,
     val carte: Color,
     val texteFort: Color,
@@ -163,62 +163,62 @@ class Palette(
     val textePale: Color,
     val apercu: Color,
     val icone: Color,
-    /** L'accent des icônes, coches et liens. */
+    /** The accent of icons, check marks and links. */
     val accent: Color,
-    /** L'accent en aplat sous du texte blanc (boutons, pastilles, bouton flottant). */
+    /** The flat accent under white text (buttons, badges, floating button). */
     val accentPlein: Color,
-    /** Le fond d'une bulle envoyée ou d'un bouton plein (le dégradé du verre). */
+    /** The background of a sent bubble or a filled button (the glass gradient). */
     val degrade: Brush,
-    /** Le texte posé sur l'accent plein. */
+    /** The text on the filled accent. */
     val surAccent: Color,
-    /** Les titres des barres (jaunes en EGA). */
+    /** The bars' titles (yellow in EGA). */
     val titre: Color,
     val expediteur: Color,
     val jourFond: Color,
     val jourTexte: Color,
     val heureRecue: Color,
     val heureEnvoyee: Color,
-    /** Les coches « lu » et « échec » sur ma bulle. */
+    /** The "read" and "failed" check marks on my bubble. */
     val luSurBulle: Color,
     val echecSurBulle: Color,
-    /** L'interrupteur éteint : sa piste. */
+    /** The switch when off: its track. */
     val interrupteurEteint: Color,
-    /** Le surlignage des messages trouvés. */
+    /** The highlight of found messages. */
     val trouve: Color,
     val danger: Color,
     val succes: Color,
     val averti: Color,
     val avatarDefaut: Color,
-    /** Les halos de couleur du verre, comme `halo()` du bureau. */
+    /** The glass's color halos, like the desktop's `halo()`. */
     val halos: List<Halo> = emptyList(),
-    /** Derrière la barre d'état, au-dessus des barres de titre de Live et Sirène. */
+    /** Behind the status bar, above the title bars of Live and Sirène. */
     val bandeau: Color = barre,
-    /** Le titre, le sous-titre et les icônes posés sur la barre du haut. */
+    /** The title, subtitle and icons on the top bar. */
     val texteBarre: Color = titre,
     val sousTitreBarre: Color = textePale,
     val iconeBarre: Color = icone,
-    /** Une icône « active » sur la barre du haut (loupe ouverte, Terminé). */
+    /** An "active" icon on the top bar (open magnifier, Done). */
     val accentBarre: Color = accent,
-    /** La rangée choisie de la liste (deux volets), le Head choisi, l'indicateur du rail ; et son texte. */
+    /** The selected list row (two panes), the selected Head, the rail indicator; and its text. */
     val selection: Color = choisi,
     val surSelection: Color = texteFort,
 ) {
     val ega get() = theme == Theme.EGA
     val live get() = theme == Theme.LIVE
     val sirene get() = theme == Theme.SIRENE
-    /** Thème clair (Verre, Live, Sirène) : icônes sombres dans les barres système. */
+    /** Light theme (Glass, Live, Sirène): dark icons in the system bars. */
     val clair get() = theme == Theme.VERRE || live || sirene
-    /** Live ou Sirène : barres dessinées, fil sans bulles (« X dit (19:24) : »). */
+    /** Live or Sirène: drawn bars, thread without bubbles (« X dit (19:24) : »). */
     val retro get() = live || sirene
-    /** Coins carrés : EGA et Sirène. */
+    /** Square corners: EGA and Sirène. */
     val carre get() = ega || sirene
-    /** Pas d'animation fluide, tout change d'un coup : EGA et Sirène. */
+    /** No smooth animation, everything changes at once: EGA and Sirène. */
     val sec get() = ega || sirene
-    /** Ni flou ni verre liquide : barres opaques (EGA, Live, Sirène). */
+    /** No blur and no liquid glass: opaque bars (EGA, Live, Sirène). */
     val plein get() = ega || live || sirene
 }
 
-/** Un halo du verre, aux mesures du bureau (couleur, opacité, x, y, taille, dans une fenêtre de 1280 × 820). */
+/** A glass halo, with the desktop's measurements (color, opacity, x, y, size, in a 1280 × 820 window). */
 class Halo(val couleur: Color, val opacite: Float, val x: Float, val y: Float, val taille: Float)
 
 private fun sombre() = Palette(
@@ -243,7 +243,7 @@ private fun verre(t: Teinte) = Palette(
     ecran = blanc(0.5f), barre = TRANSPARENT, liste = blanc(0.5f), fil = blanc(0.42f),
     surface = blanc(0.85f), bordBulle = blanc(0.95f), bordCarte = blanc(0.75f), filet = fondVerre(t),
     champ = blanc(0.7f), choisi = blanc(0.82f), survol = blanc(0.45f), traitFin = blanc(0.55f),
-    // Le menu du bureau (blanc à 94 %) posé sur le fond : opaque, pour les feuilles et les dialogues.
+    // The desktop's menu (white at 94%) laid on the background: opaque, for sheets and dialogs.
     menu = lerp(fondVerre(t), Color.White, 0.94f),
     carte = blanc(0.72f),
     texteFort = c(TEXTE_FORT), texte = c(TEXTE), textePale = c(TEXTE_PALE), apercu = c(TEXTE), icone = c(TEXTE),
@@ -263,9 +263,9 @@ private fun verre(t: Teinte) = Palette(
 )
 
 /**
- * L'EGA de Claude Desktop (ega-theme.css) : tout sur fond noir, texte gris
- * clair, titres et noms en jaune, sélection blanc sur bleu, traits gris
- * (#555555) ou gris clair (#AAAAAA), accent cyan vif, remplissages bleus.
+ * Claude Desktop's EGA (ega-theme.css): everything on black, light gray
+ * text, titles and names in yellow, selection white on blue, gray lines
+ * (#555555) or light gray (#AAAAAA), bright cyan accent, blue fills.
  */
 private fun egaPalette() = Palette(
     theme = Theme.EGA,
@@ -280,16 +280,16 @@ private fun egaPalette() = Palette(
     expediteur = c(EGA_JAUNE), jourFond = c(EGA_NOIR), jourTexte = c(EGA_JAUNE),
     heureRecue = c(EGA_GRIS), heureEnvoyee = c(EGA_GRIS_CLAIR),
     luSurBulle = c(EGA_CYAN_VIF), echecSurBulle = c(EGA_ROUGE_VIF),
-    // Le gris foncé du sombre (#48484a), ramené au gris EGA (`ega_snap`).
+    // The dark theme's dark gray (#48484a), snapped to EGA gray (`ega_snap`).
     interrupteurEteint = c(EGA_GRIS), trouve = c(EGA_JAUNE),
     danger = c(EGA_ROUGE_VIF), succes = c(EGA_VERT_VIF), averti = c(0xaa5500), avatarDefaut = c(EGA_BLEU),
 )
 
 /**
- * Live : la messagerie bleue des années 2000 (maquette Main.dc.html). Un ciel en
- * dégradé derrière, des écrans bleu très pâle, du blanc pour les champs et les
- * cartes, des liserés bleus (#94bbe8), texte #1d2f4a, noms #12335e. La barre
- * du haut est bleue et brillante, le bouton Envoyer aussi (Retro.kt).
+ * Live: the blue messenger of the 2000s (mockup Main.dc.html). A gradient
+ * sky behind, very pale blue screens, white for fields and
+ * cards, blue borders (#94bbe8), text #1d2f4a, names #12335e. The top
+ * bar is blue and shiny, and so is the Send button (Retro.kt).
  */
 private fun livePalette() = Palette(
     theme = Theme.LIVE,
@@ -310,10 +310,10 @@ private fun livePalette() = Palette(
 )
 
 /**
- * Sirène : la messagerie verte des années 2000, look Windows 2000 (maquette
- * Sirene.dc.html). Gris #d4d0c8, reliefs clairs en haut à gauche et sombres en
- * bas à droite, champs et listes en creux sur blanc, barre de titre verte,
- * sélection bleu marine #0a246a et texte blanc, bouton Envoyer vert (Retro.kt).
+ * Sirène: the green messenger of the 2000s, Windows 2000 look (mockup
+ * Sirene.dc.html). Gray #d4d0c8, light bevels top-left and dark ones
+ * bottom-right, sunken fields and lists on white, green title bar,
+ * navy #0a246a selection with white text, green Send button (Retro.kt).
  */
 private fun sirenePalette() = Palette(
     theme = Theme.SIRENE,
@@ -333,7 +333,7 @@ private fun sirenePalette() = Palette(
     accentBarre = c(0xffff99), selection = c(0x0a246a), surSelection = Color.White,
 )
 
-/** Le thème et la teinte choisis : un état Compose, gardé dans les SharedPreferences. */
+/** The chosen theme and tint: Compose state, kept in SharedPreferences. */
 object Apparence {
     private const val PREFS = "reglages"
     private var prefs: SharedPreferences? = null
@@ -349,7 +349,7 @@ object Apparence {
     private val SIRENE = sirenePalette()
     private val VERRES = TEINTES.associate { it.id to verre(it) }
 
-    /** La palette du thème en cours (lire [theme] et [teinte] abonne l'appelant). */
+    /** The current theme's palette (reading [theme] and [teinte] subscribes the caller). */
     val palette: Palette get() = when (theme) {
         Theme.SOMBRE -> SOMBRE
         Theme.EGA -> EGA
@@ -377,8 +377,8 @@ object Apparence {
 }
 
 /**
- * La palette du thème courant, sous les noms de toujours (`P.fond`, `P.accent`…) :
- * chaque lecture passe par l'état de [Apparence], donc changer de thème redessine tout.
+ * The current theme's palette, under the usual names (`P.fond`, `P.accent`…):
+ * each read goes through [Apparence]'s state, so changing theme redraws everything.
  */
 object P {
     private val p get() = Apparence.palette
@@ -395,7 +395,7 @@ object P {
     val barre get() = p.barre
     val liste get() = p.liste
     val fil get() = p.fil
-    /** Bulle reçue, pièce jointe, champ de la barre d'envoi. */
+    /** Received bubble, attachment, send bar field. */
     val surface get() = p.surface
     val bordBulle get() = p.bordBulle
     val bordCarte get() = p.bordCarte
@@ -416,7 +416,7 @@ object P {
     val degrade get() = p.degrade
     val surAccent get() = p.surAccent
     val titre get() = p.titre
-    /** Le nom de l'expéditeur dans un groupe. */
+    /** The sender's name in a group. */
     val expediteur get() = p.expediteur
     val jourFond get() = p.jourFond
     val jourTexte get() = p.jourTexte
@@ -429,7 +429,7 @@ object P {
     val danger get() = p.danger
     val succes get() = p.succes
     val averti get() = p.averti
-    /** L'accent par défaut des avatars sans couleur (ACCENT du bureau). */
+    /** The default accent for avatars without a color (the desktop's ACCENT). */
     val avatarDefaut get() = p.avatarDefaut
     val bandeau get() = p.bandeau
     val texteBarre get() = p.texteBarre
@@ -438,61 +438,61 @@ object P {
     val accentBarre get() = p.accentBarre
     val selection get() = p.selection
     val surSelection get() = p.surSelection
-    /** La police du texte : celle du système, ou l'IBM VGA 8x16 en EGA. */
+    /** The text font: the system's, or IBM VGA 8x16 in EGA. */
     val police: FontFamily get() = if (p.ega) POLICE_IBM else FontFamily.Default
 }
 
-/** La police IBM VGA 8x16 (PxPlus, de « The Ultimate Oldschool PC Font Pack », CC BY-SA 4.0). */
+/** The IBM VGA 8x16 font (PxPlus, from "The Ultimate Oldschool PC Font Pack", CC BY-SA 4.0). */
 private val POLICE_IBM = FontFamily(Font(R.font.pxplus_ibm_vga_8x16))
 
-// ---- Les formes : `rayon()` du bureau, des coins carrés en EGA ----
+// ---- Shapes: the desktop's `rayon()`, square corners in EGA ----
 
-/** Le rayon d'un coin : celui demandé, ou un coin carré en EGA. */
+/** A corner's radius: the one requested, or a square corner in EGA. */
 fun rayon(r: Dp): Dp = if (P.carre) 0.dp else r
 
-/** Un rectangle arrondi de rayon [r] (carré en EGA). */
+/** A rounded rectangle of radius [r] (square in EGA). */
 fun forme(r: Dp): Shape = if (P.carre) RectangleShape else RoundedCornerShape(r)
 
-/** Un rond (avatar, pastille) : carré en EGA. */
+/** A circle (avatar, badge): square in EGA. */
 val formeRonde: Shape get() = if (P.carre) RectangleShape else CircleShape
-/** Une pilule (jour, réactions, boutons) : carrée en EGA. */
+/** A pill (day, reactions, buttons): square in EGA. */
 val formePilule: Shape get() = if (P.carre) RectangleShape else RoundedCornerShape(50)
 
-/** Les quatre coins d'une bulle (carrés en EGA et Sirène). */
+/** A bubble's four corners (square in EGA and Sirène). */
 fun formeBulle(hautGauche: Dp, hautDroit: Dp, basDroit: Dp, basGauche: Dp): Shape =
     if (P.carre) RectangleShape else RoundedCornerShape(hautGauche, hautDroit, basDroit, basGauche)
 
 /**
- * Une carte (`verre()` du bureau) : un aplat, son liseré (blanc translucide au
- * verre, gris en EGA, aucun en sombre), coins de rayon [r] (carrés en EGA).
+ * A card (the desktop's `verre()`): a flat fill, its border (translucent white on
+ * glass, gray in EGA, none in dark), corners of radius [r] (square in EGA).
  */
 fun Modifier.carte(r: Dp, fond: Color = P.surface, bord: Color = P.bordCarte): Modifier {
-    // Sirène : un champ en creux (liseré sombre en haut à gauche, clair en bas à droite).
+    // Sirène: a sunken field (dark border top-left, light bottom-right).
     if (P.sirene) return background(fond).relief(enfonce = true)
     val f = forme(r)
     return clip(f).background(fond).let { if (bord.alpha > 0f) it.border(1.dp, bord, f) else it }
 }
 
 /**
- * Le rayon commun des champs de saisie (barre d'écriture, recherche, nouveau
- * message, « Quoi de neuf ? », réglages…) : une pilule de [HAUT_CHAMP] ; sur
- * plusieurs lignes, le même rayon, comme la barre d'écriture qui grandit.
- * Carré en EGA et en Sirène (via [forme]).
+ * The common radius of input fields (writing bar, search, new
+ * message, « Quoi de neuf ? », settings…): a pill of [HAUT_CHAMP]; on
+ * several lines, the same radius, like the growing writing bar.
+ * Square in EGA and Sirène (via [forme]).
  */
 val HAUT_CHAMP = 44.dp
 val RAYON_CHAMP = HAUT_CHAMP / 2
 
-/** La forme des champs (aussi pour les OutlinedTextField). */
+/** The fields' shape (also for OutlinedTextField). */
 val formeChamp: Shape get() = forme(RAYON_CHAMP)
 
-/** Le fond, le contour, la hauteur et le rayon communs des champs arrondis. */
+/** The common background, outline, height and radius of rounded fields. */
 fun Modifier.champRond(): Modifier = heightIn(min = HAUT_CHAMP).carte(RAYON_CHAMP)
 
 /**
- * Un champ posé sur une surface surélevée (feuille, dialogue, carte) : la
- * surface y a déjà le ton de [champRond], qui s'y perdait. Sombre : un ton plus
- * clair et un liseré ; Verre : le fond teinté et un liseré. Live, Sirène et EGA
- * détachent déjà leurs champs (blanc bordé, creux, liseré gris).
+ * A field on a raised surface (sheet, dialog, card): the
+ * surface already has [champRond]'s tone there, so it got lost. Dark: a lighter
+ * tone and a border; Glass: the tinted background and a border. Live, Sirène and EGA
+ * already set their fields apart (bordered white, sunken, gray border).
  */
 private val sombreSeul get() = !P.clair && !P.ega
 private val verreSeul get() = P.clair && !P.live && !P.sirene
@@ -509,7 +509,7 @@ val bordChampSurface: Color get() = when {
 }
 fun Modifier.champSurface(): Modifier = heightIn(min = HAUT_CHAMP).carte(RAYON_CHAMP, fondChampSurface, bordChampSurface)
 
-/** Les couleurs communes des OutlinedTextField (jeton Discord, Bluesky, connexion…) : même ton que [champSurface]. */
+/** Common OutlinedTextField colors (Discord token, Bluesky, login…): same tone as [champSurface]. */
 @Composable
 fun couleursChamp(): TextFieldColors = if (champAPart) {
     OutlinedTextFieldDefaults.colors(
@@ -520,14 +520,14 @@ fun couleursChamp(): TextFieldColors = if (champAPart) {
     OutlinedTextFieldDefaults.colors(focusedBorderColor = P.accent, cursorColor = P.accent)
 }
 
-/** Une barre flottante : ombre douce, ou fenêtre EGA cadrée à ombre portée dure. */
+/** A floating bar: soft shadow, or a framed EGA window with a hard drop shadow. */
 fun Modifier.flottant(r: Dp): Modifier {
     val f = forme(r)
     return if (P.ega) {
         drawBehind { drawRect(c(EGA_GRIS), topLeft = Offset(3.dp.toPx(), 3.dp.toPx()), size = size) }
             .background(c(EGA_NOIR)).border(1.dp, c(EGA_GRIS_CLAIR), f)
     } else if (P.sirene) {
-        // Une fenêtre Windows 2000 : grise, en relief, ombre portée nette.
+        // A Windows 2000 window: gray, raised, crisp drop shadow.
         drawBehind { drawRect(c(0x404040).copy(alpha = 0.45f), topLeft = Offset(2.dp.toPx(), 2.dp.toPx()), size = size) }
             .background(P.menu).relief(enfonce = false)
     } else {
@@ -536,13 +536,13 @@ fun Modifier.flottant(r: Dp): Modifier {
 }
 
 /**
- * Le fond de la fenêtre : l'aplat du thème et, au verre, ses trois halos de
- * couleur flous (`halo()` du bureau : un disque dont seule l'ombre très floue
- * se voit). Leurs places suivent l'écran, d'après une fenêtre de bureau de 1280 × 820.
+ * The window background: the theme's flat fill and, in glass, its three blurred
+ * color halos (the desktop's `halo()`: a disc of which only the very blurred shadow
+ * shows). Their positions follow the screen, based on a 1280 × 820 desktop window.
  */
 fun Modifier.fondFenetre(): Modifier {
     val pal = Apparence.palette
-    // Live : le ciel de la maquette (160°, du bleu franc en haut au bleu très pâle en bas).
+    // Live: the mockup's sky (160°, from strong blue at the top to very pale blue at the bottom).
     if (pal.live) return drawBehind {
         drawRect(
             Brush.linearGradient(
@@ -557,12 +557,12 @@ fun Modifier.fondFenetre(): Modifier {
         val echelle = sqrt(size.width * size.height) / sqrt(1280f * 820f)
         for (h in pal.halos) {
             val r = h.taille / 2f
-            // Le centre du disque, ramené à la taille de l'écran.
+            // The disc's center, scaled to the screen size.
             val centre = Offset((h.x + r) / 1280f * size.width, (h.y + r) / 820f * size.height)
             val a = (h.opacite * 1.9f).coerceAtMost(1f)
             val rayonPx = r * echelle
-            // Un disque de rayon r flouté sur r : plein au centre, à moitié
-            // sur son bord, éteint à deux rayons.
+            // A disc of radius r blurred over r: full at the center, half
+            // at its edge, faded out at two radii.
             val pinceau = Brush.radialGradient(
                 0f to h.couleur.copy(alpha = a * 0.95f),
                 0.25f to h.couleur.copy(alpha = a * 0.84f),
@@ -577,12 +577,12 @@ fun Modifier.fondFenetre(): Modifier {
     }
 }
 
-// ---- Les contrôles ----
+// ---- Controls ----
 
 /**
- * L'interrupteur du bureau (`ligne_interrupteur`) : 44 × 26, piste d'accent
- * (dégradé au verre, bleu en EGA) allumé, grise et bien visible éteint,
- * pastille blanche ; carré en EGA.
+ * The desktop's switch (`ligne_interrupteur`): 44 × 26, accent track
+ * (gradient in glass, blue in EGA) when on, gray and clearly visible when off,
+ * white thumb; square in EGA.
  */
 @Composable
 fun Interrupteur(actif: Boolean, changer: (Boolean) -> Unit) {
@@ -604,10 +604,10 @@ fun Interrupteur(actif: Boolean, changer: (Boolean) -> Unit) {
     }
 }
 
-/** La forme des boutons de Material (pilule, ou carrée en EGA). */
+/** The shape of Material buttons (pill, or square in EGA). */
 val formeBouton: Shape get() = if (P.carre) RectangleShape else CircleShape
 
-/** En EGA, la couleur EGA foncée la plus proche (avatar sans photo, comme `ega_fond`). */
+/** In EGA, the nearest dark EGA color (avatar without photo, like `ega_fond`). */
 fun fondAvatar(couleur: Color): Color {
     if (!P.ega) return couleur
     val parmi = listOf(0x0000aaL, 0x00aa00L, 0x00aaaaL, 0xaa0000L, 0xaa00aaL, 0xaa5500L, 0x555555L)
@@ -620,9 +620,9 @@ fun fondAvatar(couleur: Color): Color {
 }
 
 /**
- * Les barres système suivent le thème : transparentes (l'app dessine dessous,
- * de la couleur de l'écran), icônes sombres sur les thèmes clairs (Verre, Live,
- * Sirène), claires sinon.
+ * The system bars follow the theme: transparent (the app draws underneath,
+ * in the screen's color), dark icons on light themes (Glass, Live,
+ * Sirène), light otherwise.
  */
 @Composable
 private fun BarresSysteme() {
@@ -632,13 +632,13 @@ private fun BarresSysteme() {
         val transparent = android.graphics.Color.TRANSPARENT
         val style = if (clair) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent)
         activite.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-        // Pas de voile imposé sous la barre de navigation à trois boutons.
+        // No forced scrim under the three-button navigation bar.
         if (android.os.Build.VERSION.SDK_INT >= 29) activite.window.isNavigationBarContrastEnforced = false
         onDispose {}
     }
 }
 
-/** La typographie de Material, toute en police IBM pour l'EGA. */
+/** Material typography, all in the IBM font for EGA. */
 private val TYPO_EGA: Typography by lazy {
     val base = Typography()
     fun TextStyle.ibm() = copy(fontFamily = POLICE_IBM)
@@ -652,7 +652,7 @@ private val TYPO_EGA: Typography by lazy {
 }
 private val TYPO = Typography()
 
-/** Toutes les formes de Material carrées, pour l'EGA. */
+/** All Material shapes square, for EGA. */
 private val CARRE = RoundedCornerShape(0.dp)
 private val FORMES_EGA = Shapes(extraSmall = CARRE, small = CARRE, medium = CARRE, large = CARRE, extraLarge = CARRE)
 private val FORMES = Shapes()

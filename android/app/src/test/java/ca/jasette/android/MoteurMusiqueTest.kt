@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** « Partager ce que j'écoute » : l'anti-rafale, les textes, MusicBrainz, la sélection (MoteurMusique.kt). */
+/** « Partager ce que j'écoute »: anti-burst, texts, MusicBrainz, selection (MoteurMusique.kt). */
 class MoteurMusiqueTest {
     private val min = 60_000L
     private val t0 = 1_800_000_000_000L
@@ -26,7 +26,7 @@ class MoteurMusiqueTest {
     fun auPlusUneFoisParQuinzeMinutes() {
         val m = MoteurMusique()
         var n = 0
-        // Une chanson différente chaque minute pendant une heure.
+        // A different song every minute for an hour.
         for (i in 0L until 60L) if (m.a(i, if (i % 2 == 0L) daft else cure) is MoteurMusique.Action.Publier) n++
         assertTrue("publications : $n", n <= 4)
     }
@@ -42,7 +42,7 @@ class MoteurMusiqueTest {
     fun republieSiLaNoteActuelleNestPlusMusicale() {
         val m = MoteurMusique()
         m.a(0, daft, musicale = false)
-        // Une note écrite à la main est arrivée : la musique repasse par-dessus, 15 minutes après.
+        // A hand-written note arrived: music goes over it again, 15 minutes later.
         assertNull(m.a(5, daft, musicale = false))
         assertEquals(MoteurMusique.Action.Publier("🎵 Écoute Daft Punk"), m.a(15, daft, musicale = false))
     }
@@ -51,7 +51,7 @@ class MoteurMusiqueTest {
     fun retientCeQuiAJoueLePlusLongtemps() {
         val m = MoteurMusique()
         m.a(0, daft, musicale = false)
-        // 10 minutes de The Cure, puis 2 minutes de Daft Punk à la fin de la période.
+        // 10 minutes of The Cure, then 2 minutes of Daft Punk at the end of the period.
         for (i in 1L..12L) m.a(i, cure)
         m.a(13, daft)
         m.a(14, daft)
@@ -115,7 +115,7 @@ class MoteurMusiqueTest {
 
     @Test
     fun genreDeMusicBrainz() {
-        // Forme d'une réponse de /ws/2/artist/?query=…&fmt=json (abrégée).
+        // Shape of a /ws/2/artist/?query=…&fmt=json response (abridged).
         val json = """{"created":"2026-11-26T00:00:00Z","count":1,"offset":0,"artists":[{"id":"056e4f3e-d505-4dad-8ec1-d04f521cbb56",
             "type":"Group","score":100,"name":"Daft Punk","sort-name":"Daft Punk","country":"FR",
             "tags":[{"count":3,"name":"house"},{"count":12,"name":"electronic"},{"count":1,"name":"french"}]}]}"""
@@ -130,7 +130,7 @@ class MoteurMusiqueTest {
         val compat = listOf("messenger", "instagram", "telegram")
         assertEquals(listOf("messenger", "telegram"), basculerNotesService(listOf("tout"), "instagram", compat))
         assertEquals(listOf("messenger", "telegram", "instagram"), basculerNotesService(listOf("messenger", "telegram"), "instagram", compat))
-        // Le dernier ne se décoche pas.
+        // The last one can't be unchecked.
         assertEquals(listOf("telegram"), basculerNotesService(listOf("telegram"), "telegram", compat))
         assertEquals(listOf("tout"), servicesNotes(listOf()))
         assertEquals(listOf("tout"), servicesNotes(listOf("instagram", "tout")))

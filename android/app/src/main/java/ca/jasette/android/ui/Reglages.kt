@@ -83,9 +83,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.key
 
 /**
- * Les sections des Réglages, dans l'ordre du bureau (`enum Section` de
- * src/main.rs), plus « Conversations », propre à Android : couleur de la
- * tuile (et son équivalent EGA, comme `ega_fond` du bureau).
+ * The Settings sections, in the desktop's order (`enum Section` in
+ * src/main.rs), plus « Conversations », Android-specific: the tile's
+ * color (and its EGA equivalent, like the desktop's `ega_fond`).
  */
 enum class SectionReglages(val nom: String, val couleur: Long, val couleurEga: Long) {
     COMPTES("Comptes", 0x8b5cf6, 0xaa00aa),
@@ -115,7 +115,7 @@ private fun iconeSection(s: SectionReglages): androidx.compose.ui.graphics.vecto
     SectionReglages.APROPOS -> Icons.Filled.Info
 }
 
-/** Le petit résumé à droite d'une section (« 8 connectés », la version…), ou null. */
+/** The small summary to the right of a section (« 8 connectés », the version…), or null. */
 private fun resumeSection(s: SectionReglages): String? = when (s) {
     SectionReglages.COMPTES -> Depot.services.count { Depot.etat(it).associe }.let { n ->
         if (n == 1) t("1 connecté") else "$n ${t("connectés")}"
@@ -136,13 +136,13 @@ private fun resumeSection(s: SectionReglages): String? = when (s) {
 }
 
 /**
- * Les réglages, en sections comme au bureau : d'abord la liste des sections
- * (icône et couleur, un résumé à droite), un toucher ouvre la page de la
- * section (flèche ou geste de retour : la liste). Sur grand écran en deux
- * volets ([Marques.deuxVolets]) : la liste à gauche, la section à droite.
- * [section] : la section ouverte (null : la liste), gardée par [App] pour
- * survivre à un écran de connexion ; une bannière, un fil hors ligne y mettent
- * Comptes d'emblée. [choisir] la change.
+ * The settings, in sections as on desktop: first the list of sections
+ * (icon and color, a summary on the right), a tap opens the section's
+ * page (arrow or back gesture: the list). On a large screen with two
+ * panes ([Marques.deuxVolets]): the list on the left, the section on the right.
+ * [section]: the open section (null: the list), kept by [App] to
+ * survive a login screen; a banner or an offline thread put
+ * Accounts there directly. [choisir] changes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,16 +152,16 @@ fun Reglages(
     serveur: () -> Unit,
     section: SectionReglages? = null,
     choisir: (SectionReglages?) -> Unit = {},
-    /** Ouvre une conversation (le dossier Spam). */
+    /** Opens a conversation (the Spam folder). */
     ouvrirConv: (String) -> Unit = {},
 ) {
     val largeur = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val volets = largeur >= LARGEUR_RAIL && ca.jasette.android.Marques.deuxVolets
-    // « Serveur Jasette » a son propre écran (aussi ouvert par l'accueil).
+    // « Serveur Jasette » has its own screen (also opened from the welcome screen).
     fun ouvrir(s: SectionReglages) {
         if (s == SectionReglages.SERVEUR) serveur() else choisir(s)
     }
-    // Téléphone : le retour d'une section ramène à la liste des sections.
+    // Phone: back from a section returns to the section list.
     BackHandler(enabled = !volets && section != null) { choisir(null) }
     val dansSection = !volets && section != null
     Scaffold(
@@ -179,7 +179,7 @@ fun Reglages(
         },
     ) { marges ->
         if (volets) {
-            // Deux volets : la section choisie (Comptes par défaut) à droite.
+            // Two panes: the chosen section (Accounts by default) on the right.
             val montree = section ?: SectionReglages.COMPTES
             Row(Modifier.fillMaxSize().padding(marges)) {
                 Column(
@@ -206,7 +206,7 @@ fun Reglages(
     }
 }
 
-/** La liste des sections : une tuile de couleur avec son icône, le nom, le résumé. */
+/** The section list: a colored tile with its icon, the name, the summary. */
 @Composable
 private fun ListeSections(choisie: SectionReglages?, chevrons: Boolean, ouvrir: (SectionReglages) -> Unit) {
     Groupe {
@@ -226,8 +226,8 @@ private fun ListeSections(choisie: SectionReglages?, chevrons: Boolean, ouvrir: 
                     Icon(iconeSection(s), null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.width(14.dp))
-                // Le titre garde toujours une seule ligne ; le résumé prend la
-                // place qui reste et se coupe (…) au besoin.
+                // The title always keeps a single line; the summary takes the
+                // remaining space and is cut (…) if needed.
                 Text(
                     t(s.nom), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                     maxLines = 1, softWrap = false,
@@ -246,7 +246,7 @@ private fun ListeSections(choisie: SectionReglages?, chevrons: Boolean, ouvrir: 
     }
 }
 
-/** La page d'une section : ses réglages, sur leur propre défilement. */
+/** A section's page: its settings, on their own scroll. */
 @Composable
 private fun PageSection(
     s: SectionReglages,
@@ -315,22 +315,22 @@ private fun Titre(texte: String) {
     Text(texte, color = P.texte, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 }
 
-/** Réglages → Comptes : les services (ou la carte du serveur), puis ceux montrés dans la boîte. */
+/** Settings → Accounts: the services (or the server card), then those shown in the inbox. */
 @Composable
 private fun SectionComptes(connecter: (Service, String) -> Unit) {
     val ctx = LocalContext.current
     val demanderSms = rememberDemandeSms()
     val cfg = Depot.serveur
     if (cfg != null) {
-        // Mode client : les services se connectent sur le serveur, pas ici.
+        // Client mode: services connect on the server, not here.
         CarteServeur(cfg.adresse)
         Depot.emoji?.let { e -> BandeauEmoji(e) }
         if (Depot.besoinNip) Nip()
     } else {
-        // Sur cet appareil : les ponts embarqués dans l'APK (WhatsApp, Signal
-        // et X seulement si leur pont a été compilé, voir Depot.services).
+        // On this device: the bridges embedded in the APK (WhatsApp, Signal
+        // and X only if their bridge was compiled, see Depot.services).
         for (s in Depot.services) {
-            // Google Messages, mode autonome : ou bien les SMS du téléphone (PontSms).
+            // Google Messages, standalone mode: or else the phone's SMS (PontSms).
             val noteSms = if (s == Service.GOOGLE && (Depot.smsActif || !Depot.etat(s).associe)) {
                 t("SMS et MMS de cet appareil, sans compte Google. Les messages RCS (chat) restent dans l'app Messages.")
             } else {
@@ -344,7 +344,7 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                     when (s) {
                         Service.GOOGLE -> {
                             BoutonAccent(t("Se connecter")) {
-                                // Les SMS étaient choisis (accès retiré depuis) : retour au pont Google.
+                                // SMS was chosen (access since revoked): back to the Google bridge.
                                 if (Depot.modeSms) Depot.utiliserSms(ctx, false)
                                 connecter(s, "google")
                             }
@@ -355,30 +355,30 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                             OutlinedButton(shape = formeBouton, onClick = { connecter(s, "facebook") }) { Text(t("Avec Facebook")) }
                         }
                         Service.INSTAGRAM -> BoutonAccent(t("Se connecter")) { connecter(s, "instagram") }
-                        // WhatsApp : par numéro de téléphone (défaut) ou code QR (Association.kt).
+                        // WhatsApp: by phone number (default) or QR code (Association.kt).
                         Service.WHATSAPP -> {
                             BoutonAccent(t("Avec un numéro de téléphone")) { connecter(s, "telephone") }
                             OutlinedButton(shape = formeBouton, onClick = { connecter(s, "qr") }) { Text(t("Code QR")) }
                         }
                         Service.SIGNAL -> BoutonAccent(t("Lier avec un code QR")) { connecter(s, "qr") }
-                        // X : la fenêtre web de x.com, puis le code X Chat (Connexion.kt).
+                        // X: the x.com web window, then the X Chat code (Connexion.kt).
                         Service.X -> BoutonAccent(t("Se connecter")) { connecter(s, "x") }
-                        // Telegram : numéro et code, ou code QR (Telegram.kt).
+                        // Telegram: number and code, or QR code (Telegram.kt).
                         Service.TELEGRAM -> BoutonAccent(t("Se connecter")) { connecter(s, "") }
-                        // Bluesky : identifiant et mot de passe d'app (Bluesky.kt).
+                        // Bluesky: handle and app password (Bluesky.kt).
                         Service.BLUESKY -> BoutonAccent(t("Se connecter")) { connecter(s, "") }
-                        // Discord : code QR ou jeton (Discord.kt).
+                        // Discord: QR code or token (Discord.kt).
                         Service.DISCORD -> BoutonAccent(t("Connecter Discord")) { connecter(s, "") }
-                        // Reddit : la fenêtre web de reddit.com (Connexion.kt).
+                        // Reddit: the reddit.com web window (Connexion.kt).
                         Service.REDDIT -> BoutonAccent(t("Se connecter")) { connecter(s, "reddit") }
-                        // LinkedIn : la fenêtre web de linkedin.com (Connexion.kt).
+                        // LinkedIn: the linkedin.com web window (Connexion.kt).
                         Service.LINKEDIN -> BoutonAccent(t("Se connecter")) { connecter(s, "linkedin") }
                     }
                 }
             }
             if (s == Service.GOOGLE) Depot.emoji?.let { e -> BandeauEmoji(e) }
             if (s == Service.MESSENGER && Depot.besoinNip) Nip()
-            // Telegram pas encore connecté : son application (api_id, api_hash).
+            // Telegram not connected yet: its application (api_id, api_hash).
             if (s == Service.TELEGRAM && !Depot.etat(s).associe) ApiTelegram()
         }
     }
@@ -389,10 +389,10 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
 }
 
 /**
- * Réglages → Comptes : « Afficher les stories Facebook et Instagram » (décoché
- * par défaut ; marque `stories`, partagée par le serveur Jasette s'il y en a
- * un, PROTOCOLE.md §5.15). Décoché, aucune requête de stories. Dessous, ce qui
- * manque à un service (`indispo`), s'il y a lieu.
+ * Settings → Accounts: « Afficher les stories Facebook et Instagram » (unchecked
+ * by default; `stories` mark, shared by the Jasette server if there is
+ * one, PROTOCOLE.md §5.15). Unchecked, no story requests. Below, what a
+ * service is missing (`indispo`), if relevant.
  */
 @Composable
 private fun ChoixStories() {
@@ -420,10 +420,10 @@ private fun ChoixStories() {
 }
 
 /**
- * Réglages → Comptes → « Dans la boîte de réception » : les services cachés
- * et leur ordre ([ServicesCaches] ; le seul endroit sur Android depuis
- * l'onglet Groupes, et la même section du bureau). Les services cachés sont
- * propres à l'appareil ; l'ordre est partagé (marque `ordre_services`).
+ * Settings → Accounts → « Dans la boîte de réception »: the hidden services
+ * and their order ([ServicesCaches]; the only place on Android since
+ * the Groups tab, and the same section as desktop). Hidden services are
+ * device-specific; the order is shared (`ordre_services` mark).
  */
 @Composable
 private fun ServicesDansLaBoite() {
@@ -446,8 +446,8 @@ private fun ServicesDansLaBoite() {
                     s.titre, color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                // Monter ou descendre d'un cran (comme les favoris en mode
-                // Réorganiser) : l'ordre vaut partout où les services sont en liste.
+                // Move up or down one step (like favorites in Reorder
+                // mode): the order applies everywhere services are listed.
                 val haut = i > 0
                 val bas = i < liste.size - 1
                 IconButton(onClick = { ServicesCaches.echanger(s, liste[i - 1]) }, enabled = haut) {
@@ -473,8 +473,8 @@ private fun ServicesDansLaBoite() {
 }
 
 /**
- * Réglages → Comptes → « Regrouper automatiquement » : cinq cases (Codes,
- * Promotions, Rendez-vous, Argent, Avis), décochées par défaut, propres à l'appareil
+ * Settings → Accounts → « Regrouper automatiquement »: five boxes (Codes,
+ * Promotions, Appointments, Money, Reviews), unchecked by default, device-specific
  * ([ca.jasette.android.RegroupementAuto]).
  */
 @Composable
@@ -494,7 +494,7 @@ private fun RegrouperAutomatiquement() {
             ) {
                 AvatarGroupe(g, 28.dp)
                 Spacer(Modifier.width(12.dp))
-                // La précision entre parenthèses va sur une deuxième ligne, plus petite.
+                // The detail in parentheses goes on a second, smaller line.
                 Column(Modifier.weight(1f)) {
                     Text(texte, color = P.texteFort, fontWeight = FontWeight.SemiBold)
                     if (precision != null) Text("($precision)", color = P.textePale, fontSize = 12.sp)
@@ -516,8 +516,8 @@ private fun RegrouperAutomatiquement() {
 }
 
 /**
- * Réglages → Notifications : Android les règle lui-même (canaux, sons,
- * bulles) ; un bouton ouvre la page de Jasette dans les réglages du système.
+ * Settings → Notifications: Android handles them itself (channels, sounds,
+ * bubbles); a button opens Jasette's page in the system settings.
  */
 @Composable
 private fun SectionNotifications() {
@@ -549,11 +549,11 @@ private fun BandeauEmoji(e: String) {
     }
 }
 
-/** Mode client : à la place des services, la carte du serveur. */
+/** Client mode: instead of the services, the server card. */
 @Composable
 private fun CarteServeur(adresse: String) {
     var details by rememberSaveable { mutableStateOf(false) }
-    // L'horloge du résumé : les 30 s d'une reconnexion, les 10 s d'une coupure du serveur.
+    // The summary's clock: the 30 s of a reconnection, the 10 s of a server outage.
     var maintenant by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -575,8 +575,8 @@ private fun CarteServeur(adresse: String) {
                 )
             }
         }
-        // À la place de l'état de chaque service : une ligne si tout va bien,
-        // sinon une par service en difficulté (voir resumeServices).
+        // Instead of each service's state: one line if all is well,
+        // otherwise one per service in trouble (see resumeServices).
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((texte, couleur, ok) in resumeServices(maintenant)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -588,7 +588,7 @@ private fun CarteServeur(adresse: String) {
                 }
             }
         }
-        // « Détails » : l'ancienne liste complète, repliée par défaut.
+        // « Détails »: the old full list, collapsed by default.
         Row(
             Modifier.clip(RoundedCornerShape(6.dp)).clickable { details = !details }.padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -600,11 +600,11 @@ private fun CarteServeur(adresse: String) {
             )
         }
         if (details) {
-            // Écran étroit (Fold plié) : le service sur une ligne, l'état et le compte sur la suivante.
+            // Narrow screen (folded Fold): the service on one line, the state and account on the next.
             val etroit = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
             for (s in Depot.services) {
                 val etat = Depot.etat(s)
-                // WhatsApp, Signal et X s'associent depuis Jasette sur l'ordinateur (QR, code, cookies).
+                // WhatsApp, Signal and X pair from Jasette on the computer (QR, code, cookies).
                 val aConnecter = s.serveurSeulement && (etat == Etat.NON_ASSOCIE || etat == Etat.ASSOCIATION)
                 Row(verticalAlignment = if (etroit) Alignment.Top else Alignment.CenterVertically) {
                     PastilleEtat(etat, Modifier.padding(top = if (etroit) (6.dp - (taillePastilleEtat - 8.dp) / 2).coerceAtLeast(1.dp) else 0.dp))
@@ -630,11 +630,11 @@ private fun CarteServeur(adresse: String) {
 }
 
 /**
- * Le résumé des services du serveur : (texte, couleur, réussite) ; réussite
- * null pour une ligne neutre. Ne comptent que les services vus connectés
- * (Depot.connus : dans cette session, ou dont des conversations sont gardées
- * en cache), offerts par le serveur et pas cachés : un service jamais associé
- * ne fait pas un problème. Une (re)connexion n'en est un qu'après 30 s.
+ * The summary of the server's services: (text, color, success); success
+ * null for a neutral line. Only services seen connected count
+ * (Depot.connus: in this session, or whose conversations are kept
+ * in cache), offered by the server and not hidden: a never-paired service
+ * is not a problem. A (re)connection only is one after 30 s.
  */
 @Composable
 private fun resumeServices(maintenant: Long): List<Triple<String, androidx.compose.ui.graphics.Color, Boolean?>> {
@@ -662,7 +662,7 @@ private fun resumeServices(maintenant: Long): List<Triple<String, androidx.compo
     }
 }
 
-/** « Ne plus l'utiliser », avec confirmation : on ne quitte pas son serveur par accident. */
+/** « Ne plus l'utiliser », with confirmation: you don't leave your server by accident. */
 @Composable
 private fun BoutonQuitterServeur() {
     var confirmer by remember { mutableStateOf(false) }
@@ -692,13 +692,13 @@ private fun ConfirmerQuitterServeur(fermer: () -> Unit) {
     )
 }
 
-/** Un groupe de rangées sur fond de carte. */
+/** A group of rows on a card background. */
 @Composable
 fun Groupe(contenu: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().carte(16.dp), content = contenu)
 }
 
-/** Une rangée à choisir : icône, titre, détail, coche si [actif]. */
+/** A selectable row: icon, title, detail, check mark if [actif]. */
 @Composable
 fun ChoixRangee(
     icone: androidx.compose.ui.graphics.vector.ImageVector,
@@ -735,8 +735,8 @@ fun ChoixRangee(
     }
 }
 
-/** Réglages → Langue : Automatique (celle du téléphone), Français ou English. */
-/** Réglages > Sons : un bouton radio par jeu ; le choisir le fait entendre (Sons.kt). */
+/** Settings → Language: Automatic (the phone's), Français or English. */
+/** Settings > Sounds: one radio button per set; choosing it plays it (Sons.kt). */
 @Composable
 private fun ChoixSons() {
     val choix = ca.jasette.android.Marques.sonsConversation
@@ -769,9 +769,9 @@ private fun ChoixSons() {
 }
 
 /**
- * Réglages > Sons : le volume de cet appareil, une piste aimantée aux crans
- * de `Sons.CRANS_VOLUME`, ses encoches dessous (des blocs de pixels en EGA),
- * un haut-parleur et la valeur. Chaque cran relâché fait entendre le son reçu.
+ * Settings > Sounds: this device's volume, a track snapping to the steps
+ * of `Sons.CRANS_VOLUME`, its notches below (pixel blocks in EGA),
+ * a speaker and the value. Each released step plays the received sound.
  */
 @Composable
 private fun CurseurVolume() {
@@ -818,7 +818,7 @@ private fun CurseurVolume() {
                                 ca.jasette.android.Sons.choisirVolume(crans[indice(c.position.x)])
                                 c.consume()
                             }
-                            // Relâché : l'aperçu, le son reçu du jeu choisi.
+                            // Released: the preview, the received sound of the chosen set.
                             ca.jasette.android.Sons.jouer(
                                 ca.jasette.android.Marques.sonsConversation, ca.jasette.android.Sons.Son.RECU,
                             )
@@ -835,7 +835,7 @@ private fun CurseurVolume() {
                         androidx.compose.ui.geometry.Size(cx(n - 1) - cx(0), epaisseur), coin)
                     drawRoundRect(accent, androidx.compose.ui.geometry.Offset(cx(0), y - epaisseur / 2),
                         androidx.compose.ui.geometry.Size(cx(choisi) - cx(0), epaisseur), coin)
-                    // Les encoches, sous la piste ; plus longues aux centaines.
+                    // The notches, under the track; longer at the hundreds.
                     val haut = 28.dp.toPx()
                     for (i in 0 until n) {
                         val l = (if (carre) 4 else 2).dp.toPx()
@@ -847,7 +847,7 @@ private fun CurseurVolume() {
                             if (carre) androidx.compose.ui.geometry.CornerRadius.Zero else androidx.compose.ui.geometry.CornerRadius(l / 2),
                         )
                     }
-                    // Le bouton, sur le cran choisi : rond, ou carré (EGA, rétro).
+                    // The thumb, on the chosen step: round, or square (EGA, retro).
                     val r = 10.dp.toPx()
                     val trait = 2.dp.toPx()
                     val centre = androidx.compose.ui.geometry.Offset(cx(choisi), y)
@@ -909,7 +909,7 @@ private fun ChoixLangue() {
     }
 }
 
-/** Le petit sélecteur de l'accueil : « Français / English ». */
+/** The welcome screen's small selector: « Français / English ». */
 @Composable
 fun SelecteurLangue() {
     val anglais = Langue.anglais
@@ -927,7 +927,7 @@ fun SelecteurLangue() {
                 modifier = Modifier.clip(formePilule)
                     .background(if (actif) P.accentPlein else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable {
-                        // La langue du téléphone reste « automatique ».
+                        // The phone's language stays "automatic".
                         Langue.choisir(if (en != Langue.telephoneFrancais()) "auto" else if (en) "en" else "fr")
                     }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -936,11 +936,11 @@ fun SelecteurLangue() {
     }
 }
 
-/** Réglages → Serveur Jasette : « Sur cet appareil » ou « Utiliser mon serveur Jasette ». */
+/** Settings → Jasette server: « Sur cet appareil » or « Utiliser mon serveur Jasette ». */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServeurJasette(retour: () -> Unit) {
-    // Un jumelage réussi : retour à l'écran d'avant.
+    // A successful pairing: back to the previous screen.
     LaunchedEffect(Depot.jumelageReussi) {
         if (Depot.jumelageReussi) {
             Depot.jumelageReussi = false
@@ -1016,7 +1016,7 @@ fun ServeurJasette(retour: () -> Unit) {
     }
 }
 
-/** « Connexion MCP (Claude) » : la connexion MCP du serveur, pour brancher Claude. */
+/** « Connexion MCP (Claude) »: the server's MCP connection, to plug in Claude. */
 @Composable
 private fun ConnexionMcp(adresse: String) {
     LaunchedEffect(adresse) { Depot.actionMcp("etat") }
@@ -1105,7 +1105,7 @@ private fun ConnexionMcp(adresse: String) {
     }
 }
 
-/** Le jumelage : adresse et code, puis la comparaison du code de vérification. */
+/** Pairing: address and code, then comparing the verification code. */
 @Composable
 private fun FormulaireClient(occupe: Boolean) {
     val v = Depot.verifClient
@@ -1151,7 +1151,7 @@ private fun FormulaireClient(occupe: Boolean) {
                     code, { c -> code = c.filter { it.isDigit() }.take(6) },
                     label = { Text(t("Code à 6 chiffres")) },
                     singleLine = true,
-                    // Pas « mot de passe » : un code à usage unique, que les gestionnaires n'ont pas à retenir.
+                    // Not "password": a one-time code, which password managers don't need to remember.
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, autoCorrectEnabled = false),
                     shape = formeChamp,
                     colors = couleursChamp(),
@@ -1180,7 +1180,7 @@ internal fun BoutonAccent(texte: String, onClick: () -> Unit) {
 @Composable
 private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> Unit) {
     val etat = Depot.etat(s)
-    // Les SMS du téléphone se montrent comme Google Messages (même logo), avec leur propre état.
+    // The phone's SMS shows as Google Messages (same logo), with its own state.
     val texteEtat = if (s == Service.GOOGLE && Depot.smsActif && etat.associe) t("SMS du téléphone") else etat.texte
     Column(
         Modifier.fillMaxWidth().carte(16.dp).padding(16.dp),
@@ -1204,7 +1204,7 @@ private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> U
     }
 }
 
-/** Le NIP Messenger (6 chiffres) pour restaurer l'historique chiffré. */
+/** The Messenger PIN (6 digits) to restore the encrypted history. */
 @Composable
 private fun Nip() {
     var nip by remember { mutableStateOf("") }
@@ -1238,7 +1238,7 @@ private fun Nip() {
     }
 }
 
-/** Les deux lanceurs du manifeste : un seul est actif à la fois. */
+/** The manifest's two launchers: only one is active at a time. */
 private const val LANCEUR_SOMBRE = "ca.jasette.android.LanceurSombre"
 private const val LANCEUR_BLANC = "ca.jasette.android.LanceurBlanc"
 
@@ -1246,13 +1246,13 @@ private fun iconeBlanche(ctx: android.content.Context): Boolean =
     ctx.packageManager.getComponentEnabledSetting(android.content.ComponentName(ctx, LANCEUR_BLANC)) ==
         android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
-/** Change l'icône du lanceur : active un alias, désactive l'autre (sans fermer l'app). */
+/** Changes the launcher icon: enables one alias, disables the other (without closing the app). */
 private fun choisirIcone(ctx: android.content.Context, blanche: Boolean) {
     val pm = ctx.packageManager
     val activer = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
     val desactiver = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     val garder = android.content.pm.PackageManager.DONT_KILL_APP
-    // Activer d'abord la nouvelle : il y a toujours au moins un lanceur.
+    // Enable the new one first: there is always at least one launcher.
     pm.setComponentEnabledSetting(
         android.content.ComponentName(ctx, if (blanche) LANCEUR_BLANC else LANCEUR_SOMBRE), activer, garder,
     )
@@ -1279,7 +1279,7 @@ private fun ChoixIcone() {
                     .clickable { choisirIcone(ctx, valeur); blanche = valeur }
                     .padding(12.dp),
             ) {
-                // Le rendu adaptatif ne passe pas par painterResource : l'image vient du lanceur.
+                // The adaptive rendering doesn't go through painterResource: the image comes from the launcher.
                 val dessin = remember(res) { androidx.core.content.ContextCompat.getDrawable(ctx, res) }
                 androidx.compose.foundation.Canvas(Modifier.size(64.dp)) {
                     dessin?.let {
@@ -1299,7 +1299,7 @@ private fun ChoixIcone() {
     )
 }
 
-/** Réglages → Affichage : deux volets (liste + fil) sur grand écran, Automatique ou Désactivé. */
+/** Settings → Display: two panes (list + thread) on a large screen, Automatic or Off. */
 @Composable
 private fun ChoixVolets() {
     val oui = ca.jasette.android.Marques.deuxVolets
@@ -1321,7 +1321,7 @@ private fun ChoixVolets() {
     }
 }
 
-/** Réglages → Apparence : « Afficher l'heure de chaque message » (comme `details_heures` du bureau). */
+/** Settings → Appearance: « Afficher l'heure de chaque message » (like the desktop's `details_heures`). */
 @Composable
 private fun ChoixHeures() {
     val oui = ca.jasette.android.Marques.heureChaqueMessage
@@ -1336,13 +1336,13 @@ private fun ChoixHeures() {
                 Text(t("Chaque bulle montre son heure, et sa date si ce n'est pas aujourd'hui."), color = P.textePale, fontSize = 13.sp)
             }
             Spacer(Modifier.width(12.dp))
-            // L'interrupteur du bureau : piste d'accent allumé, grise et visible éteint.
+            // The desktop's switch: accent track when on, gray and visible when off.
             Interrupteur(oui) { ca.jasette.android.Marques.choisirHeureChaqueMessage(it) }
         }
     }
 }
 
-/** Réglages → Apparence : les pastilles des onglets Canaux et Archives (comme au bureau). */
+/** Settings → Appearance: the badges of the Channels and Archives tabs (as on desktop). */
 @Composable
 private fun ChoixPastilles() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1376,9 +1376,9 @@ private fun LignePastille(titre: String, detail: String, oui: Boolean, changer: 
 }
 
 /**
- * Réglages → Conversations : « Garder les conversations archivées hors de la
- * boîte de réception » (désactivé par défaut ; marque `garder_archives`,
- * partagée par le serveur Jasette s'il y en a un).
+ * Settings → Conversations: « Garder les conversations archivées hors de la
+ * boîte de réception » (off by default; `garder_archives` mark,
+ * shared by the Jasette server if there is one).
  */
 @Composable
 private fun ChoixGarderArchives() {
@@ -1400,8 +1400,8 @@ private fun ChoixGarderArchives() {
 }
 
 /**
- * Réglages → Conversations : « Afficher qui est en ligne » (activé par défaut ;
- * marque `presence_en_ligne`, partagée par le serveur Jasette s'il y en a un).
+ * Settings → Conversations: « Afficher qui est en ligne » (on by default;
+ * `presence_en_ligne` mark, shared by the Jasette server if there is one).
  */
 @Composable
 private fun ChoixPresence() {
@@ -1422,7 +1422,7 @@ private fun ChoixPresence() {
     }
 }
 
-/** Le nom d'un cran de [CACHER_APRES_JOURS] : « Tout afficher », « 7 jours », « 6 mois »… */
+/** The name of a [CACHER_APRES_JOURS] step: « Tout afficher », « 7 jours », « 6 mois »… */
 private fun nomCacherApres(jours: Int): String = when (jours) {
     0 -> t("Tout afficher")
     182 -> t("6 mois")
@@ -1431,15 +1431,15 @@ private fun nomCacherApres(jours: Int): String = when (jours) {
 }
 
 /**
- * Réglages → Conversations : « Cacher les conversations plus anciennes de la
- * boîte de réception », un curseur à crans (tout afficher par défaut ; marque
- * `cacher_apres_jours`, partagée par le serveur Jasette s'il y en a un).
+ * Settings → Conversations: « Cacher les conversations plus anciennes de la
+ * boîte de réception », a stepped slider (show all by default; `cacher_apres_jours`
+ * mark, shared by the Jasette server if there is one).
  */
 @Composable
 private fun ChoixCacherApres() {
     val crans = ca.jasette.android.CACHER_APRES_JOURS
     val jours = ca.jasette.android.Marques.cacherApresJours
-    // Une valeur hors crans (venue d'ailleurs) : le cran le plus proche.
+    // A value off the steps (from elsewhere): the nearest step.
     val indice = crans.indices.minByOrNull { kotlin.math.abs(crans[it] - jours) } ?: 0
     Groupe {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)) {
@@ -1474,7 +1474,7 @@ private fun ChoixCacherApres() {
     }
 }
 
-/** Réglages → Apparence : « Aperçus des liens » (activé par défaut ; ceux du service restent affichés). */
+/** Settings → Appearance: « Aperçus des liens » (on by default; the service's own stay shown). */
 @Composable
 private fun ChoixApercus() {
     val oui = ca.jasette.android.Apercus.actifs
@@ -1498,8 +1498,8 @@ private fun ChoixApercus() {
 }
 
 /**
- * Réglages → Apparence : les trois thèmes du bureau (`Section::Apparence`),
- * chacun avec sa vignette, son nom et son détail, la coche sur le thème choisi.
+ * Settings → Appearance: the desktop's three themes (`Section::Apparence`),
+ * each with its thumbnail, name and detail, a check mark on the chosen theme.
  */
 @Composable
 private fun ChoixTheme() {
@@ -1531,7 +1531,7 @@ private fun ChoixTheme() {
             ),
         ) {}
         androidx.compose.material3.HorizontalDivider(color = P.filet)
-        // L'aperçu EGA : une petite fenêtre DOS, barre bleue, lignes de texte.
+        // The EGA preview: a small DOS window, blue bar, lines of text.
         LigneTheme(
             Theme.EGA, t("EGA"), t("Seize couleurs et police IBM, comme un PC de 1984."),
             Modifier.background(couleur(EGA_NOIR)).border(1.dp, couleur(EGA_GRIS_CLAIR), forme(14.dp)),
@@ -1546,7 +1546,7 @@ private fun ChoixTheme() {
             }
         }
         androidx.compose.material3.HorizontalDivider(color = P.filet)
-        // L'aperçu Live : le ciel, la barre bleue brillante, une photo au cadre vert.
+        // The Live preview: the sky, the shiny blue bar, a photo with a green frame.
         LigneTheme(
             Theme.LIVE, "Live", t("Bleu ciel brillant, photos au cadre vert, comme une messagerie des années 2000."),
             Modifier.border(1.dp, bordVignette, forme(14.dp)).background(
@@ -1579,7 +1579,7 @@ private fun ChoixTheme() {
             }
         }
         androidx.compose.material3.HorizontalDivider(color = P.filet)
-        // L'aperçu Sirène : une fenêtre grise de Windows 2000, barre de titre verte, liste en creux.
+        // The Sirène preview: a gray Windows 2000 window, green title bar, sunken list.
         LigneTheme(
             Theme.SIRENE, "Sirène", t("Gris de Windows 2000, barre de titre verte, coins carrés."),
             Modifier.background(couleur(GRIS_2000)).relief(enfonce = false),
@@ -1604,7 +1604,7 @@ private fun ChoixTheme() {
     }
 }
 
-/** Une rangée du choix de thème : vignette 54 dp, nom, détail, coche. */
+/** A theme choice row: 54 dp thumbnail, name, detail, check mark. */
 @Composable
 private fun LigneTheme(
     theme: Theme,
@@ -1617,7 +1617,7 @@ private fun LigneTheme(
         Modifier.fillMaxWidth().clickable { Apparence.choisirTheme(theme) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Les coins de la vignette : 14 dp, carrés en EGA (`rayon(14.)` du bureau).
+        // The thumbnail's corners: 14 dp, square in EGA (the desktop's `rayon(14.)`).
         androidx.compose.foundation.layout.Box(Modifier.size(54.dp).clip(forme(14.dp)).then(vignette)) { contenu() }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1629,9 +1629,9 @@ private fun LigneTheme(
 }
 
 /**
- * Réglages → Apparence → Teinte du verre : une pastille ronde par teinte, la
- * choisie cerclée de son accent. Hors du thème Verre, les pastilles sont
- * estompées et un mot explique comment les activer.
+ * Settings → Appearance → Glass tint: a round chip per tint, the
+ * chosen one circled in its accent. Outside the Glass theme, the chips are
+ * faded and a word explains how to enable them.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -1687,8 +1687,8 @@ private fun ChoixTeinte() {
 }
 
 /**
- * Réglages → Apparence → Grosseur du texte des messages : un gradateur à crans
- * et un aperçu en direct (une bulle reçue, une envoyée). Propre à cet appareil.
+ * Settings → Appearance → Message text size: a stepped slider
+ * and a live preview (a received bubble, a sent one). Device-specific.
  */
 @Composable
 private fun ChoixTailleMessages() {
@@ -1714,15 +1714,15 @@ private fun ChoixTailleMessages() {
                 Text("A", color = P.textePale, fontSize = 20.sp)
             }
             Column(
-                // Le fond du fil ; en Verre, la teinte du verre (le fil est un voile blanc,
-                // la bulle reçue ne s'y verrait pas sur la carte blanche).
+                // The thread background; in Glass, the glass tint (the thread is a white veil,
+                // the received bubble wouldn't show on the white card).
                 Modifier.fillMaxWidth().clip(forme(14.dp)).background(if (P.clair && !P.retro) P.filet else P.fil)
                     .let { if (P.retro) it.border(1.dp, P.traitFin, forme(14.dp)) else it }.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val taille = (15f * actuelle).sp
                 val ligne = (20f * actuelle).sp
-                // Live et Sirène : le fil sans bulles.
+                // Live and Sirène: the thread without bubbles.
                 if (P.retro) {
                     LigneExemple("Camille", moi = false, t("On se voit au chalet vendredi ?"), taille, "19:24")
                     LigneExemple(null, moi = true, t("Oui ! J'apporte les guimauves."), taille, "19:25")
@@ -1730,7 +1730,7 @@ private fun ChoixTailleMessages() {
                 }
                 Text(
                     t("On se voit au chalet vendredi ?"), color = P.texteFort, fontSize = taille, lineHeight = ligne,
-                    // Comme dans le fil : le liseré de la bulle reçue (Verre, EGA).
+                    // As in the thread: the received bubble's border (Glass, EGA).
                     modifier = Modifier.clip(forme(18.dp)).background(P.surface)
                         .let { if (P.bordBulle.alpha > 0f) it.border(1.dp, P.bordBulle, forme(18.dp)) else it }
                         .padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1742,7 +1742,7 @@ private fun ChoixTailleMessages() {
                 )
             }
             Text(t("Texte des messages : %d %%").format((actuelle * 100).roundToInt()), color = P.textePale, fontSize = 12.sp)
-            // Juste sous le gradateur : la liste des conversations plus grosse.
+            // Right under the slider: the conversation list, bigger.
             val ctx = androidx.compose.ui.platform.LocalContext.current
             Row(
                 Modifier.fillMaxWidth().clip(forme(10.dp)).clickable { Taille.choisir(ctx, !Taille.listeGrosse) }
@@ -1773,8 +1773,8 @@ private fun ChoixTailleMessages() {
 }
 
 /**
- * Réglages → Apparence → Grille du Head : 3, 4, 5 ou 6 de large,
- * chaque choix avec son petit schéma. Propre à cet appareil (Marques.headGrille).
+ * Settings → Appearance → Head grid: 3, 4, 5 or 6 wide,
+ * each choice with its small diagram. Device-specific (Marques.headGrille).
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -1782,7 +1782,7 @@ private fun ChoixGrilleHead() {
     val choisie = ca.jasette.android.Marques.headGrille
     Text(t("Grille du Head"), color = P.textePale, fontSize = 13.sp)
     Groupe {
-        // Les quatre choix sur une seule ligne, qui se partagent la largeur.
+        // The four choices on a single line, sharing the width.
         Row(
             Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1815,12 +1815,12 @@ private fun ChoixGrilleHead() {
     }
 }
 
-/** Le schéma d'une grille : un rond par case, sur deux rangées. */
+/** A grid's diagram: one circle per cell, on two rows. */
 @Composable
 private fun SchemaGrille(grille: String, couleur: androidx.compose.ui.graphics.Color) {
     val colonnes = ca.jasette.android.Marques.colonnes(grille)
     androidx.compose.foundation.Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
-        // Les colonnes choisies, sur deux rangées (la hauteur suit le Head).
+        // The chosen columns, on two rows (the height follows the Head).
         val rangees = 2
         val cote = minOf(size.width / colonnes, size.height / rangees)
         val r = cote * 0.36f

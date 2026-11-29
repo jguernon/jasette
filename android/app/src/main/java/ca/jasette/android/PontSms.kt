@@ -26,34 +26,34 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * « SMS du téléphone » : Google Messages remplacé, en mode autonome, par les
- * SMS et MMS de l'appareil lui-même (fournisseurs `Telephony.Sms` et
- * `Telephony.Mms`), sans compte Google. Il parle le même protocole que les
- * ponts Go (une commande JSON, une nouvelle JSON ; serveur/PROTOCOLE.md) :
- * la liste, le fil, les notifications et la Liste privée ne voient pas la
- * différence. Les ids sont décrits dans [SmsJson].
+ * « SMS du téléphone » (phone SMS): Google Messages replaced, in standalone mode, by the
+ * device's own SMS and MMS (`Telephony.Sms` and
+ * `Telephony.Mms` providers), without a Google account. It speaks the same protocol as the
+ * Go bridges (one JSON command, one JSON news item; serveur/PROTOCOLE.md):
+ * the list, the thread, the notifications and the Private list can't tell the
+ * difference. The ids are described in [SmsJson].
  *
- * - Lecture : une conversation par fil (`thread_id`) ; les noms viennent des
- *   contacts du téléphone (PhoneLookup), sinon le numéro.
- * - Nouveautés : un ContentObserver sur content://mms-sms/ (pas seulement
- *   SMS_RECEIVED) ; chaque changement relit les messages récents et émet
- *   `conversation` puis `message` pour ce qui est nouveau ou a changé.
- * - Envoi : SmsManager.sendMultipartTextMessage, vers l'adresse du fil (pas
- *   les groupes). Quand Jasette n'est pas l'app SMS par défaut, Android écrit
- *   normalement lui-même l'envoi dans le fournisseur (API 19+), mais certains
- *   téléphones ne le font pas : si, quelques secondes après « envoyé »,
- *   aucune rangée n'y correspond, Jasette garde sa propre copie (en mémoire et
- *   dans filesDir/sms/envoyes.json) et la montre dans le fil. Ces copies ne
- *   sont alors visibles que dans Jasette, pas dans l'app Messages.
- * - MMS : texte et pièces reçus (images téléchargées et affichées) ; l'envoi
- *   de MMS (photos, groupes) n'est pas fait.
- * - Les messages RCS (« chat ») ne passent pas par ces fournisseurs : ils
- *   restent dans l'app Messages de Google.
- * - Marquer lu : gardé par Jasette seulement (le fournisseur n'est modifiable
- *   que par l'app SMS par défaut). Réactions et suppression : refusées.
+ * - Reading: one conversation per thread (`thread_id`); names come from the
+ *   phone's contacts (PhoneLookup), otherwise the number.
+ * - New items: a ContentObserver on content://mms-sms/ (not only
+ *   SMS_RECEIVED); each change rereads the recent messages and emits
+ *   `conversation` then `message` for what is new or has changed.
+ * - Sending: SmsManager.sendMultipartTextMessage, to the thread's address (not
+ *   groups). When Jasette is not the default SMS app, Android normally
+ *   writes the sent message to the provider itself (API 19+), but some
+ *   phones don't: if, a few seconds after "sent",
+ *   no row matches it, Jasette keeps its own copy (in memory and
+ *   in filesDir/sms/envoyes.json) and shows it in the thread. These copies are
+ *   then only visible in Jasette, not in the Messages app.
+ * - MMS: received text and attachments (images downloaded and shown); sending
+ *   MMS (photos, groups) is not done.
+ * - RCS ("chat") messages don't go through these providers: they
+ *   stay in Google's Messages app.
+ * - Mark read: kept by Jasette only (the provider can only be modified
+ *   by the default SMS app). Reactions and deletion: refused.
  *
- * Tout le travail se fait sur un seul fil ([travail]) ; rien de personnel
- * (numéro, texte) n'est écrit dans les journaux.
+ * All the work is done on a single thread ([travail]); nothing personal
+ * (number, text) is written to the logs.
  */
 class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pont {
     override val nom = "sms"
@@ -65,18 +65,18 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
     private var observateur: ContentObserver? = null
     private var recepteur: BroadcastReceiver? = null
 
-    // ---- L'état, touché seulement sur le fil [travail] ----
+    // ---- State, touched only on the [travail] thread ----
 
-    /** id de message → signature (type et statut) déjà vue. */
+    /** message id → signature (type and status) already seen. */
     private val vus = HashMap<String, String>()
-    /** id de rangée SMS → tmp_id de l'envoi de Jasette qu'elle représente. */
+    /** SMS row id → tmp_id of the Jasette send it represents. */
     private val tmpDe = HashMap<String, String>()
     private val envois = LinkedHashMap<String, Envoi>()
     private val noms = HashMap<String, String>()
     private val adresses = HashMap<Long, String>()
     private val lus = appli.getSharedPreferences("sms_lus", Context.MODE_PRIVATE)
     private val fichierLocaux = File(appli.filesDir, "sms/envoyes.json")
-    /** Les envois gardés par Jasette : `Msg` (JSON) avec le champ « thread ». */
+    /** Sends kept by Jasette: `Msg` (JSON) with the "thread" field. */
     private val locaux = ArrayList<JSONObject>()
 
     private class Envoi(
@@ -144,12 +144,12 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
             ContextCompat.registerReceiver(appli, r, IntentFilter(ACTION_ENVOYE), ContextCompat.RECEIVER_NOT_EXPORTED)
             recepteur = r
         }
-        // Ce qui existe déjà n'est pas « nouveau » : rien ne s'émet au premier passage.
+        // What already exists isn't "new": nothing is emitted on the first pass.
         scanner(emettre = false)
         etat("ready")
     }
 
-    /** Un changement dans content://mms-sms/ : relu après [attente] ms (les rafales se regroupent). */
+    /** A change in content://mms-sms/: reread after [attente] ms (bursts are grouped). */
     private fun planifier(attente: Long) {
         if (arrete) return
         principal.removeCallbacks(relire)
@@ -176,13 +176,13 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         travail.shutdown()
     }
 
-    // ---- Les commandes ----
+    // ---- Commands ----
 
     private fun traiter(c: JSONObject) {
         when (c.chaine("cmd")) {
             "conversations" -> {
                 if (c.chaine("folder") == "archive") {
-                    // Pas d'archives dans le fournisseur SMS (celles de Jasette passent par Marques).
+                    // No archives in the SMS provider (Jasette's go through Marques).
                     emettre(JSONObject().put("ev", "conversations").put("folder", "archive").put("items", JSONArray()))
                 } else {
                     emettre(JSONObject().put("ev", "conversations").put("items", JSONArray(listeConvs(c.optInt("count", 50)))))
@@ -203,12 +203,12 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
                 erreur("delete", "Supprimer : seulement dans l'app SMS par défaut")
                 emettre(JSONObject().put("ev", "conversations").put("items", JSONArray(listeConvs(50))))
             }
-            // Rien à faire : pas de compte, pas d'état de saisie ni d'archives côté SMS.
+            // Nothing to do: no account, no typing state or archives on the SMS side.
             else -> {}
         }
     }
 
-    // ---- Lecture ----
+    // ---- Reading ----
 
     private fun requete(uri: Uri, colonnes: Array<String>?, selection: String?, args: Array<String>?, tri: String?): Cursor? =
         try {
@@ -235,7 +235,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
 
     private val uriFils = Uri.parse("content://mms-sms/conversations?simple=true")
 
-    /** Les fils, les plus récents d'abord. */
+    /** The threads, most recent first. */
     private fun listeConvs(count: Int): List<JSONObject> {
         val max = count.coerceAtLeast(100)
         val sortie = ArrayList<JSONObject>()
@@ -248,7 +248,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         return sortie
     }
 
-    /** Le fil [thread], même vide (nouvelle conversation), ou null s'il n'existe pas. */
+    /** The thread [thread], even empty (new conversation), or null if it doesn't exist. */
     private fun convPour(thread: Long): JSONObject? {
         requete(uriFils, null, "_id=?", arrayOf(thread.toString()), null)?.use { c ->
             if (c.moveToFirst()) return convDe(thread, c.chaine("recipient_ids"), c.entier("read", 1) == 0)
@@ -277,7 +277,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
 
     private class Dernier(val apercu: String, val deMoi: Boolean, val temps: Long)
 
-    /** Le dernier message d'un fil (SMS, MMS, ou envoi gardé par Jasette). */
+    /** A thread's last message (SMS, MMS, or send kept by Jasette). */
     private fun dernier(thread: Long): Dernier? {
         var d: Dernier? = null
         requete(
@@ -314,7 +314,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
     private val colonnesSms = arrayOf("_id", "thread_id", "address", "body", "date", "type", "status")
     private val colonnesMms = arrayOf("_id", "thread_id", "date", "msg_box")
 
-    /** Un MMS : ses parties (texte, pièces) et, s'il est reçu, son expéditeur. */
+    /** An MMS: its parts (text, attachments) and, if received, its sender. */
     private fun lireMms(id: Long, thread: Long, dateSec: Long, boite: Int, avecAdresse: Boolean = true): LigneMms {
         val textes = ArrayList<String>()
         val pieces = ArrayList<PieceMms>()
@@ -330,7 +330,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         }
         var de = ""
         if (avecAdresse && boite == 1) {
-            // 137 : l'adresse « From » (PduHeaders.FROM).
+            // 137: the "From" address (PduHeaders.FROM).
             requete(Uri.parse("content://mms/$id/addr"), arrayOf("address", "type"), "type=137", null, null)?.use { c ->
                 if (c.moveToFirst()) de = c.chaine("address")
             }
@@ -338,7 +338,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         return LigneMms(id, thread, dateSec, boite, de, textes.joinToString("\n"), pieces)
     }
 
-    /** L'adresse d'un destinataire (table canonical_addresses), gardée en mémoire. */
+    /** A recipient's address (canonical_addresses table), kept in memory. */
     private fun adresse(id: Long): String? {
         adresses[id]?.let { return it }
         requete(Uri.parse("content://mms-sms/canonical-address/$id"), null, null, null, null)?.use { c ->
@@ -353,7 +353,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         return null
     }
 
-    /** Le nom d'un numéro parmi les contacts du téléphone (si permis), sinon le numéro. */
+    /** A number's name among the phone's contacts (if allowed), otherwise the number. */
     private fun nomDe(adresse: String): String {
         if (adresse.isEmpty()) return ""
         noms[adresse]?.let { return it }
@@ -368,7 +368,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         return nom
     }
 
-    /** `messages` : les [count] derniers messages du fil (avant [avant], en ms, si > 0), du plus vieux au plus récent. */
+    /** `messages`: the [count] last messages of the thread (before [avant], in ms, if > 0), oldest to newest. */
     private fun messages(conv: String, count: Int, avant: Long) {
         val thread = SmsJson.threadDe(conv)
         if (thread == null) {
@@ -416,7 +416,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         val debut = if (plus) gardees.lastOrNull()?.first ?: 0L else 0L
         val items = ArrayList<JSONObject>()
         for ((_, f) in gardees) f()?.let { items.add(it) }
-        // Les envois gardés par Jasette dans la même période (ceux qu'Android a fini par écrire partent).
+        // Sends kept by Jasette in the same period (those Android ended up writing are dropped).
         nettoyerLocaux(thread, smsVus)
         for (l in locaux) {
             if (l.optLong("thread") != thread) continue
@@ -429,9 +429,9 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         emettre(v)
     }
 
-    // ---- Les nouveautés (observateur) ----
+    // ---- New items (observer) ----
 
-    /** Relit les messages récents ; émet ce qui est nouveau ou a changé, sinon la liste (lu ailleurs, supprimé…). */
+    /** Rereads recent messages; emits what is new or changed, otherwise the list (read elsewhere, deleted…). */
     private fun changement() {
         if (!scanner(emettre = true)) {
             emettre(JSONObject().put("ev", "conversations").put("items", JSONArray(listeConvs(50))))
@@ -439,8 +439,8 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
     }
 
     /**
-     * Les 40 SMS et 20 MMS les plus récents (par _id) : ceux dont la signature
-     * a changé depuis le dernier passage. Rend vrai si quelque chose s'est émis.
+     * The 40 most recent SMS and 20 MMS (by _id): those whose signature
+     * changed since the last pass. Returns true if something was emitted.
      */
     private fun scanner(emettre: Boolean): Boolean {
         val nouveaux = ArrayList<JSONObject>()
@@ -458,7 +458,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
                 if (SmsJson.smsDeMoi(l.type)) associerEnvoi(id, l)?.let { m.put("tmp_id", it) }
                 nouveaux.add(m)
                 fils.add(l.thread)
-                // Android a écrit cet envoi : la copie de Jasette ne sert plus.
+                // Android wrote this send: Jasette's copy is no longer needed.
                 nettoyerLocaux(l.thread, listOf(l))
             }
         }
@@ -479,20 +479,20 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
                 fils.add(thread)
             }
         }
-        // Ne garder que les récents : on oublie tout, puis on relit les récents sans rien émettre.
+        // Keep only the recent ones: forget everything, then reread the recent ones without emitting anything.
         if (vus.size > 2000) {
             vus.clear()
             scanner(emettre = false)
         }
         if (nouveaux.isEmpty()) return false
-        // La conversation d'abord (un nouveau fil doit exister pour la notification), puis les messages.
+        // The conversation first (a new thread must exist for the notification), then the messages.
         for (f in fils) convPour(f)?.let { emettre(JSONObject().put("ev", "conversation").put("item", it)) }
         nouveaux.sortBy { it.optLong("time") }
         for (m in nouveaux) emettre(JSONObject().put("ev", "message").put("item", m))
         return true
     }
 
-    // ---- Envoi ----
+    // ---- Sending ----
 
     private fun envoyerSms(conv: String, texte: String, tmp: String) {
         fun echec(raison: String) {
@@ -526,7 +526,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         }
     }
 
-    /** Une rangée SMS de moi : est-ce un envoi de Jasette en attente ? Rend son tmp_id. */
+    /** An SMS row from me: is it a pending Jasette send? Returns its tmp_id. */
     private fun associerEnvoi(id: String, l: LigneSms): String? {
         tmpDe[id]?.let { return it }
         val e = envois.values.firstOrNull { it.ligne == null && it.thread == l.thread && it.texte == l.corps && l.date >= it.temps - 60_000 }
@@ -537,19 +537,19 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         return e.tmp
     }
 
-    /** Le système a répondu pour une partie d'un SMS. */
+    /** The system answered for one part of an SMS. */
     private fun partieEnvoyee(tmp: String, ok: Boolean) {
         val e = envois[tmp] ?: return
         e.recus++
         if (!ok) e.echec = true
         if (e.recus < e.parts) return
-        // Laisser à Android le temps d'écrire (ou de mettre à jour) la rangée.
+        // Give Android time to write (or update) the row.
         principal.postDelayed({ executer { verifierEcrit(tmp) } }, 4000)
     }
 
     /**
-     * Quelques secondes après la réponse du système : l'envoi est-il dans le
-     * fournisseur SMS ? Sinon (Android ne l'a pas écrit), Jasette le garde.
+     * A few seconds after the system's answer: is the send in the
+     * SMS provider? Otherwise (Android didn't write it), Jasette keeps it.
      */
     private fun verifierEcrit(tmp: String) {
         scanner(emettre = true)
@@ -566,7 +566,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         emettre(JSONObject().put("ev", "message").put("item", m))
     }
 
-    // ---- Les envois gardés par Jasette ----
+    // ---- Sends kept by Jasette ----
 
     private fun lireLocaux() {
         locaux.clear()
@@ -597,9 +597,9 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         if (locaux.size != avant) ecrireLocaux()
     }
 
-    // ---- Le reste ----
+    // ---- The rest ----
 
-    /** `download` : copie une pièce MMS dans filesDir/media/sms, puis `media` avec son chemin. */
+    /** `download`: copies an MMS attachment into filesDir/media/sms, then `media` with its path. */
     private fun telecharger(mediaId: String, mime: String) {
         val v = JSONObject().put("ev", "media").put("media_id", mediaId)
         val id = SmsJson.pieceDe(mediaId)
@@ -624,14 +624,14 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         }
     }
 
-    /** `read` : lu pour Jasette seulement (le fournisseur n'est modifiable que par l'app par défaut). */
+    /** `read`: read for Jasette only (the provider can only be modified by the default app). */
     private fun marquerLu(conv: String) {
         val thread = SmsJson.threadDe(conv) ?: return
         lus.edit().putLong(thread.toString(), System.currentTimeMillis()).apply()
         convPour(thread)?.let { emettre(JSONObject().put("ev", "conversation").put("item", it)) }
     }
 
-    /** `search` : les contacts du téléphone (déjà chargés par Contacts), un numéro par rangée. */
+    /** `search`: the phone's contacts (already loaded by Contacts), one number per row. */
     private fun chercher(q: String) {
         val items = Contacts.chercher(q, 12).map {
             JSONObject().put("id", it.envoi).put("name", it.nom).put("number", it.numero)
@@ -639,7 +639,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         emettre(JSONObject().put("ev", "search").put("query", q.trim()).put("items", JSONArray(items)))
     }
 
-    /** `new` : le fil d'un numéro (créé s'il n'existe pas), ouvert. */
+    /** `new`: a number's thread (created if it doesn't exist), opened. */
     private fun nouvelleConv(numero: String) {
         if (numero.isBlank()) return
         try {
@@ -657,7 +657,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         private const val ACTION_ENVOYE = "ca.jasette.android.SMS_ENVOYE"
         private const val EXTRA_TMP = "tmp"
 
-        /** Les permissions de « Utiliser les SMS du téléphone » (READ_CONTACTS : les noms). */
+        /** The permissions of « Utiliser les SMS du téléphone » (READ_CONTACTS: the names). */
         val PERMISSIONS = arrayOf(
             Manifest.permission.READ_SMS,
             Manifest.permission.SEND_SMS,

@@ -7,15 +7,15 @@ import android.net.Uri
 import android.widget.Toast
 
 /**
- * Les boutons d'appel de l'en-tête d'une conversation.
+ * The call buttons in a conversation's header.
  *
- * Google Messages (conversation à deux) : le téléphone ouvre le composeur ;
- * la caméra lance l'appel vidéo de Google Messages, c'est-à-dire Google Meet
- * (ex-Duo, paquet « tachyon ») appelé directement sur le numéro, comme le
- * bouton caméra de Google Messages. Jamais une réunion meet.google.com.
+ * Google Messages (one-to-one conversation): the phone opens the dialer;
+ * the camera starts Google Messages' video call, that is Google Meet
+ * (formerly Duo, "tachyon" package) called directly on the number, like
+ * Google Messages' camera button. Never a meet.google.com meeting.
  *
- * Messenger / Instagram : la conversation s'ouvre dans l'app officielle si
- * elle est installée (sinon le site) ; le bouton d'appel s'y trouve.
+ * Messenger / Instagram: the conversation opens in the official app if
+ * installed (otherwise the website); the call button is there.
  */
 object Appels {
     private const val MEET = "com.google.android.apps.tachyon"
@@ -32,9 +32,9 @@ object Appels {
     }
 
     /**
-     * L'appel vidéo direct par Google Meet. L'action et le paquet sont ceux qu'utilise
-     * le composeur de Google (DuoConstants) ; Meet attend d'être lancé « pour résultat ».
-     * Les deux extras demandent la vidéo (un extra inconnu est simplement ignoré).
+     * The direct video call through Google Meet. The action and package are those used by
+     * Google's dialer (DuoConstants); Meet expects to be launched "for result".
+     * The two extras request video (an unknown extra is simply ignored).
      */
     @Suppress("DEPRECATION")
     fun video(activite: Activity, numero: String) {
@@ -55,7 +55,7 @@ object Appels {
         }
     }
 
-    /** Ouvre une conversation Messenger ou Instagram dans l'app officielle, sinon le site. */
+    /** Opens a Messenger or Instagram conversation in the official app, otherwise the website. */
     fun ouvrirMeta(activite: Activity, conv: Conv) {
         val id = conv.id.removePrefix(conv.service.prefixe)
         val (url, paquet) = when (conv.service) {

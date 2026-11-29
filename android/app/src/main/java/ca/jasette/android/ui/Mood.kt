@@ -55,20 +55,20 @@ import androidx.compose.animation.core.spring
 import ca.jasette.android.Marques
 import ca.jasette.android.t
 
-// ---- Le « Mood » d'une conversation : couleurs des bulles et fond du fil ----
+// ---- A conversation's "Mood": bubble colors and thread background ----
 //
-// Comme les moods du bureau : mêmes ids, mêmes couleurs, mêmes
-// dérivations. Choisi par conversation (menu ⋮ > Mood), gardé dans [Marques.moods]
-// et partagé par le serveur Jasette s'il y en a un (champ `moods`, §5.5).
-// Deux variantes de fond : Sombre (profond, assombri) et Verre (clair, pastel).
-// L'EGA n'en a pas : un mood enregistré y est ignoré. En Live et Sirène, dont le
-// fil n'a pas de bulles, le mood ne fait que teinter discrètement le fond du fil
-// (un dégradé très pâle de ses deux premières couleurs, sans taches).
+// Like the desktop's moods: same ids, same colors, same
+// derivations. Chosen per conversation (⋮ menu > Mood), kept in [Marques.moods]
+// and shared by the Jasette server if there is one (`moods` field, §5.5).
+// Two background variants: Dark (deep, darkened) and Glass (light, pastel).
+// EGA has none: a saved mood is ignored there. In Live and Sirène, whose
+// thread has no bubbles, the mood only subtly tints the thread background
+// (a very pale gradient of its first two colors, without blobs).
 
 /**
- * Un mood : [nomFr]/[nomEn], le dégradé de mes bulles ([envoyeA] → [envoyeB])
- * et son texte ([texte]), puis trois couleurs vives ([t1], [t2], [t3]) d'où
- * viennent le fond (dégradé et taches floues) et la teinte des bulles reçues.
+ * A mood: [nomFr]/[nomEn], the gradient of my bubbles ([envoyeA] → [envoyeB])
+ * and its text ([texte]), then three bright colors ([t1], [t2], [t3]) from which
+ * come the background (gradient and blurred blobs) and the received bubbles' tint.
  */
 class Mood(
     val id: String,
@@ -83,19 +83,19 @@ class Mood(
 ) {
     val nom: String get() = if (ca.jasette.android.Langue.anglais) nomEn else nomFr
 
-    /** Mes bulles : dégradé à 135°. */
+    /** My bubbles: 135° gradient. */
     val envoye: Brush get() = Brush.linearGradient(listOf(couleur(envoyeA), couleur(envoyeB)), Offset.Zero, Offset.Infinite)
     val texteEnvoye: Color get() = couleur(texte)
-    /** L'heure et les coches posées sur ma bulle. */
+    /** The time and check marks on my bubble. */
     val heureEnvoyee: Color get() = couleur(texte).copy(alpha = 0.7f)
 
-    /** La bulle reçue : une teinte légère du mood. */
+    /** The received bubble: a light tint of the mood. */
     fun recue(clair: Boolean): Color =
         if (clair) mix(t1, 0xffffffL, 0.86f).copy(alpha = 0.85f) else mix(t1, 0x1c1c1eL, 0.80f)
-    /** Le texte d'une bulle reçue. */
+    /** The text of a received bubble. */
     fun texteRecu(clair: Boolean): Color = if (clair) P.texteFort else Color.White
 
-    /** Le haut et le bas du dégradé du fond. */
+    /** The top and bottom of the background gradient. */
     fun haut(clair: Boolean): Color = if (clair) mix(t1, 0xffffffL, 0.80f) else mix(t1, 0x000000L, 0.84f)
     fun bas(clair: Boolean): Color = if (clair) mix(t2, 0xffffffL, 0.84f) else mix(t2, 0x000000L, 0.88f)
 }
@@ -115,16 +115,16 @@ val MOODS = listOf(
     Mood("coucher", "Coucher de soleil", "Sunset", 0xcc3f0c, 0xbe2a5a, 0xffffff, 0xff8a3d, 0xff5e7e, 0x8b5cf6),
 )
 
-/** Le mood d'un id ; null pour « Par défaut », un id inconnu, ou en EGA. */
+/** The mood for an id; null for « Par défaut », an unknown id, or in EGA. */
 fun moodDe(id: String?): Mood? = if (id == null || P.ega) null else MOODS.firstOrNull { it.id == id }
 
-/** Le mood de la conversation [conv] (null en EGA ou sans mood). */
+/** The mood of conversation [conv] (null in EGA or without a mood). */
 fun moodDeConv(conv: String): Mood? = moodDe(Marques.mood(conv))
 
-/** Le mood du fil en cours de dessin (null : les couleurs du thème). */
+/** The mood of the thread being drawn (null: the theme's colors). */
 val LocalMood = staticCompositionLocalOf<Mood?> { null }
 
-/** Interpolation RVB, canal par canal : [t] = 0 donne [a], 1 donne [b]. */
+/** RGB interpolation, channel by channel: [t] = 0 gives [a], 1 gives [b]. */
 fun mix(a: Long, b: Long, t: Float): Color {
     fun canal(x: Long, d: Int) = ((x shr d) and 0xff).toFloat()
     fun m(d: Int) = (canal(a, d) + (canal(b, d) - canal(a, d)) * t) / 255f
@@ -132,14 +132,14 @@ fun mix(a: Long, b: Long, t: Float): Color {
 }
 
 /**
- * Le fond d'un mood : un dégradé vertical doux, puis trois taches floues
- * (dégradés radiaux superposés, couleur → transparent). [clair] : la variante
- * Verre (pastel), sinon Sombre (profond).
+ * A mood's background: a soft vertical gradient, then three blurred blobs
+ * (stacked radial gradients, color → transparent). [clair]: the Glass
+ * variant (pastel), otherwise Dark (deep).
  *
- * [gauche] : en deux volets (Fold déplié), la boîte couvre la liste et le fil, et
- * le fil commence à [gauche]. Le dégradé reste dans le fil ; les taches, placées
- * d'après le fil, débordent sous la liste. Il faut le dessiner AVANT la liste
- * (dessous) : dessiné par le fil, après elle, il la voilait. Découpé à sa boîte.
+ * [gauche]: with two panes (unfolded Fold), the box covers the list and the thread, and
+ * the thread starts at [gauche]. The gradient stays in the thread; the blobs, placed
+ * relative to the thread, spill under the list. It must be drawn BEFORE the list
+ * (underneath): drawn by the thread, after it, it veiled it. Clipped to its box.
  */
 fun Modifier.fondMood(m: Mood, clair: Boolean, gauche: Dp = 0.dp): Modifier =
     if (P.retro) fondMoodDiscret(m, gauche) else clipToBounds().drawBehind {
@@ -148,7 +148,7 @@ fun Modifier.fondMood(m: Mood, clair: Boolean, gauche: Dp = 0.dp): Modifier =
     drawRect(Brush.verticalGradient(listOf(m.haut(clair), m.bas(clair))), topLeft = Offset(gx, 0f), size = Size(w, size.height))
     val r = w * 0.75f
     for ((c, a, x, y) in listOf(
-        // Les opacités du bureau (src/mood.rs, PLACES) : Sombre, puis Verre.
+        // The desktop's opacities (src/mood.rs, PLACES): Dark, then Glass.
         Tache(m.t1, if (clair) 0.62f else 0.55f, 0.15f, 0.20f),
         Tache(m.t2, if (clair) 0.55f else 0.45f, 0.85f, 0.55f),
         Tache(m.t3, if (clair) 0.50f else 0.42f, 0.35f, 0.92f),
@@ -168,9 +168,9 @@ fun Modifier.fondMood(m: Mood, clair: Boolean, gauche: Dp = 0.dp): Modifier =
 }
 
 /**
- * Live et Sirène : le fond blanc du fil à peine teinté du mood (texte foncé toujours
- * lisible), plus marqué en haut qu'en bas, comme le fil de Live (#f4f9ff → blanc).
- * Seulement dans le fil (à partir de [gauche]) : la liste garde son fond.
+ * Live and Sirène: the thread's white background barely tinted by the mood (dark text always
+ * readable), stronger at the top than at the bottom, like Live's thread (#f4f9ff → white).
+ * Only in the thread (from [gauche]): the list keeps its background.
  */
 private fun Modifier.fondMoodDiscret(m: Mood, gauche: Dp): Modifier = drawBehind {
     val force = if (P.live) 0.76f else 0.82f
@@ -183,13 +183,13 @@ private fun Modifier.fondMoodDiscret(m: Mood, gauche: Dp): Modifier = drawBehind
 
 private data class Tache(val c: Long, val a: Float, val x: Float, val y: Float)
 
-/** Les emojis rapides proposés (« Aucun » vient avant, « Autre… » après). */
+/** The suggested quick emojis (« Aucun » comes before, « Autre… » after). */
 val EMOJIS_RAPIDES = listOf("👍", "❤️", "😂", "😍", "🥰", "🔥", "🎉", "😘", "🤗", "👋", "🌹", "✨", "🙏", "😎", "💯", "😊")
 
 /**
- * La feuille « Mood » d'une conversation : aperçu en direct, puis la grille des
- * moods et la rangée « Emoji rapide » (aucun par défaut). En EGA, qui n'a pas
- * de mood, elle n'a que l'emoji rapide (item « Emoji rapide » du menu ⋮).
+ * A conversation's "Mood" sheet: live preview, then the grid of
+ * moods and the « Emoji rapide » row (none by default). In EGA, which has no
+ * mood, it only has the quick emoji (« Emoji rapide » item in the ⋮ menu).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -228,13 +228,13 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
                 ) { Text(t("Appliquer"), color = P.surAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
             }
             Apercu(moodDe(choix), emoji)
-            // La grille : « Par défaut », puis les moods, trois par rangée.
+            // The grid: « Par défaut », then the moods, three per row.
             val cases: List<Mood?> = if (ega) emptyList() else listOf<Mood?>(null) + MOODS
             for (rangee in cases.chunked(3)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (m in rangee) {
                         CarteMood(m, choisi = m?.id == choix, Modifier.weight(1f)) {
-                            // Toucher la carte déjà choisie : appliquer et fermer.
+                            // Tapping the already chosen card: apply and close.
                             if (m?.id == choix) appliquer(choix) else choix = m?.id
                         }
                     }
@@ -246,7 +246,7 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
     }
 }
 
-/** La rangée « Emoji rapide » : Aucun, les emojis courants (et celui choisi ailleurs), Autre…. */
+/** The « Emoji rapide » row: None, the common emojis (and the one chosen elsewhere), Other…. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre: () -> Unit) {
@@ -285,7 +285,7 @@ private fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre:
     }
 }
 
-/** La saisie en miniature : le bouton de l'emoji rapide à droite (champ vide), sinon celui d'envoi. */
+/** The input in miniature: the quick emoji button on the right (empty field), otherwise the send button. */
 @Composable
 private fun MiniSaisie(emoji: String?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -310,7 +310,7 @@ private fun MiniSaisie(emoji: String?) {
     }
 }
 
-/** L'aperçu en direct : le fond du mood (ou du thème), trois bulles d'exemple et la saisie. */
+/** The live preview: the mood's (or theme's) background, three sample bubbles and the input. */
 @Composable
 private fun Apercu(m: Mood?, emoji: String?) {
     val clair = P.clair
@@ -332,7 +332,7 @@ private fun Apercu(m: Mood?, emoji: String?) {
             .padding(14.dp),
     ) {
         if (P.retro) {
-            // Sans bulles, comme le fil de Live et Sirène.
+            // No bubbles, like the Live and Sirène thread.
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LigneExemple("Camille", moi = false, t("Tu viens au chalet vendredi ?"), 15.sp, "19:24")
                 LigneExemple(null, moi = true, t("Oui ! J'apporte les guimauves 🔥"), 15.sp, "19:25")
@@ -392,7 +392,7 @@ private fun BulleExemple(texte: String, moi: Boolean, m: Mood?, taille: androidx
     }
 }
 
-/** Une carte de la grille : le fond en miniature, une bulle reçue et une envoyée, le nom dessous. */
+/** A grid card: the background in miniature, a received and a sent bubble, the name below. */
 @Composable
 private fun CarteMood(m: Mood?, choisi: Boolean, modifier: Modifier, toucher: () -> Unit) {
     val clair = P.clair

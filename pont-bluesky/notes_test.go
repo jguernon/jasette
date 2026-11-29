@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-// La description change, tout le reste du profil (avatar…) reste.
+// The description changes, the rest of the profile (avatar…) stays.
 func TestProfilAvecDescription(t *testing.T) {
 	v := map[string]any{"$type": collectionProfil, "displayName": "Jo", "description": "ma bio",
 		"avatar": map[string]any{"$type": "blob", "ref": map[string]any{"$link": "bafk"}}}

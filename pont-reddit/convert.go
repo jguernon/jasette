@@ -1,8 +1,8 @@
 package main
 
-// Des événements Matrix aux messages de Jasette : texte, image, réponse
-// (Reddit répond par des fils m.thread), réaction (palette propre à Reddit),
-// retrait (rédaction).
+// From Matrix events to Jasette messages: text, image, reply
+// (Reddit replies with m.thread threads), reaction (Reddit's own palette),
+// removal (redaction).
 
 import (
 	"encoding/json"
@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 )
 
-// mxEvent : un événement Matrix tel que /sync et /messages le rendent. Le
-// contenu reste brut : chaque sorte le lit à sa façon.
+// mxEvent: a Matrix event as /sync and /messages return it. The
+// content stays raw: each kind reads it its own way.
 type mxEvent struct {
 	Type     string          `json:"type"`
 	Sender   string          `json:"sender"`
@@ -27,21 +27,21 @@ type mxEvent struct {
 	} `json:"unsigned"`
 }
 
-// ---- Les plafonds ----
+// ---- Limits ----
 
 const (
-	maxTexte  = 10000    // caractères d'un message
-	maxImage  = 20 << 20 // octets d'une image
+	maxTexte  = 10000    // characters in a message
+	maxImage  = 20 << 20 // bytes of an image
 	maxGIF    = 100 << 20
-	maxPage   = 50 // messages par page d'historique
+	maxPage   = 50 // messages per history page
 	maxEnMem  = 200
 	maxDlFile = 120 << 20
 )
 
-// mimesImages : seules les images passent (Reddit vérifie les octets).
+// mimesImages: only images go through (Reddit checks the bytes).
 var mimesImages = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
-// plafondImage : la taille maximale d'une image de ce type ; 0 = refusé.
+// plafondImage: the maximum size of an image of this type; 0 = refused.
 func plafondImage(mime string) int64 {
 	if !mimesImages[mime] {
 		return 0
@@ -54,11 +54,11 @@ func plafondImage(mime string) int64 {
 
 func texteTropLong(s string) bool { return utf8.RuneCountInString(s) > maxTexte }
 
-// ---- La palette des réactions ----
+// ---- The reaction palette ----
 
-// Reddit n'accepte que les clés de sa palette (des noms de fichiers sur
-// i.redd.it), jamais un émoji Unicode. Les émojis de Jasette qui ont un
-// équivalent passent ; les autres sont refusés clairement.
+// Reddit only accepts keys from its palette (file names on
+// i.redd.it), never a Unicode emoji. Jasette's emojis that have an
+// equivalent go through; the others are clearly refused.
 var paletteReddit = map[string]string{
 	"care": "8r21ukpfa7081.gif", "cry": "mag7v6tfa7081.gif", "disapproval": "iuqmp7ufa7081.gif",
 	"dizzy_face": "zn7iubvfa7081.gif", "doge": "ytv3x0sfa7081.png", "facepalm": "qzl5vyxfa7081.gif",
@@ -78,7 +78,7 @@ var paletteReddit = map[string]string{
 	"yummy": "79opsq0ha7081.gif",
 }
 
-// emojiVersNom : les émojis Unicode qui ont un équivalent dans la palette.
+// emojiVersNom: the Unicode emojis that have an equivalent in the palette.
 var emojiVersNom = map[string]string{
 	"👍": "thumbs_up", "👎": "thumbs_down", "😂": "joy", "🤣": "laughing", "😆": "laughing",
 	"😍": "heart_eyes", "😘": "kissing_heart", "❤": "heart_eyes", "♥": "heart_eyes", "😢": "cry",
@@ -91,7 +91,7 @@ var emojiVersNom = map[string]string{
 	"🤷": "shrug", "⬆": "upvote", "🔼": "upvote", "🙁": "disapproval", "☹": "disapproval", "😒": "disapproval",
 }
 
-// nomVersEmoji : la clé reçue, montrée comme un émoji quand c'est possible.
+// nomVersEmoji: the received key, shown as an emoji when possible.
 var nomVersEmoji = map[string]string{
 	"thumbs_up": "👍", "thumbs_down": "👎", "joy": "😂", "laughing": "🤣", "heart_eyes": "😍",
 	"heart_eyes_rainbow": "😍", "kissing_heart": "😘", "cry": "😢", "sob": "😭", "surprise": "😮",
@@ -105,8 +105,8 @@ var nomVersEmoji = map[string]string{
 	"feels_good_man": "🐸", "feels_bad_man": "🐸",
 }
 
-// cleReaction : la clé Reddit d'un émoji de Jasette (ou d'un nom de la
-// palette, « :joy: »). Vide : pas d'équivalent.
+// cleReaction: the Reddit key for a Jasette emoji (or a palette
+// name, « :joy: »). Empty: no equivalent.
 func cleReaction(emoji string) string {
 	e := strings.TrimSpace(emoji)
 	if n := strings.Trim(e, ":"); paletteReddit[n] != "" {
@@ -117,7 +117,7 @@ func cleReaction(emoji string) string {
 			return k
 		}
 	}
-	// Sans sélecteur de variante ni teinte de peau.
+	// Without variation selector or skin tone.
 	var b strings.Builder
 	for _, r := range e {
 		if r == 0xFE0F || r == 0xFE0E || (r >= 0x1F3FB && r <= 0x1F3FF) || r == 0x200D {
@@ -131,7 +131,7 @@ func cleReaction(emoji string) string {
 	return ""
 }
 
-// emojiDeCle : ce que l'interface montre pour une clé reçue.
+// emojiDeCle: what the interface shows for a received key.
 func emojiDeCle(key string) string {
 	for n, k := range paletteReddit {
 		if k == key {
@@ -144,14 +144,14 @@ func emojiDeCle(key string) string {
 	if key == "" {
 		return "❔"
 	}
-	// Un émoji Unicode (autre client Matrix), ou une clé inconnue.
+	// A Unicode emoji (another Matrix client), or an unknown key.
 	if strings.ContainsAny(key, ".") {
 		return ":" + strings.TrimSuffix(strings.TrimSuffix(key, ".gif"), ".png") + ":"
 	}
 	return key
 }
 
-// ---- Le contenu des messages ----
+// ---- Message content ----
 
 type relatesTo struct {
 	RelType   string `json:"rel_type,omitempty"`
@@ -174,7 +174,7 @@ type msgContent struct {
 		W    int64  `json:"w"`
 		H    int64  `json:"h"`
 	} `json:"info"`
-	// Réaction « à plat » (le client de Reddit en envoie parfois).
+	// « Flat » reaction (Reddit's client sometimes sends them).
 	EventID string `json:"event_id"`
 	Key     string `json:"key"`
 	RelType string `json:"rel_type"`
@@ -185,9 +185,9 @@ type msgContent struct {
 	SnoovatarURL string `json:"snoovatar_url"`
 	// com.reddit.invite_spam_status
 	Status string `json:"status"`
-	// m.room.redaction (v11 : dans le contenu)
+	// m.room.redaction (v11: in the content)
 	Redacts string `json:"redacts"`
-	// Image migrée (lien direct vers le CDN)
+	// Migrated image (direct link to the CDN)
 	NSFW bool `json:"com.reddit.nsfw_image"`
 }
 
@@ -197,7 +197,7 @@ func parseContent(raw json.RawMessage) msgContent {
 	return c
 }
 
-// cible : le message visé par une relation (réaction).
+// cible: the message a relation (reaction) points to.
 func (c msgContent) cibleReaction() (cible, cle string) {
 	if c.RelatesTo != nil && c.RelatesTo.RelType == "m.annotation" {
 		return c.RelatesTo.EventID, c.RelatesTo.Key
@@ -208,8 +208,8 @@ func (c msgContent) cibleReaction() (cible, cle string) {
 	return "", ""
 }
 
-// repondA : le message auquel celui-ci répond (fil m.thread : la racine,
-// sinon le message cité ; le repli « is_falling_back » vise la racine).
+// repondA: the message this one replies to (m.thread: the root,
+// otherwise the quoted message; the « is_falling_back » fallback targets the root).
 func (c msgContent) repondA() (cible, racine string) {
 	r := c.RelatesTo
 	if r == nil {
@@ -228,7 +228,7 @@ func (c msgContent) repondA() (cible, racine string) {
 	return "", ""
 }
 
-// sansCitation : le corps sans les lignes « > … » de repli d'une réponse.
+// sansCitation: the body without a reply's fallback « > … » lines.
 func sansCitation(body string) string {
 	if !strings.HasPrefix(body, "> ") {
 		return body
@@ -255,19 +255,19 @@ func shorten(s string, n int) string {
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
 
-// estMessage : les sortes d'événements montrées comme des messages.
+// estMessage: the kinds of events shown as messages.
 func estMessage(t string) bool { return t == "m.room.message" || t == "m.sticker" }
 
-// convertir : un événement m.room.message (ou m.sticker) en message de
-// Jasette. nom : le nom d'une personne ; ok faux si l'événement ne se montre
-// pas (modification, type inconnu).
+// convertir: an m.room.message (or m.sticker) event as a Jasette
+// message. nom: a person's name; ok is false if the event is not shown
+// (edit, unknown type).
 func convertir(ev mxEvent, conv, me string, nom func(string) string) (Message, bool) {
 	if !estMessage(ev.Type) {
 		return Message{}, false
 	}
 	c := parseContent(ev.Content)
 	if c.RelatesTo != nil && c.RelatesTo.RelType == "m.replace" {
-		// Reddit ne permet pas de modifier ; une modification venue d'ailleurs est ignorée.
+		// Reddit doesn't allow editing; an edit coming from elsewhere is ignored.
 		return Message{}, false
 	}
 	m := Message{
@@ -302,7 +302,7 @@ func convertir(ev mxEvent, conv, me string, nom func(string) string) (Message, b
 			m.Attachments = []Attachment{a}
 			m.Media = "Photo"
 		}
-		// Le corps d'une image est « Image » (ou le nom du fichier) : pas un texte.
+		// An image's body is « Image » (or the file name): not a text.
 		if b := strings.TrimSpace(c.Body); b != "" && !strings.EqualFold(b, "image") && b != c.URL && !strings.Contains(b, ".") {
 			m.Text = b
 		}
@@ -312,7 +312,7 @@ func convertir(ev mxEvent, conv, me string, nom func(string) string) (Message, b
 			m.Text = "* " + m.Text
 		}
 	default:
-		// Vidéo, son, fichier : Reddit n'en a pas ; on le dit sans planter.
+		// Video, audio, file: Reddit has none; say so without crashing.
 		m.Text = firstOf(c.Body, "(pièce jointe non prise en charge)")
 	}
 	if cible, racine := c.repondA(); cible != "" {
@@ -322,7 +322,7 @@ func convertir(ev mxEvent, conv, me string, nom func(string) string) (Message, b
 	return m, true
 }
 
-// retire : le message effacé (rédaction).
+// retire: the deleted message (redaction).
 func retire(m Message) Message {
 	m.Text, m.System = "Message retiré", "deleted"
 	m.Kind = "admin"
@@ -333,7 +333,7 @@ func retire(m Message) Message {
 	return m
 }
 
-// apercu : le texte de la liste pour un message.
+// apercu: the list text for a message.
 func apercu(m Message) string {
 	if m.Kind == "admin" {
 		return m.Text
@@ -345,7 +345,7 @@ func apercu(m Message) string {
 	return shorten(t, 120)
 }
 
-// mentionne : le texte me nomme (« u/moi » ou « @moi »).
+// mentionne: the text names me (« u/moi » or « @moi »).
 func mentionne(text, monNom string) bool {
 	if monNom == "" {
 		return false

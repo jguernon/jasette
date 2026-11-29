@@ -3,21 +3,21 @@ package ca.jasette.android
 import org.json.JSONObject
 
 /*
- * Le nom et la photo choisis à la main pour une personne (crayon de la fiche,
- * ui/FichePersonne.kt) : la marque `contacts_perso` (serveur/PROTOCOLE.md
- * §5.5, « Règle des contacts perso »), comme src/personne.rs du bureau.
- * Sans serveur, elle reste sur ce téléphone, comme les autres marques.
+ * The name and photo chosen by hand for a person (the card's pencil,
+ * ui/FichePersonne.kt): the `contacts_perso` mark (serveur/PROTOCOLE.md
+ * §5.5, "Règle des contacts perso"), like the desktop's src/personne.rs.
+ * Without a server, it stays on this phone, like the other marks.
  */
 
 /**
- * Le nom (vide : celui du service) et la photo (vide : celle du service ; un
- * chemin du serveur en mode client, sinon un fichier de ce téléphone) d'une
- * personne ; [google] : enregistrée aussi dans les Contacts Google.
+ * A person's name (empty: the service's) and photo (empty: the service's; a
+ * server path in client mode, otherwise a file on this phone);
+ * [google]: also saved to Google Contacts.
  */
 data class ContactPerso(val nom: String = "", val photo: String = "", val google: Boolean = false)
 
 object ContactsPerso {
-    /** Comme le serveur : ids ≤ 512 octets ; nom ≤ 256 octets sans saut de ligne ; chemin ≤ 1024 ; 5000 au plus. */
+    /** Like the server: ids ≤ 512 bytes; name ≤ 256 bytes without a line break; path ≤ 1024; 5000 at most. */
     fun nettoyer(m: Map<String, ContactPerso>): Map<String, ContactPerso> {
         val r = LinkedHashMap<String, ContactPerso>()
         for ((id, c) in m.toSortedMap()) {
@@ -32,7 +32,7 @@ object ContactsPerso {
         return r
     }
 
-    /** `contacts_perso` d'une trame, avec indulgence (une entrée mal formée est sautée). */
+    /** `contacts_perso` from a frame, leniently (a malformed entry is skipped). */
     fun lire(o: JSONObject?): Map<String, ContactPerso> {
         if (o == null) return emptyMap()
         val r = HashMap<String, ContactPerso>()
@@ -54,8 +54,8 @@ object ContactsPerso {
     }
 
     /**
-     * L'entrée qui vaut pour [id] : la sienne, sinon celle de la principale
-     * de sa personne, sinon celle d'une autre de ses conversations. Rend sa clé.
+     * The entry that applies to [id]: its own, otherwise that of its person's
+     * main conversation, otherwise that of another of its conversations. Returns its key.
      */
     fun de(perso: Map<String, ContactPerso>, personnes: List<Personne>, id: String): Pair<String, ContactPerso>? {
         perso[id]?.let { return id to it }
@@ -65,8 +65,8 @@ object ContactsPerso {
     }
 
     /**
-     * La clé où enregistrer pour la fiche de [groupe] (l'ancre d'abord) :
-     * celle de l'entrée qui vaut déjà, sinon la principale, sinon l'ancre.
+     * The key to save under for [groupe]'s card (the anchor first):
+     * that of the entry that already applies, otherwise the main one, otherwise the anchor.
      */
     fun cle(perso: Map<String, ContactPerso>, personnes: List<Personne>, groupe: List<String>): String {
         val ancre = groupe.firstOrNull() ?: return ""
@@ -75,9 +75,9 @@ object ContactsPerso {
     }
 
     /**
-     * Les conversations de la fiche (même numéro compris) reliées à la main
-     * dans une personne, créée au besoin, sans toucher à sa principale. Une
-     * conversation déjà à une autre personne y reste.
+     * The card's conversations (same number included) linked by hand
+     * into a person, created if needed, without touching its main one. A
+     * conversation already in another person stays there.
      */
     fun relierFiche(personnes: List<Personne>, groupe: List<String>, idNeuf: String): List<Personne> {
         val ancre = groupe.firstOrNull() ?: return personnes
@@ -90,8 +90,8 @@ object ContactsPerso {
     }
 
     /**
-     * Enregistre [nom] (vide : celui du service) sous [cle] ; la photo reste
-     * celle de l'entrée, sauf [photo] donnée. Sans nom ni photo, l'entrée part.
+     * Saves [nom] (empty: the service's) under [cle]; the photo stays
+     * the entry's, unless [photo] is given. With no name or photo, the entry goes.
      */
     fun poser(perso: Map<String, ContactPerso>, cle: String, nom: String, photo: String?, google: Boolean): Map<String, ContactPerso> {
         val e = perso[cle] ?: ContactPerso()
@@ -100,7 +100,7 @@ object ContactsPerso {
         return nettoyer(m)
     }
 
-    /** « Rétablir » : plus d'entrée pour aucune conversation de [groupe]. */
+    /** « Rétablir » (Restore): no more entry for any conversation of [groupe]. */
     fun retablir(perso: Map<String, ContactPerso>, personnes: List<Personne>, groupe: List<String>): Map<String, ContactPerso> {
         val m = perso.toMutableMap()
         while (true) {
@@ -110,13 +110,13 @@ object ContactsPerso {
         return m
     }
 
-    /** Le carré centré d'une image [l]×[h] : (x, y, côté). */
+    /** The centered square of an [l]×[h] image: (x, y, side). */
     fun carreCentre(l: Int, h: Int): Triple<Int, Int, Int> {
         val c = minOf(l, h)
         return Triple((l - c) / 2, (h - c) / 2, c)
     }
 
-    /** Le facteur de sous-échantillonnage (puissance de 2) qui garde au moins [cible] px sur [cote]. */
+    /** The subsampling factor (power of 2) that keeps at least [cible] px on [cote]. */
     fun echantillon(cote: Int, cible: Int = 512): Int {
         var e = 1
         while (cote / (e * 2) >= cible) e *= 2
@@ -124,12 +124,12 @@ object ContactsPerso {
     }
 
     /**
-     * La copie locale d'une photo du serveur (posée par [Depot] en mode
-     * client) ; null : pas encore là. En mode local, la photo est un fichier.
+     * The local copy of a server photo (set by [Depot] in client
+     * mode); null: not there yet. In local mode, the photo is a file.
      */
     @Volatile var resoudre: ((String) -> String?)? = null
 
-    /** Le fichier à montrer pour la photo [chemin] (null s'il n'est pas lisible ici). */
+    /** The file to show for photo [chemin] (null if it isn't readable here). */
     fun photoLocale(chemin: String): String? {
         if (chemin.isEmpty()) return null
         if (java.io.File(chemin).isFile) return chemin

@@ -1,20 +1,20 @@
-// « Quoi de neuf ? » (serveur/PROTOCOLE.md, §5.12) : publier une note (ou un
-// statut) sur plusieurs services d'un geste, lire les notes Instagram des
-// contacts (bulles du Head) et, en option, la musique écoutée (src/musique.rs).
+// « Quoi de neuf ? » (serveur/PROTOCOLE.md, §5.12): post a note (or a
+// status) to several services in one go, read contacts' Instagram
+// notes (Head bubbles) and, optionally, the music being played (src/musique.rs).
 //
-// L'écran « Moi » des réglages : la bulle « Quoi de neuf ? » (note actuelle,
-// champ, Publier, Effacer, caractères restants), « Publier sur : Tout ▸ »
-// (marque `notes_services`) et « Changer d'avatar ▸ ». Réglages > Quoi de
-// neuf : `notes_contacts`, `notes_musique` (cet appareil), `notes_musique_format`
-// et le même sélecteur.
+// The « Moi » settings screen: the « Quoi de neuf ? » bubble (current note,
+// field, Post, Clear, characters left), « Publier sur : Tout ▸ »
+// (`notes_services` mark) and « Changer d'avatar ▸ ». Settings > Quoi de
+// neuf: `notes_contacts`, `notes_musique` (this device), `notes_musique_format`
+// and the same picker.
 use super::*;
 
-/// Les services qui savent publier une note, dans l'ordre de l'écran.
-/// Discord (statut personnalisé, 128 caractères) s'ajoutera ici avec son pont.
+/// The services that can post a note, in screen order.
+/// Discord (custom status, 128 characters) will be added here with its bridge.
 pub(crate) const SERVICES_NOTES: [Service; 6] =
     [Service::Instagram, Service::Messenger, Service::WhatsApp, Service::Telegram, Service::Bluesky, Service::Discord];
 
-/// La longueur maximale d'une note sur un service (points de code).
+/// The maximum length of a note on a service (code points).
 pub(crate) fn limite(s: Service) -> usize {
     match s {
         Service::Instagram | Service::Messenger => 60,
@@ -26,7 +26,7 @@ pub(crate) fn limite(s: Service) -> usize {
     }
 }
 
-/// Ce que la note change sur chaque service.
+/// What the note changes on each service.
 fn ce_qui_change(s: Service) -> &'static str {
     match s {
         Service::Instagram => tr("Note de la messagerie · 24 h", "Inbox note · 24 h"),
@@ -39,35 +39,35 @@ fn ce_qui_change(s: Service) -> &'static str {
     }
 }
 
-/// Un texte en français ou en anglais, selon la langue de l'interface.
+/// A text in French or English, depending on the UI language.
 pub(crate) fn tr(fr: &'static str, en: &'static str) -> &'static str {
     if anglais() { en } else { fr }
 }
 
-/// Lecture des notes des contacts : au plus toutes les 15 minutes.
+/// Reading contacts' notes: at most every 15 minutes.
 const INTERVALLE_LISTE: Duration = Duration::from_secs(15 * 60);
 
-/// Ma note sur un service (`note_moi`).
+/// My note on a service (`note_moi`).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NoteMoi {
     pub text: String,
     pub time: i64,
     pub expires: i64,
-    /// "main" ou "musique".
+    /// "main" or "musique".
     pub source: String,
-    /// La note écrite à la main, mise de côté par la musique.
+    /// The hand-written note, set aside by the music.
     pub main_text: String,
 }
 
-/// La note d'un contact (Instagram).
+/// A contact's note (Instagram).
 #[derive(Clone, Debug)]
 pub(crate) struct NoteContact {
     pub text: String,
-    /// Sa date (ms) ; 0 : inconnue. Une note vit 24 h.
+    /// Its date (ms); 0: unknown. A note lives 24 h.
     pub time: i64,
 }
 
-/// Où en est une publication, par service.
+/// Where a post stands, per service.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EtatPublication {
     Attente,
@@ -78,29 +78,29 @@ pub(crate) enum EtatPublication {
 #[derive(Default)]
 pub(crate) struct Notes {
     pub moi: HashMap<Service, NoteMoi>,
-    /// Conversation (id préfixé « i: ») → la note de la personne.
+    /// Conversation (id prefixed « i: ») → the person's note.
     pub contacts: HashMap<String, NoteContact>,
-    /// Le résultat de la dernière publication faite ici : (service, req, état).
+    /// The result of the last post made here: (service, req, state).
     pub resultats: Vec<(Service, String, EtatPublication)>,
     req: u64,
     pub selecteur_moi: bool,
     pub selecteur_reglages: bool,
     dernier_liste: Option<Instant>,
     dernier_tic: Option<Instant>,
-    /// Ce que montrait la bulle de l'avatar au dernier tic (texte, temps restant) :
-    /// redessiner quand la note échoit ou que le décompte change.
+    /// What the avatar bubble showed at the last tick (text, time left):
+    /// redraw when the note expires or the countdown changes.
     dernier_titre: Option<(String, String)>,
     moteur: musique::Moteur,
     pub lecteur: Arc<musique::Lecteur>,
 }
 
-/// Une note est active : non vide et non échue (`expires` 0 : sans échéance).
+/// A note is active: non-empty and not expired (`expires` 0: no expiry).
 pub(crate) fn note_active(n: &NoteMoi, maintenant: i64) -> bool {
     !n.text.is_empty() && (n.expires == 0 || n.expires > maintenant)
 }
 
-/// L'échéance commune de notes actives : la plus tardive, ou None si l'une
-/// n'en a pas.
+/// The common expiry of active notes: the latest, or None if one
+/// has none.
 fn echeance<'a>(notes: impl Iterator<Item = &'a NoteMoi>) -> Option<i64> {
     let mut max = None;
     for n in notes {
@@ -112,14 +112,14 @@ fn echeance<'a>(notes: impl Iterator<Item = &'a NoteMoi>) -> Option<i64> {
     max
 }
 
-/// Le temps restant, court : « 23 h », « 45 min » (au moins 1 min).
+/// The time left, short: « 23 h », « 45 min » (at least 1 min).
 pub(crate) fn restant_court(ms: i64) -> String {
     let min = (ms.max(0) + 59_999) / 60_000;
     if min >= 60 { format!("{} h", min / 60) } else { format!("{} min", min.max(1)) }
 }
 
-/// Un caractère qui commence un émoji (Extended_Pictographic, à peu près,
-/// et les indicateurs régionaux des drapeaux).
+/// A character that starts an emoji (Extended_Pictographic, roughly,
+/// and the flags' regional indicators).
 fn debut_emoji(c: char) -> bool {
     matches!(c as u32,
         0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2300..=0x23FF | 0x2B05..=0x2B55 | 0x2190..=0x21FF
@@ -132,20 +132,20 @@ fn regional(c: char) -> bool {
     (0x1F1E6..=0x1F1FF).contains(&(c as u32))
 }
 
-/// Ce qui prolonge un émoji : sélecteur de variante, teinte de peau, touche,
-/// étiquettes (drapeaux d'Écosse, etc.).
+/// What extends an emoji: variation selector, skin tone, keycap,
+/// tags (flags of Scotland, etc.).
 fn modificateur(c: char) -> bool {
     matches!(c as u32, 0xFE0F | 0xFE0E | 0x1F3FB..=0x1F3FF | 0x20E3 | 0xE0020..=0xE007F)
 }
 
-/// Le premier émoji du texte, avec ses séquences (ZWJ, variante, peau,
-/// drapeaux, touches « 1️⃣ ») ; None s'il n'y en a pas.
+/// The first emoji in the text, with its sequences (ZWJ, variation, skin,
+/// flags, keycaps « 1️⃣ »); None if there is none.
 pub(crate) fn premier_emoji(texte: &str) -> Option<String> {
     let v: Vec<char> = texte.chars().collect();
     let mut i = 0;
     while i < v.len() {
         let c = v[i];
-        // Une touche : chiffre, # ou *, (FE0F), 20E3.
+        // A keycap: digit, # or *, (FE0F), 20E3.
         let touche = (c.is_ascii_digit() || c == '#' || c == '*')
             && (v.get(i + 1) == Some(&'\u{20E3}') || (v.get(i + 1) == Some(&'\u{FE0F}') && v.get(i + 2) == Some(&'\u{20E3}')));
         if !touche && !debut_emoji(c) {
@@ -163,7 +163,7 @@ pub(crate) fn premier_emoji(texte: &str) -> Option<String> {
             while v.get(fin).copied().is_some_and(modificateur) {
                 fin += 1;
             }
-            // ZWJ suivi d'un autre émoji : la séquence continue.
+            // ZWJ followed by another emoji: the sequence continues.
             if v.get(fin) == Some(&'\u{200D}') && v.get(fin + 1).copied().is_some_and(debut_emoji) {
                 fin += 2;
                 continue;
@@ -176,9 +176,9 @@ pub(crate) fn premier_emoji(texte: &str) -> Option<String> {
 }
 
 impl Jasette {
-    // ---- Les nouvelles des ponts ----
+    // ---- News from the bridges ----
 
-    /// `note_moi` : ma note actuelle sur ce service.
+    /// `note_moi`: my current note on this service.
     pub(crate) fn note_moi_recue(&mut self, svc: Service, v: &Value) {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         let n = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
@@ -188,13 +188,13 @@ impl Jasette {
         );
     }
 
-    /// `note_result` : le ✓ ou l'erreur d'une publication.
+    /// `note_result`: a post's ✓ or error.
     pub(crate) fn note_resultat_recu(&mut self, svc: Service, v: &Value) {
         let req = v.get("req").and_then(Value::as_str).unwrap_or_default();
         let ok = v.get("ok").and_then(Value::as_bool).unwrap_or(false);
         let erreur = v.get("error").and_then(Value::as_str).unwrap_or(tr("échec", "failed")).to_string();
         if !ok && req.starts_with('m') {
-            // Une publication de la musique : dans le journal seulement.
+            // A music post: in the log only.
             eprintln!("jasette : note musicale {} : {erreur}", svc.court());
         }
         for (s, r, e) in &mut self.notes.resultats {
@@ -204,7 +204,7 @@ impl Jasette {
         }
     }
 
-    /// `notes` (Instagram) : les notes des contacts, liste complète.
+    /// `notes` (Instagram): contacts' notes, full list.
     pub(crate) fn notes_contacts_recues(&mut self, v: &Value) {
         if !self.reglages.notes_contacts {
             return;
@@ -223,8 +223,8 @@ impl Jasette {
         }
     }
 
-    /// La marque `notes_contacts` vient de changer (ici ou ailleurs) : le pont
-    /// Instagram local le reçoit (le serveur prévient le sien).
+    /// The `notes_contacts` mark just changed (here or elsewhere): the local
+    /// Instagram bridge receives it (the server notifies its own).
     pub(crate) fn notes_reglees(&mut self) {
         let oui = self.reglages.notes_contacts;
         pont::regler_notes(oui);
@@ -239,9 +239,9 @@ impl Jasette {
         }
     }
 
-    // ---- Ce qui est choisi ----
+    // ---- What is chosen ----
 
-    /// Les services compatibles et connectés.
+    /// The compatible, connected services.
     pub(crate) fn services_notes_connectes(&self) -> Vec<Service> {
         SERVICES_NOTES.into_iter().filter(|s| !self.meta(*s).absent && self.meta(*s).etat == Etat::Pret).collect()
     }
@@ -250,31 +250,31 @@ impl Jasette {
         self.reglages.notes_services.is_empty() || self.reglages.notes_services.iter().any(|x| x == s.cle())
     }
 
-    /// Les services où publier maintenant : choisis, compatibles et prêts.
+    /// The services to post to now: chosen, compatible and ready.
     pub(crate) fn services_notes_choisis(&self) -> Vec<Service> {
         self.services_notes_connectes().into_iter().filter(|s| self.service_note_choisi(*s)).collect()
     }
 
-    /// La limite du service le plus limitant parmi les choisis.
+    /// The limit of the most limiting chosen service.
     fn limite_choisie(&self) -> Option<usize> {
         self.services_notes_choisis().into_iter().map(limite).min()
     }
 
-    /// Ma note actuelle : la plus récente des notes non vides et non échues.
+    /// My current note: the most recent of the non-empty, non-expired notes.
     pub(crate) fn note_actuelle(&self) -> Option<&NoteMoi> {
         let m = maintenant_ms();
         self.notes.moi.values().filter(|n| note_active(n, m)).max_by_key(|n| n.time)
     }
 
-    /// L'échéance (ms) de ma note actuelle : la plus tardive des services qui
-    /// la portent ; None si l'un d'eux la garde sans échéance (une bio).
+    /// The expiry (ms) of my current note: the latest of the services that
+    /// carry it; None if one of them keeps it without expiry (a bio).
     pub(crate) fn echeance_note(&self) -> Option<i64> {
         let m = maintenant_ms();
         let a = self.note_actuelle()?;
         echeance(self.notes.moi.values().filter(|n| note_active(n, m) && n.text == a.text))
     }
 
-    /// Ce que montre la bulle de l'avatar : (texte, temps restant).
+    /// What the avatar bubble shows: (text, time left).
     fn etat_bulle_avatar(&self) -> (String, String) {
         match self.note_actuelle() {
             Some(a) => (a.text.clone(), self.echeance_note().map(|e| restant_court(e - maintenant_ms())).unwrap_or_default()),
@@ -291,7 +291,7 @@ impl Jasette {
         if l.iter().any(|x| x == s.cle()) {
             l.retain(|x| x != s.cle());
             if l.is_empty() {
-                // Au moins un service : décocher le dernier ne veut pas dire « tout ».
+                // At least one service: unchecking the last one doesn't mean « all ».
                 return;
             }
         } else {
@@ -310,14 +310,14 @@ impl Jasette {
         cx.notify();
     }
 
-    // ---- Publier ----
+    // ---- Posting ----
 
     fn prochaine_req(&mut self, prefixe: char) -> String {
         self.notes.req += 1;
         format!("{prefixe}{}", self.notes.req)
     }
 
-    /// Publier : une trame `note_set` par service choisi et prêt, une seule fois.
+    /// Post: one `note_set` frame per chosen, ready service, only once.
     pub(crate) fn publier_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let texte = self.note_saisie.read(cx).value().trim().to_string();
         let services = self.services_notes_choisis();
@@ -339,7 +339,7 @@ impl Jasette {
         cx.notify();
     }
 
-    /// Effacer : une trame `note_clear` par service choisi et prêt.
+    /// Clear: one `note_clear` frame per chosen, ready service.
     fn effacer_note(&mut self, cx: &mut Context<Self>) {
         self.notes.resultats.clear();
         for s in self.services_notes_choisis() {
@@ -350,26 +350,26 @@ impl Jasette {
         cx.notify();
     }
 
-    // ---- Le tic : les notes des contacts, la musique ----
+    // ---- The tick: contacts' notes, the music ----
 
-    /// Appelé par la boucle des nouvelles (50 ms) ; ne travaille que toutes
-    /// les 5 s. Vrai si l'écran doit être redessiné.
+    /// Called by the news loop (50 ms); only works every
+    /// 5 s. True if the screen must be redrawn.
     pub(crate) fn notes_tic(&mut self) -> bool {
         if self.notes.dernier_tic.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
             return false;
         }
         self.notes.dernier_tic = Some(Instant::now());
-        // La bulle de l'avatar : la note échue s'en va, le décompte avance.
+        // The avatar bubble: the expired note goes away, the countdown moves on.
         let titre = self.etat_bulle_avatar();
         let redessiner = self.notes.dernier_titre.as_ref() != Some(&titre);
         self.notes.dernier_titre = Some(titre);
-        // Les notes des contacts : au plus toutes les 15 minutes, si le Head en montre.
+        // Contacts' notes: at most every 15 minutes, if the Head shows any.
         if self.reglages.notes_contacts
             && self.instagram.etat == Etat::Pret
             && self.reglages.head.iter().any(|id| id.starts_with(Service::Instagram.prefixe()))
             && self.notes.dernier_liste.is_none_or(|t| t.elapsed() >= INTERVALLE_LISTE)
         {
-            // Le pont lit le plateau lui-même dès qu'il est prêt : le premier tic attend.
+            // The bridge reads the tray itself as soon as it is ready: the first tick waits.
             if self.notes.dernier_liste.is_some() {
                 self.commande_svc(Service::Instagram, json!({"cmd": "notes_list"}));
             }
@@ -378,7 +378,7 @@ impl Jasette {
         self.musique_tic() | redessiner
     }
 
-    /// Cet appareil publie-t-il la musique ?
+    /// Does this device post the music?
     pub(crate) fn musique_ici(&self) -> bool {
         !self.reglages.notes_musique.is_empty() && self.reglages.notes_musique == nom_machine()
     }
@@ -420,9 +420,9 @@ impl Jasette {
         }
     }
 
-    // ---- L'interface ----
+    // ---- The UI ----
 
-    /// La bulle de note d'un contact, au-dessus de son avatar dans le Head.
+    /// A contact's note bubble, above their avatar in the Head.
     pub(crate) fn bulle_note_head(&self, conv: &Conv, avatar: f32, largeur: f32) -> Option<Div> {
         if !self.reglages.notes_contacts || conv.group {
             return None;
@@ -445,7 +445,7 @@ impl Jasette {
         Some(
             div()
                 .absolute()
-                // Au-dessus de la tête, sans cacher la pastille de non-lu.
+                // Above the head, without hiding the unread badge.
                 .top(px(-17.))
                 .left(px((avatar - largeur) / 2.))
                 .w(px(largeur))
@@ -456,10 +456,10 @@ impl Jasette {
         )
     }
 
-    /// La bulle de pensée sur mon avatar (bouton « Moi » du rail) quand j'ai
-    /// une note active : son premier émoji, ou « ! ». En haut à droite, en
-    /// débordant un peu, comme les Notes d'Instagram ; le survol montre la note
-    /// et le temps restant (« En vacances ! · 23 h »).
+    /// The thought bubble on my avatar (the rail's « Moi » button) when I have
+    /// an active note: its first emoji, or « ! ». Top right,
+    /// overflowing a bit, like Instagram Notes; hovering shows the note
+    /// and the time left (« En vacances ! · 23 h »).
     pub(crate) fn bulle_note_avatar(&self) -> Option<gpui::Stateful<Div>> {
         let a = self.note_actuelle()?;
         let carre = th().ega || retro::retro();
@@ -480,14 +480,14 @@ impl Jasette {
                 .justify_center()
                 .when(!carre, |d| d.rounded(px(9.)))
                 .overflow_hidden()
-                // Un fond plat de la couleur d'accent du thème (le bleu du « + »
-                // en sombre…), à mi-chemin du pâle et du foncé : les émojis
-                // pâles comme foncés y restent lisibles. Un accent noir devient
-                // gris foncé, un accent blanc gris pâle ; en EGA, le gris foncé
-                // de la palette au lieu du noir.
+                // A flat fill in the theme's accent color (the blue of the « + »
+                // in dark…), halfway between pale and dark: pale and dark
+                // emojis both stay readable on it. A black accent becomes
+                // dark gray, a white accent light gray; in EGA, the palette's
+                // dark gray instead of black.
                 .bg(fond_pastille_note())
-                // Le liseré de la couleur du fond détache la bulle de l'avatar ;
-                // en EGA, un trait plein gris clair.
+                // The border in the background color sets the bubble apart from the avatar;
+                // in EGA, a solid light-gray line.
                 .border_2()
                 .border_color(if th().ega {
                     th().texte_pale
@@ -512,7 +512,7 @@ impl Jasette {
         )
     }
 
-    /// Une case à cocher.
+    /// A checkbox.
     fn case_note(actif: bool) -> Div {
         let carre = th().ega || retro::retro();
         div()
@@ -527,7 +527,7 @@ impl Jasette {
             .when(actif, |d| d.bg(th().accent).child(icone("check", 12., blanc(1.))))
     }
 
-    /// Un bouton radio.
+    /// A radio button.
     fn rond_note(actif: bool) -> Div {
         let carre = th().ega || retro::retro();
         div()
@@ -542,7 +542,7 @@ impl Jasette {
             .when(actif, |d| d.child(div().size(px(8.)).when(!carre, |d| d.rounded(px(4.))).bg(th().accent)))
     }
 
-    /// Une rangée repliable : « Publier sur : Tout ▸ », « Changer d'avatar ▸ ».
+    /// A collapsible row: « Publier sur : Tout ▸ », « Changer d'avatar ▸ ».
     fn rangee_repliable(id: &'static str, titre: String, ouvert: bool) -> gpui::Stateful<Div> {
         div()
             .id(id)
@@ -558,7 +558,7 @@ impl Jasette {
             .child(icone(if ouvert { "chevron-down" } else { "chevron-right" }, 16., th().texte_pale))
     }
 
-    /// Le résumé du choix : « Tout », ou les services choisis.
+    /// The summary of the choice: « Tout », or the chosen services.
     fn resume_services(&self) -> String {
         if self.reglages.notes_services.is_empty() {
             return tr("Tout", "All").into();
@@ -571,8 +571,8 @@ impl Jasette {
         if noms.is_empty() { tr("Aucun service", "No service").into() } else { noms.join(", ") }
     }
 
-    /// Le sélecteur « Publier sur : Tout ▸ » (écran « Moi » et Réglages : la
-    /// même marque `notes_services`).
+    /// The « Publier sur : Tout ▸ » picker (« Moi » screen and Settings: the
+    /// same `notes_services` mark).
     fn selecteur_services(&self, reglages: bool, cx: &mut Context<Self>) -> Div {
         let ouvert = if reglages { self.notes.selecteur_reglages } else { self.notes.selecteur_moi };
         let titre = format!("{} {}", tr("Publier sur :", "Post to:"), self.resume_services());
@@ -644,7 +644,7 @@ impl Jasette {
                     .on_click(cx.listener(move |this, _, _, cx| this.basculer_service_note(s, cx))),
             );
         }
-        // L'audience Instagram (propre à cet appareil).
+        // The Instagram audience (specific to this device).
         if self.instagram.etat == Etat::Pret && self.service_note_choisi(Service::Instagram) {
             g = g.child(separateur()).child(
                 div()
@@ -684,7 +684,7 @@ impl Jasette {
         g
     }
 
-    /// L'écran « Moi » : « Quoi de neuf ? », où publier, l'avatar.
+    /// The « Moi » screen: « Quoi de neuf ? », where to post, the avatar.
     pub(crate) fn moi_vue(&self, cx: &mut Context<Self>) -> AnyElement {
         let actuelle = self.note_actuelle().cloned();
         let texte = self.note_saisie.read(cx).value().to_string();
@@ -696,7 +696,7 @@ impl Jasette {
         let musicale = actuelle.as_ref().is_some_and(|a| a.source == "musique");
         let ega = th().ega || retro::retro();
 
-        // La bulle de la note actuelle, à droite de mon avatar.
+        // The current note's bubble, right of my avatar.
         let bulle = div()
             .flex_1()
             .min_w(px(0.))
@@ -810,7 +810,7 @@ impl Jasette {
                         )
                     }),
             );
-        // Après la publication : ✓ ou l'erreur, par service.
+        // After posting: ✓ or the error, per service.
         if !self.notes.resultats.is_empty() {
             let mut r = div().flex().flex_col().gap(px(4.));
             for (s, _, e) in &self.notes.resultats {
@@ -856,7 +856,7 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Réglages > Quoi de neuf.
+    /// Settings > Quoi de neuf.
     pub(crate) fn reglages_quoi_de_neuf(&self, cx: &mut Context<Self>) -> AnyElement {
         let ici = self.musique_ici();
         let ailleurs = (!self.reglages.notes_musique.is_empty() && !ici).then(|| self.reglages.notes_musique.clone());
@@ -966,8 +966,8 @@ impl Jasette {
     }
 }
 
-/// Le fond de la pastille d'émoji de ma note : l'accent du thème, sauf un
-/// accent presque noir (gris foncé) ou presque blanc (gris pâle).
+/// The fill of my note's emoji badge: the theme's accent, except a
+/// near-black accent (dark gray) or near-white one (light gray).
 fn fond_pastille_note() -> Hsla {
     if th().ega {
         return c(0x555555);
@@ -982,16 +982,16 @@ fn fond_pastille_note() -> Hsla {
     }
 }
 
-/// Le message n'est-il qu'un seul émoji (un graphème : ZWJ, peau, drapeau,
-/// touche compris), espaces retirés ? Il s'affiche alors en grand, sans bulle
-/// (src/pop.rs). Deux émojis ou plus restent du texte ordinaire.
+/// Is the message a single emoji (one grapheme: ZWJ, skin, flag,
+/// keycap included), spaces removed? It then shows large, without a bubble
+/// (src/pop.rs). Two or more emojis stay ordinary text.
 pub(crate) fn emoji_seul(texte: &str) -> bool {
     let t = texte.trim();
     let Some(e) = premier_emoji(t) else { return false };
     if e != t {
         return false;
     }
-    // Un symbole de texte seul (©, ®, ™, ↔…) n'est pas un émoji sans sa variante.
+    // A lone text symbol (©, ®, ™, ↔…) is not an emoji without its variation selector.
     let c = e.chars().next().map(|c| c as u32).unwrap_or(0);
     e.chars().count() > 1 || c >= 0x1F000 || (0x2600..=0x27BF).contains(&c) || (0x2B05..=0x2B55).contains(&c) || (0x2300..=0x23FF).contains(&c)
 }

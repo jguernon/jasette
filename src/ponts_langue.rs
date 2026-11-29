@@ -1,33 +1,33 @@
-//! Les textes que les ponts (Go) écrivent eux-mêmes, en français : message
-//! retiré, pièce jointe, message de service (« Alice a ajouté Bob »)…
+//! The texts the (Go) bridges write themselves, in French: unsent
+//! message, attachment, service message (« Alice a ajouté Bob »)…
 //!
-//! Les ponts ne connaissent pas la langue de l'interface, et le serveur garde
-//! leurs messages en cache tels quels : c'est donc le client qui les traduit,
-//! au moment de les montrer (bulle, aperçu de la liste, notification,
-//! recherche), en reconnaissant la chaîne exacte, son début (« ↗️ Message
-//! transféré … ») ou sa forme (« {a} a ajouté {b} »). Les vieux ponts et les
-//! vieux caches se traduisent donc aussi.
+//! The bridges don't know the UI language, and the server caches
+//! their messages as is: so the client translates them,
+//! when showing them (bubble, list preview, notification,
+//! search), by recognizing the exact string, its start (« ↗️ Message
+//! transféré … ») or its shape (« {a} a ajouté {b} »). Old bridges and
+//! old caches get translated too.
 //!
-//! Les ponts récents ajoutent aux messages de service fixes un champ neutre,
-//! `system` (PROTOCOLE.md, §5.14) : il passe avant le texte.
+//! Recent bridges add a neutral field to fixed service messages,
+//! `system` (PROTOCOLE.md, §5.14): it takes precedence over the text.
 //!
-//! Les mêmes tables, mot pour mot, sont dans Android (Langue.kt, `traduirePont`) :
-//! le test `memes_tables_qu_android` le vérifie.
+//! The same tables, word for word, are in Android (Langue.kt, `traduirePont`):
+//! the `memes_tables_qu_android` test checks it.
 
 use std::borrow::Cow;
 
-/// Le champ `system` d'un message : son texte (français, comme celui des ponts).
+/// A message's `system` field: its text (French, like the bridges').
 pub fn texte_systeme(code: &str) -> Option<&'static str> {
     SYSTEME.iter().find(|(c, _)| *c == code).map(|(_, fr)| *fr)
 }
 
-/// Le texte d'un message, en français : celui du champ `system` s'il est
-/// connu, sinon `text`.
+/// A message's text, in French: the `system` field's if it is
+/// known, otherwise `text`.
 pub fn francais<'a>(text: &'a str, system: &str) -> &'a str {
     texte_systeme(system).unwrap_or(text)
 }
 
-/// Les codes de `system` (PROTOCOLE.md, §5.14) et leur texte.
+/// The `system` codes (PROTOCOLE.md, §5.14) and their text.
 pub const SYSTEME: &[(&str, &str)] = &[
     ("deleted", "🚫 Message retiré"),
     ("call", "📞 Appel"),
@@ -36,7 +36,7 @@ pub const SYSTEME: &[(&str, &str)] = &[
     ("decrypt_failed", "⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone"),
 ];
 
-/// Une ligne entière.
+/// A whole line.
 pub const EXACTS: &[(&str, &str)] = &[
     ("🚫 Message retiré", "🚫 Message removed"),
     ("Message retiré", "Message removed"),
@@ -84,7 +84,7 @@ pub const EXACTS: &[(&str, &str)] = &[
     ("(vote dans Signal)", "(vote in Signal)"),
     ("(vote sur le téléphone)", "(vote on the phone)"),
     ("Demande de message", "Message request"),
-    // Noms donnés par les ponts (conversation sans nom, compte disparu…).
+    // Names given by the bridges (unnamed conversation, deleted account…).
     ("Messages enregistrés", "Saved Messages"),
     ("Note à moi-même", "Note to Self"),
     ("Compte supprimé", "Deleted Account"),
@@ -98,7 +98,7 @@ pub const EXACTS: &[(&str, &str)] = &[
     ("Conversation LinkedIn", "LinkedIn conversation"),
 ];
 
-/// Le début d'une ligne (la suite est gardée, traduite si elle est connue).
+/// The start of a line (the rest is kept, translated if known).
 pub const DEBUTS: &[(&str, &str)] = &[
     ("↗️ Message transféré", "↗️ Forwarded message"),
     ("↗ Transféré de ", "↗ Forwarded from "),
@@ -110,14 +110,14 @@ pub const DEBUTS: &[(&str, &str)] = &[
     ("↪ Vous : ", "↪ You: "),
 ];
 
-/// La fin d'une ligne (un aperçu met tout le message sur une ligne).
+/// The end of a line (a preview puts the whole message on one line).
 pub const FINS: &[(&str, &str)] = &[
     ("(vote dans Signal)", "(vote in Signal)"),
     ("(vote sur le téléphone)", "(vote on the phone)"),
 ];
 
-/// Des formes avec des noms : {a} et {b} sont gardés (« Quelqu'un » traduit).
-/// Celles-ci ont une fin fixe : reconnues partout (bulle, aperçu).
+/// Shapes with names: {a} and {b} are kept (« Quelqu'un » translated).
+/// These have a fixed ending: recognized everywhere (bubble, preview).
 pub const FORMES: &[(&str, &str)] = &[
     ("📞 {a} a lancé un appel", "📞 {a} started a call"),
     ("{a} a quitté le groupe", "{a} left the group"),
@@ -134,22 +134,22 @@ pub const FORMES: &[(&str, &str)] = &[
     ("(message non pris en charge : ouvre {a})", "(unsupported message: open {a})"),
 ];
 
-/// Des formes à fin libre : seulement pour un message de service (`kind`
-/// « admin »), pour ne pas toucher un message ordinaire qui leur ressemble.
+/// Open-ended shapes: only for a service message (`kind`
+/// “admin”), so as not to touch an ordinary message that looks like them.
 pub const FORMES_SERVICE: &[(&str, &str)] = &[
     ("{a} a renommé le groupe : {b}", "{a} renamed the group: {b}"),
     ("{a} a ajouté {b}", "{a} added {b}"),
     ("{a} a retiré {b}", "{a} removed {b}"),
 ];
 
-/// Le texte dans la langue de l'interface (voir [traduire]).
+/// The text in the UI language (see [traduire]).
 pub fn affiche(texte: &str, service: bool) -> Cow<'_, str> {
     traduire(texte, service, crate::anglais())
 }
 
-/// Traduit en anglais (si `anglais`) les textes connus des ponts, ligne par
-/// ligne ; le reste est gardé tel quel. `service` : un message de service
-/// (`kind` « admin »), où les formes à fin libre sont aussi reconnues.
+/// Translates to English (if `anglais`) the known bridge texts, line by
+/// line; the rest is kept as is. `service`: a service message
+/// (`kind` “admin”), where open-ended shapes are also recognized.
 pub fn traduire(texte: &str, service: bool, anglais: bool) -> Cow<'_, str> {
     if !anglais || texte.is_empty() {
         return Cow::Borrowed(texte);
@@ -176,14 +176,14 @@ fn ligne(l: &str, service: bool) -> Cow<'_, str> {
     }
     for (fr, en) in DEBUTS {
         if let Some(reste) = l.strip_prefix(fr) {
-            // « ↗️ Message transféré » doit finir là, ou avant une espace.
+            // « ↗️ Message transféré » must end there, or before a space.
             let limite = fr.ends_with(' ') || reste.is_empty() || reste.starts_with(char::is_whitespace);
             if limite {
                 return Cow::Owned(format!("{en}{}", ligne(reste, false)));
             }
         }
     }
-    // La citation d'une réponse : « ↪ Alice : 📷 Photo ».
+    // A reply's quote: « ↪ Alice : 📷 Photo ».
     if let Some(reste) = l.strip_prefix("↪ ") {
         if let Some((qui, cite)) = reste.split_once(" : ")
             && let Cow::Owned(c) = ligne(cite, false)
@@ -209,9 +209,9 @@ fn ligne(l: &str, service: bool) -> Cow<'_, str> {
     Cow::Borrowed(l)
 }
 
-/// `l` a-t-elle la forme `fr` (« {a} a ajouté {b} ») ? Sa traduction selon `en`.
+/// Does `l` have the shape `fr` (« {a} a ajouté {b} »)? Its translation per `en`.
 fn forme(l: &str, fr: &str, en: &str) -> Option<String> {
-    // Les morceaux fixes, et le nom de chaque trou, dans l'ordre.
+    // The fixed pieces, and the name of each hole, in order.
     let mut fixes = Vec::new();
     let mut trous = Vec::new();
     let mut reste = fr;
@@ -244,7 +244,7 @@ fn forme(l: &str, fr: &str, en: &str) -> Option<String> {
     Some(t)
 }
 
-/// « Quelqu'un », dans une liste de noms (« Alice, quelqu'un »).
+/// « Quelqu'un » (someone), in a list of names (« Alice, quelqu'un »).
 fn noms(v: &str) -> String {
     v.split(", ")
         .map(|n| match n {
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(en("🔒 Conversation chiffrée"), "🔒 Encrypted conversation");
         assert_eq!(en("📎 Pièce jointe"), "📎 Attachment");
         assert_eq!(en("🎬 Vidéo"), "🎬 Video");
-        // Un texte ordinaire ne bouge pas (et n'est pas copié).
+        // An ordinary text doesn't change (and isn't copied).
         assert!(matches!(traduire("Salut !", false, true), Cow::Borrowed("Salut !")));
         assert_eq!(en("Message retiré hier"), "Message retiré hier");
     }
@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(en("Conversation Signal"), "Signal conversation");
         assert_eq!(en("Conversation intéressante"), "Conversation intéressante");
         assert_eq!(en("Alice a retiré la photo du groupe"), "Alice removed the group photo");
-        // Un trou vide : pas la forme.
+        // An empty hole: not the shape.
         assert_eq!(en(" a quitté le groupe"), " a quitté le groupe");
     }
 
@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(s("Quelqu'un a retiré Bob"), "Someone removed Bob");
         assert_eq!(s("Alice a renommé le groupe : Chalet"), "Alice renamed the group: Chalet");
         assert_eq!(s("Alice a retiré la photo du groupe"), "Alice removed the group photo");
-        // Hors d'un message de service : un texte ordinaire qui leur ressemble.
+        // Outside a service message: an ordinary text that looks like them.
         assert_eq!(en("Maman a ajouté du sel"), "Maman a ajouté du sel");
     }
 
@@ -345,7 +345,7 @@ mod tests {
         }
     }
 
-    /// Les tables d'Android (Langue.kt) : les mêmes paires, mot pour mot.
+    /// Android's tables (Langue.kt): the same pairs, word for word.
     #[test]
     fn memes_tables_qu_android() {
         let kt = std::fs::read_to_string(concat!(

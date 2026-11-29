@@ -1,12 +1,12 @@
 package main
 
-// Le coffre de clés que twittermeow utilise pour XChat, gardé dans x.db :
-//   - les clés des conversations (une par version), déchiffrées avec la clé
-//     secrète du compte ;
-//   - les jetons de conversation (donnés par X, nécessaires pour envoyer) ;
-//   - la paire de clés du compte, qui vit dans session.json.
+// The key store twittermeow uses for XChat, kept in x.db:
+//   - conversation keys (one per version), decrypted with the account's
+//     secret key;
+//   - conversation tokens (given by X, needed to send);
+//   - the account's key pair, which lives in session.json.
 //
-// Calqué sur connector/keystore.go de mautrix-twitter.
+// Modeled on mautrix-twitter's connector/keystore.go.
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 type keyStore struct {
 	p  *Pont
 	mu sync.Mutex
-	// La session dont viennent les clés du compte (celle de la connexion en cours).
+	// The session the account keys come from (the current connection's).
 	sess *Session
 }
 
@@ -81,7 +81,7 @@ func (ks *keyStore) GetLatestConversationKey(ctx context.Context, conversationID
 		if json.Unmarshal(data, &k) != nil || len(k.Key) == 0 {
 			continue
 		}
-		// Les versions sont des « snowflakes » : la plus grande est la plus récente.
+		// Versions are « snowflakes »: the largest is the most recent.
 		if best == nil || methods.CompareSnowflake(version, best.KeyVersion) > 0 {
 			best = &crypto.ConversationKey{ConversationID: conversationID, KeyVersion: version, Key: k.Key, CreatedAt: k.CreatedAt, ExpiresAt: k.ExpiresAt}
 		}
@@ -119,7 +119,7 @@ func (ks *keyStore) PutOwnSigningKey(_ context.Context, key *crypto.SigningKeyPa
 	return nil
 }
 
-// Les clés publiques des autres ne sont pas gardées (comme le pont officiel).
+// Other people's public keys aren't kept (like the official bridge).
 func (ks *keyStore) GetPublicKey(_ context.Context, _, _ string) (*crypto.PublicKeyInfo, error) {
 	return nil, crypto.ErrKeyNotFound
 }
@@ -144,7 +144,7 @@ func (ks *keyStore) PutConversationToken(ctx context.Context, conversationID, to
 	return err
 }
 
-// Les modes d'envoi possibles pour un fil (comme selectMessageSendMode du pont officiel).
+// The possible send modes for a thread (like the official bridge's selectMessageSendMode).
 func (p *Pont) hasConvKey(conv string) bool {
 	var n int
 	_ = p.db.QueryRowContext(context.WithoutCancel(p.ctx), "SELECT COUNT(*) FROM x_conv_key WHERE conv=$1", conv).Scan(&n)

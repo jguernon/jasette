@@ -18,8 +18,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Le service au premier plan : il garde les ponts vivants quand l'interface
- * est fermée, et affiche une notification pour chaque nouveau message.
+ * The foreground service: it keeps the bridges alive when the UI
+ * is closed, and shows a notification for each new message.
  */
 class PontService : ServiceAndroid() {
 
@@ -33,7 +33,7 @@ class PontService : ServiceAndroid() {
         Depot.notifier = { m, conv -> notifier(m, conv) }
         Depot.surChangementMode = { rafraichir() }
         Depot.demarrer(this)
-        // Le mode (local ou serveur) n'est connu qu'une fois le dépôt démarré.
+        // The mode (local or server) is only known once the store has started.
         rafraichir()
     }
 
@@ -53,7 +53,7 @@ class PontService : ServiceAndroid() {
         super.onDestroy()
     }
 
-    /** La notification du service, selon le mode et la langue. */
+    /** The service's notification, depending on the mode and the language. */
     private fun rafraichir() {
         try {
             NotificationManagerCompat.from(this).notify(ID_SERVICE, notificationService())
@@ -96,24 +96,24 @@ class PontService : ServiceAndroid() {
         ) return
         val titre = conv?.let { nomAffiche(it) }?.ifEmpty { null } ?: m.sender.ifEmpty { Service.de(m.conv).court }
         val texte = if (conv?.group == true && m.sender.isNotEmpty()) "${m.sender}${t(" : ")}${traduirePont(m.apercu(), m.kind == "admin")}" else traduirePont(m.apercu(), m.kind == "admin")
-        // L'avatar de la personne : photo du contact si on l'utilise, sinon celle du service.
+        // The person's avatar: the contact's photo if used, otherwise the service's.
         val photo = conv?.let { photoPerso(it) ?: Contacts.photoPour(it, grande = true) ?: Depot.avatarDe(it) } ?: Depot.avatars[m.conv]
-        // Un expéditeur automatique (Codes, Promotions, Avis ; regroupement activé ou
-        // non) : l'icône de son groupe, comme dans la liste (RegroupementAuto.groupe).
-        // Un groupe sans image : la mosaïque de ses membres (avatars_groupe), comme dans l'app.
+        // An automatic sender (Codes, Promotions, Notices; grouping enabled or
+        // not): its group's icon, as in the list (RegroupementAuto.groupe).
+        // A group without an image: the mosaic of its members (avatars_groupe), as in the app.
         val image = conv?.let { RegroupementAuto.groupe(it) }?.let { imageGroupe(it, ca.jasette.android.ui.P.ega) }
             ?: avatarRond(this, photo)
             ?: if (conv?.group == true) mosaiqueRonde(this, Depot.mosaiques[conv.id]) else null
-        // Le raccourci de la conversation (partage direct) : Android traite alors
-        // la notification en conversation (priorité, bulles). Jamais pour une privée.
+        // The conversation's shortcut (direct share): Android then treats
+        // the notification as a conversation (priority, bubbles). Never for a private one.
         val raccourci = conv?.let { Raccourcis.pourNotification(this, it, image) }
-        // MessagingStyle : Android montre la photo ronde de l'expéditeur à côté du message.
+        // MessagingStyle: Android shows the sender's round photo next to the message.
         val personne = androidx.core.app.Person.Builder()
             .setName(if (conv?.group == true && m.sender.isNotEmpty()) m.sender else titre)
             .apply { if (image != null && conv?.group != true) setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(image)) }
             .build()
         val moi = androidx.core.app.Person.Builder().setName(t("Moi")).build()
-        // La notification encore affichée garde ses messages non lus (Android Auto les lit tous).
+        // The notification still displayed keeps its unread messages (Android Auto reads them all).
         val style = NotifAuto.style(this, m.conv) { NotificationCompat.MessagingStyle(moi) }
             .addMessage(traduirePont(m.apercu(), m.kind == "admin"), m.time, personne)
             .also { if (conv?.group == true) { it.setConversationTitle(titre); it.setGroupConversation(true) } }
@@ -137,7 +137,7 @@ class PontService : ServiceAndroid() {
                     setLocusId(androidx.core.content.LocusIdCompat(raccourci))
                 }
             }
-        // Android Auto : Répondre (dictée) et Marquer comme lu (NotifAuto.kt).
+        // Android Auto: Reply (dictation) and Mark as read (NotifAuto.kt).
         NotifAuto.equiper(this, b, conv, m.conv)
         NotifAuto.noter(m.conv, b, style)
         val n = b.build()
@@ -153,7 +153,7 @@ class PontService : ServiceAndroid() {
         const val ID_SERVICE = 1
         const val ACTION_ARRETER = "ca.jasette.ARRETER"
 
-        /** Une notification par conversation. */
+        /** One notification per conversation. */
         fun idNotification(conv: String) = 1000 + (conv.hashCode() and 0x7fffffff) % 1_000_000
 
         fun canaux(ctx: Context) {

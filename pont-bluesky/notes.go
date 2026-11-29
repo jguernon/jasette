@@ -1,11 +1,11 @@
 package main
 
-// « Quoi de neuf ? » sur Bluesky (PROTOCOLE.md, §5.12) : la description du
-// profil (app.bsky.actor.profile, rkey « self »), qui est une bio : le pont
-// garde l'ancienne avant la première note et la remet à l'effacement.
-// Lecture : com.atproto.repo.getRecord ; écriture :
-// com.atproto.repo.putRecord avec swapRecord (le CID lu), en gardant tous
-// les autres champs du profil (nom, avatar, bannière…) tels quels.
+// « Quoi de neuf ? » ("What's new?") on Bluesky (PROTOCOLE.md, §5.12): the
+// profile description (app.bsky.actor.profile, rkey « self »), which is a bio: the bridge
+// keeps the old one before the first note and restores it on clear.
+// Read: com.atproto.repo.getRecord; write:
+// com.atproto.repo.putRecord with swapRecord (the CID read), keeping all
+// the other profile fields (name, avatar, banner…) as they are.
 
 import (
 	"context"
@@ -27,7 +27,7 @@ type enregistrementProfil struct {
 	Value map[string]any `json:"value"`
 }
 
-// lireProfil : mon enregistrement de profil (absent : un profil vide).
+// lireProfil: my profile record (missing: an empty profile).
 func (p *Pont) lireProfil(ctx context.Context) (string, enregistrementProfil, error) {
 	p.mu.Lock()
 	moi := p.me
@@ -48,7 +48,7 @@ func (p *Pont) lireProfil(ctx context.Context) (string, enregistrementProfil, er
 	return moi, r, err
 }
 
-// profilAvecDescription : le profil avec une nouvelle description (vide : retirée).
+// profilAvecDescription: the profile with a new description (empty: removed).
 func profilAvecDescription(v map[string]any, texte string) map[string]any {
 	n := make(map[string]any, len(v)+1)
 	for k, x := range v {

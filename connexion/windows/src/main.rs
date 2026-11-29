@@ -1,22 +1,22 @@
-//! Jasette (Windows) — la fenêtre de connexion par page web (WebView2).
+//! Jasette (Windows) — the web-page login window (WebView2).
 //!
-//! La même chose que les scripts Python de `connexion/` sous Linux, en un
-//! seul programme : Jasette le lance avec les mêmes arguments,
+//! Does the same as the Python scripts of `connexion/` on Linux, in a
+//! single program: Jasette launches it with the same arguments,
 //!
 //!   jasette-connexion.exe jasette-connexion.py                       Google
-//!   jasette-connexion.exe jasette-connexion-meta.py --messenger      (ou --facebook, --instagram)
+//!   jasette-connexion.exe jasette-connexion-meta.py --messenger      (or --facebook, --instagram)
 //!   jasette-connexion.exe jasette-connexion-x.py --sans-code
 //!   jasette-connexion.exe jasette-connexion-reddit.py --reddit
 //!   jasette-connexion.exe jasette-connexion-linkedin.py --linkedin
 //!
-//! et lit sa réponse de la même façon : une fois connecté, une seule ligne
-//! JSON sur la sortie standard, {"cookies": {…}, "platform": "…"}, puis la
-//! fenêtre se ferme (code 0). Fermée avant : rien d'écrit, code 1.
+//! and reads its answer the same way: once logged in, a single line
+//! of JSON on standard output, {"cookies": {…}, "platform": "…"}, then the
+//! window closes (exit code 0). Closed before that: nothing written, code 1.
 //!
-//! Les données de navigation restent dans
-//! %LOCALAPPDATA%\jasette\<connexion…>\webview2 (le service se souvient de toi
-//! la fois suivante). Rien d'autre n'est lu. Il faut le runtime WebView2
-//! (inclus dans Windows 11 et dans les Windows 10 à jour).
+//! Browsing data stays in
+//! %LOCALAPPDATA%\jasette\<connexion…>\webview2 (the service remembers you
+//! next time). Nothing else is read. Requires the WebView2 runtime
+//! (included in Windows 11 and in up-to-date Windows 10).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -33,10 +33,10 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::WindowBuilder;
 use wry::{PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
-/// Google refuse les navigateurs « intégrés » : on se présente comme Firefox
-/// (comme jasette-connexion.py).
+/// Google rejects "embedded" browsers: we present ourselves as Firefox
+/// (like jasette-connexion.py).
 const AGENT_FIREFOX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
-/// Les ponts Meta et X parlent comme Chrome : la fenêtre se présente de la même façon.
+/// The Meta and X bridges talk like Chrome: the window presents itself the same way.
 const AGENT_CHROME: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
@@ -57,7 +57,7 @@ struct Service {
     agent: Option<&'static str>,
 }
 
-/// Le service d'après les arguments des scripts Python (nom du script, option).
+/// The service, from the Python scripts' arguments (script name, option).
 fn service(args: &[String]) -> Option<Service> {
     let script = args.first()?.rsplit(['\\', '/']).next()?.to_string();
     let option = |o: &str| args.iter().skip(1).any(|a| a == o);
@@ -80,8 +80,8 @@ fn service(args: &[String]) -> Option<Service> {
             s(Genre::Meta, "Messenger", "connexion-meta", "https://www.messenger.com/?no_redirect=true", Some(AGENT_CHROME))
         }
         "jasette-connexion-x.py" => s(Genre::X, "X", "connexion-x", "https://x.com/i/flow/login", Some(AGENT_CHROME)),
-        // Reddit et LinkedIn : l'agent propre du navigateur (un moteur qui se
-        // dit autre chose se fait repérer), comme sous Linux.
+        // Reddit and LinkedIn: the browser's own user agent (an engine that
+        // claims to be something else gets spotted), as on Linux.
         "jasette-connexion-reddit.py" => s(Genre::Reddit, "Reddit", "connexion-reddit", "https://www.reddit.com/login/", None),
         "jasette-connexion-linkedin.py" => {
             s(Genre::LinkedIn, "LinkedIn", "connexion-linkedin", "https://www.linkedin.com/login", None)
@@ -94,8 +94,8 @@ fn commence(url: &str, prefixes: &[&str]) -> bool {
     prefixes.iter().any(|p| url.starts_with(p))
 }
 
-/// La page affichée est-elle celle où vérifier la session ? Rend la plateforme
-/// (Meta : celle de la page, Messenger pouvant renvoyer vers Facebook).
+/// Is the displayed page the one where the session is checked? Returns the platform
+/// (Meta: the page's platform, since Messenger may redirect to Facebook).
 fn page_a_verifier(genre: Genre, url: &str) -> Option<&'static str> {
     match genre {
         Genre::Google => url.starts_with("https://messages.google.com/").then_some(""),
@@ -144,9 +144,9 @@ fn page_a_verifier(genre: Genre, url: &str) -> Option<&'static str> {
 
 type Voulus = (Vec<&'static str>, Option<Vec<&'static str>>, Vec<&'static str>);
 
-/// Les adresses dont on lit les cookies, ceux qu'on garde (None : tous ceux
-/// au nom raisonnable) et ceux sans lesquels on n'est pas connecté
-/// (les mêmes listes que les scripts Python).
+/// The URLs whose cookies we read, the ones we keep (None: all those
+/// with a reasonable name) and the ones without which we are not logged in
+/// (the same lists as the Python scripts).
 fn cookies_voulus(genre: Genre, plateforme: &str) -> Voulus {
     let meta = vec![
         "c_user", "xs", "datr", "fr", "sb", "wd", "dpr", "presence", "sessionid", "csrftoken", "ds_user_id", "mid", "ig_did",
@@ -194,7 +194,7 @@ fn nom_valide(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 
-/// %LOCALAPPDATA%\jasette\<dossier>\webview2 (XDG_DATA_HOME, posé par Jasette, d'abord).
+/// %LOCALAPPDATA%\jasette\<dossier>\webview2 (XDG_DATA_HOME, set by Jasette, first).
 fn dossier_donnees(dossier: &str) -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
@@ -210,7 +210,7 @@ fn message(texte: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     let t: Vec<u16> = texte.encode_utf16().chain([0]).collect();
     let titre: Vec<u16> = "Jasette".encode_utf16().chain([0]).collect();
-    // SAFETY : chaînes terminées par un zéro, vivantes pendant l'appel.
+    // SAFETY: null-terminated strings, alive for the duration of the call.
     unsafe {
         MessageBoxW(std::ptr::null_mut(), t.as_ptr(), titre.as_ptr(), MB_OK | MB_ICONERROR);
     }
@@ -220,13 +220,13 @@ fn message(texte: &str) {
 enum Signal {
     Minuterie,
     Chargee,
-    /// Reddit : le HTML de la page du chat (pour la version du client web).
+    /// Reddit: the chat page's HTML (for the web client version).
     HtmlReddit(String),
-    /// LinkedIn : l'agent du navigateur (le pont le reprend).
+    /// LinkedIn: the browser's user agent (the bridge reuses it).
     Agent(String),
 }
 
-/// Reddit : le HTML de la page affichée (tronqué).
+/// Reddit: the displayed page's HTML (truncated).
 fn lire_html(vue: &WebView, proxy: &EventLoopProxy<Signal>) {
     let p = proxy.clone();
     let r = vue.evaluate_script_with_callback("document.documentElement.outerHTML.slice(0, 400000)", move |r| {
@@ -237,10 +237,10 @@ fn lire_html(vue: &WebView, proxy: &EventLoopProxy<Signal>) {
     }
 }
 
-/// L'état d'une connexion, entre deux vérifications.
+/// The state of a login, between two checks.
 struct Etat {
     genre: Genre,
-    /// Reddit : la page du chat (qui pose csrf_token et token_v2 à jour), ouverte puis lue.
+    /// Reddit: the chat page (which sets fresh csrf_token and token_v2), opened then read.
     chat_ouvert: Cell<bool>,
     chat_pret: Cell<bool>,
     version_reddit: RefCell<Option<String>>,
@@ -248,7 +248,7 @@ struct Etat {
 }
 
 impl Etat {
-    /// Vérifie la session ; Some(ligne JSON) une fois connecté.
+    /// Checks the session; Some(JSON line) once logged in.
     fn verifier(&self, vue: &WebView, proxy: &EventLoopProxy<Signal>) -> Option<String> {
         let url = vue.url().ok()?;
         let plateforme = page_a_verifier(self.genre, &url)?;
@@ -273,7 +273,7 @@ impl Etat {
         }
         let presents: BTreeSet<&str> = trouves.keys().map(String::as_str).collect();
         if !requis.iter().all(|r| presents.contains(r)) {
-            // Pas encore connecté : la minuterie revérifie.
+            // Not logged in yet: the timer checks again.
             return None;
         }
         match self.genre {
@@ -362,8 +362,8 @@ fn main() {
         }
     };
 
-    // Les cookies arrivent parfois après le dernier changement d'adresse : on
-    // revérifie toutes les 2 secondes (comme les scripts Python).
+    // Cookies sometimes arrive after the last URL change: we
+    // check again every 2 seconds (like the Python scripts).
     let p_minuterie = proxy.clone();
     std::thread::spawn(move || {
         loop {

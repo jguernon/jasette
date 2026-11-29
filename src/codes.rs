@@ -1,28 +1,28 @@
-// Les codes de vérification (2FA, connexion, confirmation) des messages
-// reçus : « Votre code est 482913 », « G-123456 is your Google verification
-// code », « Code : 12-34-56 », « Your code is K7Q2M9 ». Le fil montre à côté de
-// la bulle un petit bouton qui copie le code seul (sans tirets).
+// Verification codes (2FA, login, confirmation) in received
+// messages: « Votre code est 482913 », « G-123456 is your Google verification
+// code », « Code : 12-34-56 », « Your code is K7Q2M9 ». Next to the bubble, the
+// thread shows a small button that copies the code alone (without dashes).
 //
-// La même logique, pas à pas, est dans android/…/Codes.kt : toute
-// modification se fait des deux côtés, avec les mêmes essais.
+// The same logic, step by step, is in android/…/Codes.kt: every
+// change is made on both sides, with the same tests.
 //
-// Il faut un mot-clé (code, vérification, OTP, PIN, NIP, 2FA, confirm…) et un
-// seul code plausible : 4 à 8 chiffres (seuls, en groupes égaux « 12-34-56 »,
-// « 123 456 », ou derrière un préfixe « G- »), sinon un code de 4 à 8 lettres
-// majuscules et chiffres mêlés. Les numéros de téléphone, montants, dates,
-// heures, années et adresses sont écartés ; dans le doute, rien.
+// It takes a keyword (code, vérification, OTP, PIN, NIP, 2FA, confirm…) and a
+// single plausible code: 4 to 8 digits (alone, in equal groups « 12-34-56 »,
+// « 123 456 », or behind a « G- » prefix), otherwise a code of 4 to 8 mixed
+// uppercase letters and digits. Phone numbers, amounts, dates,
+// times, years and addresses are ruled out; when in doubt, nothing.
 
-/// Au-delà, ce n'est plus un texto de code (une infolettre qui parle de « code »).
+/// Beyond this, it's no longer a code text (a newsletter talking about "code").
 const LONGUEUR_MAX: usize = 400;
 
-/// Les expressions où « code » ne veut pas dire un code à usage unique.
+/// Phrases where « code » doesn't mean a one-time code.
 const FAUX_CODES: [&str; 9] = [
     "code postal", "postal code", "zip code", "code promo", "promo code", "code de réduction",
     "discount code", "coupon code", "code coupon",
 ];
 
-/// Les mots-clés : (racine, mot entier ?). Une racine commence un mot ; un
-/// mot entier finit aussi là.
+/// The keywords: (stem, whole word?). A stem starts a word; a
+/// whole word also ends there.
 const MOTS_CLES: [(&str, bool); 15] = [
     ("code", false),
     ("passcode", false),
@@ -41,22 +41,22 @@ const MOTS_CLES: [(&str, bool); 15] = [
     ("validation", false),
 ];
 
-/// Les mots qui, juste après un nombre, en font un montant, une durée, une
-/// distance ou une adresse.
+/// Words that, right after a number, make it an amount, a duration, a
+/// distance or an address.
 const MOTS_APRES: [&str; 37] = [
     "$", "€", "£", "%", "dollar", "dollars", "usd", "cad", "eur", "euros", "km", "kg", "lb", "lbs", "points", "pts",
     "min", "minutes", "sec", "secondes", "seconds", "heures", "hours", "jours", "days", "rue", "avenue", "av", "ave",
     "boul", "boulevard", "chemin", "ch", "st", "street", "road", "blvd",
 ];
 
-/// Les mots qui, juste avant un nombre (un ou deux mots plus tôt), en font
-/// un numéro de compte, de carte, de commande, de suivi.
+/// Words that, right before a number (one or two words earlier), make it
+/// an account, card, order or tracking number.
 const MOTS_AVANT: [&str; 18] = [
     "ending", "ends", "terminant", "finissant", "commande", "order", "compte", "account", "carte", "card", "facture",
     "invoice", "suivi", "tracking", "colis", "vol", "flight", "chambre",
 ];
 
-/// Un code trouvé : sa valeur à copier, et où il est (en caractères).
+/// A code found: its value to copy, and where it is (in characters).
 #[derive(Debug, Clone, PartialEq)]
 struct Candidat {
     valeur: String,
@@ -68,7 +68,7 @@ fn lettre_ou_chiffre(c: char) -> bool {
     c.is_alphanumeric()
 }
 
-/// Les positions (début, fin) des mots-clés dans `t` (déjà en minuscules).
+/// The (start, end) positions of the keywords in `t` (already lowercase).
 fn mots_cles(t: &[char]) -> Vec<(usize, usize)> {
     let mut v = Vec::new();
     for (racine, entier) in MOTS_CLES {
@@ -93,7 +93,7 @@ fn mots_cles(t: &[char]) -> Vec<(usize, usize)> {
     v
 }
 
-/// Le mot (lettres, ou un symbole seul) qui suit la position `i`, après les espaces.
+/// The word (letters, or a lone symbol) following position `i`, after spaces.
 fn mot_apres(t: &[char], mut i: usize) -> String {
     while i < t.len() && t[i] == ' ' {
         i += 1;
@@ -109,7 +109,7 @@ fn mot_apres(t: &[char], mut i: usize) -> String {
     s
 }
 
-/// Les deux mots qui précèdent la position `i` (le plus proche d'abord).
+/// The two words preceding position `i` (closest first).
 fn mots_avant(t: &[char], i: usize) -> Vec<String> {
     let mut mots = Vec::new();
     let mut j = i;
@@ -129,8 +129,8 @@ fn mots_avant(t: &[char], i: usize) -> Vec<String> {
     mots
 }
 
-/// Le nombre `[debut, fin)` est-il un vrai nombre seul (pas un montant, une
-/// date, une heure, un téléphone, une adresse) ?
+/// Is the number `[debut, fin)` a real standalone number (not an amount, a
+/// date, a time, a phone number, an address)?
 fn nombre_isole(t: &[char], debut: usize, fin: usize) -> bool {
     let chiffre = |i: usize| i < t.len() && t[i].is_ascii_digit();
     if debut > 0 {
@@ -138,7 +138,7 @@ fn nombre_isole(t: &[char], debut: usize, fin: usize) -> bool {
         if lettre_ou_chiffre(a) || "+($€£¥".contains(a) {
             return false;
         }
-        // 1234,56 · 12/05 · 14:30 · 3.14 : le morceau d'un nombre plus grand.
+        // 1234,56 · 12/05 · 14:30 · 3.14: part of a bigger number.
         if ".,:/".contains(a) && debut >= 2 && chiffre(debut - 2) {
             return false;
         }
@@ -160,7 +160,7 @@ fn nombre_isole(t: &[char], debut: usize, fin: usize) -> bool {
     if avant.iter().any(|m| MOTS_AVANT.contains(&m.as_str())) {
         return false;
     }
-    // Avant le nombre, un « $ » détaché (« $ 1500 »).
+    // Before the number, a detached "$" (« $ 1500 »).
     let mut j = debut;
     while j > 0 && t[j - 1] == ' ' {
         j -= 1;
@@ -171,7 +171,7 @@ fn nombre_isole(t: &[char], debut: usize, fin: usize) -> bool {
     true
 }
 
-/// Les codes faits de chiffres : seuls, en groupes égaux, ou après « G- ».
+/// Codes made of digits: alone, in equal groups, or after « G- ».
 fn candidats_chiffres(t: &[char], original: &[char]) -> Vec<Candidat> {
     let mut v = Vec::new();
     let mut i = 0;
@@ -180,7 +180,7 @@ fn candidats_chiffres(t: &[char], original: &[char]) -> Vec<Candidat> {
             i += 1;
             continue;
         }
-        // Une suite de groupes de chiffres séparés par un seul « - » ou « ».
+        // A run of digit groups separated by a single « - » or « ».
         let debut = i;
         let mut groupes: Vec<(usize, usize)> = Vec::new();
         let mut j = i;
@@ -198,7 +198,7 @@ fn candidats_chiffres(t: &[char], original: &[char]) -> Vec<Candidat> {
         }
         let fin = j;
         i = fin;
-        // « G-123456 », « FB-12345 » : une ou deux majuscules, un tiret, les chiffres.
+        // « G-123456 », « FB-12345 »: one or two capitals, a dash, the digits.
         if groupes.len() == 1 && debut >= 2 && t[debut - 1] == '-' {
             let mut k = debut - 1;
             while k > 0 && original[k - 1].is_ascii_uppercase() {
@@ -221,13 +221,13 @@ fn candidats_chiffres(t: &[char], original: &[char]) -> Vec<Candidat> {
             if egaux && (2..=4).contains(&l0) && groupes.len() <= 4 && (4..=8).contains(&n) && nombre_isole(t, debut, fin) {
                 v.push(Candidat { valeur: chiffres, debut, fin });
             }
-            // Sinon : un téléphone, une date (2025-03-14) ; dans le doute, rien.
+            // Otherwise: a phone number, a date (2025-03-14); when in doubt, nothing.
             continue;
         }
         if !(4..=8).contains(&n) || !nombre_isole(t, debut, fin) {
             continue;
         }
-        // Une année.
+        // A year.
         if n == 4 && let Ok(a) = chiffres.parse::<u32>() && (1900..=2099).contains(&a) {
             continue;
         }
@@ -236,7 +236,7 @@ fn candidats_chiffres(t: &[char], original: &[char]) -> Vec<Candidat> {
     v
 }
 
-/// Les codes de lettres majuscules et de chiffres mêlés (« K7Q2M9 »).
+/// Codes of mixed uppercase letters and digits (« K7Q2M9 »).
 fn candidats_alphanumeriques(original: &[char]) -> Vec<Candidat> {
     let mut v = Vec::new();
     let mut i = 0;
@@ -249,7 +249,7 @@ fn candidats_alphanumeriques(original: &[char]) -> Vec<Candidat> {
         while i < original.len() && original[i].is_ascii_alphanumeric() {
             i += 1;
         }
-        // Collé à une autre lettre (accentuée) : un mot, pas un code.
+        // Stuck to another (accented) letter: a word, not a code.
         if i < original.len() && lettre_ou_chiffre(original[i]) {
             continue;
         }
@@ -263,16 +263,16 @@ fn candidats_alphanumeriques(original: &[char]) -> Vec<Candidat> {
     v
 }
 
-/// Le code de vérification d'un message reçu, à copier (sans tirets) ;
-/// None s'il n'y en a pas, ou dans le doute.
+/// The verification code of a received message, to copy (without dashes);
+/// None if there is none, or when in doubt.
 pub(crate) fn code_verification(texte: &str) -> Option<String> {
     let original: Vec<char> = texte.chars().collect();
     if original.is_empty() || original.len() > LONGUEUR_MAX {
         return None;
     }
-    // En minuscules, caractère pour caractère (les positions restent les mêmes).
+    // Lowercased, character for character (positions stay the same).
     let mut t: Vec<char> = original.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
-    // Les « code postal », « code promo »… ne comptent pas.
+    // « code postal », « code promo »… don't count.
     for f in FAUX_CODES {
         let f: Vec<char> = f.chars().collect();
         let mut i = 0;
@@ -294,14 +294,14 @@ pub(crate) fn code_verification(texte: &str) -> Option<String> {
     let mut candidats = candidats_chiffres(&t, &original);
     if candidats.is_empty() {
         candidats = candidats_alphanumeriques(&original);
-        // Le mot-clé lui-même (« 2FA ») n'est pas un code.
+        // The keyword itself (« 2FA ») is not a code.
         candidats.retain(|c| !cles.iter().any(|&(a, b)| a < c.fin && c.debut < b));
     }
     choisir(&candidats, &cles)
 }
 
-/// Un seul code : lui. Plusieurs : le plus proche d'un mot-clé, s'il n'y en a
-/// qu'un à cette distance.
+/// A single code: that one. Several: the one closest to a keyword, if it is the only
+/// one at that distance.
 fn choisir(candidats: &[Candidat], cles: &[(usize, usize)]) -> Option<String> {
     let premier = candidats.first()?;
     if candidats.iter().all(|c| c.valeur == premier.valeur) {

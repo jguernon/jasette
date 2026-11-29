@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
-"""Jasette — la fenêtre de connexion X (Twitter).
+"""Jasette — the X (Twitter) login window.
 
-Ouvre https://x.com/i/flow/login. Une fois connecté (les cookies auth_token et
-ct0 existent sur x.com ou twitter.com), elle demande le code d'accès X Chat :
-X chiffre maintenant les messages privés, et ce code (4 chiffres, choisi
-dans X Chat) ouvre le coffre où X garde les clés du compte. Puis elle écrit
-sur sa sortie standard une seule ligne JSON :
+Opens https://x.com/i/flow/login. Once logged in (the auth_token and
+ct0 cookies exist on x.com or twitter.com), it asks for the X Chat passcode:
+X now encrypts private messages, and this code (4 digits, chosen
+in X Chat) opens the vault where X keeps the account's keys. Then it writes
+a single JSON line on its standard output:
 
     {"cookies": {"auth_token": "...", "ct0": "...", "twid": "...", ...,
                  "jasette_pin": "1234"},
      "platform": "x"}
 
-et se ferme. Jasette la passe au pont jasette-x :
+and closes. Jasette passes it to the jasette-x bridge:
     {"cmd":"login","cookies":<cookies>,"platform":"x"}
 
-Le code d'accès voyage avec les cookies (l'interface les transmet tels
-quels) ; le pont le retire aussitôt et ne le garde jamais : il ne garde que
-les clés qu'il a servi à récupérer.
+The passcode travels with the cookies (the UI passes them on as
+is); the bridge strips it right away and never keeps it: it only keeps
+the keys it was used to retrieve.
 
-Avec --sans-code, la fenêtre ne demande pas le code : elle écrit les cookies
-dès la connexion et se ferme (l'interface de Jasette demande alors le code
-elle-même, et l'envoie au pont dans « pin »).
+With --sans-code, the window does not ask for the code: it writes the cookies
+as soon as it is logged in and closes (Jasette's UI then asks for the code
+itself, and sends it to the bridge in « pin »).
 
-Code de sortie : 0 si les cookies ont été écrits, 1 si la fenêtre a été
-fermée avant (rien n'est écrit sur la sortie standard).
+Exit code: 0 if the cookies were written, 1 if the window was
+closed before (nothing is written on standard output).
 
-Les données de navigation restent dans ~/.local/share/jasette/connexion-x
-(X se souvient de toi la fois suivante). Rien d'autre n'est lu.
+The browsing data stays in ~/.local/share/jasette/connexion-x
+(X remembers you next time). Nothing else is read.
 """
 import json
 import os
@@ -40,17 +40,17 @@ from gi.repository import GLib, Gtk, WebKit  # noqa: E402
 
 DEBUT = "https://x.com/i/flow/login"
 DOMAINES = ["https://x.com/", "https://twitter.com/", "https://api.x.com/"]
-# Ceux sans lesquels X ne reconnaît pas la session (comme mautrix-twitter).
+# The ones without which X does not recognize the session (like mautrix-twitter).
 REQUIS = {"auth_token", "ct0"}
-# Ceux qu'on transmet au pont : twid donne l'identifiant du compte, les
-# autres font ressembler les requêtes du pont à celles du navigateur.
+# The ones we pass on to the bridge: twid gives the account id, the
+# others make the bridge's requests look like the browser's.
 VOULUS = REQUIS | {"twid", "kdt", "att", "guest_id", "guest_id_ads", "guest_id_marketing",
                    "personalization_id", "lang", "dnt", "d_prefs", "__cf_bm", "gt"}
-# --sans-code : l'interface demande le code elle-même.
+# --sans-code: the UI asks for the code itself.
 SANS_CODE = "--sans-code" in sys.argv[1:]
-# Le nom sous lequel le code d'accès voyage parmi les cookies (voir login.go du pont).
+# The name under which the passcode travels among the cookies (see the bridge's login.go).
 CLE_CODE = "jasette_pin"
-# Le pont parle à X comme Chrome : la fenêtre se présente de la même façon.
+# The bridge talks to X as Chrome: the window presents itself the same way.
 AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
          "Chrome/141.0.0.0 Safari/537.36")
 
@@ -76,26 +76,26 @@ class Connexion(Gtk.ApplicationWindow):
         self.cookies = cookies
         self.fini = False
         self.lecture = False
-        self.trouves = None  # les cookies, une fois connecté (on attend le code)
+        self.trouves = None  # the cookies, once logged in (waiting for the code)
 
         self.vue = WebKit.WebView(network_session=session)
         reglages = self.vue.get_settings()
-        # Pas d'agent maquillé : X détecte un moteur WebKit qui se dit Chrome
-        # et refuse la connexion après le mot de passe (« Something went
-        # wrong »). On garde l'agent propre de WebKit, cohérent avec le moteur.
+        # No disguised user agent: X detects a WebKit engine claiming to be Chrome
+        # and refuses the login after the password (« Something went
+        # wrong »). We keep WebKit's own user agent, consistent with the engine.
         if os.environ.get("JASETTE_X_AGENT"):
             reglages.set_user_agent(os.environ["JASETTE_X_AGENT"])
         reglages.set_enable_developer_extras(False)
         self.vue.connect("load-changed", self.charge)
-        # « Continuer avec Google / Apple » ouvre une fenêtre surgissante :
-        # sans elle, X affiche « Something went wrong ».
+        # « Continuer avec Google / Apple » (Continue with Google / Apple) opens a popup window:
+        # without it, X shows « Something went wrong ».
         self.vue.connect("create", self.surgissante)
-        # X est une appli d'une seule page : l'adresse change sans nouveau
-        # chargement. On vérifie aussi quand l'adresse change.
+        # X is a single-page app: the URL changes without a new
+        # load. We also check when the URL changes.
         self.vue.connect("notify::uri", lambda v, _p: self.verifier())
-        # Si X refuse la connexion dans cette fenêtre (« Something went
-        # wrong »), deux replis, seulement sur un clic : reprendre la session
-        # déjà ouverte dans Firefox, ou coller soi-même auth_token et ct0.
+        # If X refuses the login in this window (« Something went
+        # wrong »), two fallbacks, only on a click: reuse the session
+        # already open in Firefox, or paste auth_token and ct0 yourself.
         barre = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         for m in ("top", "bottom", "start", "end"):
             getattr(barre, f"set_margin_{m}")(8)
@@ -115,17 +115,17 @@ class Connexion(Gtk.ApplicationWindow):
         boite.append(self.vue)
         self.set_child(boite)
         self.connect("close-request", self.fermee)
-        # Les cookies arrivent parfois après le dernier changement d'adresse :
-        # on revérifie toutes les 2 secondes.
+        # The cookies sometimes arrive after the last URL change:
+        # we recheck every 2 seconds.
         GLib.timeout_add_seconds(2, self.minuterie)
         self.vue.load_uri(DEBUT)
 
     def surgissante(self, vue, _action):
-        """Une fenêtre surgissante (connexion Google ou Apple), liée à la vue
-        principale : même session, et X reçoit la réponse par window.opener."""
-        # Google refuse les navigateurs « intégrés » qui se disent Chrome :
-        # comme la fenêtre de Google Messages, on se présente comme Firefox.
-        # Des réglages à elle : ceux de la vue de X ne changent pas.
+        """A popup window (Google or Apple login), tied to the main
+        view: same session, and X gets the response through window.opener."""
+        # Google refuses « embedded » browsers that claim to be Chrome:
+        # like the Google Messages window, we present ourselves as Firefox.
+        # Its own settings: those of the X view do not change.
         reglages = WebKit.Settings()
         reglages.set_user_agent("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
         nouvelle = WebKit.WebView(related_view=vue, settings=reglages)
@@ -136,12 +136,12 @@ class Connexion(Gtk.ApplicationWindow):
         nouvelle.connect("close", lambda _v: fen.destroy())
         return nouvelle
 
-    # ---- Replis : la session de Firefox, ou les cookies collés ----
+    # ---- Fallbacks: the Firefox session, or pasted cookies ----
 
     def depuis_firefox(self):
-        """Lit, dans les profils Firefox de cet utilisateur, les cookies de
-        x.com du profil le plus récemment connecté. Lecture seule (immutable),
-        sur un clic ; rien n'est gardé ailleurs que dans le pont."""
+        """Reads, from this user's Firefox profiles, the x.com cookies
+        of the most recently logged-in profile. Read-only (immutable),
+        on a click; nothing is kept anywhere but in the bridge."""
         import glob
         import sqlite3
         racines = [Path.home() / ".mozilla/firefox", Path.home() / "snap/firefox/common/.mozilla/firefox",
@@ -255,7 +255,7 @@ class Connexion(Gtk.ApplicationWindow):
 
     def connecte(self, trouves):
         if self.trouves is not None or not REQUIS.issubset(trouves):
-            # Pas encore connecté : la minuterie revérifie.
+            # Not logged in yet: the timer checks again.
             return
         self.trouves = trouves
         if SANS_CODE:
@@ -265,7 +265,7 @@ class Connexion(Gtk.ApplicationWindow):
             return
         self.demander_code()
 
-    # ---- Le code d'accès X Chat ----
+    # ---- The X Chat passcode ----
 
     def demander_code(self):
         boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)

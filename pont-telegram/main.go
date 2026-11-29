@@ -1,53 +1,53 @@
-// Jasette — le pont Telegram.
+// Jasette — the Telegram bridge.
 //
-// Le frère des ponts WhatsApp (../pont-wa) et Signal (../pont-signal) : un
-// programme sans fenêtre que l'interface lance et à qui elle parle en JSON,
-// une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// Sibling of the WhatsApp (../pont-wa) and Signal (../pont-signal) bridges: a
+// windowless program that the UI launches and talks to in JSON,
+// one line per message:
+//   - standard input: the UI's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Ce pont utilise gotd/td (MTProto en Go pur, la bibliothèque du
-// mautrix-telegram récent) : Jasette est une session de plus du compte
-// Telegram, comme Telegram Desktop. Il n'y a ni téléphone à garder allumé ni
-// clés à recevoir : l'historique est sur les serveurs de Telegram.
+// This bridge uses gotd/td (pure-Go MTProto, the library of the recent
+// mautrix-telegram): Jasette is one more session of the Telegram
+// account, like Telegram Desktop. There's no phone to keep on and no
+// keys to receive: history is on Telegram's servers.
 //
-// Les événements et les commandes sont ceux des autres ponts : l'interface
-// utilise le même code pour tous. Propre à Telegram :
+// The events and commands are those of the other bridges: the UI
+// uses the same code for all of them. Specific to Telegram:
 //
-//   - l'application : Telegram exige un api_id et un api_hash, ceux d'une
-//     application enregistrée sur https://my.telegram.org (« API development
-//     tools »). Le pont les prend dans JASETTE_TELEGRAM_API_ID et
-//     JASETTE_TELEGRAM_API_HASH, sinon dans <données>/telegram/api.json
-//     (0600), écrit quand une commande de connexion les apporte
-//     (« api_id », « api_hash »). Aucune valeur par défaut n'est fournie :
-//     surtout pas celles, publiques, d'une autre application.
-//   - la connexion :
+//   - the application: Telegram requires an api_id and an api_hash, those of an
+//     application registered at https://my.telegram.org (« API development
+//     tools »). The bridge takes them from JASETTE_TELEGRAM_API_ID and
+//     JASETTE_TELEGRAM_API_HASH, otherwise from <data>/telegram/api.json
+//     (0600), written when a login command brings them
+//     (« api_id », « api_hash »). No default value is provided:
+//     especially not the public ones of another application.
+//   - login:
 //     {"cmd":"login","number":"+15145551234","api_id":123,"api_hash":"…"}
 //     → {"ev":"login_step","step":"code","via":"app|sms|…"}
 //     {"cmd":"login_code","code":"12345"}
-//     → ready, ou {"ev":"login_step","step":"password","hint":"…"}
+//     → ready, or {"ev":"login_step","step":"password","hint":"…"}
 //     {"cmd":"login_password","password":"…"}
-//     {"cmd":"pair","api_id":123,"api_hash":"…"} (code QR : Paramètres >
-//     Appareils > Connecter un appareil sur le téléphone)
-//     → des {"ev":"qr","code":"tg://login?token=…","data":"…"} renouvelés,
-//     puis peut-être le mot de passe (login_step password).
-//     Réussite : paired, account, state ready. Échec : error (where : login,
-//     login_code, login_password ou pair) ; l'étape reste ouverte quand on
-//     peut réessayer (code ou mot de passe faux).
-//   - « archive » (conv, archived) : les archives de Telegram (dossier 1).
-//   - « api » : {"ev":"api","set":true|false} dit si l'application est réglée.
+//     {"cmd":"pair","api_id":123,"api_hash":"…"} (QR code: Settings >
+//     Devices > Link Desktop Device on the phone)
+//     → renewed {"ev":"qr","code":"tg://login?token=…","data":"…"},
+//     then maybe the password (login_step password).
+//     Success: paired, account, state ready. Failure: error (where: login,
+//     login_code, login_password or pair); the step stays open when we
+//     can retry (wrong code or password).
+//   - « archive » (conv, archived): Telegram's archives (folder 1).
+//   - « api »: {"ev":"api","set":true|false} tells whether the application is set up.
 //
-// Aucune commande ne marque un message comme lu, sauf « read ».
+// No command marks a message as read, except « read ».
 //
-// Tout l'état est gardé dans <données>/telegram/ (dossier 700, fichiers 600) :
-//   - session.json : la clé de session MTProto (gotd) ;
-//   - updates.json : où en sont les mises à jour (pour rattraper au retour) ;
-//   - telegram.db  : SQLite (pur Go), le cache de Jasette (fils, personnes,
-//     messages) ;
-//   - api.json     : api_id et api_hash, s'ils ne viennent pas de
-//     l'environnement.
+// All state is kept in <data>/telegram/ (folder 700, files 600):
+//   - session.json: the MTProto session key (gotd);
+//   - updates.json: where the updates stand (to catch up on return);
+//   - telegram.db : SQLite (pure Go), Jasette's cache (threads, people,
+//     messages);
+//   - api.json    : api_id and api_hash, if they don't come from the
+//     environment.
 package main
 
 import (
@@ -68,14 +68,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes out to the UI (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -83,17 +83,17 @@ type Conversation struct {
 	Members  []string `json:"members"`
 	ReadOnly bool     `json:"read_only"`
 	Archived bool     `json:"archived"`
-	// Le sens qu'il a pour Messenger (fil « secret » à part) : toujours faux
-	// ici (les conversations secrètes de Telegram ne passent pas par l'API).
+	// Its meaning for Messenger (separate « secret » thread): always false
+	// here (Telegram secret chats don't go through the API).
 	E2EE bool `json:"e2ee"`
 
-	// Onglet Groupes (PROTOCOLE.md §5.13) : un canal (« channel ») ou un
-	// supergroupe (« supergroup ») est un grand espace ; un groupe simple non.
+	// Groups tab (PROTOCOLE.md §5.13): a channel (« channel ») or a
+	// supergroup (« supergroup ») is a large space; a basic group is not.
 	Large bool   `json:"large,omitempty"`
 	Kind  string `json:"kind,omitempty"`
-	// Les non-lus qui me mentionnent (unread_mentions_count de Telegram).
-	Mentions int `json:"mentions,omitempty"` // Le numéro de l'autre (conversation à deux), si Telegram le montre
-	// (contact du carnet, ou numéro public) : pour la fiche de la personne.
+	// Unread messages that mention me (Telegram's unread_mentions_count).
+	Mentions int `json:"mentions,omitempty"` // The other person's number (one-to-one chat), if Telegram shows it
+	// (address-book contact, or public number): for the person's profile card.
 	Number string `json:"number,omitempty"`
 }
 
@@ -101,38 +101,38 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message ("deleted"…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	// Dans un groupe, l'auteur (« u<id> ») ; sa photo arrive par « sender_avatar ».
+	// In a group, the author (« u<id> »); their photo arrives via « sender_avatar ».
 	SenderID string `json:"sender_id,omitempty"`
-	Time     int64  `json:"time"` // millisecondes
+	Time     int64  `json:"time"` // milliseconds
 	Status   string `json:"status"`
-	Kind     string `json:"kind"` // "telegram" ou "admin"
+	Kind     string `json:"kind"` // "telegram" or "admin"
 	TmpID    string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// Le message cité (comme WhatsApp) ; le texte cité est aussi en tête de « text ».
+	// The quoted message (like WhatsApp); the quoted text also leads « text ».
 	ReplyTo   string `json:"reply_to,omitempty"`
 	ReplyText string `json:"reply_text,omitempty"`
 
-	// L'aperçu du lien, tel que Telegram l'envoie (apercu.go).
+	// The link preview, as Telegram sends it (apercu.go).
 	LinkPreview *LinkPreview `json:"link_preview,omitempty"`
 
-	// Le message me mentionne (drapeau « mentioned » de Telegram) ; il
-	// répond à un de mes messages (§5.13).
+	// The message mentions me (Telegram's « mentioned » flag); it
+	// replies to one of my messages (§5.13).
 	MentionsMe bool `json:"mentions_me,omitempty"`
 	ReplyToMe  bool `json:"reply_to_me,omitempty"`
 }
 
 type Attachment struct {
 	MediaID string `json:"media_id"`
-	Key     []byte `json:"key"` // en base64 dans le JSON : de quoi retrouver le fichier (voir media.go)
+	Key     []byte `json:"key"` // base64 in the JSON: what's needed to find the file again (see media.go)
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -144,8 +144,8 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	// Le fil de la personne (« u123 », ou « c123 » pour un canal) ; vide
-	// quand Telegram ne donne que le nombre.
+	// The person's thread (« u123 », or « c123 » for a channel); empty
+	// when Telegram only gives the count.
 	Actor string `json:"actor"`
 }
 
@@ -154,7 +154,7 @@ type Cmd struct {
 	Conv     string `json:"conv"`
 	Text     string `json:"text"`
 	Count    int64  `json:"count"`
-	Limit    int64  `json:"limit"` // search_messages : nombre de résultats au plus
+	Limit    int64  `json:"limit"` // search_messages: maximum number of results
 	Before   string `json:"before"`
 	BeforeT  int64  `json:"before_time"`
 	Msg      string `json:"msg"`
@@ -168,21 +168,21 @@ type Cmd struct {
 	Archived bool   `json:"archived"`
 	On       bool   `json:"on"`
 	ReplyTo  string `json:"reply_to"`
-	// note_set : la source (« main » ou « musique ») et l'id de la demande
-	// (notes.go). L'audience ne sert qu'à Instagram.
+	// note_set: the source ("main" or "musique") and the request id
+	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`
 	Source   string `json:"source"`
 	Req      string `json:"req"`
-	// create_group : les clés (u<n>) ou numéros des membres et le nom (facultatif).
+	// create_group: the members' keys (u<n>) or numbers, and the name (optional).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
-	// react : le message visé et l'emoji (vide = retirer ma réaction).
+	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
-	// Connexion.
+	// Login.
 	Code     string          `json:"code"`
 	Password string          `json:"password"`
-	APIID    json.RawMessage `json:"api_id"` // nombre ou texte
+	APIID    json.RawMessage `json:"api_id"` // number or text
 	APIHash  string          `json:"api_hash"`
 }
 
@@ -210,7 +210,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -224,10 +224,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours Telegram.
+// The service handled by this bridge: always Telegram.
 func serviceName() string { return "telegram" }
 
-// Tout ce qui est propre au service : <données>/telegram (700).
+// Everything service-specific: <data>/telegram (700).
 func tgDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -235,7 +235,7 @@ func tgDir() string {
 	return d
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -273,14 +273,14 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « tg: » pour ne jamais
-// croiser les fichiers des autres ponts (même dossier de médias).
+// File name derived from an identifier. Prefixed « tg: » so it never
+// collides with other bridges' files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("tg:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier, puis le renomme : jamais de fichier à moitié écrit.
+// Writes a whole file, then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
@@ -350,7 +350,7 @@ func main() {
 		case "pair":
 			go p.pairQR(cmd)
 		case "api":
-			// Règle l'application seulement (sans se connecter).
+			// Sets up the application only (without logging in).
 			go p.setAPI(cmd, "api")
 		case "pair_phone", "google":
 			emitErr(cmd.Cmd, fmt.Errorf("Telegram se connecte par numéro (« login ») ou code QR (« pair »)"))
@@ -391,14 +391,14 @@ func main() {
 		case "note_clear":
 			go p.notes.clear(p.ctx, cmd.Source, cmd.Req, p.estPret())
 		case "history_pin":
-			// Propre aux fils chiffrés de Messenger : rien à faire ici (et
-			// surtout pas de réponse, l'interface la prendrait pour Messenger).
+			// Specific to Messenger's encrypted threads: nothing to do here (and
+			// above all no reply, the UI would take it for Messenger).
 		case "unpair", "logout":
 			go p.unpair()
 		default:
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// "quit" or the UI is gone: we shut down cleanly.
 	p.shutdown()
 }

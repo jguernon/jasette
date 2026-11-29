@@ -1,16 +1,16 @@
-// L'envoi vers un client : trois files, un seul écrivain.
+// Sending to a client: three queues, a single writer.
 //
-//   - evs : les événements diffusés (messages, `sent`, états, listes…) ;
-//     jamais bloquant pour la diffusion ;
-//   - reponses : les réponses à ce client seul (pong, erreurs, dépôts, MCP,
-//     aperçus, fichiers refusés ou inchangés) ;
-//   - fichiers : les morceaux de fichiers (`get`).
+//   - evs: broadcast events (messages, `sent`, states, lists…);
+//     never blocking for the broadcast;
+//   - reponses: replies to this client only (pong, errors, uploads, MCP,
+//     previews, refused or unchanged files);
+//   - fichiers: file chunks (`get`).
 //
-// Les deux premières passent toujours avant les fichiers, et les fichiers
-// ont un débit plafonné : un message n'attend jamais derrière des
-// mégaoctets d'images (au plus un morceau déjà parti, et le petit tampon
-// d'envoi TCP). Les demandes `get` attendent dans une file bornée ; au-delà,
-// les plus vieilles sont abandonnées (le client redemandera).
+// The first two always go before files, and files are rate-capped:
+// a message never waits behind megabytes of images (at most one
+// chunk already sent, and the small TCP send
+// buffer). `get` requests wait in a bounded queue; beyond that,
+// the oldest are dropped (the client will ask again).
 package main
 
 import (
@@ -24,29 +24,29 @@ import (
 )
 
 const (
-	// Le débit des morceaux de fichiers, par client, et l'avance permise.
+	// The rate of file chunks, per client, and the allowed burst.
 	debitFichiers = 4 << 20
 	seauFichiers  = 512 << 10
-	// Le tampon d'envoi TCP d'un client (le noyau le double) : ce qui est
-	// parti dans la socket ne peut plus être doublé par un message.
+	// A client's TCP send buffer (the kernel doubles it): what has gone
+	// into the socket can no longer be overtaken by a message.
 	tamponEnvoi = 256 << 10
-	// Les demandes `get` en attente d'un client, au plus, et leur âge maximal.
+	// Max pending `get` requests per client, and their maximum age.
 	getsEnAttenteMax = 48
 	getAgeMax        = 90 * time.Second
-	// La trace du débit : mesuré sur dix secondes, signalé au-delà du seuil,
-	// une ligne par minute au plus.
+	// The rate trace: measured over ten seconds, reported above the threshold,
+	// at most one line per minute.
 	traceFenetre = 10 * time.Second
-	traceSeuil   = 1 << 20 // octets par seconde
+	traceSeuil   = 1 << 20 // bytes per second
 	tracePause   = time.Minute
 )
 
-// envoi : une trame à écrire, et sa sorte pour la trace.
+// envoi: a frame to write, and its kind for the trace.
 type envoi struct {
 	t     []byte
 	sorte string
 }
 
-// demandeGet : un `get` en attente.
+// demandeGet: a pending `get`.
 type demandeGet struct {
 	id     int64
 	chemin string
@@ -54,7 +54,7 @@ type demandeGet struct {
 	quand  time.Time
 }
 
-// ---- Le seau du débit des fichiers ----
+// ---- The file rate bucket ----
 
 type seau struct {
 	debit, capacite float64
@@ -66,7 +66,7 @@ func nouveauSeau(debit, capacite int) *seau {
 	return &seau{debit: float64(debit), capacite: float64(capacite), niveau: float64(capacite)}
 }
 
-// attente : combien attendre avant de pouvoir envoyer (0 : tout de suite).
+// attente: how long to wait before being able to send (0: right away).
 func (s *seau) attente(now time.Time) time.Duration {
 	s.remplir(now)
 	if s.niveau > 0 {
@@ -87,18 +87,18 @@ func (s *seau) remplir(now time.Time) {
 	s.vu = now
 }
 
-// ---- La trace du débit ----
+// ---- The rate trace ----
 
-// compteurDebit : les octets écrits vers un client, par sorte, sur une
-// fenêtre ; une ligne au journal (sans contenu) quand c'est trop.
+// compteurDebit: the bytes written to a client, per kind, over a
+// window; a log line (no content) when it's too much.
 type compteurDebit struct {
 	debut   time.Time
 	total   int
 	sortes  map[string]int
-	dernier time.Time // la dernière ligne au journal
+	dernier time.Time // the last log line
 }
 
-// ajouter compte n octets ; rend la ligne à journaliser, ou "".
+// ajouter counts n bytes; returns the line to log, or "".
 func (d *compteurDebit) ajouter(nom, sorte string, n int, now time.Time) string {
 	if d.debut.IsZero() {
 		d.debut = now
@@ -140,8 +140,8 @@ func (d *compteurDebit) ajouter(nom, sorte string, n int, now time.Time) string 
 	return ligne
 }
 
-// sorteDe : « service/événement » d'une trame diffusée ({"svc":…,"ev":{"ev":…}}),
-// lue dans son début seulement (rien du contenu).
+// sorteDe: « service/event » of a broadcast frame ({"svc":…,"ev":{"ev":…}}),
+// read from its beginning only (nothing of the content).
 func sorteDe(t []byte) string {
 	tete := t[:min(len(t), 160)]
 	if !bytes.HasPrefix(tete, []byte(`{"svc":"`)) {
@@ -166,10 +166,10 @@ func sorteDe(t []byte) string {
 	return svc + "/" + ev
 }
 
-// ---- L'écrivain ----
+// ---- The writer ----
 
-// ecrivain : seul à écrire sur la connexion. Les événements et les réponses
-// passent avant les morceaux de fichiers, qui ont un débit plafonné.
+// ecrivain: the only one writing to the connection. Events and replies
+// go before file chunks, which are rate-capped.
 func (c *Client) ecrivain() {
 	ping := time.NewTicker(intervallePing)
 	defer ping.Stop()
@@ -194,7 +194,7 @@ func (c *Client) ecrivain() {
 		}
 	}()
 	for {
-		// D'abord tout ce qui est prioritaire.
+		// First everything that has priority.
 		select {
 		case t := <-c.evs:
 			if !ecrire(diffusee(t)) {
@@ -210,7 +210,7 @@ func (c *Client) ecrivain() {
 			return
 		default:
 		}
-		// Puis ce qui vient : un fichier seulement si le débit le permet.
+		// Then whatever comes: a file only if the rate allows it.
 		var fichiers <-chan envoi
 		var reveil <-chan time.Time
 		if d := debit.attente(time.Now()); d <= 0 {
@@ -254,8 +254,8 @@ func (c *Client) ecrivain() {
 	}
 }
 
-// reglerTampon : un petit tampon d'envoi TCP, pour que la priorité des
-// événements ne soit pas perdue dans la file du noyau.
+// reglerTampon: a small TCP send buffer, so the priority of events
+// isn't lost in the kernel queue.
 func reglerTampon(brute net.Conn) {
 	type avecNetConn interface{ NetConn() net.Conn }
 	if a, ok := brute.(avecNetConn); ok {
@@ -266,10 +266,10 @@ func reglerTampon(brute net.Conn) {
 	}
 }
 
-// ---- Les demandes de fichiers ----
+// ---- File requests ----
 
-// demanderGet : met un `get` en file (sans bloquer la lecture des commandes).
-// File trop longue : les plus vieilles demandes sont abandonnées.
+// demanderGet: queues a `get` (without blocking command reading).
+// Queue too long: the oldest requests are dropped.
 func (c *Client) demanderGet(id int64, chemin, sha string) {
 	var abandons []int64
 	c.muGets.Lock()
@@ -292,8 +292,8 @@ func (c *Client) abandonnerGet(id int64) {
 	c.envoyerA(map[string]any{"fichier": map[string]any{"id": id, "erreur": "abandonné : trop de fichiers en attente", "fin": true}})
 }
 
-// prochainGet : la plus vieille demande encore fraîche (les trop vieilles
-// sont abandonnées), ou faux s'il n'y en a pas.
+// prochainGet: the oldest request still fresh (stale ones are
+// dropped), or false if there is none.
 func (c *Client) prochainGet() (demandeGet, bool) {
 	var abandons []int64
 	defer func() {
@@ -311,7 +311,7 @@ func (c *Client) prochainGet() (demandeGet, bool) {
 			continue
 		}
 		if len(c.getsAttente) > 0 {
-			// Il en reste : un autre ouvrier peut s'y mettre.
+			// Some are left: another worker can take them.
 			select {
 			case c.signalGets <- struct{}{}:
 			default:
@@ -322,8 +322,8 @@ func (c *Client) prochainGet() (demandeGet, bool) {
 	return demandeGet{}, false
 }
 
-// ouvrierGets : sert les `get` en file, l'un après l'autre (getsSimultanes
-// ouvriers par client).
+// ouvrierGets: serves the queued `get`s, one after another (getsSimultanes
+// workers per client).
 func (c *Client) ouvrierGets() {
 	for {
 		g, ok := c.prochainGet()
@@ -339,7 +339,7 @@ func (c *Client) ouvrierGets() {
 	}
 }
 
-// envoyerFichier : un morceau de fichier (bloque tant que la file est pleine).
+// envoyerFichier: a file chunk (blocks while the queue is full).
 func (c *Client) envoyerFichier(t []byte, sorte string) bool {
 	select {
 	case c.fichiers <- envoi{t, sorte}:
@@ -349,11 +349,11 @@ func (c *Client) envoyerFichier(t []byte, sorte string) bool {
 	}
 }
 
-// ---- L'origine des fichiers (pour la trace) ----
+// ---- File origin (for the trace) ----
 
 const originesMax = 4000
 
-// noterOrigine : ce fichier vient du pont `svc` (événement `media`). Sous s.mu.
+// noterOrigine: this file comes from the `svc` bridge (`media` event). Under s.mu.
 func (s *Serveur) noterOrigine(chemin, svc string) {
 	if chemin == "" {
 		return
@@ -373,14 +373,14 @@ func (s *Serveur) origine(chemin string) string {
 	return "fichiers"
 }
 
-// ---- Les téléchargements : la réponse `media` à qui l'a demandée ----
+// ---- Downloads: the `media` reply to whoever requested it ----
 
-// dureeTelechargement : au-delà, une demande `download` est oubliée (la
-// réponse `media` repart alors à tous, comme avant).
+// dureeTelechargement: beyond this, a `download` request is forgotten (the
+// `media` reply then goes to everyone again, as before).
 const dureeTelechargement = 15 * time.Minute
 
-// noterTelechargement : l'appareil `hachage` attend `media` pour ce média.
-// Sous s.mu.
+// noterTelechargement: device `hachage` awaits `media` for this media.
+// Under s.mu.
 func (p *Pont) noterTelechargement(mediaID, hachage string) {
 	if mediaID == "" {
 		return
@@ -408,9 +408,9 @@ func (p *Pont) noterTelechargement(mediaID, hachage string) {
 	qui[hachage] = time.Now()
 }
 
-// routerMedia : la réponse `media` ne va qu'aux appareils qui l'ont demandée
-// (tous leurs branchements). Faux si personne ne l'attend : elle part alors
-// à tous. Sous s.mu.
+// routerMedia: the `media` reply only goes to the devices that requested it
+// (all their connections). False if nobody awaits it: it then goes
+// to everyone. Under s.mu.
 func (p *Pont) routerMedia(mediaID string, trame []byte) bool {
 	qui := p.telechargements[mediaID]
 	delete(p.telechargements, mediaID)
@@ -437,7 +437,7 @@ func (p *Pont) routerMedia(mediaID string, trame []byte) bool {
 	return true
 }
 
-// mutex pour les champs des gets (déclaré ici pour garder Client lisible).
+// mutex for the gets fields (declared here to keep Client readable).
 type filesGets struct {
 	muGets      sync.Mutex
 	getsAttente []demandeGet

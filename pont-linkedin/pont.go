@@ -1,8 +1,8 @@
 package main
 
-// La session LinkedIn : la connexion (cookies), la liste des conversations
-// (jeton de synchronisation, petites pages), le direct (flux « realtime »)
-// et l'état en mémoire.
+// The LinkedIn session: login (cookies), the conversation list
+// (sync token, small pages), the live feed (« realtime » stream)
+// and the in-memory state.
 
 import (
 	"context"
@@ -20,21 +20,21 @@ import (
 	"go.mau.fi/mautrix-linkedin/pkg/linkedingo"
 )
 
-// Les rythmes : l'API (au moins une seconde entre deux requêtes, plus du
-// hasard) et les fichiers (photos, pièces jointes).
+// Paces: the API (at least one second between two requests, plus
+// randomness) and files (photos, attachments).
 const (
 	gapREST = 1100 * time.Millisecond
 	gapCDN  = 300 * time.Millisecond
-	// Pages de la liste lues au premier lancement (20 conversations chacune),
-	// en plus de la première ; puis une page de plus à la demande, pas plus
-	// d'une fois toutes les deux minutes.
+	// List pages read at first launch (20 conversations each),
+	// on top of the first one; then one more page on demand, no more
+	// than once every two minutes.
 	pagesDepart  = 2
 	pauseSuite   = 2 * time.Minute
 	pauseDelta   = 20 * time.Second
 	dlSimultanes = 3
 )
 
-// envoi : un message parti de Jasette, pas encore revenu par le direct.
+// envoi: a message sent from Jasette, not yet echoed back by the live feed.
 type envoi struct {
 	tmp, texte string
 	quand      time.Time
@@ -46,31 +46,31 @@ type Pont struct {
 	mu           sync.Mutex
 	sf           *sessionFile
 	api          liAPI
-	gen          int // la session en cours ; les rappels d'une ancienne sont ignorés
+	gen          int // the current session; callbacks from an old one are ignored
 	stop         context.CancelFunc
 	pret         bool
-	coupe        bool // « reconnecting » annoncé
+	coupe        bool // « reconnecting » announced
 	me           string
 	monNom       string
 	convs        map[string]*conv
-	msgs         map[string][]Message // par conversation, du plus vieux au plus récent
-	prev         map[string]string    // conversation → curseur de la page plus ancienne
-	avatars      map[string]string    // conversation ou personne → photo déjà annoncée
+	msgs         map[string][]Message // per conversation, oldest to newest
+	prev         map[string]string    // conversation → cursor of the older page
+	avatars      map[string]string    // conversation or person → photo already announced
 	envois       map[string][]envoi
 	dlEnvol      map[string]bool
-	finListe     bool      // plus de conversations plus vieilles
-	plusVieux    int64     // la plus vieille activité lue (ms)
-	derniereLue  time.Time // dernière page de liste demandée
+	finListe     bool      // no more older conversations
+	plusVieux    int64     // the oldest activity read (ms)
+	derniereLue  time.Time // last list page requested
 	dernierDelta time.Time
 	deltaPrevu   bool
-	sale         bool // convs.json à réécrire
+	sale         bool // convs.json to rewrite
 	lectureSeule bool
 
 	rest throttle
 	cdn  throttle
 	dl   chan struct{}
 
-	// nouveauClient : le client linkedingo d'une session (les essais le remplacent).
+	// nouveauClient: a session's linkedingo client (tests replace it).
 	nouveauClient func(ctx context.Context, sf *sessionFile, h linkedingo.Handlers) liAPI
 }
 
@@ -98,7 +98,7 @@ func newPont(ctx context.Context) *Pont {
 	return p
 }
 
-// ---- Démarrage et connexion ----
+// ---- Startup and login ----
 
 func (p *Pont) start() {
 	sf, err := loadSession()
@@ -116,7 +116,7 @@ func (p *Pont) start() {
 	p.connect(false)
 }
 
-// login : les cookies de la fenêtre de connexion (linkedin.com).
+// login: the cookies from the login window (linkedin.com).
 func (p *Pont) login(raw map[string]string) {
 	cookies, ua := cookiesValides(raw)
 	if cookies["li_at"] == "" || cookies["JSESSIONID"] == "" {
@@ -159,7 +159,7 @@ func (p *Pont) login(raw map[string]string) {
 	}
 	p.mu.Lock()
 	if p.sf == nil || p.sf.Profile != sf.Profile {
-		// Un autre compte : on oublie tout de l'ancien.
+		// Another account: we forget everything about the old one.
 		p.convs = map[string]*conv{}
 		p.msgs = map[string][]Message{}
 		p.prev = map[string]string{}
@@ -181,7 +181,7 @@ func (p *Pont) login(raw map[string]string) {
 	p.connect(true)
 }
 
-// connect : le client linkedingo de la session, puis la première synchronisation.
+// connect: the session's linkedingo client, then the first sync.
 func (p *Pont) connect(fromLogin bool) {
 	p.mu.Lock()
 	sf := p.sf
@@ -206,7 +206,7 @@ func (p *Pont) connect(fromLogin bool) {
 	go p.boucleSauvegarde(ctx, gen)
 }
 
-// courant : cette génération de session est-elle encore la bonne ?
+// courant: is this session generation still the right one?
 func (p *Pont) courant(gen int) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -227,8 +227,8 @@ func (p *Pont) handlers(gen int) linkedingo.Handlers {
 			if revient {
 				emitState("ready")
 			}
-			// Après une coupure : ce qui a changé entre-temps (une requête).
-			// À la première connexion, la synchronisation vient d'être faite.
+			// After a drop: what changed in the meantime (one request).
+			// On the first connection, the sync has just been done.
 			if etaitCoupe {
 				p.planDelta(gen)
 			}
@@ -250,7 +250,7 @@ func (p *Pont) handlers(gen int) linkedingo.Handlers {
 			if !p.courant(gen) {
 				return
 			}
-			// Pas d'attente ici : c'est la boucle du direct qui appelle.
+			// No waiting here: it's the live feed loop that calls.
 			go p.sessionPerdue(err)
 		},
 		DecoratedEvent: func(ctx context.Context, de *linkedingo.DecoratedEvent) {
@@ -272,7 +272,7 @@ func (p *Pont) handlers(gen int) linkedingo.Handlers {
 	}
 }
 
-// arreter : la session en cours s'arrête (direct compris).
+// arreter: the current session stops (live feed included).
 func (p *Pont) arreter() {
 	p.mu.Lock()
 	if p.stop != nil {
@@ -289,7 +289,7 @@ func (p *Pont) arreter() {
 	}
 }
 
-// estErrAuth : LinkedIn refuse la session (cookies effacés ou rejetés).
+// estErrAuth: LinkedIn rejects the session (cookies cleared or refused).
 func estErrAuth(err error) bool {
 	if errors.Is(err, linkedingo.ErrTokenInvalidated) {
 		return true
@@ -298,9 +298,9 @@ func estErrAuth(err error) bool {
 	return errors.As(err, &re) && re.StatusCode == http.StatusUnauthorized
 }
 
-// sessionPerdue : LinkedIn a fermé la session → unpaired. Les cookies
-// effacés par LinkedIn sont oubliés ; un simple refus garde la session
-// (le prochain lancement réessaie une fois).
+// sessionPerdue: LinkedIn closed the session → unpaired. Cookies
+// cleared by LinkedIn are forgotten; a mere refusal keeps the session
+// (the next launch retries once).
 func (p *Pont) sessionPerdue(err error) {
 	log.Warn().Str("err", erreurCourte(err)).Msg("session LinkedIn perdue")
 	emitErr("login", errors.New("LinkedIn a fermé la session : reconnectez-vous dans la fenêtre de linkedin.com"))
@@ -311,7 +311,7 @@ func (p *Pont) sessionPerdue(err error) {
 	emitState("unpaired")
 }
 
-// erreurCourte : une erreur sans adresse (les adresses de fichiers sont signées).
+// erreurCourte: an error without an address (file addresses are signed).
 func erreurCourte(err error) string {
 	if err == nil {
 		return ""
@@ -327,7 +327,7 @@ func erreurCourte(err error) string {
 	return shorten(s, 200)
 }
 
-// ---- Compte ----
+// ---- Account ----
 
 func (p *Pont) forget() {
 	removeSession()
@@ -342,8 +342,8 @@ func (p *Pont) forget() {
 	p.mu.Unlock()
 }
 
-// unpair : on oublie la session sur cette machine. Pas de /uas/logout : ce
-// serait fermer aussi la session web de l'utilisateur.
+// unpair: we forget the session on this machine. No /uas/logout: that
+// would also close the user's web session.
 func (p *Pont) unpair() {
 	p.arreter()
 	p.forget()
@@ -358,7 +358,7 @@ func (p *Pont) shutdown() {
 	sf := p.sf
 	p.mu.Unlock()
 	if sf != nil {
-		_ = saveSession(sf) // les cookies que LinkedIn a renouvelés
+		_ = saveSession(sf) // the cookies LinkedIn renewed
 	}
 	p.arreter()
 }
@@ -373,7 +373,7 @@ func (p *Pont) emitAccount() {
 	emit("account", map[string]any{"service": serviceName(), "name": firstOf(nom, "LinkedIn"), "id": me, "email": ""})
 }
 
-// client : l'accès à LinkedIn, ou une erreur lisible.
+// client: access to LinkedIn, or a readable error.
 func (p *Pont) client() (liAPI, string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -393,7 +393,7 @@ type fichierConvs struct {
 
 func convsPath() string { return filepath.Join(liDir(), "convs.json") }
 
-// chargerConvs : à appeler avec p.mu.
+// chargerConvs: call with p.mu held.
 func (p *Pont) chargerConvs() {
 	b, err := os.ReadFile(convsPath())
 	if err != nil {
@@ -407,7 +407,7 @@ func (p *Pont) chargerConvs() {
 	p.finListe, p.plusVieux = f.Fin, f.PlusVieux
 }
 
-// sauverConvs : à appeler avec p.mu.
+// sauverConvs: call with p.mu held.
 func (p *Pont) sauverConvs() {
 	b, err := json.Marshal(fichierConvs{Convs: p.convs, Fin: p.finListe, PlusVieux: p.plusVieux})
 	if err == nil && writeWhole(convsPath(), b) == nil {
@@ -415,7 +415,7 @@ func (p *Pont) sauverConvs() {
 	}
 }
 
-// boucleSauvegarde : convs.json et les cookies renouvelés, de temps en temps.
+// boucleSauvegarde: convs.json and the renewed cookies, from time to time.
 func (p *Pont) boucleSauvegarde(ctx context.Context, gen int) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
@@ -437,22 +437,22 @@ func (p *Pont) boucleSauvegarde(ctx context.Context, gen int) {
 		}
 		sf := *p.sf
 		p.mu.Unlock()
-		if n%20 == 0 { // toutes les dix minutes
+		if n%20 == 0 { // every ten minutes
 			_ = saveSession(&sf)
 		}
 	}
 }
 
-// ---- La liste des conversations ----
+// ---- The conversation list ----
 
-// premiereSync : ce qui a changé depuis la dernière fois (jeton de
-// synchronisation), quelques pages au premier lancement, puis le direct.
+// premiereSync: what changed since last time (sync
+// token), a few pages at first launch, then the live feed.
 func (p *Pont) premiereSync(ctx context.Context, gen int, fromLogin bool) {
 	p.mu.Lock()
 	connues := len(p.convs)
 	p.mu.Unlock()
 	if connues > 0 {
-		// Ce qu'on sait déjà, tout de suite.
+		// What we already know, right away.
 		p.listConversations(false, 0)
 	}
 	err := p.delta(ctx, gen)
@@ -496,8 +496,8 @@ func (p *Pont) premiereSync(ctx context.Context, gen int, fromLogin bool) {
 	}
 }
 
-// delta : GetConversationsBySyncToken (les conversations changées, ou la
-// première page sans jeton).
+// delta: GetConversationsBySyncToken (the changed conversations, or the
+// first page without a token).
 func (p *Pont) delta(ctx context.Context, gen int) error {
 	cli, me, err := p.client()
 	if err != nil {
@@ -522,7 +522,7 @@ func (p *Pont) delta(ctx context.Context, gen int) error {
 	return nil
 }
 
-// planDelta : un delta bientôt (plusieurs événements → une seule requête).
+// planDelta: a delta soon (several events → a single request).
 func (p *Pont) planDelta(gen int) {
 	p.mu.Lock()
 	if p.deltaPrevu || p.gen != gen {
@@ -558,7 +558,7 @@ func (p *Pont) planDelta(gen int) {
 	}()
 }
 
-// pageSuivante : une page de 20 conversations plus vieilles. Faux : plus rien.
+// pageSuivante: a page of 20 older conversations. False: nothing more.
 func (p *Pont) pageSuivante(ctx context.Context, gen int) bool {
 	cli, me, err := p.client()
 	if err != nil {
@@ -594,8 +594,8 @@ func (p *Pont) pageSuivante(ctx context.Context, gen int) bool {
 	return true
 }
 
-// suiteDemandee : la liste demandée est plus longue que ce qu'on a : une
-// page de plus, au plus toutes les deux minutes.
+// suiteDemandee: the requested list is longer than what we have: one
+// more page, at most every two minutes.
 func (p *Pont) suiteDemandee(voulu int) {
 	p.mu.Lock()
 	n := 0
@@ -621,8 +621,8 @@ func (p *Pont) suiteDemandee(voulu int) {
 	}
 }
 
-// appliquerConvs : des conversations de LinkedIn. page : elles viennent
-// d'une page de la liste (la plus vieille compte pour la suivante).
+// appliquerConvs: conversations from LinkedIn. page: they come
+// from a list page (the oldest counts for the next one).
 func (p *Pont) appliquerConvs(l []linkedingo.Conversation, me string, page bool) {
 	var aEmettre []string
 	p.mu.Lock()
@@ -638,7 +638,7 @@ func (p *Pont) appliquerConvs(l []linkedingo.Conversation, me string, page bool)
 			p.convs[id] = c
 		}
 		avant := c.out()
-		// Ma photo, si je suis dans la liste des participants.
+		// My photo, if I'm in the participant list.
 		for _, part := range lc.ConversationParticipants {
 			if part.EntityURN.ID() == me && p.sf != nil {
 				if ph := personneDe(part).Photo; ph != "" && cleImage(ph) != cleImage(p.sf.Photo) {
@@ -670,7 +670,7 @@ func memeConv(a, b Conversation) bool {
 		a.FromMe == b.FromMe && a.Request == b.Request && a.Archived == b.Archived && strings.Join(a.Members, "\x00") == strings.Join(b.Members, "\x00")
 }
 
-// supprimee : la conversation n'existe plus chez LinkedIn.
+// supprimee: the conversation no longer exists at LinkedIn.
 func (p *Pont) supprimee(id string) {
 	p.mu.Lock()
 	_, connue := p.convs[id]
@@ -684,7 +684,7 @@ func (p *Pont) supprimee(id string) {
 	}
 }
 
-// nomDe : le nom d'une personne d'une conversation. À appeler avec p.mu.
+// nomDe: the name of a person in a conversation. Call with p.mu held.
 func (p *Pont) nomDe(c *conv) func(string) string {
 	return func(id string) string {
 		if c != nil {
@@ -733,8 +733,8 @@ func (p *Pont) listConversations(archive bool, count int) {
 	emit("conversations", ev)
 	if !archive {
 		go p.fetchAvatars(items)
-		// Une page de plus seulement si l'interface en demande plus
-		// (défilement), jamais d'elle-même.
+		// One more page only if the interface asks for more
+		// (scrolling), never on its own.
 		if voulu > 0 {
 			go p.suiteDemandee(min(voulu, 300))
 		}
@@ -753,9 +753,9 @@ func (p *Pont) emitConv(id string) {
 	emit("conversation", map[string]any{"item": item})
 }
 
-// ---- Les messages en mémoire ----
+// ---- Messages in memory ----
 
-// remember garde (ou remplace) un message, rangé par heure. À appeler avec p.mu.
+// remember keeps (or replaces) a message, sorted by time. Call with p.mu held.
 func (p *Pont) remember(m Message) {
 	l := p.msgs[m.Conv]
 	for i := range l {
@@ -788,8 +788,8 @@ func (p *Pont) remember(m Message) {
 	p.msgs[m.Conv] = l
 }
 
-// fusionReactions : les réactions d'une page (anonymes, sauf les miennes)
-// gardent les noms déjà connus par le direct, au même compte par émoji.
+// fusionReactions: a page's reactions (anonymous, except mine)
+// keep the names already known from the live feed, at the same count per emoji.
 func fusionReactions(vieilles, neuves []Reaction) []Reaction {
 	if len(vieilles) == 0 {
 		return neuves
@@ -820,7 +820,7 @@ func fusionReactions(vieilles, neuves []Reaction) []Reaction {
 	return l
 }
 
-// trouver : un message en mémoire (conversation inconnue : toutes). À appeler avec p.mu.
+// trouver: a message in memory (unknown conversation: all). Call with p.mu held.
 func (p *Pont) trouver(conv, id string) *Message {
 	if conv != "" {
 		l := p.msgs[conv]
@@ -839,7 +839,7 @@ func (p *Pont) trouver(conv, id string) *Message {
 	return nil
 }
 
-// noteLast : le dernier message d'une conversation, pour son aperçu. À appeler avec p.mu.
+// noteLast: a conversation's last message, for its preview. Call with p.mu held.
 func (p *Pont) noteLast(c *conv, m Message) bool {
 	if m.Time < c.Time && c.LastID != "" && c.LastID != m.ID {
 		return false

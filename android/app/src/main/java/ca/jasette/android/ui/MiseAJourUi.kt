@@ -29,14 +29,14 @@ import ca.jasette.android.MiseAJour
 import ca.jasette.android.VersionDispo
 import ca.jasette.android.t
 
-/** « 54 Mo » (ou « 54 MB ») ; vide si la taille est inconnue. */
+/** "54 Mo" (or "54 MB"); empty if the size is unknown. */
 private fun taille(octets: Long): String {
     if (octets <= 0) return ""
     val mo = (octets + 512 * 1024) / (1024 * 1024)
     return if (Langue.anglais) "$mo MB" else "$mo Mo"
 }
 
-/** Le retour des réglages d'Android (« installer des apps inconnues ») relance l'installation. */
+/** Returning from Android's settings ("install unknown apps") restarts the installation. */
 @Composable
 private fun RetourAutorisation() {
     val ctx = LocalContext.current
@@ -45,7 +45,7 @@ private fun RetourAutorisation() {
     }
 }
 
-/** La carte « Jasette X est disponible », en haut de la liste (seulement en release). */
+/** The « Jasette X est disponible » card, at the top of the list (release only). */
 @Composable
 fun CarteMiseAJour() {
     if (!MiseAJour.carteVisible) return
@@ -59,7 +59,7 @@ fun CarteMiseAJour() {
     }
 }
 
-/** Le titre, les notes, l'état (progression, erreur) et les boutons. */
+/** The title, the notes, the state (progress, error) and the buttons. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ContenuMiseAJour(d: VersionDispo, plusTard: Boolean) {
@@ -97,8 +97,8 @@ private fun ContenuMiseAJour(d: VersionDispo, plusTard: Boolean) {
             Text(t("Vérification de l'empreinte SHA-256 et de la signature…"), color = P.textePale, fontSize = 13.sp)
         MiseAJour.Etat.Installation -> {
             Text(t("Android demande de confirmer l'installation."), color = P.textePale, fontSize = 13.sp)
-            // La fenêtre d'Android a pu être fermée sans réponse : on la redemande
-            // (l'APK déjà téléchargé et vérifié est réutilisé), ou on abandonne.
+            // Android's window may have been closed without an answer: ask again
+            // (the APK already downloaded and verified is reused), or give up.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BoutonAccent(t("Redemander la confirmation")) { MiseAJour.installer(ctx) }
                 TextButton(shape = formeBouton, onClick = { MiseAJour.annulerInstallation() }) { Text(t("Annuler"), color = P.texte) }
@@ -139,7 +139,7 @@ private fun ContenuMiseAJour(d: VersionDispo, plusTard: Boolean) {
     }
 }
 
-/** Réglages → À propos : la version installée et « Chercher une mise à jour ». */
+/** Settings → About: the installed version and « Chercher une mise à jour ». */
 @Composable
 fun AProposMiseAJour() {
     val ctx = LocalContext.current

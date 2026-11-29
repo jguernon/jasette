@@ -1,39 +1,39 @@
-// Jasette — le pont Bluesky (messages privés seulement).
+// Jasette — the Bluesky bridge (direct messages only).
 //
-// Le frère des ponts WhatsApp, Signal et Telegram : un programme sans fenêtre
-// que l'interface lance et à qui elle parle en JSON, une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// A sibling of the WhatsApp, Signal and Telegram bridges: a windowless program
+// that the interface launches and talks to in JSON, one line per message:
+//   - standard input: the interface's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Bluesky (AT Protocol) n'a pas besoin de bibliothèque : de simples appels
-// XRPC en HTTPS. Les messages privés (lexique chat.bsky.convo.*) passent par
-// le serveur personnel (PDS) du compte, qui les relaie au service de
-// messagerie de Bluesky (en-tête « atproto-proxy: did:web:api.bsky.chat »).
-// Les nouvelles arrivent en interrogeant chat.bsky.convo.getLog toutes les
-// quelques secondes : Bluesky n'offre pas de flux en direct pour les messages.
+// Bluesky (AT Protocol) needs no library: plain XRPC calls
+// over HTTPS. Direct messages (lexicon chat.bsky.convo.*) go through the
+// account's personal data server (PDS), which relays them to Bluesky's
+// chat service (header « atproto-proxy: did:web:api.bsky.chat »).
+// News arrives by polling chat.bsky.convo.getLog every few
+// seconds: Bluesky offers no live stream for messages.
 //
-// Propre à Bluesky :
+// Bluesky-specific:
 //
-//   - la connexion : {"cmd":"login","number":"nom.bsky.social ou courriel",
-//     "password":"mot de passe d'app"} → paired, account, state ready ; ou
-//     error (where : login). Il faut un **mot de passe d'app** avec l'accès
-//     aux messages privés (Réglages > Confidentialité et sécurité > Mots de
-//     passe d'app, case « Autoriser l'accès à vos messages privés ») : le
-//     mot de passe du compte n'est jamais demandé ni gardé.
-//   - pas de pièces jointes ni de réponses citées dans les messages privés de
-//     Bluesky : send_media répond par une erreur.
-//   - pas d'archives chez Bluesky : Jasette les garde elle-même (marques).
+//   - login: {"cmd":"login","number":"name.bsky.social or email",
+//     "password":"app password"} → paired, account, state ready; or
+//     error (where: login). It takes an **app password** with access
+//     to direct messages (Settings > Privacy and security > App
+//     passwords, box "Allow access to your direct messages"): the
+//     account password is never asked for or kept.
+//   - no attachments and no quoted replies in Bluesky direct
+//     messages: send_media replies with an error.
+//   - no archives on Bluesky: Jasette keeps them itself (marks).
 //
-// Aucune commande ne marque un message comme lu, sauf « read »
+// No command marks a message as read, except « read »
 // (chat.bsky.convo.updateRead).
 //
-// Tout l'état est gardé dans <données>/bluesky/ (dossier 700, fichiers 600) :
-//   - session.json : le compte (DID, PDS) et ses jetons accessJwt et
-//     refreshJwt, renouvelés au besoin ;
-//   - bluesky.db   : SQLite (pur Go), le cache des messages (pour la
-//     recherche et les réactions).
+// All state is kept in <data>/bluesky/ (folder 700, files 600):
+//   - session.json: the account (DID, PDS) and its accessJwt and
+//     refreshJwt tokens, renewed as needed;
+//   - bluesky.db  : SQLite (pure Go), the message cache (for
+//     search and reactions).
 package main
 
 import (
@@ -52,14 +52,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes to the interface (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -74,12 +74,12 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message (« deleted »…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System      string       `json:"system,omitempty"`
 	FromMe      bool         `json:"from_me"`
 	Sender      string       `json:"sender"`
-	Time        int64        `json:"time"` // millisecondes
+	Time        int64        `json:"time"` // milliseconds
 	Status      string       `json:"status"`
 	Kind        string       `json:"kind"` // "bluesky"
 	TmpID       string       `json:"tmp_id,omitempty"`
@@ -98,7 +98,7 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	Actor  string `json:"actor"` // le DID de la personne
+	Actor  string `json:"actor"` // the person's DID
 }
 
 type Cmd struct {
@@ -116,8 +116,8 @@ type Cmd struct {
 	ID       string `json:"id"`
 	Emoji    string `json:"emoji"`
 	Password string `json:"password"`
-	// note_set : la source (« main » ou « musique ») et l'id de la demande
-	// (notes.go). L'audience ne sert qu'à Instagram.
+	// note_set: the source (« main » or « musique ») and the request id
+	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`
 	Source   string `json:"source"`
 	Req      string `json:"req"`
@@ -147,7 +147,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -163,7 +163,7 @@ func dataDir() string {
 
 func serviceName() string { return "bluesky" }
 
-// Tout ce qui est propre au service : <données>/bluesky (700).
+// Everything specific to the service: <data>/bluesky (700).
 func bsDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -171,7 +171,7 @@ func bsDir() string {
 	return d
 }
 
-// Les avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -179,14 +179,14 @@ func mediaDir() string {
 	return filepath.Join(dataDir(), "media")
 }
 
-// Nom de fichier tiré d'un identifiant, préfixé « bs: » pour ne jamais
-// croiser les fichiers des autres ponts.
+// File name derived from an identifier, prefixed « bs: » so it never
+// collides with the other bridges' files.
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("bs:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier (0600), puis le renomme.
+// Writes a whole file (0600), then renames it.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
@@ -275,7 +275,7 @@ func main() {
 		case "archive":
 			emitErr("archive", fmt.Errorf("Bluesky n'a pas d'archives : Jasette les garde elle-même"))
 		case "typing", "history_pin":
-			// Bluesky n'a pas d'indicateur de saisie ; history_pin est propre à Messenger.
+			// Bluesky has no typing indicator; history_pin is Messenger-specific.
 		case "note_set":
 			go p.notes.set(p.ctx, cmd.Text, cmd.Audience, cmd.Source, cmd.Req, p.estPret())
 		case "note_clear":

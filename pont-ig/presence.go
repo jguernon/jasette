@@ -1,16 +1,16 @@
 package main
 
-// La présence en ligne des contacts (PROTOCOLE.md, §5.10).
+// Contacts' online presence (PROTOCOLE.md, §5.10).
 //
-// Réglage « Afficher qui est en ligne » : JASETTE_PRESENCE=1 au lancement,
-// puis la commande {"cmd":"presence","on":true|false}. Désactivé, le pont ne
-// demande rien et ferme le flux.
+// Setting « Afficher qui est en ligne » ("Show who's online"): JASETTE_PRESENCE=1
+// at launch, then the command {"cmd":"presence","on":true|false}. When off, the
+// bridge requests nothing and closes the stream.
 //
-// Le « statut d'activité » vient du flux PresenceUnifiedJSON de la passerelle
-// Instagram (presence_flux.go), celui qu'ouvre le site instagram.com. L'ancien
-// point d'accès /api/v1/direct_v2/get_presence/ répond 404 depuis 2026 : le
-// pont ne l'appelle plus. Les ids du flux sont les ids de messagerie (EIMU),
-// ceux des membres des fils (InteropMessagingUserFBID).
+// The "activity status" comes from the PresenceUnifiedJSON stream of the
+// Instagram gateway (presence_flux.go), the one the instagram.com site opens. The
+// old endpoint /api/v1/direct_v2/get_presence/ returns 404 since 2026: the
+// bridge no longer calls it. Stream ids are messaging ids (EIMU),
+// the ones of thread members (InteropMessagingUserFBID).
 
 import (
 	"cmp"
@@ -36,7 +36,7 @@ func (p *Pont) newFluxPresence() *fluxPresence {
 	return &fluxPresence{nom: "Instagram", config: p.presenceConfig, contacts: p.presenceContacts, recu: p.applyPresence}
 }
 
-// setPresence : le réglage (commande, ou connexion au socket).
+// setPresence: the setting (command, or socket connection).
 func (p *Pont) setPresence(on bool) {
 	p.mu.Lock()
 	p.presenceOn = on
@@ -52,22 +52,22 @@ func (p *Pont) setPresence(on bool) {
 	}
 }
 
-// presenceWanted : le réglage actuel.
+// presenceWanted: the current setting.
 func (p *Pont) presenceWanted() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.presenceOn
 }
 
-// L'état de la page que garde instameow (DumpState) : ids du socket.
+// The page state kept by instameow (DumpState): socket ids.
 type igEtat struct {
 	Configs struct {
 		BrowserConfigTable *types.SchedulerJSDefineConfig
 	}
 }
 
-// presenceConfig : de quoi ouvrir le socket streamcontroller, comme instameow
-// pour la saisie (mêmes ids, mêmes cookies).
+// presenceConfig: what's needed to open the streamcontroller socket, like
+// instameow for typing (same ids, same cookies).
 func (p *Pont) presenceConfig() (*fluxConfig, error) {
 	p.mu.Lock()
 	cli, ready, on := p.cli, p.ready, p.presenceOn
@@ -104,8 +104,8 @@ func (p *Pont) presenceConfig() (*fluxConfig, error) {
 	}, nil
 }
 
-// presenceContacts : les personnes des conversations individuelles, les plus
-// récentes d'abord.
+// presenceContacts: the people in one-to-one conversations, most
+// recent first.
 func (p *Pont) presenceContacts() []int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -134,9 +134,9 @@ func (p *Pont) presenceContacts() []int64 {
 	return out
 }
 
-// applyPresence n'émet que les changements, pour les conversations
-// individuelles connues ; rend combien de personnes ont une conversation.
-// complet : la publication donne tout l'état (les absents sont hors ligne).
+// applyPresence only emits changes, for known one-to-one
+// conversations; returns how many people have a conversation.
+// complet: the publication carries the full state (absent ones are offline).
 func (p *Pont) applyPresence(maj []majPresence, complet bool) int {
 	var out []map[string]any
 	rattaches := 0
@@ -191,7 +191,7 @@ func presenceEv(conv string, user int64, st presenceState) map[string]any {
 	}}
 }
 
-// convOfContact : la conversation individuelle d'une personne. À appeler avec p.mu.
+// convOfContact: a person's one-to-one conversation. Call with p.mu held.
 func (p *Pont) convOfContact(fbid int64) string {
 	for k, c := range p.convs {
 		if c.Group || c.Hidden {

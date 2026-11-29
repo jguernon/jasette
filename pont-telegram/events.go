@@ -1,8 +1,8 @@
 package main
 
-// Les mises à jour de Telegram (nouveaux messages, modifications,
-// suppressions, réactions, lectures ailleurs, saisie) et la conversion des
-// messages vers le format de l'interface.
+// Telegram's updates (new messages, edits,
+// deletions, reactions, reads elsewhere, typing) and the conversion of
+// messages to the UI's format.
 
 import (
 	"cmp"
@@ -65,7 +65,7 @@ func (p *Pont) handlers(d tg.UpdateDispatcher) {
 		p.emitMsg(r, false)
 		return nil
 	})
-	// Lu ailleurs (le téléphone, un autre ordinateur).
+	// Read elsewhere (the phone, another computer).
 	d.OnReadHistoryInbox(func(ctx context.Context, e tg.Entities, u *tg.UpdateReadHistoryInbox) error {
 		p.readInbox(peerKey(u.Peer), u.MaxID, u.StillUnreadCount)
 		return nil
@@ -74,7 +74,7 @@ func (p *Pont) handlers(d tg.UpdateDispatcher) {
 		p.readInbox(keyOf('c', u.ChannelID), u.MaxID, u.StillUnreadCount)
 		return nil
 	})
-	// Mes messages lus par l'autre.
+	// My messages read by the other person.
 	d.OnReadHistoryOutbox(func(ctx context.Context, e tg.Entities, u *tg.UpdateReadHistoryOutbox) error {
 		p.readOutbox(peerKey(u.Peer), u.MaxID)
 		return nil
@@ -95,7 +95,7 @@ func (p *Pont) handlers(d tg.UpdateDispatcher) {
 		}
 		return nil
 	})
-	// Archivé ou désarchivé ailleurs.
+	// Archived or unarchived elsewhere.
 	d.OnFolderPeers(func(ctx context.Context, e tg.Entities, u *tg.UpdateFolderPeers) error {
 		p.mu.Lock()
 		for _, fp := range u.FolderPeers {
@@ -129,7 +129,7 @@ func (p *Pont) handlers(d tg.UpdateDispatcher) {
 	})
 }
 
-// Un message reçu ou modifié (nouveau : il fait sonner l'interface).
+// A received or edited message (new: it makes the UI ring).
 func (p *Pont) incoming(mc tg.MessageClass, nouveau bool) {
 	r := p.convert(mc)
 	if r == nil {
@@ -156,13 +156,13 @@ func (p *Pont) incoming(mc tg.MessageClass, nouveau bool) {
 	p.putMsg(r)
 	p.noteLast(r.Conv, r)
 	if held && old == nil {
-		// Mon envoi en cours : c'est lui qui l'annoncera, avec son tmp_id.
+		// My send in progress: it will announce it, with its tmp_id.
 		return
 	}
 	p.emitMsg(r, nouveau && old == nil)
 }
 
-// Garde d'un ancien enregistrement ce que Telegram ne redonne pas.
+// Keeps from an old record what Telegram doesn't give again.
 func mergeOld(r, old *msgRow) {
 	if r.TmpID == "" {
 		r.TmpID = old.TmpID
@@ -172,7 +172,7 @@ func mergeOld(r, old *msgRow) {
 	}
 }
 
-// Un message retiré : il reste, barré, comme sur les autres services.
+// A retracted message: it stays, struck through, as on the other services.
 func (p *Pont) retire(r *msgRow) {
 	r.Text, r.Body, r.Media, r.Attachments, r.ReplyTo, r.ReplyText, r.Reactions = "🚫 Message retiré", "🚫 Message retiré", "", nil, "", "", nil
 	r.System = "deleted"
@@ -209,7 +209,7 @@ func (p *Pont) readOutbox(conv string, maxID int) {
 	c.ReadOutbox = maxID
 	p.saveConv(conv, c)
 	p.mu.Unlock()
-	// Les coches « lu » des messages déjà affichés.
+	// The "read" ticks of messages already displayed.
 	for _, r := range p.queryMsgs(conv, 0, "", 30) {
 		if r.FromMe && r.Num > from && r.Num <= maxID {
 			p.emitMsg(r, false)
@@ -245,7 +245,7 @@ func (p *Pont) typing(conv, who string, action tg.SendMessageActionClass) {
 
 // ---- Conversion ----
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) getOrMakeConv(id string) *convState {
 	c := p.convs[id]
 	if c == nil {
@@ -262,7 +262,7 @@ func reactionEmoji(rc tg.ReactionClass) string {
 	return ""
 }
 
-// À appeler avec p.mu : les réactions d'un message.
+// Call with p.mu: a message's reactions.
 func (p *Pont) reactionsOf(mr tg.MessageReactions) []Reaction {
 	var out []Reaction
 	seen := map[string]int{}
@@ -290,7 +290,7 @@ func (p *Pont) reactionsOf(mr tg.MessageReactions) []Reaction {
 			out = append(out, Reaction{Emoji: e, Actor: keyOf('u', p.me), FromMe: true, Sender: p.myName})
 			n--
 		}
-		// Telegram ne donne que le nombre : des réactions sans auteur.
+		// Telegram only gives the count: reactions without an author.
 		for i := 0; i < min(n, 20); i++ {
 			out = append(out, Reaction{Emoji: e})
 		}
@@ -298,10 +298,10 @@ func (p *Pont) reactionsOf(mr tg.MessageReactions) []Reaction {
 	return out
 }
 
-// Le code neutre (PROTOCOLE.md §5.14) des messages de service sans nom.
+// The neutral code (PROTOCOLE.md §5.14) of unnamed service messages.
 var systemCodes = map[string]string{"📞 Appel": "call", "Historique effacé": "history_cleared"}
 
-// Le texte d'un message de service (quelqu'un entre, le titre change…).
+// The text of a service message (someone joins, the title changes…).
 func (p *Pont) actionText(a tg.MessageActionClass, who string) string {
 	who = firstOf(who, "Quelqu'un")
 	switch v := a.(type) {
@@ -343,7 +343,7 @@ func (p *Pont) actionText(a tg.MessageActionClass, who string) string {
 	return ""
 }
 
-// Un message de Telegram vers une ligne du cache (nil : rien à montrer).
+// A Telegram message to a cache row (nil: nothing to show).
 func (p *Pont) convert(mc tg.MessageClass) *msgRow {
 	switch m := mc.(type) {
 	case *tg.Message:
@@ -397,8 +397,8 @@ func (p *Pont) convertMsg(m *tg.Message) *msgRow {
 		SenderID: sender,
 		Num:      m.ID,
 	}
-	// Telegram lève « mentioned » pour une mention de moi (ou une réponse à
-	// un de mes messages) ; jamais sur mes propres messages.
+	// Telegram sets « mentioned » for a mention of me (or a reply to
+	// one of my messages); never on my own messages.
 	r.MentionsMe = m.Mentioned && !m.Out
 	if m.Out {
 		r.Status = "OUTGOING_COMPLETE"
@@ -445,8 +445,8 @@ func (p *Pont) convertMsg(m *tg.Message) *msgRow {
 		p.mu.Lock()
 		if orig != nil {
 			quoted = cmp.Or(quoted, snippet(orig.Body, orig.Attachments))
-			// Répond à un de mes messages : connu seulement si l'original est
-			// dans le cache (aucune requête de plus).
+			// Replies to one of my messages: known only if the original is
+			// in the cache (no extra request).
 			r.ReplyToMe = orig.FromMe && !m.Out
 			if orig.FromMe {
 				who = "Vous"
@@ -463,13 +463,13 @@ func (p *Pont) convertMsg(m *tg.Message) *msgRow {
 	return r
 }
 
-// À appeler avec p.mu : le format de l'interface, avec les noms et les coches à jour.
+// Call with p.mu: the UI's format, with up-to-date names and ticks.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
 	if r.SenderID != "" && !m.FromMe && m.Sender == "" {
 		m.Sender = p.peerName(r.SenderID)
 	}
-	// Dans un groupe : l'auteur et sa photo (paresseux, auteurs.go).
+	// In a group: the author and their photo (lazy, auteurs.go).
 	if !m.FromMe && m.Kind != "admin" && strings.HasPrefix(r.SenderID, "u") && r.SenderID != keyOf('u', p.me) {
 		if g := p.peers[r.Conv]; g != nil && (g.Kind == 'g' || (g.Kind == 'c' && !g.Broadcast)) {
 			m.SenderID = r.SenderID
@@ -542,7 +542,7 @@ func previewOf(text string, atts []Attachment) string {
 	}
 }
 
-// Garde le dernier message d'un fil pour l'aperçu.
+// Keeps the last message of a thread for the preview.
 func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -568,9 +568,9 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	}
 }
 
-// Annonce un message à l'interface. Une mise à jour (nouveau=false) n'est
-// envoyée que si l'interface a déjà ce message affiché, pour ne pas faire
-// sonner une notification pour un vieux message.
+// Announces a message to the UI. An update (nouveau=false) is only
+// sent if the UI already shows this message, so as not to ring
+// a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]
