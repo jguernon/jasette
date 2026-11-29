@@ -63,6 +63,10 @@ var prechargeParService = map[string]struct {
 	"mastodon": {nombre: 5, compte: 20, total: 10, pause: 3 * time.Second},
 	"xmpp":     {nombre: 8, compte: 30, total: 15, pause: 2 * time.Second},
 	"zulip":    {nombre: 8, compte: 30, total: 15, pause: 2 * time.Second},
+	// Snapchat (experimental): the bridge only answers from what its helper
+	// decrypted at start-up (20 conversations × 30 messages, never more) and
+	// ignores `auto` reads; still, the slowest pace of all.
+	"snapchat": {nombre: 20, compte: 30, total: 20, pause: 4 * time.Second},
 }
 
 // reglagesPrecharge: number of recent conversations, messages per

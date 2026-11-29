@@ -13,6 +13,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,25 +207,76 @@ func findHelper() (string, error) {
 	return "", errHelperAbsent
 }
 
-// findNode: JASETTE_NODE, then `node` in the PATH; version 22 or later.
+// findNode: JASETTE_NODE (only it, when set); otherwise `node` from the PATH,
+// then the usual places a launcher's minimal PATH misses (a node bundled next
+// to this binary, /usr/local/bin, Homebrew, nvm, Program Files): the first one
+// of version 22 or later.
 func findNode() (string, error) {
-	node := os.Getenv("JASETTE_NODE")
-	if node == "" {
-		var err error
-		if node, err = exec.LookPath("node"); err != nil {
-			return "", errNode
+	if node := os.Getenv("JASETTE_NODE"); node != "" {
+		if nodeVersionOK(node) {
+			return node, nil
 		}
+		return "", errNode
+	}
+	for _, node := range nodeCandidates() {
+		if nodeVersionOK(node) {
+			return node, nil
+		}
+	}
+	return "", errNode
+}
+
+func nodeCandidates() []string {
+	exe := "node"
+	if runtime.GOOS == "windows" {
+		exe = "node.exe"
+	}
+	var c []string
+	if p, err := exec.LookPath("node"); err == nil {
+		c = append(c, p)
+	}
+	if moi, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(moi); err == nil {
+			moi = r
+		}
+		d := filepath.Dir(moi)
+		c = append(c, filepath.Join(d, "node", "bin", exe), filepath.Join(d, "node", exe))
+	}
+	switch runtime.GOOS {
+	case "windows":
+		for _, v := range []string{"ProgramFiles", "LOCALAPPDATA"} {
+			if d := os.Getenv(v); d != "" {
+				c = append(c, filepath.Join(d, "nodejs", exe), filepath.Join(d, "Programs", "nodejs", exe))
+			}
+		}
+	default:
+		c = append(c, "/usr/local/bin/node", "/opt/homebrew/bin/node", "/usr/bin/node")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		// nvm: the most recent installed version first.
+		vs, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "v*", "bin", exe))
+		sort.Slice(vs, func(i, j int) bool { return versionNode(vs[i]) > versionNode(vs[j]) })
+		c = append(c, vs...)
+	}
+	return c
+}
+
+// versionNode: the major version in an nvm path (…/v22.1.0/bin/node), for sorting.
+func versionNode(p string) int {
+	v := filepath.Base(filepath.Dir(filepath.Dir(p)))
+	maj, _, _ := strings.Cut(strings.TrimPrefix(v, "v"), ".")
+	n, _ := strconv.Atoi(maj)
+	return n
+}
+
+func nodeVersionOK(node string) bool {
+	if st, err := os.Stat(node); err != nil || st.IsDir() {
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	b, err := exec.CommandContext(ctx, node, "--version").Output()
-	if err != nil {
-		return "", errNode
-	}
-	if !nodeAssezRecent(string(b)) {
-		return "", errNode
-	}
-	return node, nil
+	return err == nil && nodeAssezRecent(string(b))
 }
 
 func nodeAssezRecent(v string) bool {

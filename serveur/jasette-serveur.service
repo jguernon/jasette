@@ -4,12 +4,16 @@
 #   install -Dm755 .cache/bin/jasette-serveur .cache/bin/jasette-pont .cache/bin/jasette-meta \
 #       .cache/bin/jasette-ig -t ~/.local/bin/
 #   # Optional (WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe,
-#   # IRC, Matrix, Mastodon, XMPP, Zulip: services skipped without their binary):
+#   # IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat: services skipped without their binary):
 #   install -Dm755 .cache/bin/jasette-wa .cache/bin/jasette-signal .cache/bin/jasette-x \
 #       .cache/bin/jasette-telegram .cache/bin/jasette-bluesky .cache/bin/jasette-discord .cache/bin/jasette-reddit \
 #       .cache/bin/jasette-linkedin .cache/bin/jasette-slack .cache/bin/jasette-groupme .cache/bin/jasette-irc \
 #       .cache/bin/jasette-matrix .cache/bin/jasette-mastodon .cache/bin/jasette-xmpp .cache/bin/jasette-zulip \
-#       -t ~/.local/bin/
+#       .cache/bin/jasette-snapchat -t ~/.local/bin/
+#   # Snapchat (experimental) also needs its Node helper next to its binary
+#   # (pont-snapchat/helper/preparer.sh --out ~/.local/bin/snapchat-helper) and
+#   # Node.js >= 22: `node` in this unit's PATH (/usr/bin, /usr/local/bin), or
+#   # Environment=JASETTE_NODE=/path/to/node below (nvm's node is not in it).
 #   install -Dm644 serveur/jasette-serveur.service -t ~/.config/systemd/user/
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now jasette-serveur
@@ -19,7 +23,7 @@
 # Logs:                   journalctl --user -u jasette-serveur -f
 
 [Unit]
-Description=Jasette, serveur de messagerie (Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip)
+Description=Jasette, serveur de messagerie (Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat)
 After=network-online.target
 Wants=network-online.target
 
@@ -28,6 +32,7 @@ Type=simple
 ExecStart=%h/.local/bin/jasette-serveur --port 47800
 # Bridges are looked for next to jasette-serveur; otherwise: --bin DOSSIER.
 # Environment=JASETTE_MEDIA=%h/.local/share/jasette/media
+# Environment=JASETTE_NODE=/usr/local/bin/node
 Restart=on-failure
 RestartSec=5
 UMask=0077

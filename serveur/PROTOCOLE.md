@@ -158,11 +158,11 @@ Responses:
 `services`: those this server runs (`--services`), in the order
 `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`,
 `bluesky`, `discord`, `reddit`, `linkedin`, `slack`, `groupme`, `irc`,
-`matrix`, `mastodon`, `xmpp`, `zulip`, `imessage`. The last sixteen are **optional**: the server only launches them if their
+`matrix`, `mastodon`, `xmpp`, `zulip`, `snapchat`, `imessage`. The last seventeen are **optional**: the server only launches them if their
 binary is present (`jasette-wa`, `jasette-signal`, `jasette-x`,
 `jasette-telegram`, `jasette-bluesky`, `jasette-discord`, `jasette-reddit`, `jasette-linkedin`,
 `jasette-slack`, `jasette-groupme`, `jasette-irc`, `jasette-matrix`,
-`jasette-mastodon`, `jasette-xmpp`, `jasette-zulip`,
+`jasette-mastodon`, `jasette-xmpp`, `jasette-zulip`, `jasette-snapchat`,
 `jasette-imessage`, see §5.4); otherwise
 they are simply absent from the list. `imessage` is **macOS only** and
 **never served by default**: only when named in `--services` (for example
@@ -184,13 +184,13 @@ Revocation: `jasette-serveur --appareils` lists the devices,
 ```
 
 `svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit`, `linkedin`,
-`slack`, `groupme`, `irc`, `matrix`, `mastodon`, `xmpp`, `zulip` or `imessage`.
+`slack`, `groupme`, `irc`, `matrix`, `mastodon`, `xmpp`, `zulip`, `snapchat` or `imessage`.
 `cmd`: exactly the command one would write on the bridge's standard input
 (see the header of `pont/main.go`, `pont-meta/main.go`, `pont-wa/main.go`,
 `pont-signal/main.go`, `pont-x/main.go`, `pont-telegram/main.go`,
 `pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go`, `pont-linkedin/main.go`,
 `pont-slack/main.go`, `pont-groupme/main.go`, `pont-irc/main.go`, `pont-matrix/main.go`,
-`pont-mastodon/main.go`, `pont-xmpp/main.go`, `pont-zulip/main.go` and `pont-imessage/main.go`).
+`pont-mastodon/main.go`, `pont-xmpp/main.go`, `pont-zulip/main.go`, `pont-snapchat/main.go` and `pont-imessage/main.go`).
 The server relays **any** command as is, known to it or not (the
 channel directory of §5.13 bis, `edit`, `retirer`, `reseaux`,
 `ajouter_reseau`, `retirer_reseau`, `membres`, `cle_recuperation`,
@@ -258,6 +258,18 @@ wait from 1 s to 60 s) and immediately broadcasts
 `{"svc":…,"ev":{"ev":"state","state":"reconnecting"}}`; the restarted bridge
 then sends `hello` then its state. The client never sees `pont_ferme`.
 
+**Stop states** (`locked`, `relogin_required`, `unavailable`, Snapchat so
+far, §5.4): the bridge stopped its session by itself and waits for the user.
+The server relays the `state` (with its `reason` and bilingual `text`) and
+keeps it for the replay like any state, until another one replaces it. If the
+bridge process then exits, the server does **not** restart it on its own
+(that would be an automatic retry) and does not broadcast `reconnecting`: the
+stop state stays the one replayed. Only a user command restarts it: a `login`
+(or `unpair`/`logout`) without `"auto"`, forwarded as is to the new bridge
+process as its first command; any other command gets an `error`
+(`where: serveur`, « service arrêté : reconnectez-vous / service stopped: log
+in again »).
+
 ### 5.3 Heartbeats
 
 - The server sends `{"ping":<nombre>}` every **25 s**; the client
@@ -267,7 +279,7 @@ then sends `hello` then its state. The client never sees `pont_ferme`.
   client must do the same (no line for 90 s → connection lost).
 - A client that is too slow (8192 pending events) is disconnected; it
   reconnects and receives the replay.
-### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP and Zulip; iMessage
+### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip and Snapchat; iMessage
 
 These bridges speak the same protocol as the others (same commands
 `conversations`, `messages`, `send`, `send_media`, `react`, `read`,
@@ -275,7 +287,8 @@ These bridges speak the same protocol as the others (same commands
 events `hello`, `state`, `account`, `avatar`, `avatar_moi`,
 `conversations`, `message`, `sent`, `media`, `typing`, `error`…). Only
 the linking differs. States: `connecting`, `pairing`, `ready`,
-`reconnecting`, `unpaired`.
+`reconnecting`, `unpaired`; Snapchat adds `locked`, `relogin_required` and
+`unavailable` (§5.2 « Stop states », and its paragraph below).
 
 | Service | Binary | Data (0700) | Linking |
 |---|---|---|---|
@@ -294,10 +307,11 @@ the linking differs. States: `connecting`, `pairing`, `ready`,
 | `mastodon` | `jasette-mastodon` (or `JASETTE_MASTODON`) | `<data>/mastodon/` | instance → OAuth window (out-of-band code) |
 | `xmpp` | `jasette-xmpp` (or `JASETTE_XMPP`) | `<data>/xmpp/` | JID + password (+ optional server:port) |
 | `zulip` | `jasette-zulip` (or `JASETTE_ZULIP`) | `<data>/zulip/` | server URL + email + API key (or password → API key) |
+| `snapchat` (**experimental**) | `jasette-snapchat` (or `JASETTE_SNAPCHAT`), with `snapchat-helper/` next to it (or `JASETTE_SNAPCHAT_HELPER`) and Node.js ≥ 22 (`PATH` or `JASETTE_NODE`) | `<data>/snapchat/` | web.snapchat.com window: `__Host-sc-a-auth-session` cookie + the window's user agent, **after the user ticked the risk warning** (`accepte_risque`) |
 | `imessage` | `jasette-imessage` (or `JASETTE_IMESSAGE`), macOS only | `<data>/imessage/` | none: the Mac's Messages account; two macOS permissions |
 
 Conversation prefixes on the client side: `k:` Slack, `g:` GroupMe, `c:` IRC,
-`e:` Matrix, `f:` Mastodon, `j:` XMPP, `z:` Zulip, `a:` iMessage. The part
+`e:` Matrix, `f:` Mastodon, `j:` XMPP, `z:` Zulip, `p:` Snapchat, `a:` iMessage. The part
 after the prefix is **opaque**: IRC, Zulip and Slack ids contain `/` or
 `:`, Matrix and XMPP ids `!`, `@`, `:`; never split it after the first
 `:`.
@@ -927,6 +941,68 @@ Server-Sent Events):
 - `read`: POST `/messages/flags`, only on this command. No notes, no
   archives, no conversation deletion; typing and presence never sent.
 
+**Snapchat** (**EXPERIMENTAL**, direct messages only; pure-Go bridge
+supervising a Node helper built on snapcap-native, which runs Snap's own web
+bundle; details in `pont-snapchat/INTEGRATION.md`). Snap's terms forbid
+third-party clients: the account can be limited, locked or banned. Clients
+show it only when the user turned on experimental services, and show the
+warning (INTEGRATION.md §4, unticked checkbox) before every login.
+
+```json
+{"svc":"snapchat","cmd":{"cmd":"login","accepte_risque":true,"cookies":{"__Host-sc-a-auth-session":"…","…":"…","jasette_user_agent":"Mozilla/5.0 …","jasette_cookie_hosts":"{\"__Host-sc-a-auth-session\":\"accounts.snapchat.com\"}"},"platform":"snapchat"}}
+```
+
+- `login` without `"accepte_risque": true` → `error` (`where: login`) and
+  `state: unpaired`; nothing is launched, nothing written. Without the
+  session cookie or a `Mozilla/` user agent: same. Success: `paired`,
+  `account` (`id: "snapchat"`, `experimental: true`), `state: ready`.
+  A new `login` replaces the running session (one per account) and lifts a
+  previous stop. The server forwards `accepte_risque` untouched and **never
+  adds it** itself: it comes from the client, after the user ticked the box.
+- At the first login (and at most once a day after), the bridge downloads
+  Snap's web bundle (JS + WASM) **from Snap's servers**, on the server
+  machine, into `<data>/snapchat/bundle/`; it is never shipped in Jasette's
+  packages. The server needs outgoing HTTPS to Snap's hosts.
+- `hello` carries `experimental: true`.
+- `conversations`: from the cache; the list is reread from Snap at most
+  every 15 min (20 most recent), never for an `auto` `conversations`.
+  Group: Snap type 13. `e2ee: true`. `archive` folder: always empty.
+- `messages`: **cache only** (what the helper decrypted at start-up: at most
+  30 per conversation for the 20 backfill conversations, plus live ones);
+  `more` is always `false`: older messages stay in the Snapchat app.
+- `send` (4,000 characters), `send_media` (JPEG/PNG/WebP photo only, the
+  text as a caption sent right after), `sent` with `tmp_id`; the echo
+  `message` carries the same `tmp_id`. Refused with `"auto": true` (hence
+  never through the MCP's `envoyer_message`, §9.2).
+- `read`: only on the user's gesture, only if unread; marks the last
+  received message; ignored with `"auto": true`. `typing`: only `on: true`
+  without `auto`, at most every 5 s per conversation (Jasette's interface
+  does not send it).
+- `download`: `media` with an error — received photos/videos are **not
+  supported**; such messages show « 📷 Média Snapchat — ouvrez Snapchat pour
+  le voir / Snapchat media — open Snapchat to see it ».
+- Refused (`error`): `react`, `edit`, `retirer`, `delete`, `archive`,
+  `create_group`, `accept`, `ignore`, `stories`, `send_snap`, password or
+  code logins, channel commands. `presence` ignored; notes → failed
+  `note_result`. `new` only opens a known conversation. `search` and
+  `search_messages` are local.
+- `unpair`: forgets `<data>/snapchat/` (session, snapcap store, cache, stop
+  marker) without telling Snap.
+- Not received (snapcap limits): typing and read events from others,
+  reactions, edits, deletions.
+- **Stop states**, each with `reason` and a bilingual `text` (show it as
+  is), kept and replayed by the server, never retried by it (§5.2):
+
+  | `state` | `reason` | Meaning |
+  |---|---|---|
+  | `locked` | `locked` | Snap said « access temporarily disabled », rate limit, lock or ban. Everything stopped; `arret.json` blocks even the next launch until a new explicit `login`. |
+  | `relogin_required` | `auth`, `helper_exit` | Cookie refused or expired, SSO/attestation failure, or the helper died. Never retried automatically. |
+  | `unavailable` | `node_missing`, `helper`, `bundle_download`, `bundle_incompatible`, `bundle_missing`, `instance` | Node.js missing or older than 22, helper folder missing, Snap's web bundle could not be downloaded / no longer matches snapcap / is incomplete, or another bridge already holds this account's lock. |
+
+  Clients show `text` in the account row and over Snapchat conversations and
+  offer only « Se reconnecter / Log in again » (which shows the warning
+  again).
+
 ### 5.5 Marks (Head, favorites, pinned, archives, private, moods, quick emojis, people, custom contacts, garder_archives, cacher_apres_jours, presence_en_ligne, sons_conversation, notes_*, ordre_services, groupes_auto, stories, stories_ouvertes, sourdine, spam)
 
 The user's marks are kept by the server and shared between
@@ -935,7 +1011,7 @@ ids, as the interface sees them (« m: » for Messenger,
 « i: » for Instagram, « w: » for WhatsApp, « s: » for Signal, « x: »
 for X, « t: » for Telegram, « b: » for Bluesky, « d: » for Discord, « r: » for Reddit, « l: » for LinkedIn,
 « k: » for Slack, « g: » for GroupMe, « c: » for IRC, « e: » for Matrix, « f: » for Mastodon,
-« j: » for XMPP, « z: » for Zulip, « a: » for iMessage, no prefix for Google):
+« j: » for XMPP, « z: » for Zulip, « p: » for Snapchat, « a: » for iMessage, no prefix for Google):
 
 - `head`: the grid at the top of the inbox;
 - `favoris`: the star view (`etoiles` in the desktop settings);
@@ -1025,7 +1101,7 @@ And settings (optional):
   favorites. These are the service keys (`google`, `messenger`,
   `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`,
   `reddit`, `linkedin`, `slack`, `groupme`, `irc`, `matrix`, `mastodon`,
-  `xmpp`, `zulip`, `imessage`). The client orders its services this way everywhere they
+  `xmpp`, `zulip`, `snapchat`, `imessage`). The client orders its services this way everywhere they
   are listed (rail, filters, New, settings…): those in the list
   first, then those not in it (a service added later) in its
   default order; an unknown key is ignored. `[]`: the default order.
@@ -1581,7 +1657,11 @@ user session, Web API tier limits). **GroupMe**: 8, 30, 15, 2 s. **IRC**: 8,
 40, 15, 1 s (most networks keep no history: the bridge answers with what it
 saw; channels are `large` and never preloaded). **Matrix**, **XMPP**,
 **Zulip**: 8, 30, 15, 2 s. **Mastodon** (instance rate limits): 5, 20, 10,
-3 s. These responses (and
+3 s. **Snapchat** (experimental; its bridge only answers from what its
+helper decrypted at start-up): 20 conversations, 30 messages, 20 at most,
+4 s pause. Preloading requests carry `"auto": true` (as do the MCP's): a
+bridge may treat them as automatic (Snapchat ignores `read`/`typing` and
+refuses `send` with `auto`, and never refreshes its list for them). These responses (and
 their `where: "messages"` errors) go **only to the cache**: no client
 receives them. No bridge marks a conversation as read on `messages`
 (only on `read`, which the server never sends on its own).
@@ -2634,7 +2714,9 @@ Each bridge has its folder, as 0700: `<data>/whatsapp/`,
 `journal/`), `<data>/matrix/` (`session.json`, `matrix.db`, `salons.json`),
 `<data>/mastodon/` (`apps.json`, `session.json`, `statuts.json`),
 `<data>/xmpp/` (`session.json`, `etat.json`), `<data>/zulip/` (`session.json`,
-`masques.json`) (SQLite databases and session: never
+`masques.json`), `<data>/snapchat/` (`session.json`, `snapcap.json`: the
+cookie jar, `cache.json`, `arret.json`, `bundle/`: Snap's web bundle
+downloaded from Snap, `.verrou`) (SQLite databases and session: never
 served by `get`, §6.1). On a Mac, `<data>` follows the same rule
 (`JASETTE_DATA`, otherwise `~/.local/share/jasette`); a LaunchAgent should
 set `JASETTE_DATA` explicitly, and the command-line commands
@@ -2684,6 +2766,8 @@ contain a token, a code or a cookie.
 | C→S | `{"svc":…,"cmd":{"cmd":"edit","conv","id","text"}}` / `{"cmd":"retirer","conv","id"}` | edit / remove my message (§5.13 bis annex) |
 | S→C | `{"svc":"irc","ev":{"ev":"reseaux","items":[…],"presets":[…]}}` | IRC networks, also at replay |
 | S→C | `{"svc":"matrix","ev":{"ev":"chiffrement","needs_key","verified"}}` | Matrix encryption state, also at replay |
+| C→S | `{"svc":"snapchat","cmd":{"cmd":"login","accepte_risque":true,"cookies":{…}}}` | Snapchat login (experimental, §5.4), forwarded untouched |
+| S→C | `{"svc":…,"ev":{"ev":"state","state":"locked"|"relogin_required"|"unavailable","reason","text"}}` | stop state (§5.2), kept and replayed; never retried by the server |
 | C→S | `{"get":{"id","chemin","sha256"}}` | download |
 | S→C | `{"fichier":{"id",…}}` | chunks or error |
 | C→S | `{"put":{"id","nom","donnees","fin"}}` | upload |
@@ -2734,7 +2818,7 @@ from the server's cache (§5.8) and, if needed, from the bridge.
 | `lire_messages` | messages of a conversation (`conversation`, `nombre` ≤ 100); older ones: pass `suite` back in `avant` |
 | `chercher_messages` | `texte` (ignoring accents and case) in the server's copy and, except Google, through the bridges' `search_messages` |
 | `etat_services` | state, account, conversations and unread of each service |
-| `envoyer_message` | **only if allowed** (separate checkbox, off by default, reset to off on closing): existing `conversation`, `texte` ≤ 4000 characters; 5 sends per minute and 30 per hour at most |
+| `envoyer_message` | **only if allowed** (separate checkbox, off by default, reset to off on closing): existing `conversation`, `texte` ≤ 4000 characters; 5 sends per minute and 30 per hour at most; never Snapchat (`p:`, experimental) |
 
 Nothing else: no tool marks as read, archives, deletes or
 reacts.
