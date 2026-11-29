@@ -31,7 +31,8 @@ const (
 // Marques: five ordered lists of conversation ids (prefixed « m: »
 // for Messenger, « i: » for Instagram, « w: », « s: », « x: », « t: »,
 // « b: », « d: », « r: », « l: », « a: » for WhatsApp, Signal, X, Telegram, Bluesky, Discord,
-// Reddit, LinkedIn and iMessage,
+// Reddit, LinkedIn and iMessage, « k: », « g: », « c: », « e: », « f: »,
+// « j: », « z: » for Slack, GroupMe, IRC, Matrix, Mastodon, XMPP and Zulip,
 // no prefix for Google).
 // Version 0: the server hasn't received anything yet.
 //
@@ -428,7 +429,7 @@ func trameMarques(m Marques, id json.RawMessage, refus string) []byte {
 		"ordre_services": nettoyerOrdreServices(m.OrdreServices), "personnes": nettoyerPersonnes(m.Personnes), "personnes_refus": nettoyerRefus(m.PersonnesRefus),
 		"contacts_perso": nettoyerContactsPerso(m.ContactsPerso), "stories": m.Stories,
 		"stories_ouvertes": nettoyerStoriesOuvertes(m.StoriesOuvertes), "sourdine": nettoyerSourdine(m.Sourdine),
-		"spam": nettoyerSpam(m.Spam),
+		"spam":    nettoyerSpam(m.Spam),
 		"version": m.Version,
 	}
 	if len(id) > 0 {
@@ -699,6 +700,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 // The id prefix of a service, as clients see them.
 var prefixeService = map[string]string{
 	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:", "imessage": "a:",
+	"slack": "k:", "groupme": "g:", "irc": "c:", "matrix": "e:", "mastodon": "f:", "xmpp": "j:", "zulip": "z:",
 }
 
 // desarchiverSiRecu: a `message` event from a bridge. A received message (not

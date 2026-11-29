@@ -8,7 +8,8 @@
 //
 // The google, messenger and instagram services are the core services:
 // without their bridge, the server reports it. The whatsapp, signal and x services
-// (and telegram, bluesky, discord, reddit, linkedin) are optional: without their binary, they are simply omitted.
+// (and telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix,
+// mastodon, xmpp, zulip) are optional: without their binary, they are simply omitted.
 // imessage is macOS only (it reads the Mac's Messages database) and is never
 // served by default: only when named in --services.
 package main
@@ -22,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -83,10 +85,14 @@ type demande struct {
 // « login_step »: the Telegram login step (code, password);
 // « api »: whether its application (api_id, api_hash) is set.
 // « note_moi »: my current note on this service (« Quoi de neuf ? », §5.12).
-var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin"}
+// « login_step » is also Mastodon's OAuth step (the authorize URL);
+// « reseaux »: IRC's networks (and their state); « chiffrement »: Matrix's
+// end-to-end encryption state (recovery key needed or not).
+var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin", "reseaux", "chiffrement"}
 
 // All known services, in the order they are presented to clients.
-var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage"}
+var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin",
+	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "imessage"}
 
 // servicesSurDemande: services only served when named in --services
 // (iMessage reads the owner's Messages on this Mac: an explicit choice).
@@ -118,6 +124,13 @@ var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
 	"reddit":   {"jasette-reddit", "JASETTE_REDDIT", "reddit"},
 	"linkedin": {"jasette-linkedin", "JASETTE_LINKEDIN", "linkedin"},
 	"imessage": {"jasette-imessage", "JASETTE_IMESSAGE", "imessage"},
+	"slack":    {"jasette-slack", "JASETTE_SLACK", "slack"},
+	"groupme":  {"jasette-groupme", "JASETTE_GROUPME", "groupme"},
+	"irc":      {"jasette-irc", "JASETTE_IRC", "irc"},
+	"matrix":   {"jasette-matrix", "JASETTE_MATRIX", "matrix"},
+	"mastodon": {"jasette-mastodon", "JASETTE_MASTODON", "mastodon"},
+	"xmpp":     {"jasette-xmpp", "JASETTE_XMPP", "xmpp"},
+	"zulip":    {"jasette-zulip", "JASETTE_ZULIP", "zulip"},
 }
 
 // errAbsent: an optional service's binary is not there; this is not
@@ -168,7 +181,8 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 			p.bin = trouverPont("jasette-meta", "JASETTE_META", binDir)
 		}
 		p.env = append(p.env, "JASETTE_META_SERVICE=instagram")
-	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage":
+	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage",
+		"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip":
 		if svc == "imessage" && runtime.GOOS != "darwin" {
 			return nil, errPlateforme
 		}
@@ -253,7 +267,7 @@ func (p *Pont) executer() error {
 		lu := bufio.NewScanner(erreurs)
 		lu.Buffer(make([]byte, 64<<10), 1<<20)
 		for lu.Scan() {
-			logf("[%s] %s", p.svc, lu.Text())
+			logf("[%s] %s", p.svc, masquerSecrets(lu.Text()))
 		}
 	}()
 
@@ -301,7 +315,7 @@ func (p *Pont) recu(ligne []byte) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	switch tete.Ev {
-	case "hello", "account", "avatar_moi", "qr", "api", "note_moi":
+	case "hello", "account", "avatar_moi", "qr", "api", "note_moi", "reseaux", "chiffrement":
 		p.dernier[tete.Ev] = trame
 	case "login_step":
 		// Telegram: the expected code or password replaces the QR.
@@ -327,6 +341,7 @@ func (p *Pont) recu(ligne []byte) {
 		}
 		if tete.State == "unpaired" {
 			// No more account: its lists and messages go.
+			delete(p.dernier, "chiffrement")
 			p.cache.vider()
 			p.avatars = map[string][]byte{}
 		}
@@ -496,6 +511,7 @@ func (p *Pont) signalerArret() {
 	delete(p.dernier, "pair_code")
 	delete(p.dernier, "login_step")
 	delete(p.dernier, "history_pin")
+	delete(p.dernier, "chiffrement")
 	p.dernier["state"] = trame
 	p.pret = false
 	p.demandes = map[string]demande{}
@@ -603,4 +619,20 @@ func trimEspaces(b []byte) []byte {
 		b = b[:len(b)-1]
 	}
 	return b
+}
+
+// Secrets a bridge could print by mistake on its error output (a command
+// echoed in an error, a dumped request): passwords, API keys, tokens,
+// recovery keys, OAuth codes, session cookies. The server itself never logs
+// command contents; this masks them in the bridges' logs too.
+var (
+	reChampSecret = regexp.MustCompile(`(?i)("(?:password|passwd|pass|sasl_password|server_password|api_key|apikey|key|recovery_key|cle|login_token|token|access_token|refresh_token|client_secret|code|secret|d|d-s|jasette_equipes|cookie|cookies|session)"\s*:\s*)("(?:[^"\\]|\\.)*"|\{[^{}]*\})`)
+	reJetonSlack  = regexp.MustCompile(`\bxox[a-z]-[A-Za-z0-9-]{6,}`)
+	reBearer      = regexp.MustCompile(`(?i)\b(bearer|authorization:)\s+[A-Za-z0-9._~+/=-]{8,}`)
+)
+
+func masquerSecrets(ligne string) string {
+	ligne = reChampSecret.ReplaceAllString(ligne, `${1}"***"`)
+	ligne = reJetonSlack.ReplaceAllString(ligne, "xox*-***")
+	return reBearer.ReplaceAllString(ligne, "${1} ***")
 }
