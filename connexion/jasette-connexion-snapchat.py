@@ -42,6 +42,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -84,6 +85,10 @@ DOMAINES = [
     "https://snapchat.com/",
 ]
 SESSION = "__Host-sc-a-auth-session"
+# Set by Snapchat for Web once the chat has loaded; the live (duplex) socket
+# is refused (401) without them. Wait for them, up to ATTENTE_WEB seconds.
+REQUIS_DIRECT = ("sc_at", "_scid")
+ATTENTE_WEB = 45
 # The pages where the login is not finished.
 EN_COURS = ("accounts.snapchat.com",)
 NOM_VALIDE = re.compile(r"^[A-Za-z0-9_.\-]{1,128}$")
@@ -144,6 +149,7 @@ class Connexion(Gtk.ApplicationWindow):
         cookies.set_accept_policy(WebKit.CookieAcceptPolicy.ALWAYS)
         self.cookies = cookies
         self.fini = False
+        self.arrivee_web = None
         self.lecture = False
         self.agent = None
 
@@ -267,6 +273,14 @@ class Connexion(Gtk.ApplicationWindow):
             return
         if not connexion_finie(self.vue.get_uri() or ""):
             return
+        if self.arrivee_web is None:
+            self.arrivee_web = time.monotonic()
+        manquants = [n for n in REQUIS_DIRECT if n not in trouves]
+        if manquants and time.monotonic() - self.arrivee_web < ATTENTE_WEB:
+            # The chat is still loading: the timer reads the cookies again.
+            return
+        if manquants:
+            print("jasette-connexion-snapchat : témoins manquants / missing cookies: " + ",".join(manquants), file=sys.stderr)
         if self.agent is None:
             self.lire_agent()
             return
