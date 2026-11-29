@@ -1,7 +1,9 @@
-# Jasette on Flathub
+# Jasette as a Flatpak
 
-Everything needed to build Jasette as a Flatpak (`net.jasette.Jasette`) and to submit
-it to Flathub.
+Everything needed to build Jasette as a Flatpak (`net.jasette.Jasette`) and to publish
+it in **Jasette's own Flatpak repository on jasette.net** (see « Self-hosted repository »
+below). The Flathub notes further down are kept for a possible later submission;
+nothing is on Flathub today.
 
 | File | What it is |
 | --- | --- |
@@ -12,6 +14,8 @@ it to Flathub.
 | `go/<bridge>/sources.json`, `go/<bridge>/modules.txt` | Generated: each Go bridge's modules (proxy.golang.org zips) and its `vendor/modules.txt`. |
 | `generer-sources.sh` | Regenerates all the generated files above. |
 | `construire-local.sh` | Builds, installs and lints locally from the working tree, like Flathub. |
+| `publier-depot.sh` | Builds from the manifest, signs, and publishes the repository on jasette.net. |
+| `jasette-flatpak.gpg` | The repository's public signing key (binary OpenPGP). |
 
 The desktop file is not duplicated: the manifest installs `paquets/jasette.desktop`
 as `net.jasette.Jasette.desktop` and sets `Icon=` and `StartupWMClass=` to the app id.
@@ -59,15 +63,82 @@ with `xdg-open` (OpenURI portal). Data lives in `~/.var/app/net.jasette.Jasette/
 
 ### Behaviour differences inside the Flatpak
 
-- The in-app updater is off (Flathub forbids self-updates): `src/maj.rs` detects
-  Flatpak (`FLATPAK_ID` or `/.flatpak-info`), never checks, downloads or installs,
-  and Settings > About shows « Mises à jour par Flathub. » / "Updates come from Flathub."
+- The in-app updater is off (Flatpak updates the app; Flathub would also forbid
+  self-updates): `src/maj.rs` detects Flatpak (`FLATPAK_ID` or `/.flatpak-info`),
+  never checks, downloads or installs, and Settings > About shows
+  « Mises à jour par Flatpak (GNOME Logiciels, Discover ou flatpak update). ».
 - The window's app id (Wayland `app_id`, X11 `WM_CLASS`) and the notifications'
   `desktop-entry` hint are `net.jasette.Jasette` (the value of `FLATPAK_ID`), so the
   shell matches the window to the right icon. Outside Flatpak they stay `jasette`.
-- Known limitations (follow-ups, not blockers): « Start with the computer » writes an
-  autostart file inside the sandbox, which no session reads (should use the Background
-  portal); « Be a Jasette server » reports that `jasette-serveur` is missing.
+- « Ouvrir avec l'ordinateur » (start with the computer) asks the XDG **Background
+  portal** (`org.freedesktop.portal.Background.RequestBackground`, `autostart`,
+  `commandline: ["jasette"]`, `src/portail.rs`), which writes the launcher on the host.
+  The sandbox's own `~/.var/app/net.jasette.Jasette/config/autostart/jasette.desktop`
+  only remembers the choice (it is removed again if the portal refuses).
+- « Je suis le serveur Jasette » is hidden: the server is a systemd user service that
+  cannot be installed from a sandbox. A note says so and links to
+  <https://jasette.net/#telecharger> for the `.deb`/`.tar.gz`. « Utiliser mon serveur
+  Jasette » (client mode) works.
+- The app icon switch (dark / white) is hidden: the icon comes from the package.
+
+## Self-hosted repository (jasette.net)
+
+Users install with one click on the website, or:
+
+```sh
+flatpak install --user --from https://jasette.net/flatpak/jasette.flatpakref
+```
+
+The GNOME runtime comes from Flathub (`RuntimeRepo=` in the `.flatpakref`; Flatpak adds
+the `flathub` remote if needed). Updates then arrive through GNOME Software, KDE Discover
+or `flatpak update`, from the `jasette` remote.
+
+Layout on the server (`~/jasette.net/flatpak/` on InMotion, `ssh inmotion`):
+
+| URL | What |
+| --- | --- |
+| `https://jasette.net/flatpak/repo/` | The OSTree repository (archive-z2), branch `stable`, signed summary, AppStream branches, static deltas. |
+| `https://jasette.net/flatpak/jasette.flatpakref` | Install file (`application/vnd.flatpak.ref`). |
+| `https://jasette.net/flatpak/jasette.flatpakrepo` | Adds the remote only (`application/vnd.flatpak.repo`). |
+| `https://jasette.net/flatpak/jasette.gpg` | The public key. |
+| `https://jasette.net/flatpak/jasette.png` | The icon named by the `.flatpakref`/`.flatpakrepo`. |
+
+`.htaccess` files there (written by the script) set the content types and
+`Cache-Control: no-cache` on the mutable files (`summary*`, `config`, `refs/`,
+delta indexes). `deploy-jasette-net.sh` (website) never touches `flatpak/`, and its
+root `.htaccess` carries the same `AddType` lines.
+
+**Signing key**: RSA 4096, `Jasette Flatpak <noreply@jasette.net>`, key id
+`97775E8C01F026CC`, fingerprint `EF94C9F24353EDDE12790B7F97775E8C01F026CC`, no
+passphrase, kept **outside git** in `GNUPGHOME=~/.config/jasette-flatpak/gnupg`
+(back that folder up: losing it means users must re-add the remote with a new key).
+The public half is `flatpak/jasette-flatpak.gpg`; the `.flatpakref`/`.flatpakrepo`
+embed it (base64) in `GPGKey=`, and the summary carries it too (`--gpg-import`).
+
+Publishing:
+
+```sh
+flatpak/publier-depot.sh               # build from the manifest, sign, upload, purge the cache
+flatpak/publier-depot.sh --local       # same, without uploading (repo in .cache/flatpak-depot)
+flatpak/publier-depot.sh --sans-build  # re-export the last build and upload
+```
+
+It builds the manifest as is (the jasette commit it names, fetched from GitHub, so
+commit and push first), copies `app/net.jasette.Jasette/x86_64/stable` and its
+`.Locale` (not the `.Debug` ref) into `.cache/flatpak-depot` as commits signed with the
+key, runs `flatpak build-update-repo --generate-static-deltas --prune --prune-depth=3`,
+and uploads with `rsync` **without `--delete`**: objects first, then `refs/` and
+`config`, the `summary*` files last, then purges NGINX's cache for the mutable URLs.
+OSTree objects are immutable (named by hash), so the objects that `--prune` removes
+locally simply stay on the server, unreferenced and harmless; nothing is deleted
+remotely. If the server folder ever gets too big, it can be rebuilt by hand by
+uploading `.cache/flatpak-depot` to a fresh `repo.new/` and swapping the folders.
+
+**Publish everywhere** (the PC routine that builds the `.deb`, `.tar.gz`, Windows,
+etc.): after the packages are uploaded and the version bumped, run, from this folder,
+the steps of « Every release » below (metainfo release, manifest `commit:` lines,
+commit, push), then `flatpak/publier-depot.sh`. It needs the signing key folder above
+and `ssh inmotion`, so it runs on the PC, not on the ThinkCentre.
 
 ## Regenerating the sources
 
@@ -120,8 +191,9 @@ flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder repo .cach
    `jasette-ponts` and `jasette`) to the new commit of `main`
    (`git rev-parse origin/main`). Optionally add `tag:` if you tag releases.
 4. If `Cargo.lock`, a `go.mod`, or the libsignal version changed: `flatpak/generer-sources.sh`.
-5. `flatpak/construire-local.sh`, then commit the `flatpak/` changes.
-6. Copy the manifest and the generated files to the Flathub app repository
+5. `flatpak/construire-local.sh`, then commit the `flatpak/` changes and push.
+6. `flatpak/publier-depot.sh` (self-hosted repository on jasette.net).
+7. Only if Jasette is ever on Flathub: copy the manifest and the generated files to the Flathub app repository
    (`flathub/net.jasette.Jasette`, see below) and open a pull request there; the
    Flathub bot builds it, and merging publishes the update.
 
