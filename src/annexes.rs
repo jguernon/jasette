@@ -111,6 +111,10 @@ impl Service {
     /// Mac): no reactions, archives (Jasette keeps its own), deletion,
     /// group creation, edits, typing, notes, nor login from here.
     pub(super) fn accepte(self, cmd: &str) -> bool {
+        // Snapchat (experimental): its own list (src/snapchat.rs).
+        if self == Service::Snapchat {
+            return crate::snapchat::accepte(cmd);
+        }
         !(self == Service::IMessage
             && matches!(
                 cmd,
@@ -134,7 +138,7 @@ impl Service {
 
     /// Can a reaction be sent from Jasette? (iMessage: shown only.)
     pub(super) fn reactions_envoyables(self) -> bool {
-        self != Service::IMessage
+        !matches!(self, Service::IMessage | Service::Snapchat)
     }
 }
 

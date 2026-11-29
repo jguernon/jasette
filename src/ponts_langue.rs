@@ -101,6 +101,7 @@ pub const EXACTS: &[(&str, &str)] = &[
     ("Conversation Signal", "Signal conversation"),
     ("Conversation Telegram", "Telegram conversation"),
     ("Conversation X", "X conversation"),
+    ("Conversation Snapchat", "Snapchat conversation"),
     ("Conversation LinkedIn", "LinkedIn conversation"),
 ];
 
