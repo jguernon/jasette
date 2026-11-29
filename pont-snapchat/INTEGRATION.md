@@ -156,10 +156,32 @@ mode the bridge does not download Snap's bundle).
   received message. `typing`: only `on: true` without `auto`, at most every
   5 s per conversation (Jasette's interface does not send it today: keep it
   that way unless the owner decides otherwise).
-- `download`: `media` with an error — received photos/videos are **not
-  supported** (snapcap does not expose media decryption); such messages
-  show « 📷 Média Snapchat — ouvrez Snapchat pour le voir / Snapchat media —
-  open Snapchat to see it ».
+- Received photos/videos (content types 3 « chat media » and 1 « snap »:
+  a photo sent from the phone's chat arrives as a snap): the `message` has
+  `text: ""` and `attachments: [{media_id: "<message id>#<n>", key, mime,
+  name}]` (`key`: the helper's media reference, JSON, base64 in the JSON;
+  the client echoes it in `download`). `download` (only on demand, one at a
+  time, paced ≥ 1.5 s) → `media` with `path` (`<media>/pieces/<hash>.<ext>`,
+  reused afterwards), `full: true`, `mime`; on failure `media` with
+  `error` « Snapchat : impossible d'afficher ce média, ouvrez Snapchat … ».
+  How (Snap's web client, mirrored in `helper/media.mjs`): the key and IV
+  (AES-256-CBC) are in the end-to-end decrypted content (twice: base64
+  strings and raw bytes); the media reference (`contentObject`, or a direct
+  CDN `url`) is in the content when present, else in the message's
+  MessageContent (`mediaReferenceLists`), read with **one** BatchDeltaSync
+  of that conversation (the same call Snap's page makes), matched by time;
+  `contentObject` → `https://web.snapchat.com/bolt-http/resolve?co=<base64url>`
+  → redirect to Snap's CDN (hosts allowed: `*.snapchat.com`, `*.sc-cdn.net`,
+  `*.snapcdn.io`, `*.amazonaws.com`, `storage.googleapis.com`), plain GET
+  without cookie or token like Snap's page; ≤ 100 MB; snap zips
+  (`media~` + `overlay~`) give the media (overlay dropped). Opening a snap
+  in Jasette sends nothing to Snap (no « opened » receipt). Status messages
+  (type 7: saved, screenshot…) are not shown. Without a usable reference:
+  « 📷 Média Snapchat — ouvrez Snapchat pour le voir ».
+- A live message from a conversation without a name (new, non-friend):
+  the `conversation` goes out before the message; the list is reread
+  (names through `getUsers`) 5 s later, at most once a minute per
+  conversation, then `conversations` and the renamed `conversation`.
 - Refused (`error`): `react`, `edit`, `retirer`, `delete`, `archive`,
   `create_group`, `accept`, `ignore`, `stories`, `send_snap`, password or
   code logins, channel commands. `presence` ignored; notes → failed
@@ -202,8 +224,8 @@ jar and Snap's web storage — the only place the cookie lives), `cache.json`,
 > d'utilisation de Snap interdisent les clients tiers : votre compte peut
 > être limité, verrouillé temporairement ou banni. Utilisez de préférence
 > un compte de test. Jasette ne voit jamais votre mot de passe : vous vous
-> connectez vous-même sur web.snapchat.com. Les médias reçus, les snaps et
-> les stories ne sont pas pris en charge. Si Snapchat refuse l'accès,
+> connectez vous-même sur web.snapchat.com. Les stories ne sont pas prises
+> en charge. Si Snapchat refuse l'accès,
 > Jasette s'arrête et ne réessaie jamais tout seul.
 > ☐ J'ai compris les risques et je veux continuer.
 
@@ -211,8 +233,7 @@ jar and Snap's web storage — the only place the cookie lives), `cache.json`,
 > Jasette is not an official Snapchat app. Snap's terms of service forbid
 > third-party clients: your account can be limited, temporarily locked or
 > banned. Preferably use a test account. Jasette never sees your password:
-> you log in yourself on web.snapchat.com. Received media, snaps and
-> stories are not supported. If Snapchat refuses access, Jasette stops and
+> you log in yourself on web.snapchat.com. Stories are not supported. If Snapchat refuses access, Jasette stops and
 > never retries on its own.
 > ☐ I understand the risks and want to continue.
 
@@ -391,7 +412,8 @@ normally use, not a VPN or datacenter IP.
 7. `messages` on the friend's DM → ≤ 30 recent, texts correct
    (accents, emoji), `from_me` right, no duplicates; `more: false`.
 8. From the second account, send a text → a live `message` arrives once.
-   Send a photo → the media placeholder text, `download` → error.
+   Send a photo → a message with one attachment; open it → `download` →
+   `media` with a path, the photo shows (see the media checks below).
 9. `send` « test Jasette » → `sent ok` and the echo with `tmp_id`; check on
    the phone that it arrived, once. `send_media` a JPEG → arrives on the
    phone (upstream: not wire-tested).

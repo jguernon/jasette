@@ -56,6 +56,11 @@ type helperMsg struct {
 	Time       int64  `json:"time"`
 	Text       string `json:"text"`
 	Kind       string `json:"kind"`
+	Media      []struct {
+		Kind string `json:"kind"`
+		Mime string `json:"mime"`
+		Ref  string `json:"ref"`
+	} `json:"media"`
 }
 
 type helperConvItem struct {
@@ -97,6 +102,8 @@ type Pont struct {
 	backfill map[string]bool // the conversations whose history is kept
 	derListe time.Time
 	derTyp   map[string]time.Time
+	derNom   map[string]time.Time // last name lookup per conversation
+	nomTimer *time.Timer          // pending name lookup (debounced)
 	attente  map[string][]Message // history held back until the burst ends
 	minuteur *time.Timer
 	sale     bool
@@ -122,6 +129,7 @@ func newPont(ctx context.Context, dir string) *Pont {
 		envois:        map[string][]envoi{},
 		backfill:      map[string]bool{},
 		derTyp:        map[string]time.Time{},
+		derNom:        map[string]time.Time{},
 		attente:       map[string][]Message{},
 		lancer:        launchProcess,
 		prendreVerrou: lockFile,

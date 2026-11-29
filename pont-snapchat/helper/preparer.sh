@@ -2,7 +2,7 @@
 # Jasette — assembles the Snapchat helper (EXPERIMENTAL) into a directory
 # ready to ship next to jasette-snapchat as `snapchat-helper/`:
 #
-#   <out>/index.mjs protocole.mjs normaliser.mjs faux.mjs package.json
+#   <out>/index.mjs protocole.mjs normaliser.mjs media.mjs faux.mjs package.json
 #   <out>/node_modules/                 (npm ci from package-lock.json)
 #   <out>/vendor/snapcap-native/dist/   (snapcap-native at the pinned commit, built with tsc)
 #   <out>/vendor/snapcap-native/LICENSE (MIT notice, kept as is)
@@ -68,7 +68,7 @@ fi
 
 rm -rf "$OUT.tmp"
 mkdir -p "$OUT.tmp/vendor/snapcap-native"
-cp "$ICI"/index.mjs "$ICI"/protocole.mjs "$ICI"/normaliser.mjs "$ICI"/faux.mjs \
+cp "$ICI"/index.mjs "$ICI"/protocole.mjs "$ICI"/normaliser.mjs "$ICI"/media.mjs "$ICI"/faux.mjs \
    "$ICI"/package.json "$ICI"/package-lock.json "$OUT.tmp/"
 cp "$ICI/LICENSE-snapcap-native" "$OUT.tmp/"
 (cd "$OUT.tmp" && npm ci --cache "$NPM_CACHE" --no-audit --no-fund --ignore-scripts >/dev/null)

@@ -22,6 +22,12 @@ var (
 	// The longest a login/start may take (bundle boot + Snap's SSO + the
 	// messaging session); past it: unavailable/internal, login kept.
 	delaiOuverture = 3 * time.Minute
+	// A live message from a conversation without a name (new, or a
+	// non-friend): the list is reread after this pause (several new
+	// conversations share one reading), at most once a minute per
+	// conversation.
+	pauseNom = 5 * time.Second
+	nomMin   = time.Minute
 )
 
 const (
@@ -44,8 +50,8 @@ var (
 		"Snapchat session cookie missing: log in on web.snapchat.com in the window, then try again")
 	errUA = errors.New("navigateur de la fenêtre de connexion inconnu (user agent) : refaites la connexion / " +
 		"login window's browser unknown (user agent): log in again")
-	errMediaRecu = errors.New("Snapchat : les médias reçus ne sont pas pris en charge, ouvrez Snapchat / " +
-		"Snapchat: received media are not supported, open Snapchat")
+	errMediaRecu = errors.New("Snapchat : impossible d'afficher ce média, ouvrez Snapchat / " +
+		"Snapchat: this media could not be shown, open Snapchat")
 	errPasPret = errors.New("Snapchat n'est pas connecté / Snapchat is not connected")
 )
 
