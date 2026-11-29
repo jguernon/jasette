@@ -111,6 +111,9 @@ impl Pont {
             "zulip" => return Self::lancer_nomme("jasette-zulip", "JASETTE_ZULIP", None),
             // iMessage has no local bridge: only a Jasette server on a Mac offers it.
             "imessage" => return Err("iMessage : seulement par un serveur Jasette sur Mac".into()),
+            // Snapchat (experimental): only through a Jasette server, always on,
+            // which keeps the session alive; never a local bridge (any system).
+            "snapchat" => return Err("Snapchat : seulement par un serveur Jasette".into()),
             _ => {}
         }
         // Instagram changed protocol: its own bridge (instameow), if present.

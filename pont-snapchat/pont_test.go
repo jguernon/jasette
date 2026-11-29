@@ -183,6 +183,8 @@ func fakeHelper(scenario string) {
 			path := filepath.Join(dir, name+".webp")
 			_ = os.WriteFile(path, []byte("RIFF0000WEBP"), 0o600)
 			ok(map[string]any{"path": path, "mime": "image/webp"})
+		case "die":
+			os.Exit(1)
 		case "live_c9":
 			nouvelleVue = true
 			for i := 0; i < 3; i++ {
@@ -1028,4 +1030,41 @@ func TestDemandePousseeEnDirect(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("%d annonces", n)
 	}
+}
+
+func TestModuleMortApresLongtempsRelanceParLeServeur(t *testing.T) {
+	avantV, avantS := vieVivante, sortir
+	t.Cleanup(func() { vieVivante, sortir = avantV, avantS })
+	codes := make(chan int, 1)
+	sortir = func(c int) { codes <- c }
+	vieVivante = 0
+	b := nouveauBanc(t, "ok")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	_, _ = b.p.appel("test", "die", nil)
+	select {
+	case c := <-codes:
+		if c != 3 {
+			t.Fatalf("code %d", c)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the bridge did not exit for the server's restart")
+	}
+	if b.rec.find(func(e map[string]any) bool { return e["ev"] == "state" && e["state"] == "relogin_required" }) != nil {
+		t.Fatal("no stop state: the server must restart it")
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "snapcap.json")); err != nil {
+		t.Fatal("session kept")
+	}
+}
+
+func TestModuleMortAuDemarrageAttendLUtilisateur(t *testing.T) {
+	avantS := sortir
+	t.Cleanup(func() { sortir = avantS })
+	sortir = func(c int) { t.Errorf("exit %d", c) }
+	b := nouveauBanc(t, "ok")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	_, _ = b.p.appel("test", "die", nil)
+	b.rec.wait(t, "stop", isState("relogin_required"))
 }

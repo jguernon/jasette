@@ -179,6 +179,14 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(b, v)
 }
 
+// vieVivante: a helper that dies after running this long is restarted (the
+// bridge exits, the Jasette server restarts it); sooner, it is a start-up
+// failure and waits for the user (no login loop against Snap).
+var vieVivante = 10 * time.Minute
+
+// sortir: the bridge's exit (tests replace it).
+var sortir = func(code int) { os.Exit(code) }
+
 // sessionFile: never a cookie (they live in snapcap.json, owned by the helper).
 type sessionFile struct {
 	UserAgent     string `json:"user_agent"`

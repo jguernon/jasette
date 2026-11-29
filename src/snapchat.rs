@@ -26,6 +26,14 @@ fn encre() -> Hsla {
 /// The bridge's text for received photos and videos (pont-snapchat/commandes.go).
 const TEXTE_MEDIA: &str = "📷 Média Snapchat — ouvrez Snapchat pour le voir / Snapchat media — open Snapchat to see it";
 
+/// Snapchat is server-only, on every system: without a Jasette server
+/// (standalone), no local bridge is ever started (src/pont.rs) and Snapchat
+/// is not offered; Settings → Accounts says why.
+pub(crate) const SERVEUR_SEULEMENT: &str =
+    "Snapchat fonctionne seulement avec un serveur Jasette (toujours allumé, pour garder la session en vie).";
+pub(crate) const SERVEUR_SEULEMENT_EN: &str =
+    "Snapchat only works with a Jasette server (always on, to keep the session alive).";
+
 /// The commands the Snapchat bridge carries out (the others are refused
 /// anyway: not sent).
 pub(crate) fn accepte(cmd: &str) -> bool {
@@ -451,6 +459,11 @@ pub(crate) fn badge_experimental() -> Div {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn jamais_de_pont_local() {
+        assert!(crate::pont::Pont::lancer_meta("snapchat").is_err());
+    }
 
     #[test]
     fn commandes_refusees() {
