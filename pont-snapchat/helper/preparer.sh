@@ -135,4 +135,8 @@ fi
 
 rm -rf "$OUT"
 mv "$OUT.tmp" "$OUT"
+# No symlinks (npm .bin shims): the in-app updaters refuse them in archives.
+rm -rf "$OUT/node_modules/.bin"
+if find "$OUT" -type l | grep -q .; then echo "liens symboliques dans $OUT" >&2; exit 1; fi
+
 echo "snapchat-helper prêt / ready : $OUT"
