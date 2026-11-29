@@ -32,6 +32,7 @@ import {
   REFUSED,
   classify,
   makeWriter,
+  pageLoadToken,
   parseRequest,
   unsupported,
 } from "./protocole.mjs";
@@ -210,7 +211,7 @@ async function open(req, fresh) {
     client = c;
     unsub = c.messaging.on("message", onMessage);
     event("state", { state: "ready" });
-    watchDuplex();
+    void watchDuplex(ds, ua);
     return { ok: true };
   })();
   try {
@@ -221,18 +222,54 @@ async function open(req, fresh) {
 }
 
 // Live push rides Snap's duplex WebSocket (opened by snapcap's messaging
-// realm). If its handshake is refused, history still works but nothing
-// arrives live: say it once (bridge log), never retry on our own.
-function watchDuplex() {
+// realm with the session's bearer). If Snap refuses that handshake: ONE
+// more try, with a token taken the way Snap's web page takes it at page
+// load (POST accounts.snapchat.com/accounts/sso, the session cookies,
+// response body = token), then Snap's own client reconnects once. Still
+// refused: say it (bridge log), history and sending keep working; never
+// more attempts.
+const DUPLEX_WAIT_MS = 20_000;
+let duplexRetried = false;
+
+function sleep(ms) {
+  return new Promise((r) => {
+    const t = setTimeout(r, ms);
+    t.unref?.();
+  });
+}
+
+async function jarFetch(ds, ua) {
+  const { makeJarFetch } = await import(join(SNAPCAP, "dist", "transport", "cookies.js"));
+  const { getOrCreateJar } = await import(join(SNAPCAP, "dist", "shims", "cookie-jar.js"));
+  return makeJarFetch(getOrCreateJar(ds), ua);
+}
+
+async function watchDuplex(ds, ua) {
   if (FAKE) return;
-  const t = setTimeout(() => {
-    const d = globalThis.__jasetteDuplex;
-    if (d && d.status) {
-      log(`réception en direct refusée par Snap (duplex HTTP ${d.status}) / live push refused by Snap`);
-      event("live", { ok: false, status: d.status });
+  await sleep(DUPLEX_WAIT_MS);
+  let d = globalThis.__jasetteDuplex;
+  if (!client || stopped || !d || d.open) {
+    if (d?.open) log("réception en direct active / live push on");
+    return;
+  }
+  if (d.status === 401 && !duplexRetried && typeof globalThis.__jasetteDuplexRetry === "function") {
+    duplexRetried = true;
+    try {
+      globalThis.__jasetteDuplexBearer = await pageLoadToken(await jarFetch(ds, ua));
+      log("duplex refusé : un essai avec le jeton de chargement de page / duplex refused: one try with the page-load token");
+      globalThis.__jasetteDuplexRetry();
+      await sleep(DUPLEX_WAIT_MS);
+      d = globalThis.__jasetteDuplex;
+    } catch (e) {
+      log("jeton de page / page token:", classify(e).message);
     }
-  }, 20_000);
-  t.unref?.();
+  }
+  if (d?.open) {
+    log("réception en direct active / live push on");
+    return;
+  }
+  log(`réception en direct refusée par Snap (duplex HTTP ${d?.status}) / live push refused by Snap`);
+  event("live", { ok: false, status: d?.status ?? 0 });
 }
 
 function onMessage(msg) {

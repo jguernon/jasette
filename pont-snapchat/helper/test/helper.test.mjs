@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { classify, scrub } from "../protocole.mjs";
+import { pageLoadToken, SSO_TOKEN_URL } from "../protocole.mjs";
 import { guessSelf, normaliseConversation, normaliseMessage, uuidFromBytes } from "../normaliser.mjs";
 
 const ICI = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -150,4 +151,19 @@ test("fake: expired cookie at login is an auth error, never retried", async (t) 
   assert.equal(r.error.code, "auth");
   assert.equal((await h.call("login", { cookies: COOKIES, user_agent: UA })).error.code, "locked");
   h.close();
+});
+
+test("pageLoadToken: POST accounts/sso like Snap's page, body = token", async () => {
+  let seen;
+  const tok = "A".repeat(292);
+  const got = await pageLoadToken(async (url, init) => {
+    seen = { url, init };
+    return { status: 200, text: async () => tok + "\n" };
+  });
+  assert.equal(got, tok);
+  assert.equal(seen.url, SSO_TOKEN_URL);
+  assert.equal(seen.init.method, "POST");
+  assert.equal(seen.init.redirect, "manual");
+  await assert.rejects(pageLoadToken(async () => ({ status: 302, text: async () => "" })), /HTTP 302/);
+  await assert.rejects(pageLoadToken(async () => ({ status: 200, text: async () => "<html>x</html>" })), /unexpected/);
 });

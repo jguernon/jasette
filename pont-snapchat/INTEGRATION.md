@@ -319,7 +319,19 @@ The bridge needs outgoing HTTPS to Snap's hosts at the first login.
 - Live push rides Snap's duplex WebSocket (`aws.duplex.snapchat.com`). If
   Snap refuses its handshake, history and sending still work but nothing
   arrives live until the next session start; the bridge logs « réception
-  en direct indisponible ». The helper logs a diagnostic of that handshake:
+  en direct indisponible ». The handshake is sent as browsers send it
+  (`Sec-WebSocket-Protocol: snap-ws-auth, <token>` with ", ", Origin
+  `https://www.snapchat.com`, no-cache headers). Snap's web client takes
+  that token from `state.auth.authToken.token` (module 85997, refreshed
+  after 1 h), the same token snapcap passes; cookies `_scid`/`sc_at` are
+  ad cookies a real browser does not have either. If the first handshake
+  is refused (401), the helper makes **one** more try 20 s later: it takes
+  a token the way Snap's page does at load (`POST
+  accounts.snapchat.com/accounts/sso?client_id=web-calling-corp--prod`
+  with the session cookies, body = token), hands it to the duplex token
+  getter, and Snap's client reconnects once. Logs: « réception en direct
+  active » or « … refusée ». Never more than these two handshakes and one
+  extra SSO request per session. The helper logs a diagnostic of that handshake:
   cookie **names** sent (and which of `sc-a-nonce`, `_scid`, `sc_at` are
   missing), bearer length/shape only, and on refusal the status, a few
   response headers and 300 bytes of body.

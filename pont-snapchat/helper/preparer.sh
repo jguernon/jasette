@@ -109,6 +109,13 @@ JS
 #     NAMES only, the bearer's length and shape (never a value), and on a
 #     refused handshake its status, a few response headers and 300 bytes of
 #     body; the status is kept for the helper (globalThis.__jasetteDuplex).
+#  4. ws-shim + setup: the handshake as a browser sends it
+#     ("Sec-WebSocket-Protocol: snap-ws-auth, <token>" with ", " like Chrome
+#     and Firefox, where the ws package writes ","; Cache-Control/Pragma
+#     no-cache), a token getter the helper can update
+#     (globalThis.__jasetteDuplexBearer), and after a refused handshake a
+#     one-shot hook (globalThis.__jasetteDuplexRetry) that reports the socket
+#     closed so Snap's own duplex client reconnects once, 3 s later.
 node - "$SRC/src" <<'JS'
 const fs = require("fs"), path = require("path");
 const root = process.argv[2];
@@ -128,7 +135,26 @@ patch("bundle/chat-wasm-boot.ts", [
 patch("api/auth/mint-from-cookies.ts", [
   ["  } catch {\n    return false;\n  }", "  } catch (e) {\n    const m = String((e as Error)?.message ?? e);\n    if (/couldn't extract bearer/.test(m) && !/status=(429|5\\d\\d)/.test(m)) return false;\n    throw e;\n  }"],
 ]);
+patch("bundle/chat/standalone/session/setup.ts", [
+  ["En.setAuthTokenGetter(() => Promise.resolve(opts.bearer));",
+   "En.setAuthTokenGetter(() => Promise.resolve((globalThis as Record<string, unknown>).__jasetteDuplexBearer as string || opts.bearer));"],
+]);
 patch("bundle/chat/standalone/session/ws-shim.ts", [
+  [
+    "this.inner = new NodeWS(url, protocols, {\n",
+    "this.inner = new NodeWS(url, protocols, {\n" +
+    "        finishRequest: (req: import(\"node:http\").ClientRequest) => {\n" +
+    "          if (Array.isArray(protocols) && protocols.length > 1) req.setHeader(\"Sec-WebSocket-Protocol\", protocols.join(\", \"));\n" +
+    "          req.setHeader(\"Cache-Control\", \"no-cache\");\n" +
+    "          req.setHeader(\"Pragma\", \"no-cache\");\n" +
+    "          req.end();\n" +
+    "        },\n",
+  ],
+  [
+    "log(`[ws.shim] OPEN url=${url}`);",
+    "log(`[ws.shim] OPEN url=${url}`);\n" +
+    "        (globalThis as Record<string, unknown>).__jasetteDuplex = { status: 101, open: true, at: Date.now() };",
+  ],
   [
     "log(`[ws.shim] CTOR url=${url}\\n  ${stack}`);",
     "void stack;\n" +
@@ -144,7 +170,19 @@ patch("bundle/chat/standalone/session/ws-shim.ts", [
     "log(`[ws.shim] UNEXPECTED-RESPONSE ${res.statusCode} ${res.statusMessage}`);",
     "log(`[ws.shim] UNEXPECTED-RESPONSE ${res.statusCode} ${res.statusMessage}`);\n" +
     "        try {\n" +
-    "          (globalThis as Record<string, unknown>).__jasetteDuplex = { status: res.statusCode, at: Date.now() };\n" +
+    "          const g = globalThis as Record<string, unknown>;\n" +
+    "          const prev = g.__jasetteDuplex as { n?: number } | undefined;\n" +
+    "          g.__jasetteDuplex = { status: res.statusCode, at: Date.now(), n: (prev?.n ?? 0) + 1 };\n" +
+    "          let fired = false;\n" +
+    "          g.__jasetteDuplexRetry = () => {\n" +
+    "            if (fired) return false;\n" +
+    "            fired = true;\n" +
+    "            this.readyState = 3;\n" +
+    "            const ce = { type: \"close\", code: 1006, reason: \"\", wasClean: false, target: this };\n" +
+    "            this.onclose?.(ce);\n" +
+    "            this.fireListeners(\"close\", ce);\n" +
+    "            return true;\n" +
+    "          };\n" +
     "          const h = (res.headers || {}) as Record<string, unknown>;\n" +
     "          const keep = Object.keys(h).filter((k) => /^(www-authenticate|content-type|server|grpc-status|grpc-message|x-snap[\\w-]*|x-envoy[\\w-]*|x-request-id)$/i.test(k));\n" +
     "          log(`[ws.shim] refus/refused headers: ${keep.map((k) => `${k}=${String(h[k]).slice(0, 160)}`).join(\" | \") || \"(none)\"}`);\n" +
