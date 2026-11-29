@@ -83,6 +83,8 @@ type Pont struct {
 	dir string
 
 	mu       sync.Mutex
+	nom      string // our Snap display name and username (from the helper)
+	pseudo   string
 	sf       *sessionFile
 	h        helperConn
 	gen      int
@@ -449,6 +451,17 @@ func (p *Pont) ecouter(gen int, h helperConn) {
 			if json.Unmarshal(ev.Item, &m) == nil {
 				p.recu(gen, m)
 			}
+		case "self":
+			var me struct {
+				Name     string `json:"name"`
+				Username string `json:"username"`
+			}
+			if json.Unmarshal(ev.Item, &me) == nil && (me.Name != "" || me.Username != "") {
+				p.mu.Lock()
+				p.nom, p.pseudo = me.Name, me.Username
+				p.mu.Unlock()
+				p.emitAccount()
+			}
 		case "error":
 			if ev.Code == "auth" || ev.Code == "locked" {
 				p.stopper(gen, ev.Code, ev.Message)
@@ -503,7 +516,20 @@ func (p *Pont) shutdown() {
 }
 
 func (p *Pont) emitAccount() {
-	emit("account", map[string]any{"service": serviceName(), "name": "Snapchat", "id": "snapchat", "email": "", "experimental": true})
+	p.mu.Lock()
+	nom, pseudo := p.nom, p.pseudo
+	p.mu.Unlock()
+	if nom == "" {
+		nom = pseudo
+	}
+	if nom == "" {
+		nom = "Snapchat"
+	}
+	compte := ""
+	if pseudo != "" {
+		compte = "@" + pseudo
+	}
+	emit("account", map[string]any{"service": serviceName(), "name": nom, "id": "snapchat", "email": compte, "experimental": true})
 }
 
 // appel: one call that reaches Snap: paced, and stopped on lock/auth.
