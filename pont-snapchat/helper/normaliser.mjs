@@ -90,14 +90,22 @@ export function textOf(msg) {
  */
 export function normaliseMessage(msg, { now = Date.now() } = {}) {
   const raw = (msg && msg.raw) || {};
-  const conv = typeof raw.conversationId === "string" ? raw.conversationId : idString(raw.conversationId);
+  const conv =
+    (typeof raw.conversationId === "string" ? raw.conversationId : idString(raw.conversationId)) ??
+    idString(raw.descriptor?.conversationId);
   if (!conv) return undefined;
   const text = textOf(msg);
   const time =
     firstOf(raw, ["creationTimestamp", "serverTimestamp", "serverTimestampMs", "timestamp", "sentTimestamp", "createdAt"], millis) ??
     now;
   const sender = firstOf(raw, ["senderId", "senderUserId", "sender", "authorId"]);
-  let id = firstOf(raw, ["messageId", "serverMessageId", "id", "clientMessageId"]);
+  // The bundle's message records carry {descriptor: {conversationId,
+  // messageId: bigint}} (Snap's web app reads e.descriptor.messageId);
+  // that server id is what setRead wants.
+  const desc = raw.descriptor || raw.messageDescriptor;
+  let id =
+    (desc && typeof desc === "object" ? firstOf(desc, ["messageId", "serverMessageId"]) : undefined) ??
+    firstOf(raw, ["serverMessageId", "messageId", "id", "clientMessageId"]);
   if (!id) {
     // No id under any known name: a stable hash, so dedupe still works.
     const h = createHash("sha256");

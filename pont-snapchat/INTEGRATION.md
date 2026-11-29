@@ -113,10 +113,15 @@ mode the bridge does not download Snap's bundle).
     expired, SSO/attestation failure, or the helper died. Never retried
     automatically.
   - `unavailable` (`reason: node_missing` | `helper` | `bundle_download` |
-    `bundle_incompatible` | `bundle_missing` | `instance`): Node.js
-    missing/too old, helper folder missing, Snap's web bundle could not be
-    downloaded / no longer matches snapcap / is incomplete, or another
-    bridge already holds this account's lock.
+    `bundle_incompatible` | `bundle_missing` | `instance` | `internal`):
+    Node.js missing/too old, helper folder missing, Snap's web bundle could
+    not be downloaded / no longer matches snapcap / is incomplete, another
+    bridge already holds this account's lock, or (`internal`) the session
+    did not open for a reason that is not Snap refusing it (timeout, network
+    error, snapcap/bundle bug). With `internal` the login is **kept**
+    (`snapcap.json` stays, no `arret.json`): a later explicit `start`
+    (user action, or the server's next launch) may try again; the bridge
+    never retries on its own.
 - Preloading (§5.8) and MCP tools must send `"auto": true`: the bridge
   **ignores** `read` and `typing` with `auto`, refuses `send`/`send_media`
   with `auto`, and does not refresh the list for an `auto` `conversations`.
@@ -296,8 +301,28 @@ The bridge needs outgoing HTTPS to Snap's hosts at the first login.
   pump itself is snapcap's, not ours.
 - Order of the "20 most recent": the order of Snap's `SyncConversations`
   (the web client's left panel); not re-sorted by snapcap.
-- Message ids come from the bundle's delegate record (`raw.messageId`);
-  when absent, a content hash is used so dedupe still works.
+- Message ids come from the bundle's message record
+  (`raw.descriptor.messageId`, a 64-bit server id, the one `read` needs);
+  when absent, a content hash (`h…`) is used so dedupe still works, and
+  `read` on such a message is local only (nothing sent to Snap).
+- Only Snap refusing the session (`auth`: SSO without ticket, 401/403 on
+  an explicit call, refused attestation) or a lock (`locked`, incl. 429)
+  wipes it. Timeouts, network errors and snapcap bugs during `start` →
+  `unavailable`/`internal`, session kept. Background (unhandled) errors
+  stop the session only for a lock.
+- snapcap's main-realm chat WASM never boots with Snap's current bundle
+  (Snap starts it from its web worker; snapcap's messaging uses its own
+  realm instead). The log line « chat WASM boot failed … » is expected;
+  our build waits 3 s for it instead of 30 s. The line « known snapcap
+  noise … setAttribute » is also expected (React's DOM module evaluated in
+  snapcap's messaging realm).
+- Live push rides Snap's duplex WebSocket (`aws.duplex.snapchat.com`). If
+  Snap refuses its handshake, history and sending still work but nothing
+  arrives live until the next session start; the bridge logs « réception
+  en direct indisponible ». The helper logs a diagnostic of that handshake:
+  cookie **names** sent (and which of `sc-a-nonce`, `_scid`, `sc_at` are
+  missing), bearer length/shape only, and on refusal the status, a few
+  response headers and 300 bytes of body.
 - Own user id: learned from our own messages, or guessed as the participant
   common to all conversations; a DM may show "Snapchat" as its name until a
   friend name is known.
@@ -309,7 +334,7 @@ The bridge needs outgoing HTTPS to Snap's hosts at the first login.
 - Snap re-minifies its bundle often: snapcap's module ids and file names
   break. Missing pinned files → `unavailable` / `bundle_incompatible`;
   otherwise the helper fails at login with an internal error, and the
-  bridge stops with `relogin_required` (fail closed). Updating = bump the
+  bridge reports `unavailable`/`internal` (session kept, not retried). Updating = bump the
   pinned commit in `helper/package.json` and the file list
   `bundleEpingles` in `bundle.go`, re-run `preparer.sh`, redo phase 2.
 

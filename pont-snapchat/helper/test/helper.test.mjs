@@ -12,7 +12,7 @@ import { guessSelf, normaliseConversation, normaliseMessage, uuidFromBytes } fro
 const ICI = dirname(dirname(fileURLToPath(import.meta.url)));
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 
-test("classify: locks, auth, bundle, fail-closed at login", () => {
+test("classify: locks, auth, bundle, the rest is internal", () => {
   assert.equal(classify(new Error("Your access is temporarily disabled")).code, "locked");
   assert.equal(classify(new Error("HTTP 429 Too Many Requests")).code, "locked");
   assert.equal(classify(new Error("Credentials require exactly one of: username, email, phone")).code, "auth");
@@ -20,13 +20,28 @@ test("classify: locks, auth, bundle, fail-closed at login", () => {
   assert.equal(classify(new Error("BootstrapAttestationSession failed")).code, "auth");
   assert.equal(classify(new Error("Snap bundle missing at /x")).code, "bundle_missing");
   assert.equal(classify(new Error("weird")).code, "internal");
-  assert.equal(classify(new Error("weird"), { phase: "auth" }).code, "auth");
+  // A timeout or a snapcap bug while opening is NOT an auth failure.
+  assert.equal(classify(new Error("context deadline exceeded")).code, "internal");
+  assert.equal(classify(new TypeError("Cannot read properties of null (reading 'setAttribute')")).code, "internal");
 });
 
 test("scrub never leaks a cookie", () => {
   const s = scrub("bad cookie __Host-sc-a-auth-session=abcdefSECRET; Bearer eyJhbGciOi.secret");
   assert.ok(!s.includes("SECRET"));
   assert.ok(!s.includes("eyJhbGciOi"));
+});
+
+test("normaliseMessage: the server id from the bundle's descriptor", () => {
+  const conv = new Uint8Array(16).fill(1);
+  const m = normaliseMessage({
+    content: new TextEncoder().encode("yo"),
+    contentType: 2,
+    raw: { descriptor: { conversationId: { id: conv }, messageId: 7301234567890123456n }, senderId: { id: new Uint8Array(16).fill(2) } },
+  });
+  assert.equal(m.id, "7301234567890123456");
+  assert.equal(m.conv, "01010101-0101-0101-0101-010101010101");
+  const h = normaliseMessage({ content: new Uint8Array([104]), contentType: 2, raw: { conversationId: "c" } });
+  assert.match(h.id, /^h[0-9a-f]{24}$/);
 });
 
 test("normaliseMessage: ids, text, time", () => {

@@ -501,9 +501,27 @@ func (p *Pont) markRead(cmd Cmd) {
 	p.sale = true
 	p.mu.Unlock()
 	p.emitConv(cmd.Conv)
+	if !idServeur(msg) {
+		// A local id (content hash, no server id seen): nothing Snap can
+		// mark; read here only.
+		return
+	}
 	if _, err := p.appel("read", "read", map[string]any{"conv": cmd.Conv, "msg": msg}); err != nil {
 		logf("lu : %v", err)
 	}
+}
+
+// idServeur: Snap's message ids are unsigned 64-bit decimal numbers.
+func idServeur(id string) bool {
+	if id == "" || len(id) > 20 {
+		return false
+	}
+	for _, r := range id {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // typing: only when the user types (on:true, not auto), at most every 5 s.

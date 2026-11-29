@@ -304,7 +304,7 @@ func (p *Pont) ouvrir(cmd, ua string, cookies []map[string]any) {
 	p.mu.Unlock()
 	go p.ecouter(gen, h)
 
-	ctx, cancel := context.WithTimeout(p.ctx, 3*time.Minute)
+	ctx, cancel := context.WithTimeout(p.ctx, delaiOuverture)
 	defer cancel()
 	if _, err := h.Call(ctx, "hello", nil); err != nil {
 		p.echec(gen, cmd, err)
@@ -346,7 +346,9 @@ func (p *Pont) indisponible(err error) {
 	emitStop("unavailable", reason, err.Error())
 }
 
-// echec: what to do with a helper error. auth/locked: stop for good.
+// echec: what to do with a helper error. auth/locked (Snap refused the
+// session): stop for good and forget it. Anything else during login/start
+// (timeout, internal error): unavailable, the session is kept.
 func (p *Pont) echec(gen int, where string, err error) {
 	var he *helperErr
 	if errors.As(err, &he) {
@@ -365,8 +367,7 @@ func (p *Pont) echec(gen int, where string, err error) {
 		}
 		emitErr(where, errors.New(he.Message))
 		if where == "login" || where == "start" {
-			// Fail closed: a session that did not open is not retried.
-			p.stopper(gen, "auth", he.Message)
+			p.interne(gen, where, he.Message)
 		}
 		return
 	}
@@ -376,8 +377,24 @@ func (p *Pont) echec(gen int, where string, err error) {
 	}
 	emitErr(where, err)
 	if where == "login" || where == "start" {
-		p.stopper(gen, "auth", err.Error())
+		p.interne(gen, where, err.Error())
 	}
+}
+
+// interne: the session did not open for a reason that is not Snap refusing
+// it (timeout, bundle or helper bug). The helper is stopped, nothing is
+// retried on our own, but the login is kept: snapcap.json stays, no stop
+// marker, so a later explicit start (user or server) may try again.
+func (p *Pont) interne(gen int, where, msg string) {
+	p.mu.Lock()
+	if gen != 0 && p.gen != gen {
+		p.mu.Unlock()
+		return
+	}
+	p.mu.Unlock()
+	logf("session Snapchat non ouverte (%s, interne) : %s", where, msg)
+	p.arreterGen(gen)
+	emitStop("unavailable", "internal", texteInterne)
 }
 
 // stopper: lock or refused session. Stops the helper, writes the stop marker,
@@ -462,6 +479,10 @@ func (p *Pont) ecouter(gen int, h helperConn) {
 				p.mu.Unlock()
 				p.emitAccount()
 			}
+		case "live":
+			// Snap refused the live-push socket: history and sending still
+			// work, new messages only come with the next session start.
+			logf("réception en direct indisponible (refus du duplex Snap) / live push unavailable")
 		case "error":
 			if ev.Code == "auth" || ev.Code == "locked" {
 				p.stopper(gen, ev.Code, ev.Message)

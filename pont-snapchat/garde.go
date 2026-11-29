@@ -19,6 +19,9 @@ var (
 	gapAPI = 1500 * time.Millisecond // at least, between two calls reaching Snap
 	// History is held back until this long without a new history message.
 	pauseHistorique = 1500 * time.Millisecond
+	// The longest a login/start may take (bundle boot + Snap's SSO + the
+	// messaging session); past it: unavailable/internal, login kept.
+	delaiOuverture = 3 * time.Minute
 )
 
 const (
@@ -63,6 +66,8 @@ const (
 		"Could not download Snapchat's web app (network, or Snap refused). Log in again later to retry."
 	texteIncompatible = "Snapchat a changé son application web : cette version de Jasette ne la reconnaît plus. Attendez une mise à jour de Jasette. / " +
 		"Snapchat changed its web app: this Jasette version no longer recognizes it. Wait for a Jasette update."
+	texteInterne = "Le module Snapchat n'a pas pu ouvrir la session (erreur interne ou délai dépassé). Votre connexion est gardée : réessayez plus tard. / " +
+		"The Snapchat module could not open the session (internal error or timeout). Your login is kept: try again later."
 )
 
 // ---- Pace ----

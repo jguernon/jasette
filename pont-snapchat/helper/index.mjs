@@ -194,7 +194,8 @@ async function open(req, fresh) {
     try {
       await c.authenticate();
     } catch (e) {
-      throw new HelperError(classify(e, { phase: "auth" }).code, classify(e).message);
+      const err = classify(e);
+      throw new HelperError(err.code, err.message);
     }
     try {
       c.setStatus?.("Away"); // no « online » broadcast, no typing pulses unless asked
@@ -209,6 +210,7 @@ async function open(req, fresh) {
     client = c;
     unsub = c.messaging.on("message", onMessage);
     event("state", { state: "ready" });
+    watchDuplex();
     return { ok: true };
   })();
   try {
@@ -216,6 +218,21 @@ async function open(req, fresh) {
   } finally {
     opening = undefined;
   }
+}
+
+// Live push rides Snap's duplex WebSocket (opened by snapcap's messaging
+// realm). If its handshake is refused, history still works but nothing
+// arrives live: say it once (bridge log), never retry on our own.
+function watchDuplex() {
+  if (FAKE) return;
+  const t = setTimeout(() => {
+    const d = globalThis.__jasetteDuplex;
+    if (d && d.status) {
+      log(`réception en direct refusée par Snap (duplex HTTP ${d.status}) / live push refused by Snap`);
+      event("live", { ok: false, status: d.status });
+    }
+  }, 20_000);
+  t.unref?.();
 }
 
 function onMessage(msg) {
@@ -330,7 +347,11 @@ const handlers = {
 
   read: async (req) => {
     const c = need();
-    await c.messaging.setRead(str(req.conv, "conv"), str(req.msg, "msg"));
+    const msg = str(req.msg, "msg");
+    if (!/^\d{1,20}$/.test(msg)) {
+      throw new HelperError("bad_request", "id de message local, pas un id Snap / local message id, not a Snap id");
+    }
+    await c.messaging.setRead(str(req.conv, "conv"), msg);
     return {};
   },
 
@@ -409,8 +430,16 @@ async function handle(line) {
 
 process.on("unhandledRejection", (e) => {
   const err = classify(e);
+  if (/reading 'setAttribute'/.test(err.message)) {
+    // Known snapcap noise: React's DOM module evaluated in the messaging
+    // realm, whose document.createElement returns null. Harmless.
+    log("bruit connu de snapcap / known snapcap noise:", err.message);
+    return;
+  }
   log("unhandled:", err.code, err.message);
-  if (err.code === "auth" || err.code === "locked") {
+  // A background rejection mentioning 401 is not proof the session is
+  // gone (explicit calls will tell): only a lock stops everything here.
+  if (err.code === "locked") {
     stopped = true;
     client = undefined;
     event("error", err);
