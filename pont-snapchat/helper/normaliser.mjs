@@ -135,10 +135,11 @@ function protoStrings(b, depth = 0) {
 export function textOf(msg) {
   if (msg.contentType === CONTENT_TEXT || msg.contentType === undefined) {
     const bytes = msg.content ?? new Uint8Array();
-    // A text wrapped in a protobuf message (field 1 = 0x0a, length-delimited).
-    if (bytes.length > 2 && bytes[0] === 0x0a) {
+    // Snap frames texts in a protobuf message (e.g. field 2 { field 1: "…" });
+    // My AI's suggestions carry several strings: one per line.
+    if (bytes.length > 2 && (bytes[0] & 7) === 2 && bytes[0] >> 3 > 0) {
       const parts = protoStrings(bytes);
-      if (parts && parts.length) return parts.reduce((a, b) => (b.length > a.length ? b : a));
+      if (parts && parts.length) return [...new Set(parts.map((x) => x.trim()))].join("\n");
     }
     const t = td.decode(bytes);
     // A protobuf-framed body would show control characters: keep printable runs.
@@ -166,7 +167,7 @@ export function normaliseMessage(msg, { now = Date.now() } = {}) {
   if (!conv) return undefined;
   const text = textOf(msg);
   const time =
-    firstOf(raw, ["creationTimestamp", "serverTimestamp", "serverTimestampMs", "timestamp", "sentTimestamp", "createdAt"], millis) ??
+    firstOf(raw, ["messageCreationTimestamp", "creationTimestamp", "serverTimestamp", "serverTimestampMs", "timestamp", "sentTimestamp", "createdAt"], millis) ??
     now;
   const sender = firstOf(raw, ["senderId", "senderUserId", "sender", "authorId"]);
   // The bundle's message records carry {descriptor: {conversationId,
