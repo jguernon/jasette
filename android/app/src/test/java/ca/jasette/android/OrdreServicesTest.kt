@@ -17,18 +17,18 @@ class OrdreServicesTest {
     @Test
     fun ordreChoisiNomInconnuEtRepete() {
         val l = Service.ordonnes(listOf("signal", "inconnu", "google", "signal", "x"))
-        assertEquals(11, l.size)
+        assertEquals(12, l.size)
         assertEquals(listOf("signal", "google", "x", "messenger"), cles(l.take(4)))
-        assertEquals(Service.LINKEDIN, l.last())
+        assertEquals(Service.IMESSAGE, l.last())
     }
 
     @Test
     fun nouveauServiceALaFin() {
-        // A full order saved before LinkedIn: LinkedIn goes to the end.
-        val sans = Service.entries.reversed().filter { it != Service.LINKEDIN }.map { it.cle }
+        // A full order saved before LinkedIn and iMessage: they go to the end.
+        val sans = Service.entries.reversed().filter { it != Service.LINKEDIN && it != Service.IMESSAGE }.map { it.cle }
         val l = Service.ordonnes(sans)
         assertEquals(Service.REDDIT, l.first())
-        assertEquals(Service.LINKEDIN, l.last())
+        assertEquals(listOf(Service.LINKEDIN, Service.IMESSAGE), l.takeLast(2))
     }
 
     @Test

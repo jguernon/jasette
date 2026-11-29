@@ -335,14 +335,19 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
  *
  * [surMarques] receives, in order and on the events thread, each
  * `marques` frame (§5.5: the content of {"marques":{…}}), or null when the
- * connection drops.
+ * connection drops. Null: the frames are ignored (an "other" server,
+ * ServeursAutres.kt: the marks live on the main server only).
+ *
+ * [surLien] receives the link's state (on the connection thread): up, or
+ * down with the error that keeps it down (null while (re)connecting).
  */
 class ConnexionServeur(
     private val config: ConfigServeur,
     private val cache: File,
     /** Receives the `services` list of each `auth ok` (on the connection thread). */
     private val surServices: (List<String>) -> Unit = {},
-    private val surMarques: (JSONObject?) -> Unit = {},
+    private val surLien: (Boolean, String?) -> Unit = { _, _ -> },
+    private val surMarques: ((JSONObject?) -> Unit)? = null,
 ) {
     private val abonnes = ConcurrentHashMap<String, (JSONObject) -> Unit>()
     private val verrou = Any()
@@ -413,9 +418,9 @@ class ConnexionServeur(
         }
     }
 
+    /** The connection stays up without subscribers (marks, other servers' cards): [fermer] closes it. */
     fun desabonner(svc: String) {
         abonnes.remove(svc)
-        if (abonnes.isEmpty()) fermer()
     }
 
     fun fermer() {
@@ -533,6 +538,7 @@ class ConnexionServeur(
                 val texte = e.message ?: ""
                 if (texte != erreurDite) {
                     Log.w(ETIQUETTE, "serveur ${config.adresse} : $texte")
+                    surLien(false, texte)
                     if (e.empreinte || e.refus) {
                         versTous(JSONObject().put("ev", "error").put("where", "serveur").put("text", texte))
                     }
@@ -555,6 +561,7 @@ class ConnexionServeur(
             attente = 1000
             erreurDite = ""
             dejaConnecte = true
+            surLien(true, null)
             val gardees = synchronized(verrou) {
                 lien = l
                 coupeDepuis = 0
@@ -584,8 +591,9 @@ class ConnexionServeur(
             val perdue = JSONObject().put("erreur", t("connexion perdue")).put("fin", true)
             attentes.values.forEach { it.offer(perdue) }
             attentes.clear()
-            executer(traitement) { surMarques(null) }
+            surMarques?.let { sm -> executer(traitement) { sm(null) } }
             if (ferme) break
+            surLien(false, null)
             Log.w(ETIQUETTE, "serveur ${config.adresse} : connexion perdue")
             versTous(JSONObject().put("ev", "state").put("state", "reconnecting"))
             etatDit = true
@@ -625,6 +633,7 @@ class ConnexionServeur(
                 }
             }
             v.has("marques") -> {
+                val surM = surMarques ?: return
                 val m = v.optJSONObject("marques") ?: return
                 executer(traitement) {
                     // Personal contacts' photos: copied here before the marks
@@ -636,7 +645,7 @@ class ConnexionServeur(
                             if (p.startsWith("/") && photoLocale(p) == null) telecharger(p)?.let { photos[p] = it.path }
                         }
                     }
-                    surMarques(m)
+                    surM(m)
                 }
             }
             v.has("ping") -> {

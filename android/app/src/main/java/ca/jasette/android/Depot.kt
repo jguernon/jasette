@@ -43,6 +43,21 @@ object Depot {
     var serveur by mutableStateOf<ConfigServeur?>(null)
         private set
 
+    /**
+     * The other Jasette servers (ServeursAutres.kt): each serves the services
+     * routed to it, in client mode as on this device. Never the marks.
+     */
+    var autres by mutableStateOf<List<AutreServeur>>(emptyList())
+        private set
+    /** One connection per other server, by its id. */
+    private val connexionsAutres = HashMap<String, ConnexionServeur>()
+    /** Each other server's link (its card's badge), by its id. */
+    val liensAutres = mutableStateMapOf<String, EtatLien>()
+    /** Client mode: the services the main server offered at its last `auth ok` (null: not answered yet). */
+    private var offertsPrincipal: List<String>? = null
+    /** The other server (its id) each running bridge goes through; absent: the main server or this device. */
+    private val sources = HashMap<Service, String>()
+
     // ---- What the UI displays ----
 
     /** Online presence of one-to-one conversations (Presence.kt, PROTOCOLE.md §5.10). */
@@ -161,8 +176,8 @@ object Depot {
     var modeSms by mutableStateOf(false)
         private set
 
-    /** Is the phone's SMS in use (standalone mode)? */
-    val smsActif: Boolean get() = modeSms && serveur == null
+    /** Is the phone's SMS in use (standalone mode, Google not served by another server)? */
+    val smsActif: Boolean get() = modeSms && serveur == null && Routage.serveurDe(Service.GOOGLE, autres) == null
 
     /** A phone SMS conversation? (no photo sending, no reactions) */
     fun estSms(id: String) = smsActif && SmsJson.threadDe(id) != null
@@ -243,9 +258,8 @@ object Depot {
             val cx = ConnexionServeur(
                 cfg, ConnexionServeur.dossierCache(appli, cfg.adresse),
                 surServices = { cles -> principal.post { if (g == generation) servicesOfferts(cles) } },
-            ) { m ->
-                principal.post { if (g == generation) Marques.recu(m) }
-            }
+                surMarques = { m -> principal.post { if (g == generation) Marques.recu(m) } },
+            )
             connexion = cx
             Marques.brancher(cfg.empreinte) { cx.envoyerMarques(it) }
             ContactsPerso.resoudre = { cx.photoLocale(it) }
@@ -255,19 +269,100 @@ object Depot {
         }
         CacheConvs.initialiser(appli)
         CacheConvs.servicesGardes().forEach { connus[it] = true }
-        if (cfg != null) {
-            // WhatsApp, Signal and X wait for the server to announce them (servicesOfferts);
-            // those it offered last time (kept in cache) show up already.
-            services = Service.LOCAUX + CacheConvs.servicesGardes().filter { it.serveurSeulement }
-            chargerCache()
-            Service.LOCAUX.forEach { lancer(it) }
-        } else {
-            // On this device: the embedded bridges, plus WhatsApp, Signal and X
-            // if their bridge was compiled into the APK (otherwise, absent without error).
-            services = Service.LOCAUX + Service.entries.filter { it.serveurSeulement && embarque(it) }
-            chargerCache()
-            services.forEach { lancer(it) }
+        // The other servers connect each on their own (marks: never theirs).
+        offertsPrincipal = null
+        autres = AutreServeur.lire(appli)
+        liensAutres.clear()
+        autres.forEach { brancherAutre(it) }
+        services = Routage.servicesVisibles(servicesPrincipaux() ?: servicesAvantReponse(), autres)
+        chargerCache()
+        // Client mode: Google, Messenger and Instagram right away; WhatsApp, Signal, X…
+        // wait for the server to announce them (servicesOfferts), those it offered
+        // last time (kept in cache) show up already. On this device: the embedded
+        // bridges (WhatsApp, Signal, X… only if compiled into the APK). Plus, in
+        // both modes, the services routed to other servers.
+        appliquerRoutes()
+    }
+
+    /** The bridges embedded in the APK (« Sur cet appareil » mode). */
+    private fun servicesLocaux(): List<Service> = Service.LOCAUX + Service.entries.filter { it.serveurSeulement && embarque(it) }
+
+    /**
+     * What the main server (client mode) or this device serves; null: the
+     * main server hasn't answered yet.
+     */
+    private fun servicesPrincipaux(): List<Service>? =
+        if (connexion == null) servicesLocaux() else offertsPrincipal?.let { o -> Service.entries.filter { it.cle in o } }
+
+    /** Client mode, before the main server answers: the first three, plus those it offered last time. */
+    private fun servicesAvantReponse(): List<Service> =
+        Service.LOCAUX + CacheConvs.servicesGardes().filter { it.serveurSeulement && it !in Service.LOCAUX }
+
+    /**
+     * Starts, stops or moves each service's bridge according to who serves it
+     * (Routage.serveurDe): another server, otherwise the main server (or
+     * this device). A service that changes source forgets what came from the old one.
+     */
+    private fun appliquerRoutes() {
+        if (!enMarche) return
+        val client = connexion != null
+        val principaux = servicesPrincipaux()
+        for (s in Service.entries) {
+            val autre = Routage.serveurDe(s, autres)?.id
+            val voulu = when {
+                autre != null -> true
+                // The main server hasn't answered: the first three, and those already started on it.
+                principaux == null -> s in Service.LOCAUX || (ponts.containsKey(s) && sources[s] == null)
+                // The three long-standing services stay subscribed (the server itself says if it doesn't offer them).
+                client -> s in principaux || s in Service.LOCAUX
+                else -> s in principaux
+            }
+            val p = ponts[s]
+            if (p != null && (!voulu || sources[s] != autre)) {
+                ponts.remove(s)
+                sources.remove(s)
+                p.arreter()
+                oublier(s)
+                poserEtat(s, Etat.DEMARRAGE)
+                noms.remove(s)
+                avatarsMoi.remove(s)
+            }
+            if (voulu && !ponts.containsKey(s)) lancer(s)
         }
+        val base = principaux?.let { if (client && it.isEmpty()) Service.LOCAUX else it } ?: servicesAvantReponse()
+        services = Routage.servicesVisibles(base, autres)
+    }
+
+    /** Connects to another server: its services and link state come back here (never its marks). */
+    private fun brancherAutre(a: AutreServeur) {
+        val g = generation
+        val id = a.id
+        var cx: ConnexionServeur? = null
+        cx = ConnexionServeur(
+            a.config, ConnexionServeur.dossierCache(appli, a.config.adresse),
+            surServices = { cles -> principal.post { if (g == generation && connexionsAutres[id] === cx) servicesAutre(id, cles) } },
+            surLien = { ok, err -> principal.post { if (g == generation && connexionsAutres[id] === cx) liensAutres[id] = EtatLien(ok, err) } },
+        )
+        connexionsAutres[id] = cx
+        liensAutres[id] = EtatLien(false, null)
+    }
+
+    /** Another server just announced its services (`auth ok`). */
+    private fun servicesAutre(id: String, cles: List<String>) {
+        val a = autres.firstOrNull { it.id == id } ?: return
+        var b = a.copy(offerts = cles)
+        if (a.nouveau) {
+            val principaux = (servicesPrincipaux() ?: Service.LOCAUX).map { it.cle }
+            b = b.copy(nouveau = false, routes = Routage.routesInitiales(cles, principaux, autres))
+        }
+        if (b != a) changerAutres(autres.map { if (it.id == id) b else it })
+    }
+
+    /** The other servers changed: kept, then each service goes to its server. */
+    private fun changerAutres(l: List<AutreServeur>) {
+        autres = l
+        AutreServeur.garder(appli, l)
+        appliquerRoutes()
     }
 
     /**
@@ -340,20 +435,9 @@ object Depot {
      */
     private fun servicesOfferts(cles: List<String>) {
         if (!enMarche || connexion == null) return
-        val offerts = Service.entries.filter { it.cle in cles }
-        for (s in Service.entries.filter { it.serveurSeulement }) {
-            if (s in offerts) {
-                if (!ponts.containsKey(s)) lancer(s)
-            } else {
-                ponts.remove(s)?.arreter()
-                oublier(s)
-                poserEtat(s, Etat.DEMARRAGE)
-                noms.remove(s)
-                avatarsMoi.remove(s)
-            }
-        }
-        // The three long-standing services stay subscribed (the server itself says if it doesn't offer them).
-        services = if (offerts.isEmpty()) Service.LOCAUX else offerts
+        offertsPrincipal = cles
+        // A service routed to another server stays there (appliquerRoutes).
+        appliquerRoutes()
     }
 
     fun etat(service: Service): Etat = etats[service] ?: Etat.DEMARRAGE
@@ -398,8 +482,11 @@ object Depot {
         generation++
         ponts.values.forEach { it.arreter() }
         ponts.clear()
+        sources.clear()
         connexion?.fermer()
         connexion = null
+        connexionsAutres.values.forEach { it.fermer() }
+        connexionsAutres.clear()
         Marques.brancher(null, null)
     }
 
@@ -554,7 +641,10 @@ object Depot {
      * Each bridge keeps its data in <data>/<service> (whatsapp, signal, x).
      */
     private fun lancer(service: Service) {
-        if (service.serveurSeulement && connexion == null && !embarque(service)) return
+        // Another server serves it (ServeursAutres.kt), otherwise the main server, otherwise this device.
+        val autre = Routage.serveurDe(service, autres)?.let { a -> connexionsAutres[a.id]?.let { a.id to it } }
+        val cx = autre?.second ?: connexion
+        if (service.serveurSeulement && cx == null && !embarque(service)) return
         val g = generation
         // The bridge started here: news from a replaced bridge (Google ↔ SMS) is ignored.
         var lui: Pont? = null
@@ -569,7 +659,6 @@ object Depot {
             }
         }
         try {
-            val cx = connexion
             val p = when {
                 cx != null -> PontDistant(service.cle, cx, recu)
                 // The phone's SMS instead of Google Messages (PontSms).
@@ -587,6 +676,7 @@ object Depot {
             }
             lui = p
             ponts[service] = p
+            if (autre != null) sources[service] = autre.first else sources.remove(service)
         } catch (e: Exception) {
             Log.e("jasette", "pont ${service.court}", e)
             erreur = "${t("Le pont ne démarre pas")} (${service.court}) : ${e.message}"
@@ -597,10 +687,13 @@ object Depot {
     /** A command, sent to the right bridge according to its ids' prefix. */
     fun commande(v: JSONObject) {
         val service = deprefixerMeta(v) ?: Service.GOOGLE
+        // A command the service doesn't take (iMessage: Service.accepte) is not sent.
+        if (!service.accepte(v.optString("cmd"))) return
         ponts[service]?.envoyer(v)
     }
 
     fun commande(service: Service, v: JSONObject) {
+        if (!service.accepte(v.optString("cmd"))) return
         ponts[service]?.envoyer(v)
     }
 
@@ -695,6 +788,86 @@ object Depot {
     fun refuserVerification() {
         verifClient = null
         erreurServeur = t("Jumelage annulé : les codes ne correspondaient pas.")
+    }
+
+    // ---- The other servers (settings) ----
+
+    /** « Ajouter un serveur » chosen: the pairing form is shown. */
+    var ajoutAutre by mutableStateOf(false)
+    /** Step 1 done for another server: the verification code to have confirmed. */
+    var verifAutre by mutableStateOf<Verification?>(null)
+    var autreOccupe by mutableStateOf(false)
+        private set
+    var erreurAutre by mutableStateOf<String?>(null)
+
+    private fun tacheAutre(travail: () -> Unit) {
+        autreOccupe = true
+        erreurAutre = null
+        Thread({
+            try {
+                travail()
+            } catch (e: Exception) {
+                val texte = e.message ?: e.toString()
+                principal.post { erreurAutre = texte }
+            } finally {
+                principal.post { autreOccupe = false }
+            }
+        }, "serveur-jumelage-autre").start()
+    }
+
+    /** Another server, step 1: its verification code (nothing secret is sent). */
+    fun verifierAutre(adresse: String, code: String) {
+        val a = adresse.trim()
+        val c = code.filter { it.isDigit() }
+        if (a.isEmpty() || c.length != 6) {
+            erreurAutre = t("Entre l'adresse du serveur et le code à 6 chiffres qu'il affiche.")
+            return
+        }
+        val deja = (listOfNotNull(serveur?.empreinte) + autres.map { it.id }).toSet()
+        tacheAutre {
+            val v = Jumelage.verifier(a, c)
+            principal.post {
+                if (v.empreinte in deja) erreurAutre = t("Ce serveur est déjà jumelé.") else verifAutre = v
+            }
+        }
+    }
+
+    /** Another server, step 2: the codes match, we pair; it joins the list and connects. */
+    fun jumelerAutre() {
+        val v = verifAutre ?: return
+        val nom = Jumelage.nomAppareil(appli)
+        tacheAutre {
+            val cfg = Jumelage.jumeler(v, nom)
+            principal.post {
+                verifAutre = null
+                ajoutAutre = false
+                if (serveur?.empreinte == cfg.empreinte || autres.any { it.id == cfg.empreinte }) return@post
+                // Its routes get pre-checked at its first `auth ok` (servicesAutre).
+                val a = AutreServeur(cfg, Routage.nomParDefaut(cfg.adresse), emptyList(), emptyList(), nouveau = true)
+                autres = autres + a
+                AutreServeur.garder(appli, autres)
+                if (enMarche) brancherAutre(a)
+            }
+        }
+    }
+
+    fun refuserVerificationAutre() {
+        verifAutre = null
+        erreurAutre = t("Jumelage annulé : les codes ne correspondaient pas.")
+    }
+
+    /** « Utiliser ce serveur pour : [s] », checked or not (unchecked on the other servers). */
+    fun routerAutre(id: String, s: Service, oui: Boolean) {
+        changerAutres(Routage.router(autres, id, s.cle, oui))
+    }
+
+    /** « Retirer ce serveur »: its credentials and copies are forgotten; its services go back to the main server. */
+    fun retirerAutre(id: String) {
+        val a = autres.firstOrNull { it.id == id } ?: return
+        connexionsAutres.remove(id)?.fermer()
+        liensAutres.remove(id)
+        changerAutres(autres.filter { it.id != id })
+        if (serveur?.adresse != a.config.adresse) ConnexionServeur.dossierCache(appli, a.config.adresse).deleteRecursively()
     }
 
     /** « Sur cet appareil »: no more server, the local bridges resume. */

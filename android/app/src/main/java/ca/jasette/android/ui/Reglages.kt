@@ -373,6 +373,8 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                         Service.REDDIT -> BoutonAccent(t("Se connecter")) { connecter(s, "reddit") }
                         // LinkedIn: the linkedin.com web window (Connexion.kt).
                         Service.LINKEDIN -> BoutonAccent(t("Se connecter")) { connecter(s, "linkedin") }
+                        // iMessage: signed in on the Mac running its Jasette server, nothing to do here.
+                        Service.IMESSAGE -> Text(t("Se connecte sur le serveur Jasette qui l'offre."), color = P.textePale, fontSize = 13.sp)
                     }
                 }
             }
@@ -1004,14 +1006,10 @@ fun ServeurJasette(retour: () -> Unit) {
                 }
                 Depot.choixClient -> FormulaireClient(occupe)
             }
-            if (occupe) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = P.accent, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(t("Un instant…"), color = P.texte)
-                }
-            }
+            if (occupe) UnInstant()
             Depot.erreurServeur?.let { Text(it, color = P.danger, fontSize = 14.sp) }
+            // Not while the main server is being paired.
+            if (cfg != null || !Depot.choixClient) AutresServeurs()
         }
     }
 }
@@ -1105,10 +1103,144 @@ private fun ConnexionMcp(adresse: String) {
     }
 }
 
-/** Pairing: address and code, then comparing the verification code. */
 @Composable
-private fun FormulaireClient(occupe: Boolean) {
-    val v = Depot.verifClient
+private fun UnInstant() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = P.accent, strokeWidth = 2.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(t("Un instant…"), color = P.texte)
+    }
+}
+
+/**
+ * « Autres serveurs »: extra Jasette servers, each paired like the main one,
+ * each serving the services checked on its card (ServeursAutres.kt). The
+ * marks stay on the main server (or this device).
+ */
+@Composable
+private fun AutresServeurs() {
+    val occupe = Depot.autreOccupe
+    Spacer(Modifier.height(4.dp))
+    Titre(t("Autres serveurs"))
+    Text(
+        if (Depot.serveur != null) {
+            t("Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur ton serveur principal.")
+        } else {
+            t("Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur cet appareil.")
+        },
+        color = P.textePale, fontSize = 12.sp,
+    )
+    for (a in Depot.autres) CarteAutreServeur(a)
+    if (Depot.ajoutAutre) {
+        FormulaireJumelage(Depot.verifAutre, occupe, Depot::verifierAutre, Depot::jumelerAutre, Depot::refuserVerificationAutre)
+        TextButton(shape = formeBouton, enabled = !occupe, onClick = {
+            Depot.ajoutAutre = false
+            Depot.verifAutre = null
+            Depot.erreurAutre = null
+        }) { Text(t("Annuler"), color = P.texte) }
+    } else {
+        OutlinedButton(shape = formeBouton, onClick = {
+            Depot.ajoutAutre = true
+            Depot.erreurAutre = null
+        }) { Text(t("Ajouter un serveur")) }
+    }
+    if (occupe) UnInstant()
+    Depot.erreurAutre?.let { Text(it, color = P.danger, fontSize = 14.sp) }
+}
+
+/** An extra server's card: name, address, link, its services to check, « Retirer ». */
+@Composable
+private fun CarteAutreServeur(a: ca.jasette.android.AutreServeur) {
+    var confirmer by remember { mutableStateOf(false) }
+    val lien = Depot.liensAutres[a.id]
+    Column(
+        Modifier.fillMaxWidth().carte(16.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Home, null, tint = P.accent, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(a.nom, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(a.config.adresse, color = P.texte, fontSize = 13.sp)
+            }
+        }
+        val erreur = lien?.erreur
+        val (texte, couleur) = when {
+            lien?.connecte == true -> t("Connecté") to P.succes
+            erreur != null -> "${t("Injoignable")}${t(" : ")}$erreur" to P.danger
+            else -> t("Connexion…") to P.averti
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(couleur))
+            Spacer(Modifier.width(6.dp))
+            Text(texte, color = couleur, fontSize = 13.sp)
+        }
+        val routables = ca.jasette.android.Routage.routables(a)
+        if (routables.isEmpty()) {
+            // Not known yet (never connected) or really nothing.
+            if (lien?.connecte == true || a.offerts.isNotEmpty() || !a.nouveau) {
+                Text(t("Ce serveur n'offre aucun service."), color = P.textePale, fontSize = 13.sp)
+            }
+        } else {
+            Text(t("Utiliser ce serveur pour :"), color = P.texte, fontSize = 13.sp)
+            for (s in routables) {
+                val oui = s.cle in a.routes
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { Depot.routerAutre(a.id, s, !oui) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = oui,
+                        onCheckedChange = { Depot.routerAutre(a.id, s, it) },
+                        colors = androidx.compose.material3.CheckboxDefaults.colors(
+                            checkedColor = P.accent, uncheckedColor = P.textePale, checkmarkColor = P.surAccent,
+                        ),
+                    )
+                    LogoService(s, 24.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(s.court, color = P.texteFort, fontSize = 14.sp)
+                }
+            }
+        }
+        OutlinedButton(shape = formeBouton, onClick = { confirmer = true }) { Text(t("Retirer ce serveur"), color = P.danger) }
+    }
+    if (confirmer) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmer = false },
+            containerColor = P.menu,
+            title = { Text(t("Retirer ce serveur ?"), color = P.texteFort) },
+            text = {
+                Text(
+                    t("Cet appareil oubliera ce serveur et ses accès. Ses services reviendront au serveur principal ; pour le réutiliser, il faudra jumeler de nouveau."),
+                    color = P.texte,
+                )
+            },
+            confirmButton = {
+                TextButton(shape = formeBouton, onClick = {
+                    confirmer = false
+                    Depot.retirerAutre(a.id)
+                }) { Text(t("Retirer"), color = P.danger) }
+            },
+            dismissButton = { TextButton(shape = formeBouton, onClick = { confirmer = false }) { Text(t("Annuler"), color = P.texteFort) } },
+        )
+    }
+}
+
+/** Pairing the main server: address and code, then comparing the verification code. */
+@Composable
+private fun FormulaireClient(occupe: Boolean) =
+    FormulaireJumelage(Depot.verifClient, occupe, Depot::verifierClient, Depot::jumelerClient, Depot::refuserVerification)
+
+/** Pairing (main or other server): address and code, then comparing the verification code. */
+@Composable
+private fun FormulaireJumelage(
+    v: ca.jasette.android.Verification?,
+    occupe: Boolean,
+    verifier: (String, String) -> Unit,
+    jumeler: () -> Unit,
+    refuser: () -> Unit,
+) {
     Groupe {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (v != null) {
@@ -1122,11 +1254,11 @@ private fun FormulaireClient(occupe: Boolean) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = { Depot.jumelerClient() }, enabled = !occupe,
+                        onClick = jumeler, enabled = !occupe,
                         colors = ButtonDefaults.buttonColors(containerColor = P.accentPlein, contentColor = P.surAccent),
                         shape = formeBouton,
                     ) { Text(t("Oui, jumeler")) }
-                    OutlinedButton(shape = formeBouton, onClick = { Depot.refuserVerification() }, enabled = !occupe) {
+                    OutlinedButton(shape = formeBouton, onClick = refuser, enabled = !occupe) {
                         Text(t("Non"), color = P.danger)
                     }
                 }
@@ -1158,7 +1290,7 @@ private fun FormulaireClient(occupe: Boolean) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
-                    onClick = { Depot.verifierClient(adresse, code) },
+                    onClick = { verifier(adresse, code) },
                     enabled = !occupe && adresse.isNotBlank() && code.length == 6,
                     colors = ButtonDefaults.buttonColors(containerColor = P.accentPlein, contentColor = P.surAccent),
                         shape = formeBouton,

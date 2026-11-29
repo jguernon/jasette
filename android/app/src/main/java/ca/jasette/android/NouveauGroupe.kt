@@ -73,7 +73,7 @@ data class ChoixNouveau(
     companion object {
         /** The bridges that can create a group (`create_group` command, §5.6 bis of the protocol). */
         fun creeGroupes(s: Service, sms: Boolean): Boolean =
-            s != Service.X && s != Service.BLUESKY && s != Service.REDDIT && s != Service.LINKEDIN && !(s == Service.GOOGLE && sms)
+            s != Service.X && s != Service.BLUESKY && s != Service.REDDIT && s != Service.LINKEDIN && s.creeGroupes && !(s == Service.GOOGLE && sms)
 
         /** Does the service take a group name at creation? Instagram, no. */
         fun nommeGroupes(s: Service): Boolean = s != Service.INSTAGRAM

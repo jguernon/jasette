@@ -417,7 +417,8 @@ fun Fil(
                     Message(
                         m, groupe = conv?.group == true || conv?.large == true, nomConv = entete?.let { nomAffiche(it) } ?: "", premier = premier, dernier = dernier,
                         surligne = if (recherche) q else "", courant = m.id == courant,
-                        reagir = { coords -> reaction = m to coords },
+                        // iMessage: reactions read-only; the bar still copies the text.
+                        reagir = { coords -> if (Service.de(m.conv).reactions || m.text.isNotEmpty()) reaction = m to coords },
                         pop = pops.debut(m),
                     ) { plein = it }
                 }
@@ -467,6 +468,7 @@ fun Fil(
             ) {
                 BarreReactions(
                     m,
+                    reagit = Service.de(m.conv).reactions,
                     choisir = { e ->
                         reaction = null
                         Depot.reagir(m.conv, m.id, e)
@@ -850,7 +852,7 @@ private fun IconeCoche(c: Coche, surBulle: Boolean) {
 
 /** The floating reactions bar, above the bubble. */
 @Composable
-private fun BarreReactions(m: Msg, choisir: (String) -> Unit, plus: () -> Unit, copier: (() -> Unit)?, copierLien: (() -> Unit)? = null) {
+private fun BarreReactions(m: Msg, reagit: Boolean, choisir: (String) -> Unit, plus: () -> Unit, copier: (() -> Unit)?, copierLien: (() -> Unit)? = null) {
     val mienne = m.reactions.firstOrNull { it.fromMe }?.emoji
     run {
         Row(
@@ -858,7 +860,7 @@ private fun BarreReactions(m: Msg, choisir: (String) -> Unit, plus: () -> Unit, 
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            for (e in RAPIDES) {
+            if (reagit) for (e in RAPIDES) {
                 Box(
                     Modifier.size(42.dp).clip(formeRonde)
                         .background(if (e == mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.35f)) else Color.Transparent)
@@ -866,7 +868,7 @@ private fun BarreReactions(m: Msg, choisir: (String) -> Unit, plus: () -> Unit, 
                     contentAlignment = Alignment.Center,
                 ) { Text(e, fontSize = 24.sp) }
             }
-            Box(
+            if (reagit) Box(
                 Modifier.size(38.dp).clip(formeRonde).background(P.choisi).clickable(onClick = plus),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Add, t("Plus de réactions"), tint = P.texteFort, modifier = Modifier.size(20.dp)) }
@@ -920,7 +922,7 @@ private fun QuiAReagi(m: Msg, fermer: () -> Unit) {
                         if (r.fromMe) t("Vous") else r.sender.ifEmpty { t("Quelqu'un") },
                         color = P.texteFort, modifier = Modifier.weight(1f),
                     )
-                    if (r.fromMe) {
+                    if (r.fromMe && Service.de(m.conv).reactions) {
                         TextButton(shape = formeBouton, onClick = {
                             fermer()
                             Depot.reagir(m.conv, m.id, r.emoji)
