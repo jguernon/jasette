@@ -406,6 +406,23 @@ private val ANGLAIS: Map<String, String> = mapOf(
     // LinkedIn (Connexion.kt, App.kt).
     "Connexion à LinkedIn" to "Sign in to LinkedIn",
     "Nouvelle conversation LinkedIn" to "New LinkedIn conversation",
+    // Snapchat, experimental (Snapchat.kt, ui/SnapchatUi.kt).
+    "Nouvelle conversation Snapchat" to "New Snapchat conversation",
+    "Expérimental" to "Experimental",
+    "Nécessite un serveur Jasette" to "Requires a Jasette server",
+    "Snapchat a bloqué l'accès : Jasette s'est arrêté." to "Snapchat blocked access: Jasette stopped.",
+    "Snapchat demande de vous reconnecter." to "Snapchat asks you to log in again.",
+    "Snapchat est indisponible." to "Snapchat is unavailable.",
+    "Node.js manquant" to "Node.js missing",
+    "module Snapchat introuvable" to "Snapchat helper missing",
+    "téléchargement de Snapchat Web impossible" to "Snapchat Web download failed",
+    "Snapchat Web a changé (mise à jour de Jasette requise)" to "Snapchat Web changed (Jasette update needed)",
+    "Snapchat Web incomplet" to "Snapchat Web incomplete",
+    "déjà ouvert ailleurs" to "already open elsewhere",
+    "Snapchat : photos JPEG ou PNG seulement." to "Snapchat: JPEG or PNG photos only.",
+    "Pour vous reconnecter : Jasette sur l'ordinateur, Comptes → Snapchat → Se reconnecter." to "To log in again: Jasette on the computer, Accounts → Snapchat → Log in again.",
+    "Se connecte dans Jasette sur l'ordinateur (avertissement, puis web.snapchat.com) ; ce téléphone passe par le serveur." to "Logs in from Jasette on the computer (warning, then web.snapchat.com); this phone goes through the server.",
+    "Reconnectez-vous dans Jasette sur l'ordinateur." to "Log in again from Jasette on the computer.",
     "Nouvelle conversation iMessage" to "New iMessage conversation",
     "Se connecte sur le serveur Jasette qui l'offre." to "Signs in on the Jasette server that offers it.",
     // Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip (Ouverts.kt, Annuaire.kt, ui/Ouverts.kt, ui/Decouvrir.kt).
@@ -996,6 +1013,7 @@ internal val PONT_EXACTS: List<Pair<String, String>> = listOf(
     "Conversation Telegram" to "Telegram conversation",
     "Conversation X" to "X conversation",
     "Conversation LinkedIn" to "LinkedIn conversation",
+    "Conversation Snapchat" to "Snapchat conversation",
 )
 
 /** The start of a line (the rest is kept, translated if known). */

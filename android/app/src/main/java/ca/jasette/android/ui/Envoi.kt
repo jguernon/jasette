@@ -133,6 +133,10 @@ object Envoi {
                         continue
                     }
                     val mime = mime(appli, u, nom)
+                    if (service == Service.SNAPCHAT && !ca.jasette.android.Snapchat.photoPermise(mime)) {
+                        erreurs.add("« $nom » : ${t("Snapchat : photos JPEG ou PNG seulement.")}")
+                        continue
+                    }
                     val f = File(dossier, "${System.currentTimeMillis()}_$nom")
                     var total = 0L
                     var depasse = false

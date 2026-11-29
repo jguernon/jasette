@@ -48,6 +48,7 @@ fun iconeService(s: Service) = when (s) {
     Service.GOOGLE -> R.drawable.service_google
     Service.MESSENGER -> R.drawable.service_messenger
     Service.INSTAGRAM -> R.drawable.service_instagram
+    Service.SNAPCHAT -> R.drawable.service_snapchat
     Service.WHATSAPP -> R.drawable.service_whatsapp
     Service.SIGNAL -> R.drawable.service_signal
     Service.X -> R.drawable.service_x

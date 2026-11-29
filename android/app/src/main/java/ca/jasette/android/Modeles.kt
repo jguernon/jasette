@@ -8,7 +8,7 @@ import org.json.JSONObject
  * the UI, as on desktop: "m:" for Messenger, "i:" for
  * Instagram, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
  * for Telegram, "b:" for Bluesky, "d:" for Discord, "r:" for Reddit,
- * "l:" for LinkedIn, "a:" for iMessage, "k:" for Slack, "g:" for GroupMe,
+ * "l:" for LinkedIn, "p:" for Snapchat, "a:" for iMessage, "k:" for Slack, "g:" for GroupMe,
  * "c:" for IRC, "e:" for Matrix, "f:" for Mastodon, "j:" for XMPP, "z:" for
  * Zulip. The prefix also tells which bridge to send a command to. The part
  * after the prefix is opaque (IRC `libera/#go`, Slack `T01:C02`, Matrix
@@ -22,6 +22,12 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     GOOGLE("Google Messages", "Google Messages", "", "google"),
     MESSENGER("Facebook Messenger", "Messenger", "m:", "messenger"),
     INSTAGRAM("Instagram", "Instagram", "i:", "instagram"),
+
+    /**
+     * Snapchat: EXPERIMENTAL (pont-snapchat/INTEGRATION.md), server-only
+     * (no Node.js on the phone); its login happens on the computer. See Snapchat.kt.
+     */
+    SNAPCHAT("Snapchat", "Snapchat", "p:", "snapchat"),
     WHATSAPP("WhatsApp", "WhatsApp", "w:", "whatsapp"),
     SIGNAL("Signal", "Signal", "s:", "signal"),
     X("X", "X", "x:", "x"),
@@ -47,6 +53,9 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     XMPP("XMPP", "XMPP", "j:", "xmpp"),
     ZULIP("Zulip", "Zulip", "z:", "zulip");
 
+    /** Marked « Expérimental » (Snapchat). */
+    val experimental get() = this == SNAPCHAT
+
     /** A prefixed service (all but Google): its news goes through `nouvelleMeta`. */
     val meta get() = this != GOOGLE
 
@@ -66,6 +75,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
 
     /** The brand colour (ARGB), as on desktop and iOS; 0 when the icon alone says it. */
     val couleur: Long get() = when (this) {
+        SNAPCHAT -> 0xFFFFFC00
         SLACK -> 0xFF4A154B
         GROUPME -> 0xFF00AFF0
         IRC -> 0xFF4E6E58
@@ -155,6 +165,11 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         private val REFUS: Map<Service, Set<String>> by lazy {
             mapOf(
                 IMESSAGE to setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive"),
+                // Snapchat (experimental): text and JPEG/PNG photos, `read` on a gesture only.
+                SNAPCHAT to setOf(
+                    "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "new", "typing",
+                    "note_set", "note_clear", "stories", "accept", "ignore",
+                ),
                 SLACK to setOf("new", "create_group", "archive", "delete", "typing"),
                 GROUPME to setOf("new", "create_group", "archive", "delete", "edit", "typing"),
                 IRC to setOf("create_group", "archive", "edit", "send_media", "typing"),

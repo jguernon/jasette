@@ -699,6 +699,7 @@ private fun detailPersonne(s: Service, id: String): String = when (s) {
     Service.DISCORD -> t("Nouvelle conversation Discord")
     Service.REDDIT -> t("Nouvelle conversation Reddit")
     Service.LINKEDIN -> t("Nouvelle conversation LinkedIn")
+    Service.SNAPCHAT -> t("Nouvelle conversation Snapchat")
     Service.IMESSAGE -> t("Nouvelle conversation iMessage")
     Service.SLACK -> t("Nouvelle conversation Slack")
     Service.GROUPME -> t("Nouvelle conversation GroupMe")

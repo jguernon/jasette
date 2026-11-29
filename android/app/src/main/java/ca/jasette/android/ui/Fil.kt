@@ -360,6 +360,8 @@ fun Fil(
                     // A message request (Reddit, LinkedIn): accept it (the sender sees it)
                     // or ignore it. Replying also accepts it.
                     if (conv?.request == true) DemandeMessage(id)
+                    // Snapchat stopped (locked, log in again, unavailable): its text.
+                    if (Service.de(id) == Service.SNAPCHAT) BandeauSnapchat()
                     Saisie(id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true)
                 }
             }
@@ -1243,7 +1245,11 @@ private fun Saisie(conv: String, actif: Boolean) {
                         leadingIcon = { Icon(Icones.images, null) },
                         onClick = {
                             choix = false
-                            galerie.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            // Snapchat (experimental): photos only.
+                            galerie.launch(PickVisualMediaRequest(
+                                if (Service.de(conv) == Service.SNAPCHAT) ActivityResultContracts.PickVisualMedia.ImageOnly
+                                else ActivityResultContracts.PickVisualMedia.ImageAndVideo,
+                            ))
                         },
                     )
                     DropdownMenuItem(
@@ -1257,7 +1263,7 @@ private fun Saisie(conv: String, actif: Boolean) {
                             }
                         },
                     )
-                    DropdownMenuItem(
+                    if (Service.de(conv) != Service.SNAPCHAT) DropdownMenuItem(
                         text = { Text(t("Vidéo")) },
                         leadingIcon = { Icon(Icones.video, null) },
                         onClick = {
@@ -1273,7 +1279,7 @@ private fun Saisie(conv: String, actif: Boolean) {
                         leadingIcon = { Icon(Icones.fichier, null) },
                         onClick = {
                             choix = false
-                            fichiers.launch(arrayOf("*/*"))
+                            fichiers.launch(if (Service.de(conv) == Service.SNAPCHAT) arrayOf("image/jpeg", "image/png") else arrayOf("*/*"))
                         },
                     )
                 }

@@ -331,6 +331,8 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
         if (Service.IRC in Depot.services && ca.jasette.android.Ouverts.reseaux.isNotEmpty()) {
             ReseauxIrc(ajouter = { connecter(Service.IRC, "reseau") }, modifier = { connecter(Service.IRC, "reseau:$it") })
         }
+        // Snapchat (experimental): its state and stop text; it logs in on the computer.
+        if (Service.SNAPCHAT in Depot.services) CarteSnapchat()
     } else {
         // On this device: the bridges embedded in the APK (WhatsApp, Signal
         // and X only if their bridge was compiled, see Depot.services).
@@ -380,6 +382,8 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                         Service.LINKEDIN -> BoutonAccent(t("Se connecter")) { connecter(s, "linkedin") }
                         // iMessage: signed in on the Mac running its Jasette server, nothing to do here.
                         Service.IMESSAGE -> Text(t("Se connecte sur le serveur Jasette qui l'offre."), color = P.textePale, fontSize = 13.sp)
+                        // Snapchat (experimental): server-only, its login happens on the computer.
+                        Service.SNAPCHAT -> Text(t("Nécessite un serveur Jasette"), color = P.textePale, fontSize = 13.sp)
                         // Slack: the app.slack.com web window, several workspaces (Connexion.kt).
                         Service.SLACK -> BoutonAccent(t("Se connecter")) { connecter(s, "slack") }
                         // GroupMe: the web.groupme.com window, or a token from dev.groupme.com (Ouverts.kt).
@@ -664,6 +668,11 @@ private fun resumeServices(maintenant: Long): List<Triple<String, androidx.compo
     val soucis = ArrayList<Triple<String, androidx.compose.ui.graphics.Color, Boolean?>>()
     var enCours = false
     for (s in Depot.services) {
+        // Snapchat stopped (locked, log in again, unavailable): its own text.
+        if (s == Service.SNAPCHAT && !ServicesCaches.cache(s)) ca.jasette.android.Snapchat.blocage?.let {
+            soucis += Triple("Snapchat : ${it.ligne}", P.danger, false)
+            continue
+        }
         if (Depot.connus[s] != true || ServicesCaches.cache(s)) continue
         val etat = Depot.etat(s)
         val long = maintenant - (Depot.etatDepuis[s] ?: maintenant) >= 30_000
@@ -1341,7 +1350,10 @@ private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> U
             Image(painterResource(iconeService(s)), null, Modifier.size(40.dp).clip(formeLogo(40.dp)))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(s.titre, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(s.titre, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    if (s.experimental) BadgeExperimental()
+                }
                 Depot.noms[s]?.let { if (etat.associe) Text(it, color = P.texte, fontSize = 13.sp) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PastilleEtat(etat)
