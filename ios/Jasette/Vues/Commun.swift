@@ -70,6 +70,18 @@ struct ImageDistante<Repli: View>: View {
 }
 
 /// A conversation's avatar: its photo, otherwise its initials; the service logo in the corner.
+/// « Expérimental », next to Snapchat's name: dark on yellow.
+struct BadgeExperimental: View {
+    var body: some View {
+        Text(t("Expérimental"))
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
+    }
+}
+
 struct AvatarConv: View {
     @Environment(Depot.self) private var depot
     let conv: Conv
@@ -80,12 +92,14 @@ struct AvatarConv: View {
         ImageDistante(chemin: depot.avatars[conv.id], cote: taille) {
             ZStack {
                 Circle().fill(Color(texte: conv.color) ?? Theme.avatarDefaut)
+                // A very light colour (Snapchat's yellow): dark letters, readable.
+                let encre: Color = Snapchat.couleurClaire(conv.color) ? Color(red: 0.1, green: 0.1, blue: 0.1) : .white
                 if conv.group && initiales(conv.name).isEmpty {
-                    Image(systemName: "person.2.fill").foregroundStyle(.white).font(.system(size: taille * 0.38))
+                    Image(systemName: "person.2.fill").foregroundStyle(encre).font(.system(size: taille * 0.38))
                 } else {
                     Text(initiales(conv.name))
                         .font(.system(size: taille * 0.38, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(encre)
                 }
             }
         }

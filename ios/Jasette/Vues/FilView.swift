@@ -21,6 +21,19 @@ struct FilView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Snapchat stopped (locked, log in again, unavailable): its text.
+            if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(b.ligne).font(.footnote)
+                    Text(t("Reconnectez-vous dans Jasette sur l'ordinateur.")).font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
+                .padding(.horizontal, 10).padding(.top, 6)
+            }
             ScrollViewReader { defile in
                 ScrollView {
                     LazyVStack(spacing: 4) {

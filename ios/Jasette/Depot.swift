@@ -85,6 +85,8 @@ final class Depot {
     private(set) var urlsOAuth: [String: String] = [:]
     /// IRC: the account's networks (`reseaux`).
     private(set) var reseauxIRC: [ReseauIRC] = []
+    /// Snapchat (experimental): its stop state, if any (Snapchat.swift).
+    private(set) var blocageSnap: BlocageSnap?
     /// Matrix: the recovery key is needed (`chiffrement` needs_key).
     private(set) var cleManquante = false
     /// Matrix: the answer to `cle_recuperation` (nil: none yet; "" success).
@@ -364,8 +366,21 @@ final class Depot {
 
     private func recevoirEvenement(_ v: [String: Any], service: Service, depuis src: Source) {
         let svc = service.cle
+        var v = v
+        if service == .snapchat {
+            // Its bilingual texts in the UI language; the media placeholder too.
+            if v.chaine("ev") == "error", !v.chaine("text").isEmpty { v["text"] = Snapchat.moitie(v.chaine("text")) }
+            if ["message", "messages", "conversation", "conversations"].contains(v.chaine("ev")) {
+                v = Snapchat.traduire(v) as? [String: Any] ?? v
+            }
+        }
         switch v.chaine("ev") {
+        case "state" where service == .snapchat && Snapchat.etatsArret.contains(v.chaine("state")):
+            // Stopped (locked, log in again, unavailable): conversations kept, never retried.
+            etats[svc] = v.chaine("state")
+            blocageSnap = BlocageSnap(etat: v.chaine("state"), raison: v.chaine("reason"), texte: v.chaine("text"))
         case "state":
+            if service == .snapchat { blocageSnap = nil }
             let avant = etats[svc]
             let apres = v.chaine("state")
             etats[svc] = apres
@@ -560,7 +575,8 @@ final class Depot {
             let ouverteIci = premierPlan && ouverte == m.conv
             if !m.fromMe && !ouverteIci { l[i].unread = true }
             convs[s] = l
-            if !m.fromMe && ouverteIci { marquerLu(m.conv) }
+            // Not a gesture: Snapchat must not show « Opened » for it.
+            if !m.fromMe && ouverteIci { marquerLu(m.conv, auto: s == .snapchat) }
         }
     }
 
@@ -653,9 +669,10 @@ final class Depot {
     }
 
     /// « Lu » (read): only for the open, visible conversation.
-    func marquerLu(_ id: String) {
+    func marquerLu(_ id: String, auto: Bool = false) {
         guard let c = conv(id), c.unread || c.mentions > 0 else { return }
         var cmd: [String: Any] = ["cmd": "read", "conv": id]
+        if auto { cmd["auto"] = true }
         if let dernier = messages[id]?.last(where: { !$0.local }) { cmd["msg"] = dernier.id }
         commande(cmd)
         let s = Service.de(id)

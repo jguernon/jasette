@@ -6,11 +6,11 @@ import Foundation
 /**
  * The services. The ids of services other than Google carry a prefix in
  * the UI, as on desktop and Android: « m: » Messenger, « i: »
- * Instagram, « w: » WhatsApp, « a: » iMessage… The prefix also says which
+ * Instagram, « p: » Snapchat, « w: » WhatsApp, « a: » iMessage… The prefix also says which
  * bridge (and which server, see Routage) to send a command to.
  */
 enum Service: String, CaseIterable, Identifiable {
-    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
+    case google, messenger, instagram, snapchat, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
          imessage, slack, groupme, irc, matrix, mastodon, xmpp, zulip
 
     var id: String { rawValue }
@@ -21,6 +21,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .google: return "Google Messages"
         case .messenger: return "Messenger"
         case .instagram: return "Instagram"
+        case .snapchat: return "Snapchat"
         case .whatsapp: return "WhatsApp"
         case .signal: return "Signal"
         case .x: return "X"
@@ -45,6 +46,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .google: return ""
         case .messenger: return "m:"
         case .instagram: return "i:"
+        case .snapchat: return "p:"
         case .whatsapp: return "w:"
         case .signal: return "s:"
         case .x: return "x:"
@@ -70,6 +72,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .google: return 0x1A73E8
         case .messenger: return 0x0084FF
         case .instagram: return 0xE1306C
+        case .snapchat: return 0xFFFC00
         case .whatsapp: return 0x25D366
         case .signal: return 0x3A76F0
         case .x: return 0x000000
@@ -97,6 +100,10 @@ enum Service: String, CaseIterable, Identifiable {
     var commandesRefusees: Set<String> {
         switch self {
         case .imessage: return ["typing", "read", "react", "edit", "unsend", "delete", "create_group"]
+        // Snapchat (experimental): text, `read` on a gesture only (Snapchat.swift).
+        case .snapchat:
+            return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "new", "typing",
+                    "note_set", "note_clear", "stories", "accept", "ignore"]
         case .slack: return ["create_group"]
         case .groupme: return ["create_group"]
         case .irc: return ["send_media", "download"]
@@ -144,6 +151,9 @@ enum Service: String, CaseIterable, Identifiable {
     func sansPrefixe(_ id: String) -> String {
         !prefixe.isEmpty && id.hasPrefix(prefixe) ? String(id.dropFirst(prefixe.count)) : id
     }
+
+    /// Marked « Expérimental » (Snapchat).
+    var experimental: Bool { self == .snapchat }
 
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }
