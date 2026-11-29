@@ -99,7 +99,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
 
     companion object {
         private val COMMANDES_SANS_IMESSAGE =
-            setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive", "new")
+            setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive")
 
         /** The services served by the Meta bridge (one copy of the bridge per service). */
         val META = listOf(MESSENGER, INSTAGRAM)

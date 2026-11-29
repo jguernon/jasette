@@ -82,11 +82,11 @@ class RoutageTest {
 
     @Test
     fun capacitesImessage() {
-        for (c in listOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive", "new")) {
+        for (c in listOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive")) {
             assertFalse(c, Service.IMESSAGE.accepte(c))
             assertTrue(c, Service.WHATSAPP.accepte(c))
         }
-        for (c in listOf("send", "send_media", "messages", "download", "search_messages", "conversations")) {
+        for (c in listOf("send", "send_media", "messages", "download", "search_messages", "conversations", "new", "search")) {
             assertTrue(c, Service.IMESSAGE.accepte(c))
         }
         assertFalse(Service.IMESSAGE.reactions)
