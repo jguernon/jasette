@@ -130,7 +130,7 @@ def agent_choisi():
 class Connexion(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Connexion à Snapchat (expérimental) — Jasette")
-        self.set_default_size(560, 820)
+        self.set_default_size(1200, 860)
         DONNEES.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(DONNEES, 0o700)
         session = WebKit.NetworkSession.new(str(DONNEES / "donnees"), str(DONNEES / "cache"))
