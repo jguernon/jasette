@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 )
 
+const texteSnap = "👻 Snap — ouvrez Snapchat pour le voir / Snap — open Snapchat to see it"
+
 const texteMedia = "📷 Média Snapchat — ouvrez Snapchat pour le voir / Snapchat media — open Snapchat to see it"
 
 // ---- Cache ----
@@ -62,9 +64,13 @@ func (p *Pont) sauverCache() {
 
 // rafraichirListe: the conversation list from Snap (20 most recent), at most
 // every refreshListe. backfill: the first time after a login.
-func (p *Pont) rafraichirListe(backfill bool) {
+func (p *Pont) rafraichirListe(backfill bool) { p.lireListe(backfill, false) }
+
+// lireListe: force skips the 15-minute limit (names of new conversations,
+// already limited by nommerPlusTard).
+func (p *Pont) lireListe(backfill, force bool) {
 	p.mu.Lock()
-	if !backfill && time.Since(p.derListe) < refreshListe {
+	if !backfill && !force && time.Since(p.derListe) < refreshListe {
 		p.mu.Unlock()
 		return
 	}
@@ -81,6 +87,7 @@ func (p *Pont) rafraichirListe(backfill bool) {
 	if json.Unmarshal(res, &r) != nil {
 		return
 	}
+	var renommees []string
 	p.mu.Lock()
 	for i, it := range r.Items {
 		if it.ID == "" || i >= backfillConvs {
@@ -93,6 +100,9 @@ func (p *Pont) rafraichirListe(backfill bool) {
 		}
 		c.Group = it.Group
 		if it.Name != "" {
+			if c.Name != it.Name {
+				renommees = append(renommees, it.ID)
+			}
 			c.Name = it.Name
 		}
 		c.Members = c.Members[:0]
@@ -111,6 +121,12 @@ func (p *Pont) rafraichirListe(backfill bool) {
 	p.mu.Unlock()
 	p.sauverCache()
 	p.emitListe(100)
+	// Clients that only patch single conversations get the new names too.
+	if !backfill {
+		for _, id := range renommees {
+			p.emitConv(id)
+		}
+	}
 }
 
 func firstOf(s ...string) string {
@@ -179,7 +195,7 @@ func (p *Pont) emitConv(id string) {
 
 // recu: a message from the helper (history at start-up, or live).
 func (p *Pont) recu(gen int, hm helperMsg) {
-	if hm.Conv == "" || hm.ID == "" {
+	if hm.Conv == "" || hm.ID == "" || hm.Kind == "status" {
 		return
 	}
 	p.mu.Lock()
@@ -210,7 +226,26 @@ func (p *Pont) recu(gen int, hm helperMsg) {
 	if m.Time <= 0 {
 		m.Time = time.Now().UnixMilli()
 	}
-	if hm.Kind == "media" || (hm.Kind == "other" && hm.Text == "") {
+	switch {
+	case hm.Kind == "media" && len(hm.Media) > 0:
+		// Photos/videos: downloaded only when the client asks (download).
+		m.Text = ""
+		for i, md := range hm.Media {
+			if i >= maxPieces || md.Ref == "" || len(md.Ref) > 16384 {
+				break
+			}
+			mime := md.Mime
+			if mime == "" {
+				mime = "image/jpeg"
+			}
+			m.Attachments = append(m.Attachments, Attachment{
+				MediaID: fmt.Sprintf("%s#%d", m.ID, i), Key: []byte(md.Ref), Mime: mime,
+				Name: fmt.Sprintf("snapchat-%d%s", i+1, map[bool]string{true: ".mp4", false: ".jpg"}[md.Kind == "video"]),
+			})
+		}
+	case hm.Kind == "snap":
+		m.Text = texteSnap
+	case hm.Kind == "media" || (hm.Kind == "other" && hm.Text == ""):
 		m.Text = texteMedia
 	}
 	if m.FromMe {
@@ -237,14 +272,43 @@ func (p *Pont) recu(gen int, hm helperMsg) {
 		p.mu.Unlock()
 		return
 	}
-	nouvelle := p.integrer(m, false)
-	p.mu.Unlock()
-	emit("message", map[string]any{"item": m})
-	p.emitConv(m.Conv)
-	if nouvelle {
-		// Its name comes with the list (at most every 15 minutes).
-		go p.rafraichirListe(false)
+	// A DM: the sender is the other member (Snap's decrypted records carry
+	// no sender id).
+	if c := p.convs[m.Conv]; !m.FromMe && m.Sender == "" && c != nil && !c.Group && len(c.Members) == 1 {
+		m.Sender = c.Members[0]
 	}
+	p.integrer(m, false)
+	sansNom := p.convs[m.Conv] == nil || p.convs[m.Conv].Name == ""
+	if sansNom {
+		p.nommerPlusTard(m.Conv)
+	}
+	p.mu.Unlock()
+	// The conversation first, so clients do not create it from the message.
+	p.emitConv(m.Conv)
+	emit("message", map[string]any{"item": m})
+}
+
+// nommerPlusTard: a conversation without a name (new, or a non-friend):
+// reread the list (names through the helper's getUsers) after pauseNom, at
+// most once per nomMin per conversation (p.mu held).
+func (p *Pont) nommerPlusTard(id string) {
+	if time.Since(p.derNom[id]) < nomMin {
+		return
+	}
+	p.derNom[id] = time.Now()
+	if p.nomTimer != nil {
+		return // already planned: one reading for all
+	}
+	gen := p.gen
+	p.nomTimer = time.AfterFunc(pauseNom, func() {
+		p.mu.Lock()
+		p.nomTimer = nil
+		same := p.gen == gen && p.pret
+		p.mu.Unlock()
+		if same {
+			p.lireListe(false, true)
+		}
+	})
 }
 
 // integrer: stores a message and updates its conversation (p.mu held).

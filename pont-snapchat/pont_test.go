@@ -52,6 +52,7 @@ func fakeHelper(scenario string) {
 		}})
 	}
 	old := time.Now().Add(-48 * time.Hour).UnixMilli()
+	nouvelleVue := false // "nouvelle": c9 is in the list once its first message came
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		var req map[string]any
@@ -112,16 +113,50 @@ func fakeHelper(scenario string) {
 							msg(fmt.Sprintf("conv%02d", c), c*1000+i, old+int64(c*100+i), "hist", false)
 						}
 					}
+				case "media":
+					send(map[string]any{"ev": "message", "item": map[string]any{
+						"conv": "c1", "id": "h0123456789abcdef01234567", "sender": "u-c1", "from_me": false,
+						"time": time.Now().UnixMilli(), "text": "", "kind": "media",
+						"media": []map[string]any{{"kind": "image", "mime": "image/jpeg", "ref": `{"v":1,"c":"c1","photo":1}`}},
+					}})
+					send(map[string]any{"ev": "message", "item": map[string]any{
+						"conv": "c1", "id": "h0123456789abcdef0123456x", "sender": "u-c1", "from_me": false,
+						"time": time.Now().UnixMilli(), "text": "", "kind": "snap",
+					}})
 				case "locked_event":
 					send(map[string]any{"ev": "error", "code": "locked", "message": "account locked"})
 				}
 			}()
+		case "download":
+			dir, _ := req["dir"].(string)
+			name, _ := req["name"].(string)
+			ref, _ := req["ref"].(string)
+			if !strings.Contains(ref, "photo") {
+				fail("internal", "déchiffrement impossible / cannot decrypt")
+				continue
+			}
+			_ = os.MkdirAll(dir, 0o700)
+			path := filepath.Join(dir, name+".jpg")
+			_ = os.WriteFile(path, []byte{0xff, 0xd8, 0xff}, 0o600)
+			ok(map[string]any{"path": path, "mime": "image/jpeg"})
 		case "conversations":
 			items := []map[string]any{
 				{"id": "c1", "group": false, "name": "Amie", "members": []map[string]any{{"id": "u-c1", "name": "Amie"}}},
 				{"id": "c2", "group": true, "name": "Bande", "members": []map[string]any{{"id": "a", "name": "A"}, {"id": "b", "name": "B"}}},
 			}
+			if scenario == "nouvelle" && nouvelleVue {
+				items = append([]map[string]any{{"id": "c9", "group": false, "name": "Jonathan Guernon", "members": []map[string]any{{"id": "u9", "name": "Jonathan Guernon"}}}}, items...)
+			}
 			ok(map[string]any{"items": items})
+		case "live_c9":
+			nouvelleVue = true
+			for i := 0; i < 3; i++ {
+				send(map[string]any{"ev": "message", "item": map[string]any{
+					"conv": "c9", "id": strconv.Itoa(900 + i), "from_me": false,
+					"time": time.Now().UnixMilli(), "text": "salut", "kind": "text",
+				}})
+			}
+			ok(map[string]any{})
 		case "send_text":
 			if scenario == "locked_send" {
 				fail("locked", "Your access is temporarily disabled")
@@ -749,5 +784,102 @@ func TestNodeTrouve(t *testing.T) {
 	}
 	if versionNode("/h/.nvm/versions/node/v24.1.0/bin/node") != 24 {
 		t.Fatal("versionNode")
+	}
+}
+
+func TestMediaRecuTelecharge(t *testing.T) {
+	t.Setenv("JASETTE_MEDIA", filepath.Join(t.TempDir(), "media"))
+	b := nouveauBanc(t, "media")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	e := b.rec.wait(t, "photo", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "message" && it != nil && it["attachments"] != nil
+	})
+	it := e["item"].(map[string]any)
+	if it["text"] != "" {
+		t.Fatalf("texte : %v", it["text"])
+	}
+	att := it["attachments"].([]any)[0].(map[string]any)
+	if att["media_id"] != "h0123456789abcdef01234567#0" || att["mime"] != "image/jpeg" {
+		t.Fatalf("pièce : %v", att)
+	}
+	snap := b.rec.wait(t, "snap", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "message" && it != nil && it["id"] == "h0123456789abcdef0123456x"
+	})
+	if !strings.Contains(snap["item"].(map[string]any)["text"].(string), "Snap") {
+		t.Fatalf("snap : %v", snap)
+	}
+	if b.count("download") != 0 {
+		t.Fatal("téléchargement sans demande")
+	}
+	var key []byte
+	_ = json.Unmarshal([]byte(`"`+att["key"].(string)+`"`), &key)
+	b.p.download(Cmd{Cmd: "download", MediaID: att["media_id"].(string), Key: key})
+	m := b.rec.wait(t, "media", func(e map[string]any) bool { return e["ev"] == "media" && e["path"] != nil })
+	if _, err := os.Stat(m["path"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	// Second time: the file on disk, no new call.
+	b.p.download(Cmd{Cmd: "download", MediaID: att["media_id"].(string), Key: key})
+	if b.count("download") != 1 {
+		t.Fatalf("%d téléchargements", b.count("download"))
+	}
+	// A failure: an error media event, not a crash.
+	b.p.download(Cmd{Cmd: "download", MediaID: "x#0", Key: []byte(`{"v":1,"c":"c1"}`)})
+	b.rec.wait(t, "erreur", func(e map[string]any) bool { return e["ev"] == "media" && e["media_id"] == "x#0" && e["error"] != nil })
+}
+
+// A live message from a new conversation (a non-friend): the conversation
+// goes out before the message, then its name after one list reading
+// (debounced, not every message).
+func TestNouvelleConversationNommee(t *testing.T) {
+	avant := pauseNom
+	pauseNom = 80 * time.Millisecond
+	t.Cleanup(func() { pauseNom = avant })
+	b := nouveauBanc(t, "nouvelle")
+	b.p.login(goodLogin())
+	b.rec.wait(t, "ready", isState("ready"))
+	b.rec.wait(t, "liste", func(e map[string]any) bool { return e["ev"] == "conversations" })
+	time.Sleep(100 * time.Millisecond)
+	listes := b.count("conversations")
+	_, _ = b.p.appel("test", "live_c9", nil)
+	b.rec.wait(t, "nom", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "conversation" && it != nil && it["id"] == "c9" && it["name"] == "Jonathan Guernon"
+	})
+	time.Sleep(200 * time.Millisecond)
+	if n := b.count("conversations") - listes; n != 1 {
+		t.Fatalf("%d lectures de la liste", n)
+	}
+	// Order: the conversation c9 is announced before its first message.
+	conv, msg := -1, -1
+	for i, e := range b.rec.all() {
+		it, _ := e["item"].(map[string]any)
+		if it == nil {
+			continue
+		}
+		if e["ev"] == "conversation" && it["id"] == "c9" && conv < 0 {
+			conv = i
+		}
+		if e["ev"] == "message" && it["conv"] == "c9" && msg < 0 {
+			msg = i
+		}
+	}
+	if conv < 0 || msg < 0 || conv > msg {
+		t.Fatalf("ordre : conversation %d, message %d", conv, msg)
+	}
+	// A later message of the same DM: sender = the other member.
+	b.p.mu.Lock()
+	gen := b.p.gen
+	b.p.mu.Unlock()
+	b.p.recu(gen, helperMsg{Conv: "c9", ID: "999", Time: time.Now().UnixMilli(), Text: "re", Kind: "text"})
+	e := b.rec.wait(t, "expéditeur", func(e map[string]any) bool {
+		it, _ := e["item"].(map[string]any)
+		return e["ev"] == "message" && it != nil && it["id"] == "999"
+	})
+	if e["item"].(map[string]any)["sender"] != "Jonathan Guernon" {
+		t.Fatalf("expéditeur : %v", e["item"])
 	}
 }

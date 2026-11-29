@@ -126,7 +126,7 @@ test("fake smoke: login, conversations, dedupe, messages, unsupported", async (t
   assert.equal(msgs.length, 2, "the duplicate history message is dropped");
   const page = await h.call("messages", { conv: "11111111-1111-4111-8111-111111111111" });
   assert.equal(page.result.items.length, 2);
-  assert.equal((await h.call("download", { conv: "x" })).error.code, "unsupported");
+  assert.equal((await h.call("download", { conv: "x" })).error.code, "bad_request"); // no media reference
   assert.equal((await h.call("send_snap", { conv: "x" })).error.code, "unsupported");
   assert.equal((await h.call("stories")).error.code, "unsupported");
   const sent = await h.call("send_text", { conv: "11111111-1111-4111-8111-111111111111", text: "yo" });

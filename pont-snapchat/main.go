@@ -90,6 +90,21 @@ type Message struct {
 	Status   string `json:"status"`
 	Kind     string `json:"kind"` // "snapchat"
 	TmpID    string `json:"tmp_id,omitempty"`
+
+	Attachments []Attachment `json:"attachments,omitempty"`
+}
+
+// Attachment: a received photo/video (PROTOCOLE.md attachments format).
+// key: the helper's media reference (JSON, base64 in the JSON), echoed back
+// by the client in `download`.
+type Attachment struct {
+	MediaID string `json:"media_id"` // <message id>#<rank>
+	Key     []byte `json:"key"`
+	Mime    string `json:"mime"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	W       int64  `json:"w"`
+	H       int64  `json:"h"`
 }
 
 type Cmd struct {
@@ -103,6 +118,8 @@ type Cmd struct {
 	Msg     string            `json:"msg"`
 	TmpID   string            `json:"tmp_id"`
 	MediaID string            `json:"media_id"`
+	Key     []byte            `json:"key"`
+	Full    bool              `json:"full"`
 	Path    string            `json:"path"`
 	Mime    string            `json:"mime"`
 	Folder  string            `json:"folder"`
@@ -217,7 +234,7 @@ func (p *Pont) dispatch(cmd Cmd) {
 	case "typing":
 		go p.typing(cmd)
 	case "download":
-		emit("media", map[string]any{"media_id": cmd.MediaID, "error": errMediaRecu.Error()})
+		go p.download(cmd)
 	case "search":
 		go p.search(strings.TrimSpace(cmd.Text))
 	case "search_messages":

@@ -7,9 +7,11 @@
 // fall back to a content hash for the id, so that dedupe still works.
 
 import { createHash } from "node:crypto";
+import { CONTENT_EXTERNAL_MEDIA, CONTENT_SNAP, mediaOf } from "./media.mjs";
 
 export const CONTENT_TEXT = 2;
 export const CONTENT_MEDIA = 3;
+export const CONTENT_STATUS = 7;
 export const CONV_DM = 5;
 export const CONV_GROUP = 13;
 
@@ -185,8 +187,17 @@ export function normaliseMessage(msg, { now = Date.now() } = {}) {
     id = "h" + h.digest("hex").slice(0, 24);
   }
   let kind = "other";
+  let media = [];
   if (msg.contentType === CONTENT_TEXT) kind = "text";
-  else if (msg.contentType === CONTENT_MEDIA) kind = "media";
+  else if (msg.contentType === CONTENT_STATUS) kind = "status"; // « saved », screenshot…: not a message
+  else if (msg.contentType === CONTENT_EXTERNAL_MEDIA || msg.contentType === CONTENT_SNAP) {
+    kind = "media";
+    try {
+      media = mediaOf(msg, time, conv);
+    } catch {
+      media = []; // the placeholder text stays
+    }
+  }
   return {
     conv,
     id,
@@ -196,6 +207,7 @@ export function normaliseMessage(msg, { now = Date.now() } = {}) {
     text,
     kind,
     content_type: msg.contentType ?? null,
+    ...(media.length ? { media } : {}),
   };
 }
 

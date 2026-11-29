@@ -23,7 +23,7 @@
 //   - no stories, no snaps, no friend actions; presence set to "Away".
 
 import { createInterface } from "node:readline";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -37,6 +37,7 @@ import {
   unsupported,
 } from "./protocole.mjs";
 import { guessSelf, normaliseConversation, normaliseMessage } from "./normaliser.mjs";
+import { BOLT_RESOLVE, EXT, MAX_MEDIA, b64url, mediaHost, openMedia, parseRef, scan } from "./media.mjs";
 
 process.umask(0o077);
 
@@ -79,6 +80,8 @@ let selfId; // our Snap user id, learned from our own messages or the list
 const names = new Map(); // userId → display name
 const history = new Map(); // conv → [{...item}] oldest → newest
 const seen = new Set(); // conv|id
+const summaries = new Map(); // conv → snapcap ConversationSummary (for BatchDeltaSync)
+let sessionUa = "";
 
 function snapBundleReady() {
   const media = join(BUNDLE, "static.snapchat.com/accounts/_next/static/media");
@@ -209,6 +212,7 @@ async function open(req, fresh) {
       log("friends.list:", classify(e).message);
     }
     client = c;
+    sessionUa = ua;
     unsub = c.messaging.on("message", onMessage);
     event("state", { state: "ready" });
     void watchDuplex(ds, ua);
@@ -270,6 +274,54 @@ async function watchDuplex(ds, ua) {
   }
   log(`réception en direct refusée par Snap (duplex HTTP ${d?.status}) / live push refused by Snap`);
   event("live", { ok: false, status: d?.status ?? 0 });
+}
+
+// ---- Media download ----
+
+let lastFetch = 0;
+async function fetchMedia(url) {
+  let u = url;
+  for (let hop = 0; hop < 6; hop++) {
+    if (!mediaHost(u)) throw new Error(`hôte refusé / host refused: ${new URL(u).hostname}`);
+    const wait = lastFetch + GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastFetch = Date.now();
+    // Like Snap's page: a plain GET, no cookie, no token.
+    const res = await fetch(u, { redirect: "manual", headers: { "user-agent": sessionUa, accept: "*/*" } });
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      u = new URL(res.headers.get("location"), u).href;
+      continue;
+    }
+    if (!res.ok) throw new Error(`média HTTP ${res.status} / media HTTP ${res.status}`);
+    const len = Number(res.headers.get("content-length") || 0);
+    if (len > MAX_MEDIA) throw new Error("fichier trop gros / file too large");
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length > MAX_MEDIA) throw new Error("fichier trop gros / file too large");
+    return buf;
+  }
+  throw new Error("trop de redirections / too many redirects");
+}
+
+// The message's MessageContent from Snap's server (BatchDeltaSync of its
+// conversation): media references and, for non end-to-end media, the key.
+// Matched by time (the decrypted record carries no server id).
+async function envelopeMedia(c, ref) {
+  const out = { refs: [], keys: [] };
+  const ctx = await c._getCtx?.();
+  if (!ctx) return out;
+  const { fetchEncryptedMessages } = await import(join(SNAPCAP, "dist", "api", "messaging", "reads.js"));
+  const summary = summaries.get(ref.c) ?? { conversationId: ref.c, type: 5, participants: selfId ? [selfId] : [] };
+  const list = await fetchEncryptedMessages(ctx, [summary], selfId);
+  let best;
+  for (const m of list) {
+    if (m.conversationId && m.conversationId !== ref.c) continue;
+    const found = scan(m.envelope ?? new Uint8Array());
+    if (!found.refs.length) continue;
+    const dt = Math.abs(Number(m.serverTimestampMs ?? 0) - Number(ref.t ?? 0));
+    if (!best || dt < best.dt) best = { dt, found };
+  }
+  if (best && best.dt <= 15 * 60_000) return best.found;
+  return out;
 }
 
 function onMessage(msg) {
@@ -344,6 +396,7 @@ const handlers = {
     // recent first. No history crawl: ids, types and members only.
     selfId ??= req.self || guessSelf(list);
     await resolveNames(c, list.slice(0, limit));
+    for (const x of list) if (x?.conversationId) summaries.set(x.conversationId, x);
     const items = list.slice(0, limit).map((x) => normaliseConversation(x, { self: selfId, names }));
     for (const item of items) event("conversation", { item });
     return { items };
@@ -408,8 +461,48 @@ const handlers = {
     return {};
   },
 
-  download: async () => {
-    throw unsupported("la réception des médias (photos/vidéos chiffrées) / receiving media");
+  // A received photo/video, only when the user's client asks for it:
+  // resolve (Snap's bolt resolver), download from Snap's CDN, decrypt
+  // (AES-256-CBC, key from the decrypted message), write <dir>/<name>.<ext>.
+  download: async (req) => {
+    const c = need();
+    const ref = parseRef(req.ref);
+    if (!ref) throw new HelperError("bad_request", "référence de média illisible / unreadable media reference");
+    const dir = str(req.dir, "dir");
+    const name = str(req.name, "name");
+    if (!/^[a-f0-9]{16,64}$/.test(name)) throw new HelperError("bad_request", "nom de fichier refusé / bad file name");
+    let refs = ref.r ? [ref.r] : [];
+    let keys = Array.isArray(ref.k) ? ref.k : [];
+    if (!refs.length || !keys.length) {
+      // Not in the decrypted content: the message's envelope (one
+      // BatchDeltaSync for this conversation, like Snap's page).
+      const env = await envelopeMedia(c, ref);
+      if (!refs.length) refs = env.refs.length > ref.i ? [env.refs[ref.i]] : env.refs.slice(0, 1);
+      if (!keys.length) keys = env.keys;
+    }
+    if (!refs.length) throw new HelperError("internal", "média introuvable dans le message / no media reference in the message");
+    let lastErr;
+    const urls = [];
+    for (const r of refs) {
+      // A direct CDN URL first (already resolved), else Snap's resolver.
+      if (r.url && mediaHost(r.url)) urls.push(r.url);
+      if (r.co) urls.push(BOLT_RESOLVE + b64url(Buffer.from(r.co, "base64")));
+    }
+    for (const url of urls) {
+      try {
+        const data = await fetchMedia(url);
+        const m = openMedia(data, keys);
+        if (!m) throw new Error(keys.length ? "déchiffrement impossible / cannot decrypt" : "clé absente / no key");
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const path = join(dir, name + (EXT[m.mime] || ".bin"));
+        writeFileSync(path + ".tmp", m.bytes, { mode: 0o600 });
+        renameSync(path + ".tmp", path);
+        return { path, mime: m.mime, size: m.bytes.length };
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw new HelperError("internal", classify(lastErr).message);
   },
   react: async () => {
     throw unsupported("les réactions / reactions");
