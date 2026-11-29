@@ -16,14 +16,14 @@
   <description>
     <p>
       Jasette brings Google Messages (SMS and RCS), Messenger, Instagram, WhatsApp,
-      Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn together in a single
-      fast window, with one inbox, favorites, archives, groups and search across every
+      Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC,
+      Matrix, Mastodon, XMPP and Zulip together in a single fast window, with one inbox, favorites, archives, groups and search across every
       service.
     </p>
     <p xml:lang="fr">
       Jasette réunit Google Messages (SMS et RCS), Messenger, Instagram, WhatsApp,
-      Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn dans une seule fenêtre
-      rapide : une seule boîte de réception, des favoris, des archives, des groupes et
+      Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC,
+      Matrix, Mastodon, XMPP et Zulip dans une seule fenêtre rapide : une seule boîte de réception, des favoris, des archives, des groupes et
       une recherche dans tous les services.
     </p>
     <p>
@@ -50,14 +50,14 @@
     <p>
       Jasette is an independent project. It is not affiliated with, endorsed by or
       sponsored by Google, Meta, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit,
-      LinkedIn or any other service it connects to; their names belong to their owners.
+      LinkedIn, Slack, GroupMe, Zulip or any other service it connects to; their names belong to their owners.
       Some services are reached through unofficial protocols (the same ones their web
       or mobile apps use), which those services may change or restrict at any time;
       use them at your own risk and within each service's terms.
     </p>
     <p xml:lang="fr">
       Jasette est un projet indépendant. Il n'est ni affilié à Google, Meta, WhatsApp,
-      Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn ou aux autres services
+      Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, Zulip ou aux autres services
       auxquels il se connecte, ni approuvé ou commandité par eux ; leurs noms appartiennent
       à leurs propriétaires. Certains services sont joints par des protocoles non
       officiels (ceux qu'utilisent leurs propres applications web ou mobiles), qu'ils
