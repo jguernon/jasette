@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Jonathan Guernon -->
+<component type="desktop-application">
+  <id>net.jasette.Jasette</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+
+  <name>Jasette</name>
+  <summary>All your messengers in one app</summary>
+  <summary xml:lang="fr">Toutes tes messageries dans une seule app</summary>
+
+  <developer id="net.jasette">
+    <name>Jonathan Guernon</name>
+  </developer>
+
+  <description>
+    <p>
+      Jasette brings Google Messages (SMS and RCS), Messenger, Instagram, WhatsApp,
+      Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn together in a single
+      fast window, with one inbox, favorites, archives, groups and search across every
+      service.
+    </p>
+    <p xml:lang="fr">
+      Jasette réunit Google Messages (SMS et RCS), Messenger, Instagram, WhatsApp,
+      Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn dans une seule fenêtre
+      rapide : une seule boîte de réception, des favoris, des archives, des groupes et
+      une recherche dans tous les services.
+    </p>
+    <p>
+      Jasette talks to each service directly from your computer: no third-party relay,
+      no Jasette account. It can also connect to your own always-on Jasette server.
+    </p>
+    <p xml:lang="fr">
+      Jasette parle directement à chaque service depuis ton ordinateur : aucun relais
+      tiers, aucun compte Jasette. Il peut aussi se brancher sur ton propre serveur
+      Jasette toujours allumé.
+    </p>
+    <p>Features:</p>
+    <p xml:lang="fr">Fonctions :</p>
+    <ul>
+      <li>One unified inbox, with favorites, pinned and archived conversations</li>
+      <li xml:lang="fr">Une boîte de réception unifiée, avec favoris, épinglées et archives</li>
+      <li>Photos, link previews, reactions and voice messages</li>
+      <li xml:lang="fr">Photos, aperçus de liens, réactions et messages vocaux</li>
+      <li>Search across every service</li>
+      <li xml:lang="fr">Recherche dans tous les services</li>
+      <li>Light, dark, glass and retro EGA themes, in English or French</li>
+      <li xml:lang="fr">Thèmes clair, sombre, verre et rétro EGA, en français ou en anglais</li>
+    </ul>
+    <p>
+      Jasette is an independent project. It is not affiliated with, endorsed by or
+      sponsored by Google, Meta, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit,
+      LinkedIn or any other service it connects to; their names belong to their owners.
+      Some services are reached through unofficial protocols (the same ones their web
+      or mobile apps use), which those services may change or restrict at any time;
+      use them at your own risk and within each service's terms.
+    </p>
+    <p xml:lang="fr">
+      Jasette est un projet indépendant. Il n'est ni affilié à Google, Meta, WhatsApp,
+      Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn ou aux autres services
+      auxquels il se connecte, ni approuvé ou commandité par eux ; leurs noms appartiennent
+      à leurs propriétaires. Certains services sont joints par des protocoles non
+      officiels (ceux qu'utilisent leurs propres applications web ou mobiles), qu'ils
+      peuvent changer ou restreindre à tout moment : à utiliser à tes risques et selon
+      les conditions de chaque service.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">net.jasette.Jasette.desktop</launchable>
+  <provides>
+    <binary>jasette</binary>
+  </provides>
+
+  <url type="homepage">https://jasette.net/</url>
+  <url type="bugtracker">https://github.com/jguernon/jasette/issues</url>
+  <url type="vcs-browser">https://github.com/jguernon/jasette</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>The unified inbox, glass theme</caption>
+      <caption xml:lang="fr">La boîte de réception unifiée, thème verre</caption>
+      <image type="source" width="1280" height="800">https://jasette.net/img/verre-en.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dark theme</caption>
+      <caption xml:lang="fr">Thème sombre</caption>
+      <image type="source" width="1280" height="800">https://jasette.net/img/sombre-en.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Group conversations</caption>
+      <caption xml:lang="fr">Conversations de groupe</caption>
+      <image type="source" width="1280" height="800">https://jasette.net/img/groupe-en.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>The retro EGA theme</caption>
+      <caption xml:lang="fr">Le thème rétro EGA</caption>
+      <image type="source" width="1280" height="800">https://jasette.net/img/ega-en.webp</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>Network</category>
+    <category>InstantMessaging</category>
+    <category>Chat</category>
+  </categories>
+
+  <keywords>
+    <keyword>SMS</keyword>
+    <keyword>RCS</keyword>
+    <keyword>Messenger</keyword>
+    <keyword>WhatsApp</keyword>
+    <keyword>Signal</keyword>
+    <keyword>Telegram</keyword>
+    <keyword>chat</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#c9d3ff</color>
+    <color type="primary" scheme_preference="dark">#2a2f5a</color>
+  </branding>
+
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+    <content_attribute id="social-contacts">intense</content_attribute>
+  </content_rating>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+
+  <releases>
+    <release version="1.0.1" date="2026-11-28">
+      <description>
+        <p>First release on Flathub.</p>
+        <p xml:lang="fr">Première version sur Flathub.</p>
+      </description>
+    </release>
+  </releases>
+</component>

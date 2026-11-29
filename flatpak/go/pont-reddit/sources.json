@@ -1,0 +1,112 @@
+[
+    {
+        "dest": "pont-reddit/vendor",
+        "path": "go/pont-reddit/modules.txt",
+        "type": "file"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/rs/zerolog",
+        "sha256": "91ae94de887e861afc3c9aff30a0ec3b7563c1d330fe2f619dd16b1b51684d2f",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/rs/zerolog/@v/v1.35.1.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/maunium.net/go/mautrix",
+        "sha256": "09a0be3d12f821e013b50c6de49f0bd0e0d0fd2c7a5e77a63824dc0a43f5a433",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.33.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/filippo.io/edwards25519",
+        "sha256": "98f2d3ca9b88daa031b0fb2fb521b7ea386af1fed61b6f445a20bef7fa381c17",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/filippo.io/edwards25519/@v/v1.2.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/mattn/go-colorable",
+        "sha256": "5e0e7925a070bb5bd11b4097e1a7b608167f0217ee83901b44c135f6e5e85c78",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/mattn/go-isatty",
+        "sha256": "f2d5f89ca451577e17464b9bb596dc0d0ecececb5eaa63622c41b57cd0b7b8cc",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/mattn/go-isatty/@v/v0.0.20.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/tidwall/gjson",
+        "sha256": "04ffbd1edb224bfe8c68ca083aaea06837c5e211bd047a238e01f9bd3ef69af7",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.20.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/tidwall/match",
+        "sha256": "2ba41f7f27330d49e0e432cbf96bf90720a33e4a97be58fe53f63a7e66f04d37",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.1.1.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/tidwall/pretty",
+        "sha256": "fed3943135f2bcaebb5f7022855c94eac7148f2ff7b5378fe0e0924f6d39d3da",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.3.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/github.com/tidwall/sjson",
+        "sha256": "fc40fda87c7de55362f6386e069d674772f25c9d76411ee823acb9ac78b20565",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/tidwall/sjson/@v/v1.2.5.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/go.mau.fi/util",
+        "sha256": "9b8ef421125c21b1f00cc2f1d3bd810daf86ec7c9e3d8be699c67252a5efd6fa",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.1.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/golang.org/x/crypto",
+        "sha256": "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/golang.org/x/exp",
+        "sha256": "0ecdcbef74fa09f0927b6f48ad7225741c6fb4f26fe8bb24fc69e3ed97a1551f",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20261113113407-e3970619a1a4.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/golang.org/x/net",
+        "sha256": "50e869800f4921e910eb6550369f937c7187d130a7f7f78a26ef9b589a7071a6",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/golang.org/x/sys",
+        "sha256": "b115e8a144a7c9d1df3ffb8af20b283e162844b5b624a97ee342955cca69b9e6",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip"
+    },
+    {
+        "dest": "pont-reddit/vendor/golang.org/x/text",
+        "sha256": "e51c60a7d121a493048b1638023983ce183bd5d70df1db495423ce1415663202",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip"
+    }
+]

@@ -3049,6 +3049,13 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     pont::jumeler(&adresse, &code, &nom_machine(), &v.empreinte)
 }
 
+/// The desktop id (Wayland app_id, X11 WM_CLASS, notifications'
+/// desktop-entry): « jasette » (jasette.desktop), or the Flatpak app id
+/// inside the sandbox (net.jasette.Jasette.desktop).
+fn id_bureau() -> String {
+    std::env::var("FLATPAK_ID").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "jasette".into())
+}
+
 /// Opens an address (https:, tel:) with the default application.
 fn ouvrir_adresse(adresse: &str) {
     #[cfg(target_os = "windows")]
@@ -4810,7 +4817,7 @@ impl Jasette {
             #[cfg(target_os = "windows")]
             return windows::notifier(&titre, &corps, photo.as_deref());
             let sortie = std::process::Command::new("notify-send")
-                .args(["-a", "Jasette", "-i", &icone, "-h", "string:desktop-entry:jasette"])
+                .args(["-a", "Jasette", "-i", &icone, "-h", &format!("string:desktop-entry:{}", id_bureau())])
                 .args(photo.iter().flat_map(|p| ["-h".to_string(), format!("string:image-path:{p}")]))
                 .args(["-A", "default=Ouvrir"])
                 .arg(&titre)
@@ -13089,14 +13096,16 @@ impl EtatMaj {
     fn charger() -> Self {
         let _ = maj::chemin_exe();
         let memoire = maj::Memoire::charger(&dossier_maj());
-        let disponible =
-            maj::lire(&memoire.json, maj::local_permis()).filter(|v| maj::plus_recente(Some(v), maj::code_installe()));
+        let installation = maj::detecter();
+        // Flatpak: Flathub delivers updates, nothing is ever offered here.
+        let disponible = maj::lire(&memoire.json, maj::local_permis())
+            .filter(|v| installation != maj::Installation::Flatpak && maj::plus_recente(Some(v), maj::code_installe()));
         // Downloads already installed (or abandoned) don't stay.
         if disponible.is_none() {
             maj::nettoyer(&dossier_maj());
         }
         Self {
-            installation: maj::detecter(),
+            installation,
             disponible,
             phase: PhaseMaj::Repos,
             memoire,
@@ -13115,11 +13124,16 @@ impl EtatMaj {
         self.installation == maj::Installation::Dev
     }
 
+    /// Inside Flatpak: the updater stays off (Flathub updates the app).
+    fn flatpak(&self) -> bool {
+        self.installation == maj::Installation::Flatpak
+    }
+
     /// The list's card: a newer version, not postponed
     /// (or an update in progress), never for a development build.
     fn carte_visible(&self) -> bool {
         let Some(d) = &self.disponible else { return false };
-        !self.dev() && (d.code != self.memoire.ignoree || !matches!(self.phase, PhaseMaj::Repos | PhaseMaj::AJour))
+        !self.dev() && !self.flatpak() && (d.code != self.memoire.ignoree || !matches!(self.phase, PhaseMaj::Repos | PhaseMaj::AJour))
     }
 
     /// The package suited to this installation.
@@ -13137,7 +13151,7 @@ impl Jasette {
     /// At startup: at most one check every 6 hours, quiet,
     /// a few seconds after opening; never for a development build.
     fn maj_demarrage(&mut self, cx: &mut Context<Self>) {
-        if self.maj.dev() || maintenant_ms() - self.maj.memoire.derniere_verif < maj::INTERVALLE_MS {
+        if self.maj.dev() || self.maj.flatpak() || maintenant_ms() - self.maj.memoire.derniere_verif < maj::INTERVALLE_MS {
             return;
         }
         cx.spawn(async move |this, cx| {
@@ -13149,7 +13163,7 @@ impl Jasette {
 
     /// Reads version-linux.json. `manuel`: the settings button (we report the result).
     fn maj_verifier(&mut self, manuel: bool, cx: &mut Context<Self>) {
-        if self.maj.occupe() {
+        if self.maj.occupe() || self.maj.flatpak() {
             return;
         }
         if manuel {
@@ -13202,7 +13216,7 @@ impl Jasette {
     /// its SHA-256, then installs it (pkexec for the .deb, replacing the
     /// binaries for the archive).
     fn maj_installer(&mut self, cx: &mut Context<Self>) {
-        if self.maj.occupe() {
+        if self.maj.occupe() || self.maj.flatpak() {
             return;
         }
         let Some(p) = self.maj.paquet() else {
@@ -13450,6 +13464,7 @@ impl Jasette {
             maj::Installation::Archive(d) => format!("{} · {}", t("archive .tar.gz"), d.display()),
             maj::Installation::Dev => t("cargo (développement)").to_string(),
             maj::Installation::Autre => t("autre").to_string(),
+            maj::Installation::Flatpak => "Flathub".to_string(),
         };
         let mut corps = div().flex().flex_col().gap(px(10.)).px(px(16.)).py(px(14.));
         if m.dev() {
@@ -13459,6 +13474,8 @@ impl Jasette {
         }
         let petit = |texte: String, couleur: Hsla| div().text_size(px(13.)).text_color(couleur).child(texte);
         match (&m.disponible, &m.phase) {
+            // Flatpak: a short note instead of the updater.
+            _ if m.flatpak() => corps = corps.child(petit(t("Mises à jour par Flathub.").into(), th().texte)),
             (Some(d), _) if m.dev() => {
                 corps = corps.child(petit(
                     t("La version %s est publiée sur jonathanguernon.net/jasette.").replace("%s", &d.nom),
@@ -13471,7 +13488,7 @@ impl Jasette {
             (None, PhaseMaj::Erreur(e)) => corps = corps.child(petit(e.clone(), th().danger)),
             _ => {}
         }
-        if m.disponible.is_none() || m.dev() {
+        if (m.disponible.is_none() || m.dev()) && !m.flatpak() {
             corps = corps.child(div().flex().flex_row().child(
                 bouton_texte("maj-chercher", t(if m.phase == PhaseMaj::Recherche { "Recherche…" } else { "Chercher une mise à jour" }), ACCENT)
                     .on_click(cx.listener(|this, _, _, cx| this.maj_verifier(true, cx))),
@@ -14411,6 +14428,7 @@ fn t(fr: &'static str) -> &'static str {
             "Jasette can't update itself here: download the new version from the website."
         }
         "Version de développement : mise à jour par git et cargo." => "Development build: update with git and cargo.",
+        "Mises à jour par Flathub." => "Updates come from Flathub.",
         "La version %s est publiée sur jonathanguernon.net/jasette." => {
             "Version %s is published on jonathanguernon.net/jasette."
         }
@@ -14532,7 +14550,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_decorations: Some(gpui::WindowDecorations::Client),
                 window_background: gpui::WindowBackgroundAppearance::Transparent,
-                app_id: Some("jasette".into()),
+                app_id: Some(id_bureau()),
                 ..gpui_component::TitleBar::window_options()
             },
             |window, cx| {

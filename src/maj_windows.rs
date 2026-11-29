@@ -202,6 +202,8 @@ pub enum Installation {
     Archive(PathBuf),
     Dev,
     Autre,
+    /// Never on Windows (kept for the shared interface).
+    Flatpak,
 }
 
 pub fn chemin_exe() -> Option<PathBuf> {
