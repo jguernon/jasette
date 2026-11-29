@@ -11,7 +11,7 @@ impl Service {
     /// nor can Reddit and LinkedIn (Jasette creates no room
     /// or group there).
     pub(super) fn cree_groupes(self) -> bool {
-        !matches!(self, Service::X | Service::Bluesky | Service::Reddit | Service::LinkedIn)
+        !matches!(self, Service::X | Service::Bluesky | Service::Reddit | Service::LinkedIn | Service::IMessage)
     }
 
     /// Does the service take a group name at creation? Instagram doesn't.
@@ -563,6 +563,7 @@ impl Jasette {
                 Service::Discord => t("Nouvelle conversation Discord").to_string(),
                 Service::Reddit => t("Nouvelle conversation Reddit").to_string(),
                 Service::LinkedIn => t("Nouvelle conversation LinkedIn").to_string(),
+                Service::IMessage => t("Nouvelle conversation iMessage").to_string(),
                 Service::Messenger => t("Nouvelle conversation Messenger").to_string(),
             };
             let detail = if groupe { svc.court().to_string() } else { detail };
@@ -642,10 +643,10 @@ mod essais {
 
     #[test]
     fn puces_compactes() {
-        // Nine services as icons, « Tout » chosen: a single line; all eleven
-        // (Reddit and LinkedIn included) wrap, without scrolling.
+        // Nine services as icons, « Tout » chosen: a single line; all twelve
+        // (Reddit, LinkedIn and iMessage included) wrap, without scrolling.
         let tous: Vec<Service> = ordonner_services(&[]);
-        assert_eq!(tous.len(), 11);
+        assert_eq!(tous.len(), 12);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
         assert_eq!(lignes_puces(None, &tous, LARGEUR_PUCES), 2);
         // A chosen service shows its name: the row wraps, without scrolling.

@@ -45,6 +45,7 @@ mod boite_groupes;
 mod ponts_langue;
 mod sourdine;
 mod spam;
+mod annexes;
 #[cfg(target_os = "linux")]
 mod portail;
 #[cfg(target_os = "windows")]
@@ -977,6 +978,8 @@ enum Service {
     Discord,
     Reddit,
     LinkedIn,
+    /// Only through a Jasette server running on a Mac (no local bridge).
+    IMessage,
 }
 
 impl Service {
@@ -993,6 +996,7 @@ impl Service {
             Service::Discord => "Discord",
             Service::Reddit => "Reddit",
             Service::LinkedIn => "LinkedIn",
+            Service::IMessage => "iMessage",
         }
     }
 
@@ -1010,6 +1014,7 @@ impl Service {
             Service::Discord => "Discord",
             Service::Reddit => "Reddit",
             Service::LinkedIn => "LinkedIn",
+            Service::IMessage => "iMessage",
         }
     }
 
@@ -1027,6 +1032,7 @@ impl Service {
             Service::Discord => "d:",
             Service::Reddit => "r:",
             Service::LinkedIn => "l:",
+            Service::IMessage => "a:",
         }
     }
 
@@ -1056,13 +1062,14 @@ impl Service {
             Service::Discord => "discord",
             Service::Reddit => "reddit",
             Service::LinkedIn => "linkedin",
+            Service::IMessage => "imessage",
         }
     }
 
     /// An optional service: its bridge only exists if its binary is present
     /// (or if the Jasette server offers it); otherwise it's absent from the interface.
     fn facultatif(self) -> bool {
-        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::LinkedIn)
+        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::LinkedIn | Service::IMessage)
     }
 
     /// Element ids specific to this service (sidebar, badges).
@@ -1079,6 +1086,7 @@ impl Service {
             Service::Discord => "r-discord",
             Service::Reddit => "r-reddit",
             Service::LinkedIn => "r-linkedin",
+            Service::IMessage => "r-imessage",
         }
     }
 
@@ -1095,6 +1103,7 @@ impl Service {
             Service::Discord => "chargement-discord",
             Service::Reddit => "chargement-reddit",
             Service::LinkedIn => "chargement-linkedin",
+            Service::IMessage => "chargement-imessage",
         }
     }
 }
@@ -1127,6 +1136,10 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
     pont::regler_presence(r.presence_en_ligne);
     pont::regler_notes(r.notes_contacts);
     pont::regler_stories(r.stories);
+    // A service routed to an extra server (« Autres serveurs »), in every mode.
+    if let Some(a) = annexes::annexe_de(&r.serveurs_annexes, svc.cle()) {
+        return Ok(Pont::distant_annexe(&a.config, svc.cle()));
+    }
     match serveur_actif(r) {
         Some(cfg) => Ok(Pont::distant(cfg, svc.cle())),
         None if svc == Service::GoogleMessages => Pont::lancer(),
@@ -1137,7 +1150,7 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
 /// Services other than Google, all handled like a Meta account: the Meta
 /// bridge (one copy per service) for Messenger and Instagram, one bridge each
 /// (same protocol) for WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn.
-const SERVICES_META: [Service; 10] = [
+const SERVICES_META: [Service; 11] = [
     Service::Messenger,
     Service::Instagram,
     Service::WhatsApp,
@@ -1148,6 +1161,7 @@ const SERVICES_META: [Service; 10] = [
     Service::Discord,
     Service::Reddit,
     Service::LinkedIn,
+    Service::IMessage,
 ];
 
 /// All services in the order chosen by the user (`ordre`, their
@@ -1270,6 +1284,9 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         // EGA, Live and Sirène: « in » in pixels, EGA light blue.
         Service::LinkedIn if th().ega || retro::retro() => (13u8, variantes!("linkedin-ega")),
         Service::LinkedIn => (12u8, variantes!("linkedin")),
+        // EGA, Live and Sirène: the bubble in pixels, EGA green.
+        Service::IMessage if th().ega || retro::retro() => (15u8, variantes!("imessage-ega")),
+        Service::IMessage => (14u8, variantes!("imessage")),
         Service::X => return image_service_svg(s, taille),
     };
     let voulu = taille * 2.;
@@ -1672,6 +1689,9 @@ struct Reglages {
     /// The paired server (address, pinned fingerprint, token: secret).
     #[serde(default)]
     serveur: Option<pont::ConfigServeur>,
+    /// « Autres serveurs »: extra Jasette servers, each serving some services (src/annexes.rs).
+    #[serde(default)]
+    serveurs_annexes: Vec<annexes::ServeurAnnexe>,
     /// The app icon: « sombre » (default) or « blanche ».
     #[serde(default)]
     icone: String,
@@ -1953,6 +1973,7 @@ impl Default for Reglages {
             icone: String::new(),
             mode_serveur: String::new(),
             serveur: None,
+            serveurs_annexes: Vec::new(),
             etoiles: Vec::new(),
             epingles: Vec::new(),
             archives: Vec::new(),
@@ -2382,6 +2403,7 @@ struct Jasette {
     discord: CompteMeta,
     reddit: CompteMeta,
     linkedin: CompteMeta,
+    imessage: CompteMeta,
     /// The open pairing screen (WhatsApp, Signal or X), in Accounts.
     ajout_service: Option<Service>,
     /// WhatsApp: the number for « Associer avec un numéro de téléphone ».
@@ -2467,6 +2489,12 @@ struct Jasette {
     code_jumelage: Option<(String, String)>,
     appareils: Vec<String>,
     verif_client: Option<(String, String, pont::Verification)>,
+    /// « Autres serveurs » (src/annexes.rs): the pairing form, its verification, and the connections' states.
+    adresse_annexe: Entity<InputState>,
+    code_annexe: Entity<InputState>,
+    ajout_annexe: bool,
+    verif_annexe: Option<(String, String, pont::Verification)>,
+    etats_annexes: Vec<Option<pont::EtatLien>>,
     adresse_serveur: Entity<InputState>,
     code_serveur: Entity<InputState>,
     filtre: String,
@@ -3171,7 +3199,7 @@ fn adresse_appel(conv: &Conv) -> Option<String> {
         Service::Instagram => Some(format!("https://www.instagram.com/direct/t/{id}/")),
         Service::Discord => Some(format!("https://discord.com/channels/@me/{id}")),
         // No web calling for these: the phone app.
-        Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::LinkedIn => None,
+        Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::LinkedIn | Service::IMessage => None,
     }
 }
 
@@ -3397,6 +3425,8 @@ impl Jasette {
         .detach();
         let adresse_serveur = cx.new(|cx| InputState::new(window, cx).placeholder(t("Adresse du serveur (ex. : thinkcentretc)")));
         let code_serveur = cx.new(|cx| InputState::new(window, cx).placeholder(t("Code de jumelage (6 chiffres)")));
+        let adresse_annexe = cx.new(|cx| InputState::new(window, cx).placeholder(t("Adresse du serveur (ex. : thinkcentretc)")));
+        let code_annexe = cx.new(|cx| InputState::new(window, cx).placeholder(t("Code de jumelage (6 chiffres)")));
         cx.subscribe_in(&numero, window, |this, state, ev: &InputEvent, window, cx| {
             if let InputEvent::Change = ev {
                 let texte = state.read(cx).value().trim().to_string();
@@ -3553,6 +3583,9 @@ impl Jasette {
                         }
                         let arrivees = this.pont.as_ref().is_some_and(|p| p.photos_nouvelles())
                             | SERVICES_META.iter().any(|s| this.meta(*s).pont.as_ref().is_some_and(|p| p.photos_nouvelles()));
+                        if this.suivre_annexes() {
+                            change = true;
+                        }
                         if arrivees || this.photos_perso_a_faire {
                             this.photos_perso_a_faire = false;
                             this.maj_photos_perso();
@@ -3623,6 +3656,7 @@ impl Jasette {
             discord: CompteMeta::lancer(Service::Discord, &reglages),
             reddit: CompteMeta::lancer(Service::Reddit, &reglages),
             linkedin: CompteMeta::lancer(Service::LinkedIn, &reglages),
+            imessage: CompteMeta::lancer(Service::IMessage, &reglages),
             ajout_service: None,
             telephone_wa,
             cookies_x: None,
@@ -3760,6 +3794,11 @@ impl Jasette {
             verif_client: None,
             adresse_serveur,
             code_serveur,
+            adresse_annexe,
+            code_annexe,
+            ajout_annexe: false,
+            verif_annexe: None,
+            etats_annexes: Vec::new(),
             section: None,
             ajout_compte: false,
             active: window.is_window_active(),
@@ -3811,6 +3850,9 @@ impl Jasette {
 
     /// A command for a specific service's bridge (ids already unprefixed).
     fn commande_svc(&self, svc: Service, v: Value) {
+        if !svc.accepte(v.get("cmd").and_then(Value::as_str).unwrap_or_default()) {
+            return;
+        }
         let pont = if svc == Service::GoogleMessages { self.pont.as_ref() } else { self.meta(svc).pont.as_ref() };
         if let Some(p) = pont {
             p.envoyer(&v);
@@ -3833,6 +3875,7 @@ impl Jasette {
             Service::Discord => &self.discord,
             Service::Reddit => &self.reddit,
             Service::LinkedIn => &self.linkedin,
+            Service::IMessage => &self.imessage,
             Service::Messenger | Service::GoogleMessages => &self.messenger,
         }
     }
@@ -3848,6 +3891,7 @@ impl Jasette {
             Service::Discord => &mut self.discord,
             Service::Reddit => &mut self.reddit,
             Service::LinkedIn => &mut self.linkedin,
+            Service::IMessage => &mut self.imessage,
             Service::Messenger | Service::GoogleMessages => &mut self.messenger,
         }
     }
@@ -3964,6 +4008,14 @@ impl Jasette {
                         Etat::Pret
                     }
                     "reconnecting" => Etat::Reconnexion,
+                    // iMessage: a macOS permission is missing on the Mac (Full Disk Access…).
+                    "permission" => {
+                        let cle = if anglais() { "text_en" } else { "text" };
+                        if let Some(texte) = v.get(cle).or(v.get("text")).and_then(Value::as_str) {
+                            self.erreur = Some(format!("{} : {texte}", svc.court()));
+                        }
+                        Etat::Connexion
+                    }
                     _ => avant,
                 };
                 if etat != Etat::Pret {
@@ -4143,6 +4195,13 @@ impl Jasette {
     fn connecter_meta(&mut self, svc: Service) {
         // Telegram, Bluesky and Discord: their screen (number and code, QR code,
         // handle and app password, or token); nothing is sent yet.
+        // iMessage: signed in on the Mac running its Jasette server; nothing to do here.
+        if svc == Service::IMessage {
+            self.erreur = None;
+            self.ajout_service = Some(svc);
+            self.section = Some(Section::Comptes);
+            return;
+        }
         if matches!(svc, Service::Telegram | Service::Bluesky | Service::Discord) {
             self.erreur = None;
             self.qr_lu_dc = None;
@@ -5551,6 +5610,9 @@ impl Jasette {
         self.barre_reactions = None;
         self.reaction_cible = None;
         let Some(conv) = self.choisie.clone() else { return };
+        if !service_de(&conv).reactions_envoyables() {
+            return;
+        }
         let Some(m) = self.messages.get_mut(&conv).and_then(|l| l.iter_mut().find(|m| m.id == msg)) else { return };
         if m.id == m.tmp_id {
             return;
@@ -6211,7 +6273,7 @@ impl Jasette {
                 )
             })
             // WhatsApp, Signal and X: only if they gave a photo.
-            .children([Service::WhatsApp, Service::Signal, Service::X, Service::Telegram, Service::Bluesky, Service::Discord, Service::Reddit, Service::LinkedIn].into_iter().filter(|s| self.meta(*s).avatar.is_some()).map(|svc| {
+            .children([Service::WhatsApp, Service::Signal, Service::X, Service::Telegram, Service::Bluesky, Service::Discord, Service::Reddit, Service::LinkedIn, Service::IMessage].into_iter().filter(|s| self.meta(*s).avatar.is_some()).map(|svc| {
                 let (id, titre, initiale, couleur) = match svc {
                     Service::WhatsApp => ("av-wa", t("Avatar de WhatsApp"), "W", "#25d366"),
                     Service::Signal => ("av-signal", t("Avatar de Signal"), "S", "#3a76f0"),
@@ -6220,6 +6282,7 @@ impl Jasette {
                     Service::Discord => ("av-discord", t("Avatar de Discord"), "D", "#5865f2"),
                     Service::Reddit => ("av-reddit", t("Avatar de Reddit"), "R", "#ff4500"),
                     Service::LinkedIn => ("av-linkedin", t("Avatar de LinkedIn"), "L", "#0a66c2"),
+                    Service::IMessage => ("av-imessage", t("Avatar d'iMessage"), "A", "#34c759"),
                     _ => ("av-x", t("Avatar de X"), "X", "#000000"),
                 };
                 let compte = self.meta(svc);
@@ -8809,7 +8872,9 @@ impl Jasette {
                 cx.stop_propagation();
             }));
         // The 🙂 button, next to the bubble, on hover.
-        if self.survol_bulle.as_deref() == Some(m.id.as_str()) && self.barre_reactions.is_none() {
+        // iMessage: reactions are shown, but can only be sent from Messages.
+        let reagit = service_de(&m.conv).reactions_envoyables();
+        if reagit && self.survol_bulle.as_deref() == Some(m.id.as_str()) && self.barre_reactions.is_none() {
             let id_b = id.clone();
             let bouton = div()
                 .id(SharedString::from(format!("reagir-{id}")))
@@ -8838,7 +8903,7 @@ impl Jasette {
         // The quick reactions bar, above the bubble, on top of everything else.
         // The bar is deferred (painted after everything else): hidden while
         // a sheet or a modal is open, otherwise it would draw over it.
-        if self.barre_reactions.as_deref() == Some(m.id.as_str()) && !self.superposition_ouverte() {
+        if self.barre_reactions.as_deref() == Some(m.id.as_str()) && !self.superposition_ouverte() && (reagit || !m.text.is_empty()) {
             let mienne = m.reactions.iter().find(|r| r.from_me).map(|r| r.emoji.clone());
             let mut barre = div()
                 .flex()
@@ -8851,7 +8916,7 @@ impl Jasette {
                 .border_1()
                 .border_color(th().trait_fin)
                 .shadow(ombre_verre());
-            for (i, e) in REACTIONS_RAPIDES.iter().enumerate() {
+            for (i, e) in REACTIONS_RAPIDES.iter().enumerate().filter(|_| reagit) {
                 let id_e = id.clone();
                 let choisie = mienne.as_deref() == Some(*e);
                 barre = barre.child(
@@ -8876,7 +8941,7 @@ impl Jasette {
                 );
             }
             let id_plus = id.clone();
-            barre = barre.child(
+            barre = barre.when(reagit, |barre| barre.child(
                 div()
                     .id(SharedString::from(format!("rapide-plus-{id}")))
                     .size(px(34.))
@@ -8895,13 +8960,13 @@ impl Jasette {
                         cx.notify();
                     }))
                     .child(icone("plus", 18., th().texte)),
-            );
+            ));
             // Copy the bubble's text (the full text, address included).
             if !m.text.is_empty() {
                 let texte = self.texte_original(m);
                 let id_c = id.clone();
                 let fait = self.texte_copie.as_deref() == Some(m.id.as_str());
-                barre = barre.child(div().w(px(1.)).h(px(22.)).mx(px(3.)).bg(th().trait_fin)).child(
+                barre = barre.when(reagit, |b| b.child(div().w(px(1.)).h(px(22.)).mx(px(3.)).bg(th().trait_fin))).child(
                     div()
                         .id(SharedString::from(format!("copier-texte-{id}")))
                         .h(px(34.))
@@ -11046,6 +11111,7 @@ impl Jasette {
                                 Service::Discord => ("Discord", "mautrix-discord"),
                                 Service::Reddit => ("Reddit", "mautrix-go (Matrix)"),
                                 Service::LinkedIn => ("LinkedIn", "linkedingo (mautrix-linkedin)"),
+                                Service::IMessage => ("iMessage", "Messages (macOS)"),
                                 _ => ("X", "twittermeow (mautrix-twitter)"),
                             };
                             [ligne_info(nom, bibli.into()).into_any_element(), separateur().into_any_element()]
@@ -12059,6 +12125,9 @@ impl Jasette {
         if (mode == "serveur" || mode == "client") && !self.choix_client {
             carte = carte.child(self.mcp_vue(cx));
         }
+        if !self.choix_client {
+            carte = carte.child(self.annexes_vue(cx));
+        }
         if let Some(e) = &self.erreur {
             carte = carte.child(div().pt(px(12.)).text_size(px(13.)).text_color(c(DANGER)).child(e.clone()));
         }
@@ -12242,6 +12311,7 @@ impl Jasette {
                 Service::Discord => "choix-discord",
                 Service::Reddit => "choix-reddit",
                 Service::LinkedIn => "choix-linkedin",
+                Service::IMessage => "choix-imessage",
                 _ => "choix-x",
             };
             carte = carte.child(
@@ -12555,6 +12625,9 @@ impl Jasette {
                         .child(t("Reddit n'a pas d'API officielle pour le chat : utilisez Jasette à vos risques. Jasette n'agit que sur vos actions.")),
                 );
             }
+            Service::IMessage => {
+                carte = carte.child(texte(t("iMessage passe par le serveur Jasette de votre Mac : ouvrez Messages sur ce Mac et connectez-vous avec votre identifiant Apple. Rien à faire ici.").into()));
+            }
             Service::LinkedIn => {
                 if compte.connexion_ouverte {
                     carte = carte.child(attente("Connectez-vous dans la fenêtre linkedin.com…"));
@@ -12826,6 +12899,7 @@ impl Jasette {
                         Service::Discord => "accueil-discord",
                         Service::Reddit => "accueil-reddit",
                         Service::LinkedIn => "accueil-linkedin",
+                        Service::IMessage => "accueil-imessage",
                         _ => "accueil-x",
                     };
                     service(id, svc).on_click(cx.listener(move |this, _, _, cx| {
@@ -14489,6 +14563,11 @@ fn t(fr: &'static str) -> &'static str {
         "Connexion à la messagerie LinkedIn…" => "Connecting to LinkedIn messaging…",
         "Se connecter à linkedin.com" => "Sign in to linkedin.com",
         "Avatar de LinkedIn" => "LinkedIn avatar",
+        "Avatar d'iMessage" => "iMessage avatar",
+        "Nouvelle conversation iMessage" => "New iMessage conversation",
+        "iMessage passe par le serveur Jasette de votre Mac : ouvrez Messages sur ce Mac et connectez-vous avec votre identifiant Apple. Rien à faire ici." => {
+            "iMessage goes through the Jasette server on your Mac: open Messages on that Mac and sign in with your Apple ID. Nothing to do here."
+        }
         "Nouvelle conversation LinkedIn" => "New LinkedIn conversation",
         "Jasette lit et envoie vos messages LinkedIn (conversations, groupes, demandes de message). Connectez-vous à linkedin.com dans la fenêtre qui s'ouvre : captcha et vérifications s'y font comme d'habitude." => {
             "Jasette reads and sends your LinkedIn messages (conversations, groups, message requests). Sign in to linkedin.com in the window that opens: captcha and verification work as usual."
@@ -14844,14 +14923,14 @@ mod essais_reglages {
         assert_eq!(cles(&ordonner_services(&[])), cles(&defaut));
         let ordre: Vec<String> = ["signal", "inconnu", "google", "signal", "x"].iter().map(|s| s.to_string()).collect();
         let l = ordonner_services(&ordre);
-        assert_eq!(l.len(), 11);
+        assert_eq!(l.len(), 12);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
-        assert!(*l.last().unwrap() == Service::LinkedIn);
-        // A full order saved before LinkedIn: LinkedIn goes to the end.
-        let sans: Vec<String> = defaut.iter().rev().filter(|s| **s != Service::LinkedIn).map(|s| s.cle().to_string()).collect();
+        assert!(*l.last().unwrap() == Service::IMessage);
+        // A full order saved before iMessage: iMessage goes to the end.
+        let sans: Vec<String> = defaut.iter().rev().filter(|s| **s != Service::IMessage).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&sans);
-        assert!(l[0] == Service::Reddit);
-        assert!(*l.last().unwrap() == Service::LinkedIn);
+        assert!(l[0] == Service::LinkedIn);
+        assert!(*l.last().unwrap() == Service::IMessage);
         // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);

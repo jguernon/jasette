@@ -26,6 +26,7 @@ pub use distant::{CopieMarques, Marques, NouvelleMarques, Personne, SuiviMarques
 pub use distant::{ContactPerso, nettoyer_contacts_perso};
 pub use distant::{EtatMcp, commande_mcp, hote_de};
 pub use distant::apercu_lien;
+pub use distant::{EtatLien, etat_lien, services_offerts};
 
 pub struct Pont {
     genre: Genre,
@@ -101,6 +102,8 @@ impl Pont {
             "discord" => return Self::lancer_nomme("jasette-discord", "JASETTE_DISCORD", None),
             "reddit" => return Self::lancer_nomme("jasette-reddit", "JASETTE_REDDIT", None),
             "linkedin" => return Self::lancer_nomme("jasette-linkedin", "JASETTE_LINKEDIN", None),
+            // iMessage has no local bridge: only a Jasette server on a Mac offers it.
+            "imessage" => return Err("iMessage : seulement par un serveur Jasette sur Mac".into()),
             _ => {}
         }
         // Instagram changed protocol: its own bridge (instameow), if present.
@@ -171,7 +174,19 @@ impl Pont {
     /// server's bridge.
     #[allow(dead_code)] // called by the UI in « Utiliser un serveur Jasette » (Use a Jasette server) mode
     pub fn distant(config: &ConfigServeur, service: &str) -> Self {
-        Self { genre: Genre::Distant(distant::PontDistant::brancher(config, service)) }
+        Self { genre: Genre::Distant(distant::PontDistant::brancher(config, service, true)) }
+    }
+
+    /// The service `service` of an extra Jasette server (« Autres
+    /// serveurs »): same as [`Pont::distant`], but the marks stay on the
+    /// main server (none are read from or sent to this one).
+    pub fn distant_annexe(config: &ConfigServeur, service: &str) -> Self {
+        Self { genre: Genre::Distant(distant::PontDistant::brancher(config, service, false)) }
+    }
+
+    /// A service of the main Jasette server (the one that keeps the marks).
+    pub fn serveur_principal(&self) -> bool {
+        matches!(&self.genre, Genre::Distant(d) if d.principal())
     }
 
     pub fn envoyer(&self, commande: &Value) {

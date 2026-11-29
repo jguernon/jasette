@@ -441,6 +441,14 @@ fn erreur_de(v: &Value) -> Option<String> {
 
 struct Connexion {
     config: ConfigServeur,
+    /// The main server (the one that keeps the marks). An extra server
+    /// (« Autres serveurs », a server per service) only serves its
+    /// services: its marks are ignored and never sent to it.
+    principal: bool,
+    /// The services the server offers (its last `auth` reply), and the
+    /// last connection error: for the settings' state badge.
+    services: Mutex<Option<Vec<String>>>,
+    erreur: Mutex<Option<String>>,
     cache: PathBuf,
     abonnes: Mutex<HashMap<String, Sender<Value>>>,
     /// The current connection (None during an outage), and the commands
@@ -467,13 +475,14 @@ static CONNEXIONS: Mutex<Vec<Weak<Connexion>>> = Mutex::new(Vec::new());
 
 impl Connexion {
     /// The connection to this server, created (and started) as needed.
-    fn obtenir(config: &ConfigServeur) -> Arc<Connexion> {
+    fn obtenir(config: &ConfigServeur, principal: bool) -> Arc<Connexion> {
         let mut liste = verrou(&CONNEXIONS);
         liste.retain(|w| w.strong_count() > 0);
         for w in liste.iter() {
             if let Some(cx) = w.upgrade()
                 && cx.config.adresse == config.adresse
                 && cx.config.jeton == config.jeton
+                && cx.principal == principal
                 && !cx.arret.load(Ordering::SeqCst)
             {
                 return cx;
@@ -482,6 +491,9 @@ impl Connexion {
         let cx = Arc::new(Connexion {
             cache: dossier_cache(&config.adresse),
             config: config.clone(),
+            principal,
+            services: Mutex::new(None),
+            erreur: Mutex::new(None),
             abonnes: Mutex::new(HashMap::new()),
             lien: Mutex::new((None, Vec::new())),
             attentes: Mutex::new(HashMap::new()),
@@ -660,6 +672,8 @@ impl Connexion {
                     eprintln!("jasette : branché au serveur {}", self.config.adresse);
                     attente = Duration::from_secs(1);
                     erreur_dite.clear();
+                    *verrou(&self.erreur) = None;
+                    *verrou(&self.services) = Some(services.clone());
                     self.deja_connecte.store(true, Ordering::SeqCst);
                     let en_attente = {
                         let mut l = verrou(&self.lien);
@@ -684,7 +698,9 @@ impl Connexion {
                     canal.fermer();
                     // Pending file requests fail right away.
                     verrou(&self.attentes).clear();
-                    verrou(&self.marques).push(NouvelleMarques::Coupure);
+                    if self.principal {
+                        verrou(&self.marques).push(NouvelleMarques::Coupure);
+                    }
                     if self.arret.load(Ordering::SeqCst) {
                         break;
                     }
@@ -694,6 +710,7 @@ impl Connexion {
                 }
                 Err(e) => {
                     let texte = e.to_string();
+                    *verrou(&self.erreur) = Some(texte.clone());
                     if texte != erreur_dite {
                         eprintln!("jasette : serveur {} : {texte}", self.config.adresse);
                         if matches!(e, ErreurLien::Empreinte(_) | ErreurLien::Refus(_)) {
@@ -734,6 +751,10 @@ impl Connexion {
         } else if let Some(p) = v.get("ping") {
             let _ = canal.ecrire_ligne(&json!({"pong": p}).to_string());
         } else if let Some(m) = v.get("marques") {
+            // The marks live on the main server only.
+            if !self.principal {
+                return;
+            }
             // The custom contact photos: copied here in the background (on
             // replay too: a device that arrives later gets them).
             if let Some(Value::Object(o)) = m.get("contacts_perso")
@@ -1101,6 +1122,60 @@ pub fn apercu_lien(config: &ConfigServeur, url: &str) -> Result<Option<Value>, (
 }
 
 // ---------------------------------------------------------------------------
+// Extra servers (« Autres serveurs »: a server per service)
+// ---------------------------------------------------------------------------
+
+/// The live state of the connection to a server, for the settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EtatLien {
+    /// Connected right now.
+    pub joignable: bool,
+    /// The services it offered at its last `auth` (None: never answered).
+    pub services: Option<Vec<String>>,
+    /// The last connection error (refusal, fingerprint, network).
+    pub erreur: Option<String>,
+}
+
+/// The state of the running connection to `config` (`principal` as in
+/// [`PontDistant::brancher`]); None if no service uses that server now.
+pub fn etat_lien(config: &ConfigServeur, principal: bool) -> Option<EtatLien> {
+    let liste = verrou(&CONNEXIONS);
+    liste.iter().filter_map(Weak::upgrade).find(|cx| {
+        cx.config.adresse == config.adresse && cx.config.jeton == config.jeton && cx.principal == principal && !cx.arret.load(Ordering::SeqCst)
+    }).map(|cx| EtatLien {
+        joignable: cx.canal().is_some(),
+        services: verrou(&cx.services).clone(),
+        erreur: verrou(&cx.erreur).clone(),
+    })
+}
+
+/// Connects once to a paired server, authenticates, and returns the
+/// services it offers (then closes). Blocking: off the UI thread.
+pub fn services_offerts(config: &ConfigServeur) -> Result<Vec<String>, String> {
+    let cx = Connexion {
+        config: config.clone(),
+        principal: false,
+        services: Mutex::new(None),
+        erreur: Mutex::new(None),
+        cache: PathBuf::new(),
+        abonnes: Mutex::new(HashMap::new()),
+        lien: Mutex::new((None, Vec::new())),
+        attentes: Mutex::new(HashMap::new()),
+        prochain: AtomicU64::new(1),
+        arret: AtomicBool::new(true),
+        deja_connecte: AtomicBool::new(false),
+        vus: Mutex::new(HashMap::new()),
+        marques: Mutex::new(Vec::new()),
+        photos: Mutex::new(HashMap::new()),
+        photos_a_prendre: Mutex::new(None),
+        photos_nouvelles: AtomicBool::new(false),
+    };
+    let (canal, _lecteur, services) = cx.connecter().map_err(|e| e.to_string())?;
+    canal.fermer();
+    Ok(services)
+}
+
+// ---------------------------------------------------------------------------
 // A service's remote bridge
 // ---------------------------------------------------------------------------
 
@@ -1112,9 +1187,11 @@ pub struct PontDistant {
 }
 
 impl PontDistant {
-    /// `service`: « google », « messenger » or « instagram ».
-    pub fn brancher(config: &ConfigServeur, service: &str) -> Self {
-        let cx = Connexion::obtenir(config);
+    /// `service`: « google », « messenger », « imessage »… `principal`:
+    /// false for an extra server (« Autres serveurs »), which serves this
+    /// service but not the marks.
+    pub fn brancher(config: &ConfigServeur, service: &str, principal: bool) -> Self {
+        let cx = Connexion::obtenir(config, principal);
         let rx = cx.abonner(service);
         Self { cx, svc: service.to_string(), nouvelles: Mutex::new(rx) }
     }
@@ -1131,13 +1208,22 @@ impl PontDistant {
     /// time. The queue is the connection's, shared by the services:
     /// the first one to read it takes everything.
     pub fn recevoir_marques(&self) -> Vec<NouvelleMarques> {
+        if !self.cx.principal {
+            return Vec::new();
+        }
         std::mem::take(&mut *verrou(&self.cx.marques))
     }
 
     /// Sends a `marques` frame (made by [`SuiviMarques`]); false if the
     /// connection is down.
     pub fn envoyer_marques(&self, trame: &Value) -> bool {
-        self.cx.envoyer_direct(&trame.to_string())
+        self.cx.principal
+            && self.cx.envoyer_direct(&trame.to_string())
+    }
+
+    /// Is this service served by the main server (not an extra one)?
+    pub fn principal(&self) -> bool {
+        self.cx.principal
     }
 
     /// Is the connection to the server established right now?
@@ -2145,8 +2231,8 @@ mod essais {
         // The code works only once.
         assert!(jumeler(&adresse, &code, "essai2", &v.empreinte).is_err());
 
-        let google = PontDistant::brancher(&config, "google");
-        let messenger = PontDistant::brancher(&config, "messenger");
+        let google = PontDistant::brancher(&config, "google", true);
+        let messenger = PontDistant::brancher(&config, "messenger", true);
         let mut vus_g = Vec::new();
         let mut vus_m = Vec::new();
         let fin = Instant::now() + Duration::from_secs(20);
@@ -2208,7 +2294,7 @@ mod essais {
 
         // Replay for a service connected late.
         drop(messenger);
-        let messenger = PontDistant::brancher(&config, "messenger");
+        let messenger = PontDistant::brancher(&config, "messenger", true);
         let fin = Instant::now() + Duration::from_secs(5);
         let mut l = Vec::new();
         while Instant::now() < fin && !l.iter().any(|v: &Value| v["ev"] == "hello") {
@@ -2224,7 +2310,7 @@ mod essais {
             drop((google, messenger));
             std::thread::sleep(Duration::from_millis(500));
             unsafe { std::env::set_var("JASETTE_MEDIA", Path::new(&dossier).join("autre-appareil")) };
-            let autre = PontDistant::brancher(&config, "google");
+            let autre = PontDistant::brancher(&config, "google", true);
             let fin = Instant::now() + Duration::from_secs(10);
             let mut locale = None;
             while Instant::now() < fin && locale.is_none() {
@@ -2248,7 +2334,7 @@ mod essais {
         let code = std::env::var("JASETTE_ESSAI_CODE").expect("JASETTE_ESSAI_CODE");
         let v = verifier_serveur(&adresse, &code).expect("vérification");
         let config = jumeler(&adresse, &code, "reconnexion", &v.empreinte).expect("jumelage");
-        let google = PontDistant::brancher(&config, "google");
+        let google = PontDistant::brancher(&config, "google", true);
         let mut etats = Vec::new();
         let fin = Instant::now() + Duration::from_secs(40);
         while Instant::now() < fin {
@@ -2929,7 +3015,7 @@ mod essais {
 
     impl Appareil {
         fn brancher(nom: &'static str, config: &ConfigServeur, copie: CopieMarques) -> Self {
-            Self { nom, pont: PontDistant::brancher(config, "google"), suivi: SuiviMarques::default(), copie }
+            Self { nom, pont: PontDistant::brancher(config, "google", true), suivi: SuiviMarques::default(), copie }
         }
 
         /// Processes what arrived, for `ms` milliseconds.
@@ -3135,7 +3221,7 @@ mod essais {
         };
         let n = |c: &Value, k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(0);
         let cfg = jumeler_essai(&adresse, "cache");
-        let google = PontDistant::brancher(&cfg, "google");
+        let google = PontDistant::brancher(&cfg, "google", true);
 
         // 1. Preloading: 30 recent + the marked c35 (Head) and c38
         //    (pinned), one at a time; nothing reaches the clients, no `read`.
@@ -3218,7 +3304,7 @@ mod essais {
         google.envoyer(&json!({"cmd": "conversations", "folder": "archive"}));
         std::thread::sleep(Duration::from_millis(500));
         let cfg2 = jumeler_essai(&adresse, "cache2");
-        let autre = PontDistant::brancher(&cfg2, "google");
+        let autre = PontDistant::brancher(&cfg2, "google", true);
         let mut r = Vec::new();
         let fin = Instant::now() + Duration::from_secs(5);
         while Instant::now() < fin && r.iter().filter(|v: &&Value| v["ev"] == "conversations").count() < 2 {
