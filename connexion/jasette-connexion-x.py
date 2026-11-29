@@ -38,6 +38,31 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import GLib, Gtk, WebKit  # noqa: E402
 
+
+# WebKitGTK has no passkeys (WebAuthn): a site that asks for one spins
+# forever. Hiding WebAuthn makes Facebook, Google, X... offer another way
+# (code, app, approval from a device) right away.
+SANS_PASSKEY_JS = r"""(function () { try {
+  var refus = function () { return Promise.reject(new DOMException("Passkeys unavailable", "NotAllowedError")); };
+  var c = navigator.credentials;
+  if (c) {
+    var get = c.get && c.get.bind(c), create = c.create && c.create.bind(c);
+    c.get = function (o) { return o && o.publicKey ? refus() : get(o); };
+    c.create = function (o) { return o && o.publicKey ? refus() : create(o); };
+  }
+  try { delete window.PublicKeyCredential; } catch (e) {}
+  Object.defineProperty(window, "PublicKeyCredential", { value: undefined, configurable: true, writable: true });
+} catch (e) {} })();"""
+
+
+def sans_passkey(vue):
+    """Injects SANS_PASSKEY_JS in every frame, before the page's scripts."""
+    vue.get_user_content_manager().add_script(WebKit.UserScript.new(
+        SANS_PASSKEY_JS,
+        WebKit.UserContentInjectedFrames.ALL_FRAMES,
+        WebKit.UserScriptInjectionTime.START,
+        None, None))
+
 DEBUT = "https://x.com/i/flow/login"
 DOMAINES = ["https://x.com/", "https://twitter.com/", "https://api.x.com/"]
 # The ones without which X does not recognize the session (like mautrix-twitter).
@@ -79,6 +104,8 @@ class Connexion(Gtk.ApplicationWindow):
         self.trouves = None  # the cookies, once logged in (waiting for the code)
 
         self.vue = WebKit.WebView(network_session=session)
+
+        sans_passkey(self.vue)
         reglages = self.vue.get_settings()
         # No disguised user agent: X detects a WebKit engine claiming to be Chrome
         # and refuses the login after the password (« Something went
