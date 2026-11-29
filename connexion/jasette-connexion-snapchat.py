@@ -40,6 +40,7 @@ remembers the device next time). Nothing else is read.
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -131,6 +132,10 @@ class Connexion(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Connexion à Snapchat (expérimental) — Jasette")
         self.set_default_size(1200, 860)
+        # Always a fresh sign-in: a session kept from an earlier window may
+        # already be dead on Snap's side (the bridge rotates it), and the
+        # window would hand it back at once without letting the user log in.
+        shutil.rmtree(DONNEES, ignore_errors=True)
         DONNEES.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(DONNEES, 0o700)
         session = WebKit.NetworkSession.new(str(DONNEES / "donnees"), str(DONNEES / "cache"))
