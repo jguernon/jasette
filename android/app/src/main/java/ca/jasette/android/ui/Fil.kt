@@ -1159,7 +1159,11 @@ private fun DemandeMessage(conv: String) {
     ) {
         Text(t("Demande de message"), color = P.textePale, fontSize = 13.sp)
         TextButton(onClick = { Depot.commande(org.json.JSONObject().put("cmd", "accept").put("conv", conv)) }) { Text(t("Accepter")) }
-        TextButton(onClick = { Depot.commande(org.json.JSONObject().put("cmd", "ignore").put("conv", conv)) }) { Text(t("Ignorer")) }
+        TextButton(onClick = {
+            // Snapchat: a friend request goes to Jasette's archives (still there to accept); nothing to Snap.
+            if (Service.de(conv) == Service.SNAPCHAT) Depot.archiver(conv, true)
+            else Depot.commande(org.json.JSONObject().put("cmd", "ignore").put("conv", conv))
+        }) { Text(t("Ignorer")) }
     }
 }
 

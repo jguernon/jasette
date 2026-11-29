@@ -116,6 +116,10 @@ JS
 #     (globalThis.__jasetteDuplexBearer), and after a refused handshake a
 #     one-shot hook (globalThis.__jasetteDuplexRetry) that reports the socket
 #     closed so Snap's own duplex client reconnects once, 3 s later.
+#  5. messaging manager: _jasetteBundle() hands the helper the bundle's
+#     messaging session and realm (private in snapcap), to resolve a
+#     friend's 1:1 conversation the way Snap's web client does (module 56639:
+#     fetchConversationByParticipants, then createConversation if none).
 node - "$SRC/src" <<'JS'
 const fs = require("fs"), path = require("path");
 const root = process.argv[2];
@@ -191,6 +195,14 @@ patch("bundle/chat/standalone/session/ws-shim.ts", [
     "          res.on(\"end\", () => log(`[ws.shim] refus/refused body: ${JSON.stringify(body.slice(0, 300))}`));\n" +
     "        } catch { /* diagnostic only */ }",
   ],
+]);
+patch("api/messaging/manager.ts", [
+  ["  setTyping(convId: string, durationMs: number): Promise<void> {",
+   "  async _jasetteBundle(): Promise<{ session: unknown; realm: unknown }> {\n" +
+   "    await this.#internal.ensureSession();\n" +
+   "    return { session: this.#internal.session.get(), realm: this.#internal.realm.get() };\n" +
+   "  }\n\n" +
+   "  setTyping(convId: string, durationMs: number): Promise<void> {"],
 ]);
 JS
 

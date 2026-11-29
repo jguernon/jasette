@@ -60,6 +60,22 @@ pub const NOMS: &[(&str, &str)] = &[
     ("un lien", "a link"),
 ];
 
+/// A message or friend request's line (list, notification): the Snapchat
+/// bridge's text, and the « Demande de message » of the other bridges
+/// (followed by « · … » or not).
+pub const DEMANDE: (&str, &str) = ("👋 Voudrait discuter avec vous", "👋 Would like to chat with you");
+
+/// The request line in the chosen language, what followed « · » kept; None
+/// for any other text.
+pub fn demande(texte: &str, anglais: bool) -> Option<String> {
+    let t = texte.trim();
+    let reste = t.strip_prefix(DEMANDE.0).or_else(|| t.strip_prefix("Demande de message"))?;
+    if !(reste.is_empty() || reste.starts_with(" · ")) {
+        return None;
+    }
+    Some(format!("{}{}", if anglais { DEMANDE.1 } else { DEMANDE.0 }, raccourcir_liens(reste)))
+}
+
 /// A whole preview (trimmed) that is only a placeholder: its emoji and what it is.
 /// The bridges' French texts, plus the English ones an older Android cache kept.
 const EXACTS: &[(&str, &str, &str)] = &[
@@ -311,6 +327,9 @@ pub fn raccourcir_liens(texte: &str) -> String {
 /// notification: the friendly line if it is a placeholder or a bare address,
 /// otherwise the text translated (src/ponts_langue.rs), its addresses shortened.
 pub fn texte(texte_fr: &str, from_me: bool, service: bool, anglais: bool) -> String {
+    if let Some(d) = demande(texte_fr, anglais) {
+        return d;
+    }
     match reconnaitre(texte_fr) {
         Some(s) => phrase(&s, from_me, anglais),
         None => raccourcir_liens(&ponts_langue::traduire(texte_fr, service, anglais)),
@@ -483,6 +502,16 @@ mod essais {
     }
 
     #[test]
+    fn demandes() {
+        assert_eq!(fr("👋 Voudrait discuter avec vous · @zoe", false), "👋 Voudrait discuter avec vous · @zoe");
+        assert_eq!(en("👋 Voudrait discuter avec vous · @zoe", false), "👋 Would like to chat with you · @zoe");
+        assert_eq!(fr("Demande de message", false), "👋 Voudrait discuter avec vous");
+        assert_eq!(en("Demande de message · Bonjour", false), "👋 Would like to chat with you · Bonjour");
+        assert_eq!(fr("Demande de messages groupés", false), "Demande de messages groupés");
+        assert_eq!(conversation("👋 Voudrait discuter avec vous", false, true, true), "👋 Would like to chat with you");
+    }
+
+    #[test]
     fn textes_du_pont_traduits() {
         assert_eq!(en("🚫 Message retiré", false), "🚫 Message removed");
         assert_eq!(fr("🚫 Message retiré", false), "🚫 Message retiré");
@@ -535,6 +564,10 @@ mod essais {
         }
         let kt = std::fs::read_to_string(format!("{racine}/android/app/src/main/java/ca/jasette/android/Resume.kt")).unwrap();
         let swift = std::fs::read_to_string(format!("{racine}/ios/Jasette/Resume.swift")).unwrap();
+        let paire = format!("\"{}\" to \"{}\"", DEMANDE.0, DEMANDE.1);
+        assert!(kt.contains(&paire), "Resume.kt n'a pas {paire}");
+        let paire = format!("(\"{}\", \"{}\")", DEMANDE.0, DEMANDE.1);
+        assert!(swift.contains(&paire), "Resume.swift n'a pas {paire}");
         for (x, e, n) in EXACTS {
             let ligne = format!("Triple(\"{x}\", \"{e}\", \"{n}\")");
             assert!(kt.contains(&ligne), "Resume.kt n'a pas {ligne}");

@@ -9475,7 +9475,13 @@ impl Jasette {
                         cx.notify();
                     })))
                     .child(bouton("demande-ignorer", "Ignorer").on_click(cx.listener(move |this, _, _, cx| {
-                        this.commande(json!({"cmd": "ignore", "conv": id_i}));
+                        // Snapchat: a friend request goes to Jasette's archives
+                        // (still there to accept); nothing is sent to Snap.
+                        if service_de(&id_i) == Service::Snapchat {
+                            this.archiver(id_i.clone(), true);
+                        } else {
+                            this.commande(json!({"cmd": "ignore", "conv": id_i}));
+                        }
                         cx.notify();
                     }))),
             )

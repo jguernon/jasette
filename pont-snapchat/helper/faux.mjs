@@ -7,12 +7,22 @@
 //   auth          authenticate() fails like an expired cookie (SSO 401)
 //   locked        authenticate() fails with « access temporarily disabled »
 //   locked_send   login works, sendText() then fails with a lock
+//   demande       one received friend request (Inconnue Test)
+//   demande_live  a friend request pushed after start
 
 const CONVS = [
   { conversationId: "11111111-1111-4111-8111-111111111111", type: 5, participants: ["self-0000", "amie-0001"] },
   { conversationId: "22222222-2222-4222-8222-222222222222", type: 13, participants: ["self-0000", "amie-0001", "ami-0002"] },
   { conversationId: "33333333-3333-4333-8333-333333333333", type: 5, participants: ["self-0000", "ami-0002"] },
 ];
+
+export const NOUVEL_AMI = "55555555-5555-4555-8555-555555555555";
+export const DEMANDEUR = "66666666-6666-4666-8666-666666666666";
+export const NOUVELLE_CONV = "44444444-4444-4444-8444-444444444444";
+
+function uuidBytes(u) {
+  return Uint8Array.from(u.replace(/-/g, "").match(/../g).map((h) => parseInt(h, 16)));
+}
 
 const enc = new TextEncoder();
 
@@ -34,7 +44,48 @@ export class FakeSnapcapClient {
     this.listeners = [];
     this.status = "Present";
     const self = this;
+    this.accepted = false;
+    this.friendListeners = [];
+    this.created = false;
     this.friends = {
+      async refresh() {
+        self.calls.push("friends.refresh");
+      },
+      async snapshot() {
+        self.calls.push("friends.snapshot");
+        const mutuals = [
+          { userId: "amie-0001", username: "amie", displayName: "Amie Test" },
+          { userId: "ami-0002", username: "ami", displayName: "Ami Test" },
+          { userId: NOUVEL_AMI, username: "nouvel", displayName: "Nouvel Ami" },
+        ];
+        const received = [];
+        if (self.scenario === "demande") {
+          if (self.accepted) mutuals.push({ userId: DEMANDEUR, username: "inconnue", displayName: "Inconnue Test" });
+          else received.push({ fromUserId: DEMANDEUR, fromUsername: "inconnue", receivedAt: new Date(1_780_000_500_000) });
+        }
+        return { mutuals, received, sent: [] };
+      },
+      async getUsers(ids) {
+        self.calls.push("friends.getUsers");
+        return ids.map((userId) => ({
+          userId,
+          username: "inconnue",
+          displayName: "Inconnue Test",
+          bitmojiPublicInfo: { bitmojiAvatarId: "99999_1-s5", bitmojiSceneId: "" },
+        }));
+      },
+      async acceptRequest(id) {
+        self.calls.push(`friends.acceptRequest:${id}`);
+        self.accepted = true;
+      },
+      on(event, cb) {
+        self.calls.push(`friends.on:${event}`);
+        self.friendListeners.push(cb);
+        if (self.scenario === "demande_live") {
+          setTimeout(() => cb({ fromUserId: DEMANDEUR, fromUsername: "inconnue", fromDisplayName: "Inconnue Live" }), 50);
+        }
+        return () => {};
+      },
       async list() {
         self.calls.push("friends.list");
         return [
@@ -84,6 +135,22 @@ export class FakeSnapcapClient {
       },
       async setTyping(_conv, _ms) {
         self.calls.push("setTyping");
+      },
+      // preparer.sh patch 5: the bundle's messaging session and realm. The
+      // fake module 56639: fetchConversationByParticipants (NB) finds the
+      // 1:1 conversation once createConversation (cK) ran.
+      async _jasetteBundle() {
+        const S = {
+          async NB(_session, parts) {
+            self.calls.push(`NB:${parts.map((p) => p.str).join(",")}`);
+            return self.created ? [{ conversationType: 0, conversationId: { id: uuidBytes(NOUVELLE_CONV) } }] : [];
+          },
+          async cK(_session, parts, name, type, source) {
+            self.calls.push(`cK:${parts.map((p) => p.str).join(",")}:${JSON.stringify(name)}:${type}:${source}`);
+            self.created = true;
+          },
+        };
+        return { session: {}, realm: { wreq: (id) => (id === "56639" ? S : undefined) } };
       },
     };
   }

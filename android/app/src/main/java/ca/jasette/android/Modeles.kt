@@ -123,7 +123,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
 
     /** Does « Nouveau message » query this bridge (`search` command)? */
     val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN ||
-        this == IRC || this == MATRIX || this == MASTODON || this == XMPP || this == ZULIP
+        this == IRC || this == MATRIX || this == MASTODON || this == XMPP || this == ZULIP || this == SNAPCHAT
 
     /** Is a typed number also searched in this bridge? (not at Meta) */
     val chercheNumeros get() = this == GOOGLE || this == WHATSAPP || this == SIGNAL
@@ -166,10 +166,11 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         private val REFUS: Map<Service, Set<String>> by lazy {
             mapOf(
                 IMESSAGE to setOf("typing", "read", "react", "edit", "unsend", "delete", "create_group", "archive"),
-                // Snapchat (experimental): text and JPEG/PNG photos, `read` on a gesture only.
+                // Snapchat (experimental): text and JPEG/PNG photos, `read` on a gesture only;
+                // `new` among friends; a friend request's « Ignorer » = Jasette's archives.
                 SNAPCHAT to setOf(
-                    "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "new", "typing",
-                    "note_set", "note_clear", "stories", "accept", "ignore",
+                    "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
+                    "note_set", "note_clear", "stories", "ignore",
                 ),
                 SLACK to setOf("new", "create_group", "archive", "delete", "typing"),
                 GROUPME to setOf("new", "create_group", "archive", "delete", "edit", "typing"),
