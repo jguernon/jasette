@@ -1,5 +1,6 @@
 // Jasette iOS — the minimal settings: the server, its services, the language,
-// « À propos » (About) and « Déconnecter » (Disconnect).
+// « À propos » (About) and « Déconnecter » (Disconnect). « Autres serveurs »:
+// extra servers, each paired on its own, that can serve some services.
 
 import SwiftUI
 
@@ -7,6 +8,8 @@ struct ReglagesView: View {
     @Environment(Depot.self) private var depot
     @Environment(\.dismiss) private var fermer
     @State private var confirmer = false
+    @State private var ajouter = false
+    @State private var aRetirer: MetaServeur?
 
     var body: some View {
         @Bindable var langue = Langue.partagee
@@ -37,6 +40,9 @@ struct ReglagesView: View {
                                     if let c = depot.comptes[s.cle] {
                                         Text(c).font(.caption).foregroundStyle(Theme.textePale)
                                     }
+                                    if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {
+                                        Text("\(t("via")) \(m.nom)").font(.caption).foregroundStyle(Theme.textePale)
+                                    }
                                 }
                                 Spacer()
                                 Text(etatService(depot.etats[s.cle])).font(.footnote).foregroundStyle(Theme.textePale)
@@ -47,6 +53,21 @@ struct ReglagesView: View {
                     } footer: {
                         Text(t("Les services se connectent et se déconnectent sur le serveur."))
                     }
+                }
+
+                Section {
+                    ForEach(depot.supps) { m in
+                        carte(m)
+                    }
+                    Button {
+                        ajouter = true
+                    } label: {
+                        Label(t("Ajouter un serveur"), systemImage: "plus.circle")
+                    }
+                } header: {
+                    Text(t("Autres serveurs"))
+                } footer: {
+                    Text(t("Chaque service passe par un seul serveur. Les marques (épinglées, archives…) restent sur le serveur principal."))
                 }
 
                 Section(t("Langue")) {
@@ -88,8 +109,75 @@ struct ReglagesView: View {
             } message: {
                 Text(t("Cet appareil se débranchera du serveur Jasette. Tes services restent connectés sur le serveur ; pour revenir, il faudra jumeler de nouveau avec un nouveau code."))
             }
+            .confirmationDialog(t("Retirer ce serveur ?"), isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
+                                titleVisibility: .visible, presenting: aRetirer) { m in
+                Button(t("Retirer ce serveur"), role: .destructive) { depot.retirerServeur(m.id) }
+                Button(t("Annuler"), role: .cancel) {}
+            } message: { m in
+                Text("\(m.nom) : \(t("cet appareil l'oubliera ; ses services reviendront au serveur principal s'il les offre."))")
+            }
+            .sheet(isPresented: $ajouter) {
+                NavigationStack {
+                    JumelageView(surAjout: { ajouter = false })
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(t("Annuler")) { ajouter = false }
+                            }
+                        }
+                }
+                .preferredColorScheme(.dark)
+            }
+            #if DEBUG
+            .task {
+                guard Essai.valeur("essaiSuppAdresse") != nil, depot.supps.isEmpty else { return }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                ajouter = true
+            }
+            #endif
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// An extra server: name, address, state, the services it offers (each with its toggle), « Retirer ».
+    private func carte(_ m: MetaServeur) -> some View {
+        let etat = depot.etatsSupp[m.id] ?? .aucun
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(m.nom).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+                    Text(depot.configsSupp[m.id]?.adresse ?? "").font(.caption).foregroundStyle(Theme.textePale)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                Spacer()
+                Circle().fill(etat == .branche ? Theme.succes : Theme.averti).frame(width: 8, height: 8)
+                Text(texteEtat(etat, court: true)).font(.footnote).foregroundStyle(Theme.textePale)
+            }
+            if let e = depot.erreursSupp[m.id], etat != .branche {
+                Text(e).font(.footnote).foregroundStyle(Theme.danger)
+            }
+            let offerts = Service.allCases.filter { (m.offerts ?? []).contains($0.cle) }
+            if m.offerts == nil {
+                Text(t("En attente de la première connexion…")).font(.footnote).foregroundStyle(Theme.textePale)
+            } else if offerts.isEmpty {
+                Text(t("Ce serveur n'offre aucun service.")).font(.footnote).foregroundStyle(Theme.textePale)
+            } else {
+                Text(t("Utiliser ce serveur pour :")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.textePale)
+                ForEach(offerts) { s in
+                    Toggle(isOn: Binding(get: { m.routes.contains(s.cle) },
+                                         set: { depot.router(s, vers: m.id, $0) })) {
+                        HStack(spacing: 8) {
+                            Image(s.logo).resizable().frame(width: 22, height: 22)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            Text(s.titre)
+                        }
+                    }
+                }
+            }
+            Button(t("Retirer ce serveur"), role: .destructive) { aRetirer = m }
+                .buttonStyle(.borderless)
+                .padding(.top, 2)
+        }
+        .padding(.vertical, 4)
     }
 
     private func ligne(_ titre: String, _ valeur: String) -> some View {
@@ -100,9 +188,11 @@ struct ReglagesView: View {
         }
     }
 
-    private var etatLien: String {
-        switch depot.etatLien {
-        case .branche: return t("Connecté à ton serveur Jasette")
+    private var etatLien: String { texteEtat(depot.etatLien, court: false) }
+
+    private func texteEtat(_ e: EtatLien, court: Bool) -> String {
+        switch e {
+        case .branche: return court ? t("Connecté") : t("Connecté à ton serveur Jasette")
         case .connexion: return t("Connexion…")
         case .reconnexion: return t("Reconnexion…")
         case .aucun: return t("Hors ligne")

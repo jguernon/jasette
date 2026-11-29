@@ -28,6 +28,19 @@ in client mode. Protocol: `serveur/PROTOCOLE.md`.
 - **Settings**: server and service status, language (auto / français /
   English), About, Disconnect (forgets everything on the device; the server
   keeps its services).
+- **Other servers** (Settings › Autres serveurs): extra servers, each paired
+  with the same flow (address + code, verification code, pinned fingerprint).
+  Credentials in the Keychain (account `serveur.<uuid>`, same service as the
+  main one); display name, advertised services (`offerts`) and routed services
+  (`routes`) in UserDefaults (`serveursSupp`). Each service goes through one
+  connection: the extra server routing it (if it advertises it), otherwise the
+  main server; the other servers' events for it are ignored. One connection per
+  server, each reconnecting on its own. Marks are read from the main server only.
+  A new server is pre-enabled for the services the main one does not offer.
+  Routing is in `Routage.swift` (pure functions).
+- **iMessage** (`imessage`, ids `a:`), when a server advertises it: list,
+  thread, images, sending text. No `read`, `typing`, `react`, `edit`,
+  `unsend`, `delete` or `create_group` (`Service.commandesRefusees`).
 - Android's dark theme (`ui/Theme.kt`, `sombre()` palette), icon taken from
   `assets/jasette.svg` (`outils/icone-ios.svg`: full tile, iOS rounds it).
 
@@ -96,7 +109,8 @@ export JASETTE_DATA=$PWD/donnees JASETTE_PONT=$PWD/pont-factice JASETTE_META=$PW
 In the simulator, the **Debug** build accepts test arguments (never
 compiled into the `.ipa`): `-essaiAdresse 127.0.0.1:47900 -essaiCode 123456`
 (pairing without a gesture), `-essaiArret verification`, `-essaiOuvrir m:201`,
-`-essaiTexte "…"`, `-essaiEcran reglages`; and `-AppleLanguages "(fr)"`.
+`-essaiTexte "…"`, `-essaiEcran reglages`, `-essaiSuppAdresse … -essaiSuppCode …`
+(with `-essaiEcran reglages`: pairs an extra server); and `-AppleLanguages "(fr)"`.
 
 ```sh
 U=<udid> ; xcrun simctl boot $U ; xcrun simctl install $U ~/Developer/jasette-ios/derive/Build/Products/Debug-iphonesimulator/Jasette.app

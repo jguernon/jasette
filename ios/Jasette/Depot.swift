@@ -1,5 +1,7 @@
-// Jasette iOS — the app state: the server connection, the conversations,
+// Jasette iOS — the app state: the server connections, the conversations,
 // the messages and the marks (like Android's Depot.kt, much smaller).
+// The main server, plus the extra servers (« Autres serveurs »): each
+// service is served by one connection only (Routage.swift).
 
 import Foundation
 import Observation
@@ -20,13 +22,25 @@ final class Depot {
     private(set) var erreurLien: String?
     /// An error from a service to show for a moment (send refused…).
     var erreur: String?
-    /// The services offered by the server (`auth ok`).
-    private(set) var services: [String] = []
+    /// The services offered by the main server (`auth ok`).
+    private(set) var servicesPrincipal: [String] = []
+    /// The services shown: the main server's, plus those routed to an extra server.
+    var services: [String] { Routage.services(principal: servicesPrincipal, supps: supps) }
     /// Each service's state (`state`: ready, connecting, unpaired…).
     private(set) var etats: [String: String] = [:]
     /// Each service's account (`account`).
     private(set) var comptes: [String: String] = [:]
     @ObservationIgnored private var connexion: ConnexionServeur?
+
+    // MARK: The extra servers
+
+    /// Their metadata (name, advertised services, routes), in display order.
+    private(set) var supps: [MetaServeur] = []
+    /// Their credentials (Keychain), by id.
+    private(set) var configsSupp: [String: ConfigServeur] = [:]
+    private(set) var etatsSupp: [String: EtatLien] = [:]
+    private(set) var erreursSupp: [String: String] = [:]
+    @ObservationIgnored private var connexionsSupp: [String: ConnexionServeur] = [:]
 
     // MARK: The data
 
@@ -63,6 +77,12 @@ final class Depot {
 
     init() {
         config = Trousseau.lire()
+        for m in CarnetServeurs.lire() {
+            if let c = Trousseau.lire(compte: m.compte) {
+                supps.append(m)
+                configsSupp[m.id] = c
+            }
+        }
     }
 
     // MARK: - Pairing and connection
@@ -74,6 +94,7 @@ final class Depot {
     }
 
     /// « Ne plus utiliser ce serveur » (Stop using this server): everything is forgotten here (the server keeps its services).
+    /// The extra servers are forgotten too.
     func oublierServeur() {
         connexion?.arreter()
         connexion = nil
@@ -81,10 +102,16 @@ final class Depot {
             try? FileManager.default.removeItem(at: ConnexionServeur(config: c, surNouvelle: { _ in }).cache)
         }
         Trousseau.garder(nil)
+        for m in supps { oublierIdentifiants(m) }
+        supps = []
+        CarnetServeurs.garder([])
+        configsSupp = [:]
+        etatsSupp = [:]
+        erreursSupp = [:]
         config = nil
         etatLien = .aucun
         erreurLien = nil
-        services = []
+        servicesPrincipal = []
         etats = [:]
         comptes = [:]
         convs = [:]
@@ -108,23 +135,132 @@ final class Depot {
         if oui { brancher() } else { debrancher() }
     }
 
+    /// One connection per server, each reconnecting on its own.
     private func brancher() {
         guard let c = config, premierPlan else { return }
         if connexion == nil {
             connexion = ConnexionServeur(config: c) { [weak self] n in self?.recevoir(n) }
         }
         connexion?.demarrer()
+        for m in supps {
+            guard let cs = configsSupp[m.id] else { continue }
+            let id = m.id
+            if connexionsSupp[id] == nil {
+                connexionsSupp[id] = ConnexionServeur(config: cs) { [weak self] n in self?.recevoirSupp(n, id) }
+            }
+            connexionsSupp[id]?.demarrer()
+        }
     }
 
     private func debrancher() {
         connexion?.arreter()
         connexion = nil
         if config != nil { etatLien = .aucun }
+        for cx in connexionsSupp.values { cx.arreter() }
+        connexionsSupp = [:]
+        for m in supps { etatsSupp[m.id] = .aucun }
     }
 
+    private func connexion(_ src: Source) -> ConnexionServeur? {
+        switch src {
+        case .principal: return connexion
+        case .supp(let id): return connexionsSupp[id]
+        }
+    }
+
+    /// [distant]: a path tagged by Routage.etiqueter (avatars, media).
     func fichierLocal(_ distant: String) async -> URL? {
-        guard let cx = connexion else { return nil }
-        return await cx.fichierLocal(distant)
+        let (src, chemin) = Routage.detacher(distant)
+        guard let cx = connexion(src) else { return nil }
+        return await cx.fichierLocal(chemin)
+    }
+
+    // MARK: - The extra servers
+
+    /// The connection serving [s].
+    func source(_ s: Service) -> Source { Routage.source(s.cle, supps: supps) }
+
+    /// The extra server already paired with this fingerprint (or the main one).
+    func dejaJumele(empreinte: String) -> Bool {
+        config?.empreinte == empreinte || configsSupp.values.contains { $0.empreinte == empreinte }
+    }
+
+    /// A newly paired extra server; its routes are chosen at its first connection.
+    func ajouterServeur(_ c: ConfigServeur) {
+        let id = UUID().uuidString
+        let m = MetaServeur(id: id, nom: (try? hotePort(c.adresse).0) ?? c.adresse, offerts: nil, routes: [], nouveau: true)
+        guard Trousseau.garder(c, compte: m.compte) else {
+            erreur = t("Impossible d'enregistrer ce serveur dans le trousseau.")
+            return
+        }
+        configsSupp[id] = c
+        changerSupps { $0.append(m) }
+        brancher()
+    }
+
+    /// « Retirer ce serveur »: its services go back to the main server (if it offers them).
+    func retirerServeur(_ id: String) {
+        guard let m = supps.first(where: { $0.id == id }) else { return }
+        oublierIdentifiants(m)
+        configsSupp[id] = nil
+        etatsSupp[id] = nil
+        erreursSupp[id] = nil
+        changerSupps { $0.removeAll { $0.id == id } }
+    }
+
+    /// « Utiliser ce serveur pour : » [s].
+    func router(_ s: Service, vers id: String, _ actif: Bool) {
+        changerSupps { $0 = Routage.basculer(s.cle, serveur: id, actif: actif, supps: $0) }
+    }
+
+    /// Stops an extra server's connection and forgets its credentials and file cache.
+    private func oublierIdentifiants(_ m: MetaServeur) {
+        connexionsSupp[m.id]?.arreter()
+        connexionsSupp[m.id] = nil
+        if let c = configsSupp[m.id] {
+            try? FileManager.default.removeItem(at: ConnexionServeur(config: c, surNouvelle: { _ in }).cache)
+        }
+        Trousseau.garder(nil, compte: m.compte)
+    }
+
+    /**
+     * Changes the extra servers' metadata and saves it. A service that
+     * moves to another connection loses what the old one gave, and the
+     * new one is asked to replay it (§5.2 `rejouer`).
+     */
+    private func changerSupps(_ f: (inout [MetaServeur]) -> Void) {
+        let avant = supps
+        var apres = supps
+        f(&apres)
+        if etatLien == .branche { apres = Routage.initialiser(apres, principal: servicesPrincipal) }
+        guard apres != avant else { return }
+        supps = apres
+        CarnetServeurs.garder(apres)
+        for cle in Routage.deplaces(avant: avant, apres: apres) {
+            guard let s = Service(rawValue: cle) else { continue }
+            oublierService(s)
+            let src = source(s)
+            if src != .principal || servicesPrincipal.contains(cle) {
+                connexion(src)?.rejouer(cle)
+                if let o = ouverte, Service.de(o) == s { demanderFil(o) }
+            }
+        }
+    }
+
+    /// Forgets what a service's former connection gave (its ids and paths are no longer valid).
+    private func oublierService(_ s: Service) {
+        let cle = s.cle
+        convs[s] = nil
+        etats[cle] = nil
+        comptes[cle] = nil
+        let du = { (id: String) in Service.de(id) == s }
+        messages = messages.filter { !du($0.key) }
+        plusAnciens = plusAnciens.filter { !du($0.key) }
+        avatars = avatars.filter { !du($0.key) }
+        medias = medias.filter { !du($0.key) }
+        echecsMedias = echecsMedias.filter { !du($0) }
+        demandesMedias = demandesMedias.filter { !du($0) }
+        if let c = chargement, du(c) { chargement = nil }
     }
 
     // MARK: - Events from the server
@@ -136,9 +272,11 @@ final class Depot {
         case .branche(let s):
             etatLien = .branche
             erreurLien = nil
-            services = s
+            servicesPrincipal = s
+            // The new extra servers waited for the main server's services to choose their routes.
+            changerSupps { _ in }
             // Threads already loaded may have missed messages: the open conversation is requested again.
-            if let o = ouverte { demanderFil(o) }
+            if let o = ouverte, source(Service.de(o)) == .principal { demanderFil(o) }
         case .erreur(let texte):
             erreurLien = texte
         case .coupe:
@@ -146,8 +284,34 @@ final class Depot {
         case .marques(let m):
             recevoirMarques(m)
         case .evenement(let svc, let ev):
-            guard let s = Service(rawValue: svc) else { return }
-            recevoirEvenement(s.prefixer(ev), service: s)
+            // A service routed to an extra server: the main server's events are ignored.
+            guard let s = Service(rawValue: svc), source(s) == .principal else { return }
+            recevoirEvenement(s.prefixer(ev), service: s, depuis: .principal)
+        }
+    }
+
+    /// An extra server's news. Its marks are ignored: they live on the main server only.
+    private func recevoirSupp(_ n: ConnexionServeur.Nouvelle, _ id: String) {
+        guard supps.contains(where: { $0.id == id }) else { return }
+        switch n {
+        case .cherche(let premiere):
+            etatsSupp[id] = premiere ? .connexion : .reconnexion
+        case .branche(let s):
+            etatsSupp[id] = .branche
+            erreursSupp[id] = nil
+            changerSupps { l in
+                if let i = l.firstIndex(where: { $0.id == id }) { l[i].offerts = s }
+            }
+            if let o = ouverte, source(Service.de(o)) == .supp(id) { demanderFil(o) }
+        case .erreur(let texte):
+            erreursSupp[id] = texte
+        case .coupe:
+            etatsSupp[id] = .reconnexion
+        case .marques:
+            break
+        case .evenement(let svc, let ev):
+            guard let s = Service(rawValue: svc), source(s) == .supp(id) else { return }
+            recevoirEvenement(s.prefixer(ev), service: s, depuis: .supp(id))
         }
     }
 
@@ -166,7 +330,7 @@ final class Depot {
         marquesRecues = true
     }
 
-    private func recevoirEvenement(_ v: [String: Any], service: Service) {
+    private func recevoirEvenement(_ v: [String: Any], service: Service, depuis src: Source) {
         let svc = service.cle
         switch v.chaine("ev") {
         case "state":
@@ -200,7 +364,7 @@ final class Depot {
         case "avatar":
             let conv = v.chaine("conv")
             let path = v.chaine("path")
-            if !conv.isEmpty && !path.isEmpty { avatars[conv] = path }
+            if !conv.isEmpty && !path.isEmpty { avatars[conv] = Routage.etiqueter(path, src) }
         case "media":
             let id = v.chaine("media_id")
             demandesMedias.remove(id)
@@ -208,7 +372,7 @@ final class Depot {
             if path.isEmpty {
                 echecsMedias.insert(id)
             } else {
-                medias[id] = path
+                medias[id] = Routage.etiqueter(path, src)
                 echecsMedias.remove(id)
             }
         case "messages":
@@ -364,8 +528,10 @@ final class Depot {
 
     // MARK: - Commands
 
+    /// To the connection serving [s]; never a command its bridge does not take.
     private func commande(_ s: Service, _ cmd: [String: Any]) {
-        connexion?.envoyer(svc: s.cle, cmd: s.deprefixer(cmd))
+        guard s.accepte(cmd["cmd"] as? String ?? "") else { return }
+        connexion(source(s))?.envoyer(svc: s.cle, cmd: s.deprefixer(cmd))
     }
 
     private func commande(_ cmd: [String: Any]) {

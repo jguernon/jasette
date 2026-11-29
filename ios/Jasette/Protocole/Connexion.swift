@@ -1,6 +1,7 @@
 // Jasette iOS — the shared connection to a paired server (PROTOCOLE.md §4 to §6).
 //
-// A single connection per server, for all services. It connects and
+// A single connection per server, for all services (one per paired server:
+// the main one and each extra one, see Routage.swift). It connects and
 // reconnects by itself (1, 2, 4… 30 s; 60 s after a token or fingerprint
 // refusal), answers keepalives, cuts off after 90 s of silence, and
 // downloads the server's files (`get`) into a local cache.
@@ -86,6 +87,11 @@ final class ConnexionServeur: @unchecked Sendable {
     func envoyer(svc: String, cmd: [String: Any]) {
         if (cmd["cmd"] as? String) == "quit" { return }
         envoyerLigne(ecrireJSON(["svc": svc, "cmd": cmd]))
+    }
+
+    /// Asks the server to replay [svc]'s last known state and lists (§5.2).
+    func rejouer(_ svc: String) {
+        envoyerLigne(ecrireJSON(["rejouer": svc]))
     }
 
     private func envoyerLigne(_ ligne: String) {
