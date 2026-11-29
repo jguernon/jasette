@@ -1,0 +1,42 @@
+[
+    {
+        "dest": "pont-slack/vendor",
+        "path": "go/pont-slack/modules.txt",
+        "type": "file"
+    },
+    {
+        "dest": "pont-slack/vendor/github.com/coder/websocket",
+        "sha256": "b729277821461eb21a816c16e29a02029dd6abbb1a43b526c1e0a6b794942de0",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/coder/websocket/@v/v1.8.14.zip"
+    },
+    {
+        "dest": "pont-slack/vendor/github.com/rs/zerolog",
+        "sha256": "91ae94de887e861afc3c9aff30a0ec3b7563c1d330fe2f619dd16b1b51684d2f",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/rs/zerolog/@v/v1.35.1.zip"
+    },
+    {
+        "dest": "pont-slack/vendor/github.com/mattn/go-colorable",
+        "sha256": "5e0e7925a070bb5bd11b4097e1a7b608167f0217ee83901b44c135f6e5e85c78",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.zip"
+    },
+    {
+        "dest": "pont-slack/vendor/github.com/mattn/go-isatty",
+        "sha256": "f2d5f89ca451577e17464b9bb596dc0d0ecececb5eaa63622c41b57cd0b7b8cc",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/mattn/go-isatty/@v/v0.0.20.zip"
+    },
+    {
+        "dest": "pont-slack/vendor/golang.org/x/sys",
+        "sha256": "1d759c017d09328a4dacdd4a1a0170cf21641995c6e3ca1f96213369d73c6846",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.29.0.zip"
+    }
+]
