@@ -222,7 +222,10 @@ func nouveauBanc(t *testing.T, scenario string) *banc {
 
 func (b *banc) pont(scenario string) *Pont {
 	p := newPont(context.Background(), b.dir)
-	p.lancer = func(ctx context.Context, store string) (helperConn, error) {
+	p.bundle = func(ctx context.Context, ua string, cookies []map[string]any) (string, error) {
+		return filepath.Join(b.dir, "bundle-faux"), nil
+	}
+	p.lancer = func(ctx context.Context, store, bundle string) (helperConn, error) {
 		b.lanceMu.Lock()
 		b.lances++
 		b.lanceMu.Unlock()
@@ -569,7 +572,7 @@ func TestNodeManquant(t *testing.T) {
 		t.Fatalf("findNode : %v", err)
 	}
 	b := nouveauBanc(t, "ok")
-	b.p.lancer = func(ctx context.Context, store string) (helperConn, error) { return nil, errNode }
+	b.p.lancer = func(ctx context.Context, store, bundle string) (helperConn, error) { return nil, errNode }
 	b.p.login(goodLogin())
 	e := b.rec.wait(t, "unavailable", isState("unavailable"))
 	if e["reason"] != "node_missing" || !strings.Contains(e["text"].(string), "Node.js manquant") || !strings.Contains(e["text"].(string), "missing") {

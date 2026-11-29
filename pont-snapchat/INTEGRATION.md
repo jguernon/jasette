@@ -16,7 +16,7 @@ toggle.
 | Helper | folder `snapchat-helper/` next to the binary (or `JASETTE_SNAPCHAT_HELPER`), run with `node` ≥ 22 from the `PATH` (or `JASETTE_NODE`) |
 | Data | `<data>/snapchat/` (0700) |
 | Login | web.snapchat.com window: `__Host-sc-a-auth-session` cookie + the window's user agent |
-| Licences | Jasette AGPL-3.0; snapcap-native MIT (`helper/LICENSE-snapcap-native`, shipped as is in `snapchat-helper/` and `vendor/snapcap-native/LICENSE`); Snap's web bundle is **Snap's code** (see "Shipping") |
+| Licences | Jasette AGPL-3.0; snapcap-native MIT (`helper/LICENSE-snapcap-native`, shipped as is in `snapchat-helper/` and `vendor/snapcap-native/LICENSE`); Snap's web bundle is **Snap's code**: never shipped, downloaded from Snap on the user's machine (§1 bis) |
 
 ## 1. How it works
 
@@ -36,11 +36,53 @@ client ──JSON lines──> jasette-snapchat (Go) ──JSON lines──> nod
   `snapchat-helper/` folder in `.cache/snapchat/snapchat-helper`
   (`npm ci` from the committed `package-lock.json`, snapcap-native cloned
   at the pinned commit and compiled with the pinned TypeScript, dev
-  dependencies pruned). `--bundle` also fetches Snap's web bundle snapshot
-  from snapcap-native's GitHub release (sha256-pinned in `package.json`).
-  `--out DIR` to put it elsewhere. Network: github.com and
+  dependencies pruned). It also patches snapcap so that every place it
+  computes `vendor/snap-bundle` reads `SNAPCAP_BUNDLE_DIR` first (5 sites,
+  checked). `--out DIR` to put it elsewhere. `--bundle` is **development
+  only** (snapcap's own GitHub snapshot of the bundle, to run the helper by
+  hand); never use it for packages. Network: github.com and
   registry.npmjs.org only.
 - `connexion/jasette-connexion-snapchat.py`: the WebKitGTK login window.
+
+### 1 bis. Snap's web bundle: downloaded from Snap at the first login
+
+`bundle.go`. snapcap runs Snap's own web JS + WASM (kameleon, the chat
+engine, Fidelius; ~15 MB). It is fetched **from Snap's own servers, on the
+user's machine**, the way a browser opening Snapchat for Web does — never
+from snapcap's GitHub copy, never in our packages:
+
+- Only inside `ouvrir()`, i.e. after a `login` with `accepte_risque: true`,
+  or a `start` from a saved session that had it. No download otherwise.
+- Entry pages `https://accounts.snapchat.com/v2/login` and
+  `https://www.snapchat.com/web` (paced like the other calls, ≥ 1.5 s),
+  then the scripts/WASM they and their scripts reference, on Snap's hosts
+  only (`*.snapchat.com` listed hosts, `cf-st.sc-cdn.net`; redirects
+  elsewhere refused), ≥ 250 ms apart, 300 files / 40 MB each / 250 MB in
+  all at most. Plus the 11 content-hashed files snapcap's pinned commit
+  loads by name (`bundleEpingles`).
+- Headers: the login window's User-Agent, an Accept-Language from `LANG`,
+  and cookies **only where a browser would send them** (host-only
+  `__Host-` cookie to accounts.snapchat.com only; `.snapchat.com` cookies
+  to snapchat.com hosts; nothing to the CDN). The cookies are known only
+  at login; a later check goes without them (like a logged-out page load).
+  Go's client asks for gzip, not Brotli (a small difference from a browser).
+- Cache: `<data>/snapchat/bundle/` (0700): `<version>/<host>/<path>`
+  (snapcap's layout) and `etat.json` (version, ETags, sizes, last check).
+  Version = hash of the asset list the entry pages reference. Checked at
+  login/start **at most once a day**; a new version is downloaded beside
+  the old one (unchanged content-hashed files reused), then the old one is
+  removed. A failed check keeps the version in use. A failed first
+  download is not retried at launch within the hour, only on a new login.
+- Failures → `state: unavailable` with `reason: bundle_download` (network,
+  Snap refused, 429…) or `bundle_incompatible` (Snap no longer serves a
+  file snapcap's pinned commit needs: Jasette must be updated). The helper
+  gets the folder with `--bundle` (→ `SNAPCAP_BUNDLE_DIR`) and still
+  refuses to start if it is incomplete, so snapcap never fetches anything
+  by itself.
+- Caveat: snapcap's pinned commit matches Snap's build of 2026-05-05. If
+  Snap still serves those content-hashed files, fine; numbered chunks from
+  a newer build may be mixed in by the crawl (as upstream's own
+  `refresh-bundle.sh` does). Phase 2 will tell.
 
 Why build snapcap-native from source: it is **not published on npm** (the
 README's `@snapcap/native` 404s). Its source is TypeScript with `.ts`
@@ -48,7 +90,8 @@ imports; `preparer.sh` compiles it (`noCheck`, `rewriteRelativeImportExtensions`
 
 Bridge commands (beyond the usual): see §3. Dev run without Snap:
 `JASETTE_SNAPCHAT_FAKE=1 JASETTE_SNAPCHAT_HELPER=$PWD/pont-snapchat/helper jasette-snapchat`
-(the helper's offline fake: three conversations, a few messages).
+(the helper's offline fake: three conversations, a few messages; in this
+mode the bridge does not download Snap's bundle).
 
 ## 2. What the server must add (`serveur/`, PROTOCOLE.md)
 
@@ -70,9 +113,11 @@ Bridge commands (beyond the usual): see §3. Dev run without Snap:
   - `relogin_required` (`reason: auth` | `helper_exit`): cookie refused or
     expired, SSO/attestation failure, or the helper died. Never retried
     automatically.
-  - `unavailable` (`reason: node_missing` | `helper` | `bundle_missing` |
-    `instance`): Node.js missing/too old, helper folder missing, Snap's
-    bundle missing, or another bridge already holds this account's lock.
+  - `unavailable` (`reason: node_missing` | `helper` | `bundle_download` |
+    `bundle_incompatible` | `bundle_missing` | `instance`): Node.js
+    missing/too old, helper folder missing, Snap's web bundle could not be
+    downloaded / no longer matches snapcap / is incomplete, or another
+    bridge already holds this account's lock.
 - Preloading (§5.8) and MCP tools must send `"auto": true`: the bridge
   **ignores** `read` and `typing` with `auto`, refuses `send`/`send_media`
   with `auto`, and does not refresh the list for an `auto` `conversations`.
@@ -174,18 +219,10 @@ The binary is pure Go (no CGO, no dependency outside the standard library):
 It needs, next to it, `snapchat-helper/` from
 `pont-snapchat/helper/preparer.sh --out <dest>/snapchat-helper`, and Node ≥ 22.
 
-**Shipping Snap's bundle.** snapcap needs Snap's web JS + WASM
-(`vendor/snapcap-native/vendor/snap-bundle/`, ~15 MB). That is Snap's
-proprietary code, not MIT. Recommendation: do **not** put it inside
-Jasette's packages; instead fetch it on the user's machine the first time
-they enable Snapchat (after the warning), from the sha256-pinned snapcap
-release (what `preparer.sh --bundle` does), into `<data>/snapchat/` — this
-needs a small change: an env var for the bundle path in the helper
-(snapcap reads `vendor/snap-bundle` relative to its `dist/`; a symlink or
-copy works). Until then, packages ship without it and the bridge reports
-`unavailable` / `bundle_missing`. Never let snapcap download the bundle
-from Snap's CDN implicitly (the helper refuses to start without it for
-that reason).
+**Snap's bundle is not packaged** (§1 bis): packages contain only the
+binary, `snapchat-helper/` (without `vendor/snapcap-native/vendor/`) and
+the login window. Never run `preparer.sh --bundle` for a package.
+The bridge needs outgoing HTTPS to Snap's hosts at the first login.
 
 - **.deb**: `jasette-snapchat` in `/usr/lib/jasette/`, the helper in
   `/usr/lib/jasette/snapchat-helper/`, `Recommends: nodejs (>= 22)`
@@ -250,24 +287,26 @@ that reason).
   typing pulse.
 - Send image is "experimental, not wire-tested" upstream; snaps and
   stories are not exposed at all.
-- Snap re-minifies its bundle often: snapcap's module ids break; then the
-  helper fails at login with an internal error, and the bridge stops with
-  `relogin_required` (fail closed). Updating = bump the pinned commit and
-  bundle in `helper/package.json`, re-run `preparer.sh`, redo phase 2.
+- Snap re-minifies its bundle often: snapcap's module ids and file names
+  break. Missing pinned files → `unavailable` / `bundle_incompatible`;
+  otherwise the helper fails at login with an internal error, and the
+  bridge stops with `relogin_required` (fail closed). Updating = bump the
+  pinned commit in `helper/package.json` and the file list
+  `bundleEpingles` in `bundle.go`, re-run `preparer.sh`, redo phase 2.
 
 ## 7. PHASE 2 — live test checklist (owner, throwaway account)
 
 Prerequisites: a **new throwaway Snapchat account** created on a phone
 (not your main one; never linked to your main phone number if avoidable),
 added as a friend by a second test account you control; a machine with
-Node ≥ 22; `preparer.sh --bundle` done. Use a residential connection you
+Node ≥ 22; `preparer.sh` done (without `--bundle`). Use a residential connection you
 normally use, not a VPN or datacenter IP.
 
 1. `cd pont-snapchat && go vet ./... && go test ./...`;
    `cd helper && npm run check && npm test` — all green.
-2. `helper/preparer.sh --bundle` → `.cache/snapchat/snapchat-helper` with
+2. `helper/preparer.sh` → `.cache/snapchat/snapchat-helper`, with no
    `vendor/snapcap-native/vendor/snap-bundle/`; `node index.mjs --store
-   /dev/null` in it then `{"id":1,"cmd":"hello"}` → `bundle: true`.
+   /dev/null` in it then `{"id":1,"cmd":"hello"}` → `bundle: false`.
 3. Login window: `python3 connexion/jasette-connexion-snapchat.py`. Check:
    the yellow banner is visible; Snapchat for Web loads in WebKitGTK (if
    it says the browser is unsupported, retry with
@@ -278,8 +317,16 @@ normally use, not a VPN or datacenter IP.
    `.cache/` only; delete it at the end.
 4. Run the bridge by hand with `JASETTE_DATA=.cache/snapchat/live`,
    `JASETTE_SNAPCHAT_HELPER=.cache/snapchat/snapchat-helper`; send `login`
-   **without** `accepte_risque` → refused, nothing launched. Then with it →
-   `paired`, `ready` within ~30 s (cold bring-up ~5 s + throttled calls).
+   **without** `accepte_risque` → refused, nothing launched, **no bundle
+   download** (`<data>/snapchat/bundle/` absent). Then with it: first the
+   bundle download from Snap (stderr: « nouvelle version … »; a few
+   minutes at most) → `<data>/snapchat/bundle/<version>/` (0700) with
+   `static.snapchat.com/…/kameleon.077113e1.wasm` and
+   `cf-st.sc-cdn.net/dw/e4fa90570c4c2d9e59c1.wasm`, `etat.json` filled;
+   then `paired`, `ready`. If you get `bundle_incompatible`: Snap no longer
+   serves the files snapcap 39b907cc needs — stop there, note it (snapcap
+   must be updated). If login then fails with an internal error, note the
+   message: the crawled bundle may not match snapcap.
 5. Watch stderr: no cookie or bearer ever printed; snapchat.com calls
    spaced ≥ 1.5 s (`SNAP_NETLOG=1` in the helper's environment shows
    sizes only).
@@ -297,7 +344,9 @@ normally use, not a VPN or datacenter IP.
 11. `typing` `on:true` → phone shows typing (may not work: note it).
 12. Quit (`quit`), relaunch the bridge → `start` from the saved store,
     `ready` without the window, no second backfill (`backfill_fait`), no
-    duplicate messages.
+    duplicate messages, and **no bundle request** (checked < 24 h ago).
+    Then set `verifie` in `bundle/etat.json` to 0 and relaunch: only the two
+    entry pages are fetched, same version kept.
 13. Launch a second bridge on the same `JASETTE_DATA` → `unavailable`
     (`instance`).
 14. Lock drill (no real lock needed): in the Snapchat app, log out "all
@@ -312,6 +361,6 @@ normally use, not a VPN or datacenter IP.
 17. Clean up: delete the saved login line, `.cache/snapchat/live`, and the
     window's profile `~/.local/share/jasette/connexion-snapchat` if wanted.
 
-Write down per step: OK / KO / notes, the snapcap commit, the bundle tag,
+Write down per step: OK / KO / notes, the snapcap commit, the bundle version (`etat.json`),
 the user agent used. Only after a clean run (and ideally a second account,
 a week later) consider showing Snapchat to anyone else.

@@ -6,9 +6,10 @@
 // pinned commit in package.json), which runs Snap's own web bundle and WASM
 // (Fidelius E2EE, kameleon attestation) inside a Node vm + happy-dom.
 //
-// Usage: node index.mjs --store <file> [--fake]
+// Usage: node index.mjs --store <file> [--bundle <dir>] [--fake]
 //   --store  the snapcap DataStore file (cookies + Snap's sandbox storage),
 //            kept by the bridge in <data>/snapchat/ (0600, umask 077 here)
+//   --bundle Snap's web bundle folder (downloaded from Snap by the bridge)
 //   --fake   offline fake client (faux.mjs): no network at all
 //
 // Protocol: JSON lines on stdin/stdout, see protocole.mjs. Logs on stderr.
@@ -44,6 +45,13 @@ const args = process.argv.slice(2);
 const FAKE = args.includes("--fake");
 const storeIdx = args.indexOf("--store");
 const STORE = storeIdx >= 0 ? args[storeIdx + 1] : undefined;
+// Snap's web bundle: downloaded from Snap by the bridge into
+// <data>/snapchat/bundle/<version>/ and passed here. snapcap is patched at
+// build time (preparer.sh) to read SNAPCAP_BUNDLE_DIR. Without --bundle:
+// the dev-only copy in vendor/snapcap-native/vendor/snap-bundle.
+const bundleIdx = args.indexOf("--bundle");
+const BUNDLE = bundleIdx >= 0 && args[bundleIdx + 1] ? args[bundleIdx + 1] : join(SNAPCAP, "vendor", "snap-bundle");
+process.env.SNAPCAP_BUNDLE_DIR = BUNDLE;
 
 const write = makeWriter(process.stdout);
 const log = (...a) => process.stderr.write(`[snapchat-helper] ${a.join(" ")}\n`);
@@ -72,8 +80,8 @@ const history = new Map(); // conv → [{...item}] oldest → newest
 const seen = new Set(); // conv|id
 
 function snapBundleReady() {
-  const media = join(SNAPCAP, "vendor", "snap-bundle", "static.snapchat.com/accounts/_next/static/media");
-  const chat = join(SNAPCAP, "vendor", "snap-bundle", "cf-st.sc-cdn.net/dw");
+  const media = join(BUNDLE, "static.snapchat.com/accounts/_next/static/media");
+  const chat = join(BUNDLE, "cf-st.sc-cdn.net/dw");
   try {
     if (!readdirSync(media).some((f) => f.startsWith("kameleon.") && f.endsWith(".wasm"))) return false;
     return readdirSync(chat).some((f) => f.endsWith(".js") && statSync(join(chat, f)).size > 100_000);
@@ -100,10 +108,10 @@ async function loadSdk() {
   if (!existsSync(entry)) {
     throw new HelperError("bundle_missing", "snapcap-native n'est pas installé (lancez preparer.sh) / snapcap-native not installed (run preparer.sh)");
   }
-  // snapcap downloads Snap's bundle by itself when it is missing: refuse
-  // before that can happen (Jasette never fetches anything implicitly).
+  // The bridge downloads the bundle before launching us. If it is still not
+  // there, refuse: snapcap would otherwise try to fetch it by itself.
   if (!snapBundleReady()) {
-    throw new HelperError("bundle_missing", "le paquet web de Snap manque (preparer.sh --bundle) / Snap's web bundle is missing (preparer.sh --bundle)");
+    throw new HelperError("bundle_missing", "le paquet web de Snap manque / Snap's web bundle is missing");
   }
   sdk = await import(entry);
   return sdk;

@@ -34,13 +34,18 @@
 //     "jasette_cookie_hosts":"{\"__Host-sc-a-auth-session\":\"accounts.snapchat.com\",…}"}}
 //   - states: connecting, pairing, ready, unpaired, and three new ones, each
 //     with "reason" and a bilingual "text": locked, relogin_required,
-//     unavailable (Node.js or the helper missing, another instance running).
+//     unavailable (Node.js or the helper missing, Snap's web bundle not
+//     downloadable or incompatible, another instance running).
+//
+// Snap's web bundle (JS + WASM) is downloaded from Snap's own servers at the
+// first login, like a browser, never shipped (bundle.go).
 //
 // State in <data>/snapchat/ (folder 700, files 600):
 //   - session.json     : User-Agent, risk accepted (when), backfill done
 //   - snapcap.json     : snapcap's DataStore (cookies + Snap's web storage)
 //   - cache.json       : known conversations and their recent messages
 //   - arret.json       : present after a lock/auth failure: blocks any start
+//   - bundle/          : Snap's web bundle (<version>/…, etat.json), 0700
 //   - .verrou          : the one-instance lock
 package main
 
