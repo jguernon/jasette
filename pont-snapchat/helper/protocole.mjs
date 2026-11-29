@@ -120,3 +120,23 @@ export const REFUSED = new Map([
   ["friends_add", "l'ajout d'amis / adding friends"],
   ["password_login", "la connexion par mot de passe / password login"],
 ]);
+
+// Snap's web page token at page load (auth.refreshToken without
+// attestation): POST with the session cookies, the body is the token.
+export const SSO_TOKEN_URL = "https://accounts.snapchat.com/accounts/sso?client_id=web-calling-corp--prod";
+
+/** The page-load token (Snap's auth.refreshToken without attestation). */
+export async function pageLoadToken(fetchFn) {
+  const res = await fetchFn(SSO_TOKEN_URL, {
+    method: "POST",
+    redirect: "manual",
+    headers: { origin: "https://www.snapchat.com", referer: "https://www.snapchat.com/" },
+  });
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`accounts/sso HTTP ${res.status}`);
+  }
+  const tok = (await res.text()).trim();
+  if (!/^[A-Za-z0-9._~+/=-]{20,4096}$/.test(tok)) throw new Error("accounts/sso : réponse inattendue / unexpected body");
+  return tok;
+}
+
