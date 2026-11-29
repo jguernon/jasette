@@ -1,5 +1,6 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.ligneApercu
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -603,7 +604,7 @@ private fun LigneConv(c: Conv, active: Boolean, detail: String?, toucher: (() ->
             val activite = Depot.presenceDe(c)?.let { texteActivite(it, System.currentTimeMillis()) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    activite ?: ca.jasette.android.traduirePont(c.preview).replace('\n', ' ').ifEmpty { c.service.court },
+                    activite ?: (if (c.preview.isBlank()) c.service.court else c.ligneApercu(vousAvant = false)),
                     color = if (c.unread) P.texteFort else P.textePale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )

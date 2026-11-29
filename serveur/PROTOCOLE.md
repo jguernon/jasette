@@ -2546,6 +2546,15 @@ attente », « 🔒 Message chiffré pas encore lisible ») is replaced later
 by the real message, and has no code (recognizing the string
 is enough). Conversation previews (`preview`) have no code.
 
+**Friendly preview line.** In the list, notifications and Android Auto (never
+in a bubble), the clients turn a preview that is only a placeholder (« 📷 Photo »,
+« 📎 Pièce jointe », Snapchat's bilingual texts…) or a bare address into
+« <emoji> Vous avez reçu … / Vous avez envoyé … » (« 🎬 Vous avez reçu un Reel
+Facebook », « 🔗 Vous avez reçu un lien · exemple.com »), in the UI language.
+Same rule and tables: `src/resume.rs`, `Resume.kt`, `Resume.swift`. Clients
+also write « 📷 3 photos », « 🎬 2 vidéos », « 📎 2 fichiers » as a preview
+for several attachments without text (so does the Snapchat bridge).
+
 ### 5.15 Contacts' stories
 
 A **ring** around the avatar of a contact who has an active Instagram or

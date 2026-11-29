@@ -95,7 +95,7 @@ class PontService : ServiceAndroid() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val titre = conv?.let { nomAffiche(it) }?.ifEmpty { null } ?: m.sender.ifEmpty { Service.de(m.conv).court }
-        val texte = if (conv?.group == true && m.sender.isNotEmpty()) "${m.sender}${t(" : ")}${traduirePont(m.apercu(), m.kind == "admin")}" else traduirePont(m.apercu(), m.kind == "admin")
+        val texte = if (conv?.group == true && m.sender.isNotEmpty()) "${m.sender}${t(" : ")}${m.resume()}" else m.resume()
         // The person's avatar: the contact's photo if used, otherwise the service's.
         val photo = conv?.let { photoPerso(it) ?: Contacts.photoPour(it, grande = true) ?: Depot.avatarDe(it) } ?: Depot.avatars[m.conv]
         // An automatic sender (Codes, Promotions, Notices; grouping enabled or
@@ -115,7 +115,7 @@ class PontService : ServiceAndroid() {
         val moi = androidx.core.app.Person.Builder().setName(t("Moi")).build()
         // The notification still displayed keeps its unread messages (Android Auto reads them all).
         val style = NotifAuto.style(this, m.conv) { NotificationCompat.MessagingStyle(moi) }
-            .addMessage(traduirePont(m.apercu(), m.kind == "admin"), m.time, personne)
+            .addMessage(m.resume(), m.time, personne)
             .also { if (conv?.group == true) { it.setConversationTitle(titre); it.setGroupConversation(true) } }
         val b = NotificationCompat.Builder(this, CANAL_MESSAGES)
             .setSmallIcon(R.drawable.ic_notif)

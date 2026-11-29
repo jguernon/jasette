@@ -274,3 +274,52 @@ private let ANGLAIS: [String: String] = [
     "Ou colle le jeton d'accès affiché sur dev.groupme.com (« Access Token »).":
         "Or paste the access token shown on dev.groupme.com (\"Access Token\").",
 ]
+
+/// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
+let resumeVerbes: [(String, String)] = [
+    ("Vous avez reçu {x}", "You received {x}"),
+    ("Vous avez envoyé {x}", "You sent {x}"),
+    ("Vous avez passé {x}", "You made {x}"),
+]
+
+/// What was received or sent (« {n} »: a count). Same table as src/resume.rs (a desktop test checks it).
+let resumeNoms: [(String, String)] = [
+    ("une photo", "a photo"),
+    ("{n} photos", "{n} photos"),
+    ("une vidéo", "a video"),
+    ("{n} vidéos", "{n} videos"),
+    ("un GIF", "a GIF"),
+    ("un autocollant", "a sticker"),
+    ("un message vocal", "a voice message"),
+    ("un fichier", "a file"),
+    ("{n} fichiers", "{n} files"),
+    ("une position", "a location"),
+    ("une position en direct", "a live location"),
+    ("un contact", "a contact"),
+    ("un sondage", "a poll"),
+    ("un appel", "a call"),
+    ("un appel de groupe", "a group call"),
+    ("un snap", "a snap"),
+    ("une photo ou une vidéo", "a photo or video"),
+    ("une photo éphémère", "a disappearing photo"),
+    ("une vidéo éphémère", "a disappearing video"),
+    ("un média à vue unique", "a view-once media"),
+    ("un message à vue unique", "a view-once message"),
+    ("un contenu partagé", "shared content"),
+    ("un paiement", "a payment"),
+    ("un badge cadeau", "a gift badge"),
+    ("un Reel Facebook", "a Facebook Reel"),
+    ("une vidéo Facebook", "a Facebook video"),
+    ("une publication Facebook", "a Facebook post"),
+    ("un Reel Instagram", "an Instagram Reel"),
+    ("une publication Instagram", "an Instagram post"),
+    ("une story Instagram", "an Instagram story"),
+    ("une vidéo YouTube", "a YouTube video"),
+    ("un Short YouTube", "a YouTube Short"),
+    ("un TikTok", "a TikTok"),
+    ("une publication X", "an X post"),
+    ("une publication Reddit", "a Reddit post"),
+    ("un lien Spotify", "a Spotify link"),
+    ("un lieu", "a place"),
+    ("un lien", "a link"),
+]

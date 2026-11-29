@@ -569,7 +569,7 @@ final class Depot {
         // The list follows: preview, time, unread.
         let s = Service.de(m.conv)
         if var l = convs[s], let i = l.firstIndex(where: { $0.id == m.conv }), m.time >= l[i].time {
-            if !m.text.isEmpty { l[i].preview = m.text } else if !m.attachments.isEmpty { l[i].preview = apercuPieces(m) }
+            if !m.text.isEmpty || !m.attachments.isEmpty { l[i].preview = apercuPieces(m) }
             l[i].time = m.time
             l[i].fromMe = m.fromMe
             let ouverteIci = premierPlan && ouverte == m.conv
@@ -819,6 +819,7 @@ final class Depot {
     }
 }
 
+/// The preview stored for a message, French like the bridges' (« 📷 Photo »): shown through Resume.swift.
 func apercuPieces(_ m: Msg) -> String {
-    m.attachments.contains(where: \.estImage) ? t("📷 Photo") : t("📎 Pièce jointe")
+    Resume.canonique(m.text, pieces: m.attachments.map { ($0.mime, $0.name) }, snapchat: Service.de(m.conv) == .snapchat)
 }

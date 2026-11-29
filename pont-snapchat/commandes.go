@@ -423,6 +423,28 @@ func (p *Pont) vider(gen int) {
 
 func previewOf(m Message) string {
 	t := strings.TrimSpace(strings.ReplaceAll(m.Text, "\n", " "))
+	if t == "" && len(m.Attachments) > 0 {
+		// Photos/videos without text: the clients' preview words (src/resume.rs).
+		videos := 0
+		for _, a := range m.Attachments {
+			if strings.HasPrefix(a.Mime, "video/") || strings.HasSuffix(a.Name, ".mp4") {
+				videos++
+			}
+		}
+		n := len(m.Attachments)
+		switch {
+		case videos == n && n == 1:
+			return "🎬 Vidéo"
+		case videos == n:
+			return fmt.Sprintf("🎬 %d vidéos", n)
+		case videos == 0 && n == 1:
+			return "📷 Photo"
+		case videos == 0:
+			return fmt.Sprintf("📷 %d photos", n)
+		default:
+			return fmt.Sprintf("📎 %d fichiers", n)
+		}
+	}
 	if r := []rune(t); len(r) > 120 {
 		t = string(r[:120]) + "…"
 	}

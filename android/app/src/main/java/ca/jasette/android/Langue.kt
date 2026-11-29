@@ -1151,3 +1151,52 @@ private fun noms(v: String): String = v.split(", ").joinToString(", ") {
         else -> it
     }
 }
+
+/** The friendly preview line (Resume.kt, src/resume.rs): the sentence, « {x} » is what was received or sent. */
+internal val RESUME_VERBES: List<Pair<String, String>> = listOf(
+    "Vous avez reçu {x}" to "You received {x}",
+    "Vous avez envoyé {x}" to "You sent {x}",
+    "Vous avez passé {x}" to "You made {x}",
+)
+
+/** What was received or sent (« {n} »: a count). Same table as src/resume.rs (a desktop test checks it). */
+internal val RESUME_NOMS: List<Pair<String, String>> = listOf(
+    "une photo" to "a photo",
+    "{n} photos" to "{n} photos",
+    "une vidéo" to "a video",
+    "{n} vidéos" to "{n} videos",
+    "un GIF" to "a GIF",
+    "un autocollant" to "a sticker",
+    "un message vocal" to "a voice message",
+    "un fichier" to "a file",
+    "{n} fichiers" to "{n} files",
+    "une position" to "a location",
+    "une position en direct" to "a live location",
+    "un contact" to "a contact",
+    "un sondage" to "a poll",
+    "un appel" to "a call",
+    "un appel de groupe" to "a group call",
+    "un snap" to "a snap",
+    "une photo ou une vidéo" to "a photo or video",
+    "une photo éphémère" to "a disappearing photo",
+    "une vidéo éphémère" to "a disappearing video",
+    "un média à vue unique" to "a view-once media",
+    "un message à vue unique" to "a view-once message",
+    "un contenu partagé" to "shared content",
+    "un paiement" to "a payment",
+    "un badge cadeau" to "a gift badge",
+    "un Reel Facebook" to "a Facebook Reel",
+    "une vidéo Facebook" to "a Facebook video",
+    "une publication Facebook" to "a Facebook post",
+    "un Reel Instagram" to "an Instagram Reel",
+    "une publication Instagram" to "an Instagram post",
+    "une story Instagram" to "an Instagram story",
+    "une vidéo YouTube" to "a YouTube video",
+    "un Short YouTube" to "a YouTube Short",
+    "un TikTok" to "a TikTok",
+    "une publication X" to "an X post",
+    "une publication Reddit" to "a Reddit post",
+    "un lien Spotify" to "a Spotify link",
+    "un lieu" to "a place",
+    "un lien" to "a link",
+)

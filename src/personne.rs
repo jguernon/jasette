@@ -1212,7 +1212,7 @@ impl Jasette {
         let apercu = match self.activite(conv) {
             Some(a) => a,
             None if conv.preview.is_empty() => svc.nom().to_string(),
-            None => crate::ponts_langue::affiche(&conv.preview, false).replace('\n', " "),
+            None => self.apercu_conv(conv).replace('\n', " "),
         };
         div()
             .flex()

@@ -1,5 +1,6 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.ligneApercu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,7 +79,7 @@ fun apercuGroupe(g: GroupeAuto, membres: List<Conv>): String {
         GroupeAuto.CODES -> dernierCode(membres)?.let { (c, code) -> "${nomAffiche(c)}${t(" : ")}$code" }
             ?: "${nomAffiche(recent)}${t(" : ")}${recent.preview}"
         GroupeAuto.PROMOS -> membres.sortedByDescending { it.time }.joinToString(", ") { nomAffiche(it) }
-        GroupeAuto.RDV, GroupeAuto.ARGENT, GroupeAuto.AVIS -> "${nomAffiche(recent)}${t(" : ")}${ca.jasette.android.traduirePont(recent.preview)}"
+        GroupeAuto.RDV, GroupeAuto.ARGENT, GroupeAuto.AVIS -> "${nomAffiche(recent)}${t(" : ")}${recent.ligneApercu(vousAvant = false)}"
     }.replace('\n', ' ')
 }
 

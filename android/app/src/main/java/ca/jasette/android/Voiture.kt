@@ -121,7 +121,7 @@ object ConvVoiture {
         }
         val liste = Depot.messages[c.id].orEmpty().filter { !it.local && it.apercu().isNotEmpty() }.takeLast(MAX_MESSAGES)
         if (liste.isEmpty()) {
-            val texte = traduirePont(c.preview).ifEmpty { "…" }
+            val texte = if (c.preview.isBlank() && c.time == 0L) "…" else c.ligneApercu(vousAvant = false)
             return listOf(
                 CarMessage.Builder()
                     .setSender(if (c.fromMe) moi else Person.Builder().setName(nom).setKey(nom).build())
@@ -136,7 +136,7 @@ object ConvVoiture {
         return liste.mapIndexed { i, m ->
             CarMessage.Builder()
                 .setSender(personne(m))
-                .setBody(CarText.create(traduirePont(m.apercu(), m.kind == "admin")))
+                .setBody(CarText.create(m.resume()))
                 .setReceivedTimeEpochMillis(m.time)
                 .setRead(m.fromMe || !c.unread || i < dernierAMoi)
                 .build()
