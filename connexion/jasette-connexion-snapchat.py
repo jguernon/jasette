@@ -242,7 +242,12 @@ class Connexion(Gtk.ApplicationWindow):
                     hote = (ck.get_domain() or "").lower()
                     if not NOM_VALIDE.match(nom) or not HOTE_VALIDE.match(hote):
                         continue
-                    if nom not in trouves and ck.get_value():
+                    if not ck.get_value():
+                        continue
+                    # Two cookies with one name (host-only on accounts.,
+                    # and .snapchat.com): keep the parent-domain one, the
+                    # one the browser sends to the duplex socket and gRPC.
+                    if nom not in trouves or (hote.startswith(".") and not hotes[nom].startswith(".")):
                         trouves[nom] = ck.get_value()
                         hotes[nom] = hote
             except GLib.Error as e:
