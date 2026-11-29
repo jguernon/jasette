@@ -54,7 +54,7 @@ func TestServicesNouveaux(t *testing.T) {
 		}
 	}
 	ordre := strings.Join(ordreServices, ",")
-	if !strings.Contains(ordre, "linkedin,slack,groupme,irc,matrix,mastodon,xmpp,zulip,imessage") {
+	if !strings.Contains(ordre, "linkedin,slack,groupme,irc,matrix,mastodon,xmpp,zulip,snapchat,imessage") {
 		t.Fatalf("ordre : %v", ordre)
 	}
 }

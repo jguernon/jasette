@@ -9,7 +9,10 @@
 // The google, messenger and instagram services are the core services:
 // without their bridge, the server reports it. The whatsapp, signal and x services
 // (and telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix,
-// mastodon, xmpp, zulip) are optional: without their binary, they are simply omitted.
+// mastodon, xmpp, zulip, snapchat) are optional: without their binary, they are simply omitted.
+// snapchat is EXPERIMENTAL (pont-snapchat/INTEGRATION.md): its bridge may stop
+// itself (locked, relogin_required, unavailable); the server then never
+// restarts it on its own, only on the user's next login (stopVoulu).
 // imessage is macOS only (it reads the Mac's Messages database) and is never
 // served by default: only when named in --services.
 package main
@@ -72,6 +75,18 @@ type Pont struct {
 	// Under srv.mu: the last `stories` list (contacts' stories,
 	// Instagram and Messenger, PROTOCOLE.md §5.15), replayed after the notes.
 	stories []byte
+
+	// Under srv.mu: the bridge said it stopped by itself and waits for the
+	// user (states locked, relogin_required, unavailable: Snapchat). If it
+	// then exits, it is NOT restarted automatically (that would be a
+	// retry): boucle waits for a user command (reveil). « » otherwise.
+	stopVoulu string
+	// The bridge has exited after such a stop: envoyer hands a user's
+	// login (or unpair) to reveil instead of refusing it.
+	enAttente bool
+	reveil    chan []byte
+	// The command that woke the bridge up, written as soon as it runs.
+	premiere []byte
 }
 
 // demande: clients are waiting for the `messages` reply of a conversation.
@@ -92,7 +107,7 @@ var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_m
 
 // All known services, in the order they are presented to clients.
 var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin",
-	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "imessage"}
+	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "imessage"}
 
 // servicesSurDemande: services only served when named in --services
 // (iMessage reads the owner's Messages on this Mac: an explicit choice).
@@ -131,6 +146,7 @@ var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
 	"mastodon": {"jasette-mastodon", "JASETTE_MASTODON", "mastodon"},
 	"xmpp":     {"jasette-xmpp", "JASETTE_XMPP", "xmpp"},
 	"zulip":    {"jasette-zulip", "JASETTE_ZULIP", "zulip"},
+	"snapchat": {"jasette-snapchat", "JASETTE_SNAPCHAT", "snapchat"},
 }
 
 // errAbsent: an optional service's binary is not there; this is not
@@ -166,6 +182,7 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 	p := &Pont{
 		svc: svc, srv: srv, dernier: map[string][]byte{}, demandes: map[string]demande{}, presence: map[string][]byte{}, avatars: map[string][]byte{},
 		prechargeFini: make(chan struct{}, 1), aPrecharger: make(chan struct{}, 1),
+		reveil: make(chan []byte, 1),
 	}
 	switch svc {
 	case "google":
@@ -182,7 +199,7 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 		}
 		p.env = append(p.env, "JASETTE_META_SERVICE=instagram")
 	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage",
-		"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip":
+		"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat":
 		if svc == "imessage" && runtime.GOOS != "darwin" {
 			return nil, errPlateforme
 		}
@@ -198,6 +215,9 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 			return nil, fmt.Errorf("dossier de données de %s : %w", svc, err)
 		}
 		_ = os.Chmod(d, 0o700)
+		if svc == "snapchat" {
+			p.env = append(p.env, envSnapchat(p.bin, binDir)...)
+		}
 	default:
 		return nil, errors.New("service inconnu : " + svc)
 	}
@@ -208,8 +228,44 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 	return p, nil
 }
 
+// envSnapchat: the Snapchat bridge looks for its Node helper
+// (snapchat-helper/) next to its own binary. When the bridge was found
+// elsewhere (--bin, PATH) and the helper sits in --bin or next to
+// jasette-serveur instead, point it there (JASETTE_SNAPCHAT_HELPER).
+// JASETTE_SNAPCHAT_HELPER and JASETTE_NODE set by the user pass as is.
+func envSnapchat(bin, binDir string) []string {
+	if os.Getenv("JASETTE_SNAPCHAT_HELPER") != "" {
+		return nil
+	}
+	helper := func(d string) bool {
+		st, err := os.Stat(filepath.Join(d, "snapchat-helper", "index.mjs"))
+		return err == nil && st.Mode().IsRegular()
+	}
+	b := bin
+	if r, err := filepath.EvalSymlinks(bin); err == nil {
+		b = r
+	}
+	if helper(filepath.Dir(b)) {
+		return nil
+	}
+	var essais []string
+	if binDir != "" {
+		essais = append(essais, binDir)
+	}
+	if exe, err := os.Executable(); err == nil {
+		essais = append(essais, filepath.Dir(exe))
+	}
+	for _, d := range essais {
+		if helper(d) {
+			return []string{"JASETTE_SNAPCHAT_HELPER=" + filepath.Join(d, "snapchat-helper")}
+		}
+	}
+	return nil
+}
+
 // boucle starts the bridge and restarts it when it dies, with a wait that
-// doubles on each quick failure (1 s → 60 s).
+// doubles on each quick failure (1 s → 60 s). Except after a stop the bridge
+// announced itself (stopVoulu): then it waits for the user's next login.
 func (p *Pont) boucle() {
 	attente := time.Second
 	for {
@@ -219,6 +275,10 @@ func (p *Pont) boucle() {
 			logf("[%s] pont arrêté : %v", p.svc, err)
 		} else {
 			logf("[%s] pont arrêté", p.svc)
+		}
+		if p.attendreUtilisateur() {
+			attente = time.Second
+			continue
 		}
 		p.signalerArret()
 		if time.Since(debut) > time.Minute {
@@ -260,6 +320,12 @@ func (p *Pont) executer() error {
 	logf("[%s] pont lancé (%s, pid %d)", p.svc, filepath.Base(p.bin), cmd.Process.Pid)
 	p.muEntree.Lock()
 	p.entree = entree
+	premiere := p.premiere
+	p.premiere = nil
+	if premiere != nil {
+		// The user's command that woke the bridge up (after a stop).
+		_, _ = entree.Write(append(premiere, '\n'))
+	}
 	p.muEntree.Unlock()
 
 	// The bridge's logs, prefixed with the service.
@@ -328,6 +394,12 @@ func (p *Pont) recu(ligne []byte) {
 		delete(p.dernier, "qr")
 	case "state":
 		p.dernier["state"] = trame
+		if etatsStop[tete.State] {
+			// Kept and replayed as is (reason, text) until another state.
+			p.stopVoulu = tete.State
+		} else {
+			p.stopVoulu = ""
+		}
 		if tete.State == "ready" || tete.State == "unpaired" {
 			// Paired, or pairing abandoned: no more code to show.
 			delete(p.dernier, "qr")
@@ -593,10 +665,77 @@ func (s *Serveur) presenceChangee(on bool) {
 
 var errPontArrete = errors.New("le pont redémarre")
 
+// errPontStoppe: the bridge stopped itself (locked, relogin_required,
+// unavailable) and only a new login restarts it.
+var errPontStoppe = errors.New("service arrêté : reconnectez-vous / service stopped: log in again")
+
+// etatsStop: the states in which a bridge stops by itself and waits for the
+// user (Snapchat, pont-snapchat/INTEGRATION.md §2). Never retried by the
+// server.
+var etatsStop = map[string]bool{"locked": true, "relogin_required": true, "unavailable": true}
+
+// commandesReveil: what a user may send to a bridge stopped that way to
+// start it again: a new login, or forgetting the account.
+var commandesReveil = map[string]bool{"login": true, "unpair": true, "logout": true}
+
+// attendreUtilisateur: after the bridge exited. If its last state was a stop
+// of its own, keep that state (clients still see why), don't restart, and
+// wait for a user's login/unpair (envoyer → reveil); true then. Otherwise
+// false at once (normal restart).
+func (p *Pont) attendreUtilisateur() bool {
+	p.srv.mu.Lock()
+	etat := p.stopVoulu
+	if etat == "" {
+		p.srv.mu.Unlock()
+		return false
+	}
+	// Like signalerArret, but the stop state stays the one replayed.
+	delete(p.dernier, "qr")
+	delete(p.dernier, "pair_code")
+	delete(p.dernier, "login_step")
+	delete(p.dernier, "history_pin")
+	p.pret = false
+	p.demandes = map[string]demande{}
+	p.presence = map[string][]byte{}
+	if p.precharge != "" {
+		p.finPrecharge()
+	}
+	p.cache.nouvelleSession()
+	p.srv.mu.Unlock()
+	logf("[%s] pont arrêté après « %s » : pas de relance automatique, en attente d'une nouvelle connexion", p.svc, etat)
+	p.muEntree.Lock()
+	p.enAttente = true
+	p.muEntree.Unlock()
+	cmd := <-p.reveil
+	p.muEntree.Lock()
+	p.enAttente = false
+	p.premiere = cmd
+	p.muEntree.Unlock()
+	p.srv.mu.Lock()
+	p.stopVoulu = ""
+	p.srv.mu.Unlock()
+	logf("[%s] relance demandée par l'utilisateur", p.svc)
+	return true
+}
+
 func (p *Pont) envoyer(cmd []byte) error {
 	p.muEntree.Lock()
 	defer p.muEntree.Unlock()
 	if p.entree == nil {
+		if p.enAttente {
+			var tete struct {
+				Cmd  string `json:"cmd"`
+				Auto bool   `json:"auto"`
+			}
+			if json.Unmarshal(cmd, &tete) == nil && commandesReveil[tete.Cmd] && !tete.Auto {
+				select {
+				case p.reveil <- append([]byte{}, cmd...):
+				default:
+				}
+				return nil
+			}
+			return errPontStoppe
+		}
 		return errPontArrete
 	}
 	_, err := p.entree.Write(append(append([]byte{}, cmd...), '\n'))
@@ -626,13 +765,19 @@ func trimEspaces(b []byte) []byte {
 // recovery keys, OAuth codes, session cookies. The server itself never logs
 // command contents; this masks them in the bridges' logs too.
 var (
-	reChampSecret = regexp.MustCompile(`(?i)("(?:password|passwd|pass|sasl_password|server_password|api_key|apikey|key|recovery_key|cle|login_token|token|access_token|refresh_token|client_secret|code|secret|d|d-s|jasette_equipes|cookie|cookies|session)"\s*:\s*)("(?:[^"\\]|\\.)*"|\{[^{}]*\})`)
+	reChampSecret = regexp.MustCompile(`(?i)("(?:password|passwd|pass|sasl_password|server_password|api_key|apikey|key|recovery_key|cle|login_token|token|access_token|refresh_token|client_secret|code|secret|d|d-s|jasette_equipes|cookie|cookies|session)"\s*:\s*)("(?:[^"\\]|\\.)*"|\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\})`)
 	reJetonSlack  = regexp.MustCompile(`\bxox[a-z]-[A-Za-z0-9-]{6,}`)
 	reBearer      = regexp.MustCompile(`(?i)\b(bearer|authorization:)\s+[A-Za-z0-9._~+/=-]{8,}`)
+	// Snapchat's session cookies (__Host-sc-a-auth-session, sc-a-nonce,
+	// __Host-sc-a-session…), as JSON fields or in a Cookie header.
+	reCookieSnap   = regexp.MustCompile(`(?i)\b((?:__Host-|__Secure-)?sc-a-[A-Za-z0-9_-]*|__Host-sc-[A-Za-z0-9_-]*)("\s*:\s*"|=)(?:\\.|[^"\\;,\s])+`)
+	reEnteteCookie = regexp.MustCompile(`(?i)\b((?:set-)?cookie:)[ \t]*[^\r\n]+`)
 )
 
 func masquerSecrets(ligne string) string {
 	ligne = reChampSecret.ReplaceAllString(ligne, `${1}"***"`)
 	ligne = reJetonSlack.ReplaceAllString(ligne, "xox*-***")
+	ligne = reEnteteCookie.ReplaceAllString(ligne, "${1} ***")
+	ligne = reCookieSnap.ReplaceAllString(ligne, "${1}${2}***")
 	return reBearer.ReplaceAllString(ligne, "${1} ***")
 }

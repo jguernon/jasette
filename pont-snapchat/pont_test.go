@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -658,5 +659,33 @@ func TestCommandesRefusees(t *testing.T) {
 	}
 	if n != 5 || b.nbLances() != 0 {
 		t.Fatalf("refus : %d", n)
+	}
+}
+
+func TestNodeTrouve(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("script shell")
+	}
+	dir := t.TempDir()
+	faux := filepath.Join(dir, "node")
+	os.WriteFile(faux, []byte("#!/bin/sh\necho v22.23.5\n"), 0o755)
+	t.Setenv("JASETTE_NODE", faux)
+	if n, err := findNode(); err != nil || n != faux {
+		t.Fatalf("JASETTE_NODE : %q %v", n, err)
+	}
+	vieux := filepath.Join(dir, "vieux")
+	os.WriteFile(vieux, []byte("#!/bin/sh\necho v20.11.1\n"), 0o755)
+	t.Setenv("JASETTE_NODE", vieux)
+	if _, err := findNode(); !errors.Is(err, errNode) {
+		t.Fatalf("node trop vieux : %v", err)
+	}
+	// Without JASETTE_NODE: the PATH first.
+	t.Setenv("JASETTE_NODE", "")
+	t.Setenv("PATH", dir)
+	if c := nodeCandidates(); len(c) == 0 || c[0] != faux {
+		t.Fatalf("candidats : %v", c)
+	}
+	if versionNode("/h/.nvm/versions/node/v24.1.0/bin/node") != 24 {
+		t.Fatal("versionNode")
 	}
 }
