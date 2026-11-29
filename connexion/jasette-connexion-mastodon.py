@@ -38,6 +38,31 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gtk, WebKit  # noqa: E402
 
+
+# WebKitGTK has no passkeys (WebAuthn): a site that asks for one spins
+# forever. Hiding WebAuthn makes Facebook, Google, X... offer another way
+# (code, app, approval from a device) right away.
+SANS_PASSKEY_JS = r"""(function () { try {
+  var refus = function () { return Promise.reject(new DOMException("Passkeys unavailable", "NotAllowedError")); };
+  var c = navigator.credentials;
+  if (c) {
+    var get = c.get && c.get.bind(c), create = c.create && c.create.bind(c);
+    c.get = function (o) { return o && o.publicKey ? refus() : get(o); };
+    c.create = function (o) { return o && o.publicKey ? refus() : create(o); };
+  }
+  try { delete window.PublicKeyCredential; } catch (e) {}
+  Object.defineProperty(window, "PublicKeyCredential", { value: undefined, configurable: true, writable: true });
+} catch (e) {} })();"""
+
+
+def sans_passkey(vue):
+    """Injects SANS_PASSKEY_JS in every frame, before the page's scripts."""
+    vue.get_user_content_manager().add_script(WebKit.UserScript.new(
+        SANS_PASSKEY_JS,
+        WebKit.UserContentInjectedFrames.ALL_FRAMES,
+        WebKit.UserScriptInjectionTime.START,
+        None, None))
+
 DONNEES = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "jasette" / "connexion-mastodon"
 
 
@@ -65,6 +90,7 @@ class Connexion(Gtk.ApplicationWindow):
         cookies = session.get_cookie_manager()
         cookies.set_persistent_storage(str(DONNEES / "cookies.sqlite"), WebKit.CookiePersistentStorage.SQLITE)
         self.vue = WebKit.WebView(network_session=session)
+        sans_passkey(self.vue)
         self.vue.get_settings().set_enable_developer_extras(False)
         self.vue.connect("notify::uri", lambda v, _p: self.verifier(v.get_uri() or ""))
         self.vue.connect("decide-policy", self.decision)

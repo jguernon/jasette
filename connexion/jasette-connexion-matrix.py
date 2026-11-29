@@ -33,6 +33,31 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gtk, WebKit  # noqa: E402
 
+
+# WebKitGTK has no passkeys (WebAuthn): a site that asks for one spins
+# forever. Hiding WebAuthn makes Facebook, Google, X... offer another way
+# (code, app, approval from a device) right away.
+SANS_PASSKEY_JS = r"""(function () { try {
+  var refus = function () { return Promise.reject(new DOMException("Passkeys unavailable", "NotAllowedError")); };
+  var c = navigator.credentials;
+  if (c) {
+    var get = c.get && c.get.bind(c), create = c.create && c.create.bind(c);
+    c.get = function (o) { return o && o.publicKey ? refus() : get(o); };
+    c.create = function (o) { return o && o.publicKey ? refus() : create(o); };
+  }
+  try { delete window.PublicKeyCredential; } catch (e) {}
+  Object.defineProperty(window, "PublicKeyCredential", { value: undefined, configurable: true, writable: true });
+} catch (e) {} })();"""
+
+
+def sans_passkey(vue):
+    """Injects SANS_PASSKEY_JS in every frame, before the page's scripts."""
+    vue.get_user_content_manager().add_script(WebKit.UserScript.new(
+        SANS_PASSKEY_JS,
+        WebKit.UserContentInjectedFrames.ALL_FRAMES,
+        WebKit.UserScriptInjectionTime.START,
+        None, None))
+
 # The redirect target: a fixed local address that is never actually loaded.
 RETOUR = "http://localhost/jasette-matrix-sso"
 
@@ -62,6 +87,7 @@ class Connexion(Gtk.ApplicationWindow):
         self.serveur = serveur
         session = WebKit.NetworkSession.new_ephemeral()
         self.vue = WebKit.WebView(network_session=session)
+        sans_passkey(self.vue)
         self.vue.get_settings().set_enable_developer_extras(False)
         self.vue.connect("decide-policy", self.politique)
         self.vue.connect("create", self.surgissante)

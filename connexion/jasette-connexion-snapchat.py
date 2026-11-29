@@ -49,6 +49,31 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import GLib, Gtk, WebKit  # noqa: E402
 
+
+# WebKitGTK has no passkeys (WebAuthn): a site that asks for one spins
+# forever. Hiding WebAuthn makes Facebook, Google, X... offer another way
+# (code, app, approval from a device) right away.
+SANS_PASSKEY_JS = r"""(function () { try {
+  var refus = function () { return Promise.reject(new DOMException("Passkeys unavailable", "NotAllowedError")); };
+  var c = navigator.credentials;
+  if (c) {
+    var get = c.get && c.get.bind(c), create = c.create && c.create.bind(c);
+    c.get = function (o) { return o && o.publicKey ? refus() : get(o); };
+    c.create = function (o) { return o && o.publicKey ? refus() : create(o); };
+  }
+  try { delete window.PublicKeyCredential; } catch (e) {}
+  Object.defineProperty(window, "PublicKeyCredential", { value: undefined, configurable: true, writable: true });
+} catch (e) {} })();"""
+
+
+def sans_passkey(vue):
+    """Injects SANS_PASSKEY_JS in every frame, before the page's scripts."""
+    vue.get_user_content_manager().add_script(WebKit.UserScript.new(
+        SANS_PASSKEY_JS,
+        WebKit.UserContentInjectedFrames.ALL_FRAMES,
+        WebKit.UserScriptInjectionTime.START,
+        None, None))
+
 DEBUT = "https://web.snapchat.com/"
 # Where the cookies live (accounts.snapchat.com holds the session).
 DOMAINES = [
@@ -118,6 +143,8 @@ class Connexion(Gtk.ApplicationWindow):
         self.agent = None
 
         self.vue = WebKit.WebView(network_session=session)
+
+        sans_passkey(self.vue)
         reglages = self.vue.get_settings()
         agent = agent_choisi()
         if agent:
