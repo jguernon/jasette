@@ -1,0 +1,286 @@
+# github.com/PuerkitoBio/goquery v1.13.0
+## explicit; go 1.25.0
+github.com/PuerkitoBio/goquery
+# github.com/andybalholm/brotli v1.2.2
+## explicit; go 1.22
+github.com/andybalholm/brotli
+github.com/andybalholm/brotli/flate
+github.com/andybalholm/brotli/matchfinder
+# github.com/andybalholm/cascadia v1.3.4
+## explicit; go 1.25.0
+github.com/andybalholm/cascadia
+# github.com/apache/thrift v0.24.0
+## explicit; go 1.25
+github.com/apache/thrift/lib/go/thrift
+# github.com/bwesterb/go-ristretto v1.2.4
+## explicit; go 1.13
+github.com/bwesterb/go-ristretto
+github.com/bwesterb/go-ristretto/edwards25519
+# github.com/coder/websocket v1.8.15
+## explicit; go 1.23
+github.com/coder/websocket
+github.com/coder/websocket/internal/bpool
+github.com/coder/websocket/internal/errd
+github.com/coder/websocket/internal/util
+github.com/coder/websocket/internal/wsjs
+# github.com/dustin/go-humanize v1.1.0
+## explicit; go 1.21
+github.com/dustin/go-humanize
+# github.com/fxamacker/cbor/v2 v2.9.4
+## explicit; go 1.20
+github.com/fxamacker/cbor/v2
+# github.com/google/go-querystring v1.2.0
+## explicit; go 1.13
+github.com/google/go-querystring/query
+# github.com/google/uuid v1.6.0
+## explicit
+github.com/google/uuid
+# github.com/icholy/digest v1.2.0
+## explicit; go 1.22
+github.com/icholy/digest
+github.com/icholy/digest/internal/param
+# github.com/imroc/req/v3 v3.56.0 => github.com/beeper/req/v3 v3.0.0-20260808092153-100cef0a2fbd
+## explicit; go 1.25.0
+github.com/imroc/req/v3
+github.com/imroc/req/v3/http2
+github.com/imroc/req/v3/internal
+github.com/imroc/req/v3/internal/altsvcutil
+github.com/imroc/req/v3/internal/ascii
+github.com/imroc/req/v3/internal/bisect
+github.com/imroc/req/v3/internal/charsets
+github.com/imroc/req/v3/internal/common
+github.com/imroc/req/v3/internal/compress
+github.com/imroc/req/v3/internal/dump
+github.com/imroc/req/v3/internal/godebug
+github.com/imroc/req/v3/internal/godebugs
+github.com/imroc/req/v3/internal/header
+github.com/imroc/req/v3/internal/http2
+github.com/imroc/req/v3/internal/http3
+github.com/imroc/req/v3/internal/netutil
+github.com/imroc/req/v3/internal/socks
+github.com/imroc/req/v3/internal/transport
+github.com/imroc/req/v3/internal/util
+github.com/imroc/req/v3/pkg/altsvc
+github.com/imroc/req/v3/pkg/tls
+# github.com/klauspost/compress v1.19.2
+## explicit; go 1.24
+github.com/klauspost/compress
+github.com/klauspost/compress/fse
+github.com/klauspost/compress/huff0
+github.com/klauspost/compress/internal/cpuinfo
+github.com/klauspost/compress/internal/le
+github.com/klauspost/compress/internal/snapref
+github.com/klauspost/compress/zstd
+github.com/klauspost/compress/zstd/internal/xxhash
+# github.com/mattn/go-colorable v0.1.14
+## explicit; go 1.18
+github.com/mattn/go-colorable
+# github.com/mattn/go-isatty v0.0.24
+## explicit; go 1.20
+github.com/mattn/go-isatty
+# github.com/ncruces/go-strftime v1.1.0
+## explicit; go 1.24
+github.com/ncruces/go-strftime
+# github.com/openziti/secretstream v0.1.53
+## explicit; go 1.25.0
+github.com/openziti/secretstream
+# github.com/quic-go/qpack v0.6.0
+## explicit; go 1.24
+github.com/quic-go/qpack
+# github.com/quic-go/quic-go v0.61.0
+## explicit; go 1.25.0
+github.com/quic-go/quic-go
+github.com/quic-go/quic-go/http3/qlog
+github.com/quic-go/quic-go/internal/ackhandler
+github.com/quic-go/quic-go/internal/congestion
+github.com/quic-go/quic-go/internal/handshake
+github.com/quic-go/quic-go/internal/monotime
+github.com/quic-go/quic-go/internal/protocol
+github.com/quic-go/quic-go/internal/qerr
+github.com/quic-go/quic-go/internal/utils
+github.com/quic-go/quic-go/internal/utils/linkedlist
+github.com/quic-go/quic-go/internal/utils/ringbuffer
+github.com/quic-go/quic-go/internal/wire
+github.com/quic-go/quic-go/qlog
+github.com/quic-go/quic-go/qlogwriter
+github.com/quic-go/quic-go/qlogwriter/jsontext
+github.com/quic-go/quic-go/quicvarint
+# github.com/refraction-networking/utls v1.8.2
+## explicit; go 1.24
+github.com/refraction-networking/utls
+github.com/refraction-networking/utls/dicttls
+github.com/refraction-networking/utls/internal/boring
+github.com/refraction-networking/utls/internal/byteorder
+github.com/refraction-networking/utls/internal/fips140tls
+github.com/refraction-networking/utls/internal/helper
+github.com/refraction-networking/utls/internal/hkdf
+github.com/refraction-networking/utls/internal/hpke
+github.com/refraction-networking/utls/internal/quicvarint
+github.com/refraction-networking/utls/internal/quicvarint/protocol
+github.com/refraction-networking/utls/internal/tls12
+github.com/refraction-networking/utls/internal/tls13
+# github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+## explicit; go 1.12
+github.com/remyoudompheng/bigfft
+# github.com/rs/zerolog v1.35.1
+## explicit; go 1.23
+github.com/rs/zerolog
+github.com/rs/zerolog/internal/cbor
+github.com/rs/zerolog/internal/json
+github.com/rs/zerolog/log
+# github.com/tidwall/gjson v1.20.0
+## explicit; go 1.23
+github.com/tidwall/gjson
+# github.com/tidwall/match v1.1.1
+## explicit; go 1.15
+github.com/tidwall/match
+# github.com/tidwall/pretty v1.3.0
+## explicit; go 1.16
+github.com/tidwall/pretty
+# github.com/x448/float16 v0.8.4
+## explicit; go 1.11
+github.com/x448/float16
+# go.mau.fi/mautrix-twitter v0.2609.1-0.20261125113958-0f2e85ff6093
+## explicit; go 1.26.0
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/crypto
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/noise
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/oprf
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/pin
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/realm
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/requests
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/secretsharing
+go.mau.fi/mautrix-twitter/pkg/juiceboxgo/types
+go.mau.fi/mautrix-twitter/pkg/twittermeow
+go.mau.fi/mautrix-twitter/pkg/twittermeow/cookies
+go.mau.fi/mautrix-twitter/pkg/twittermeow/crypto
+go.mau.fi/mautrix-twitter/pkg/twittermeow/data/endpoints
+go.mau.fi/mautrix-twitter/pkg/twittermeow/data/payload
+go.mau.fi/mautrix-twitter/pkg/twittermeow/data/response
+go.mau.fi/mautrix-twitter/pkg/twittermeow/data/types
+go.mau.fi/mautrix-twitter/pkg/twittermeow/methods
+# go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8
+## explicit; go 1.26.0
+go.mau.fi/util/exbytes
+go.mau.fi/util/exerrors
+go.mau.fi/util/exhttp
+go.mau.fi/util/exmaps
+go.mau.fi/util/exmime
+go.mau.fi/util/exslices
+go.mau.fi/util/exsync
+go.mau.fi/util/exzerolog
+go.mau.fi/util/ffmpeg
+go.mau.fi/util/ptr
+go.mau.fi/util/random
+go.mau.fi/util/redact
+go.mau.fi/util/variationselector
+# golang.org/x/crypto v0.59.0
+## explicit; go 1.26.0
+golang.org/x/crypto/argon2
+golang.org/x/crypto/blake2b
+golang.org/x/crypto/blake2s
+golang.org/x/crypto/chacha20
+golang.org/x/crypto/chacha20poly1305
+golang.org/x/crypto/cryptobyte
+golang.org/x/crypto/cryptobyte/asn1
+golang.org/x/crypto/curve25519
+golang.org/x/crypto/hkdf
+golang.org/x/crypto/internal/alias
+golang.org/x/crypto/internal/poly1305
+golang.org/x/crypto/nacl/secretbox
+golang.org/x/crypto/poly1305
+golang.org/x/crypto/salsa20/salsa
+golang.org/x/crypto/sha3
+# golang.org/x/image v0.48.0
+## explicit; go 1.26.0
+golang.org/x/image/riff
+golang.org/x/image/vp8
+golang.org/x/image/vp8l
+golang.org/x/image/webp
+# golang.org/x/net v0.62.0
+## explicit; go 1.26.0
+golang.org/x/net/bpf
+golang.org/x/net/html
+golang.org/x/net/html/atom
+golang.org/x/net/html/charset
+golang.org/x/net/http/httpguts
+golang.org/x/net/http2
+golang.org/x/net/http2/hpack
+golang.org/x/net/idna
+golang.org/x/net/internal/httpcommon
+golang.org/x/net/internal/httpsfv
+golang.org/x/net/internal/iana
+golang.org/x/net/internal/socket
+golang.org/x/net/internal/socks
+golang.org/x/net/ipv4
+golang.org/x/net/ipv6
+golang.org/x/net/proxy
+golang.org/x/net/publicsuffix
+# golang.org/x/sys v0.50.0
+## explicit; go 1.26.0
+golang.org/x/sys/cpu
+golang.org/x/sys/unix
+golang.org/x/sys/windows
+# golang.org/x/text v0.44.0
+## explicit; go 1.26.0
+golang.org/x/text/encoding
+golang.org/x/text/encoding/charmap
+golang.org/x/text/encoding/htmlindex
+golang.org/x/text/encoding/ianaindex
+golang.org/x/text/encoding/internal
+golang.org/x/text/encoding/internal/identifier
+golang.org/x/text/encoding/japanese
+golang.org/x/text/encoding/korean
+golang.org/x/text/encoding/simplifiedchinese
+golang.org/x/text/encoding/traditionalchinese
+golang.org/x/text/encoding/unicode
+golang.org/x/text/internal/language
+golang.org/x/text/internal/language/compact
+golang.org/x/text/internal/tag
+golang.org/x/text/internal/utf8internal
+golang.org/x/text/language
+golang.org/x/text/runes
+golang.org/x/text/secure/bidirule
+golang.org/x/text/transform
+golang.org/x/text/unicode/bidi
+golang.org/x/text/unicode/norm
+# modernc.org/libc v1.80.1
+## explicit; go 1.26.0
+modernc.org/libc
+modernc.org/libc/errno
+modernc.org/libc/fcntl
+modernc.org/libc/fts
+modernc.org/libc/grp
+modernc.org/libc/honnef.co/go/netdb
+modernc.org/libc/langinfo
+modernc.org/libc/limits
+modernc.org/libc/netdb
+modernc.org/libc/netinet/in
+modernc.org/libc/poll
+modernc.org/libc/pthread
+modernc.org/libc/pwd
+modernc.org/libc/signal
+modernc.org/libc/stdio
+modernc.org/libc/stdlib
+modernc.org/libc/sys/socket
+modernc.org/libc/sys/stat
+modernc.org/libc/sys/types
+modernc.org/libc/termios
+modernc.org/libc/time
+modernc.org/libc/unistd
+modernc.org/libc/utime
+modernc.org/libc/uuid
+modernc.org/libc/uuid/uuid
+modernc.org/libc/wctype
+# modernc.org/mathutil v1.7.1
+## explicit; go 1.21
+modernc.org/mathutil
+# modernc.org/memory v1.12.1
+## explicit; go 1.23.0
+modernc.org/memory
+# modernc.org/sqlite v1.63.0
+## explicit; go 1.26.0
+modernc.org/sqlite
+modernc.org/sqlite/lib
+modernc.org/sqlite/vtab
+# github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20260808092153-100cef0a2fbd

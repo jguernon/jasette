@@ -1,0 +1,156 @@
+app-id: net.jasette.Jasette
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.golang
+  - org.freedesktop.Sdk.Extension.llvm22
+command: jasette
+
+finish-args:
+  # The services Jasette connects to (and the optional Jasette server).
+  - --share=network
+  # GPUI: Wayland, X11 as a fallback (X11 needs IPC), Vulkan rendering.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Conversation sounds (rodio/ALSA), voice-message playback (ffplay).
+  - --socket=pulseaudio
+  # Voice-message recording: pw-record talks to PipeWire directly.
+  - --filesystem=xdg-run/pipewire-0:ro
+  # New-message notifications with a click action (notify-send).
+  - --talk-name=org.freedesktop.Notifications
+  # « Share what I'm listening to »: reads Spotify over MPRIS (opt-in setting).
+  - --talk-name=org.mpris.MediaPlayer2.spotify
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/golang/bin
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/man
+  - '*.a'
+  - '*.la'
+
+modules:
+  # protoc: needed only to build libsignal (prost-build).
+  - name: protobuf
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -Dprotobuf_BUILD_TESTS=OFF
+      - -Dprotobuf_BUILD_CONFORMANCE=OFF
+      - -Dprotobuf_BUILD_EXAMPLES=OFF
+      - -Dprotobuf_BUILD_LIBUPB=OFF
+      - -Dprotobuf_ABSL_PROVIDER=module
+      - -Dprotobuf_INSTALL=ON
+      - -DABSL_PROPAGATE_CXX_STD=ON
+      - -DBUILD_SHARED_LIBS=OFF
+    cleanup:
+      - '*'
+    sources:
+      - type: git
+        url: https://github.com/protocolbuffers/protobuf.git
+        tag: v29.3
+        commit: b407e8416e3893036aee5af9a12bd9b6a0e2b2e6
+
+  # libsignal-ffi (static library) for the Signal bridge, at the version
+  # mautrix-signal requires (pkg/libsignalgo/signalversion). Build-only.
+  - name: libsignal-ffi
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/llvm22/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
+      env:
+        CARGO_HOME: /run/build/libsignal-ffi/cargo
+        CARGO_NET_OFFLINE: 'true'
+        PROTOC: /app/bin/protoc
+        LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
+        RUSTFLAGS: -Ctarget-feature=-crt-static
+    build-commands:
+      - cargo --offline build -p libsignal-ffi --profile=release
+      - install -Dm644 target/release/libsignal_ffi.a /app/lib/libsignal_ffi.a
+    cleanup:
+      - '*'
+    sources:
+      - type: git
+        url: https://github.com/signalapp/libsignal.git
+        tag: v0.106.1
+        commit: 904c8dc8216073b078a5f2f5090e3da8382e6a92
+      - libsignal-cargo-sources.json
+
+  # The bridges: one Go program per service, launched by Jasette as child
+  # processes and looked up next to its executable (src/pont.rs).
+  - name: jasette-ponts
+    buildsystem: simple
+    build-options:
+      env:
+        GOTOOLCHAIN: local
+        GOFLAGS: -mod=vendor -trimpath
+        GOCACHE: /run/build/jasette-ponts/.gocache
+        GOPATH: /run/build/jasette-ponts/.gopath
+        CGO_ENABLED: '1'
+    build-commands:
+      - |
+        set -e
+        for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
+            pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky \
+            pont-discord:jasette-discord pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin; do
+          dossier="${paire%%:*}"; nom="${paire##*:}"
+          (cd "$dossier" && go build -ldflags "-s -w" -o "/app/lib/jasette/$nom" .)
+        done
+      - cd pont-signal && CGO_LDFLAGS="-L/app/lib" go build -ldflags "-s -w" -o /app/lib/jasette/jasette-signal
+        .
+    sources:
+      - type: git
+        url: https://github.com/jguernon/jasette.git
+        commit: b26ddc940d98acadd5acd0636078e27f2f26035e
+      - go/pont/sources.json
+      - go/pont-meta/sources.json
+      - go/pont-ig/sources.json
+      - go/pont-wa/sources.json
+      - go/pont-signal/sources.json
+      - go/pont-x/sources.json
+      - go/pont-telegram/sources.json
+      - go/pont-bluesky/sources.json
+      - go/pont-discord/sources.json
+      - go/pont-reddit/sources.json
+      - go/pont-linkedin/sources.json
+
+  # The desktop app (Rust, GPUI), its login windows (Python, GTK 4 +
+  # WebKitGTK 6 from the GNOME runtime), and the desktop integration.
+  - name: jasette
+    buildsystem: simple
+    build-options:
+      env:
+        CARGO_HOME: /run/build/jasette/cargo
+        CARGO_NET_OFFLINE: 'true'
+        CARGO_TARGET_DIR: /run/build/jasette/target
+    build-commands:
+      - cargo --offline build --release
+      - install -Dm755 target/release/jasette /app/lib/jasette/jasette
+      - mkdir -p /app/bin && ln -s ../lib/jasette/jasette /app/bin/jasette
+      - |
+        for f in connexion/jasette-connexion*.py; do
+          install -Dm755 "$f" "/app/lib/jasette/$(basename "$f")"
+        done
+      # Desktop file and icons under the app id.
+      - install -Dm644 paquets/jasette.desktop /app/share/applications/net.jasette.Jasette.desktop
+      - desktop-file-edit --set-icon=net.jasette.Jasette --set-key=StartupWMClass --set-value=net.jasette.Jasette
+        /app/share/applications/net.jasette.Jasette.desktop
+      - install -Dm644 assets/jasette.svg /app/share/icons/hicolor/scalable/apps/net.jasette.Jasette.svg
+      - |
+        for t in 16 24 32 48 64 128 256 512; do
+          install -Dm644 "assets/png/jasette-$t.png" "/app/share/icons/hicolor/${t}x${t}/apps/net.jasette.Jasette.png"
+        done
+      - install -Dm644 flatpak/net.jasette.Jasette.metainfo.xml /app/share/metainfo/net.jasette.Jasette.metainfo.xml
+      - install -Dm644 LICENSE /app/share/licenses/net.jasette.Jasette/LICENSE
+    sources:
+      - type: git
+        url: https://github.com/jguernon/jasette.git
+        commit: b26ddc940d98acadd5acd0636078e27f2f26035e
+      - cargo-sources.json

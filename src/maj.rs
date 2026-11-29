@@ -240,6 +240,14 @@ pub enum Installation {
     Dev,
     /// Elsewhere (read-only folder, /usr outside a package): the site only.
     Autre,
+    /// Inside a Flatpak sandbox: Flathub delivers updates, Jasette never
+    /// checks, downloads or installs one itself.
+    Flatpak,
+}
+
+/// Running inside a Flatpak sandbox (FLATPAK_ID, or /.flatpak-info)?
+pub fn dans_flatpak() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some_and(|v| !v.is_empty()) || Path::new("/.flatpak-info").exists()
 }
 
 /// The executable's path, read only once (at startup): after a
@@ -304,6 +312,9 @@ pub fn detecter() -> Installation {
         Some(exe) if dans_cargo(&exe) => Installation::Dev,
         _ => Installation::Autre,
     };
+    if dans_flatpak() {
+        return Installation::Flatpak;
+    }
     if essai("JASETTE_MAJ_INSTALL").as_deref() == Some("deb") {
         return Installation::Deb;
     }
@@ -342,6 +353,10 @@ fn agent() -> ureq::Agent {
 
 /// Reads version-linux.json: the version and its text (kept in etat.json).
 pub fn chercher() -> Result<(VersionDispo, String), String> {
+    // Flatpak: updates come from Flathub only (never even a check).
+    if dans_flatpak() {
+        return Err("Flatpak".into());
+    }
     let local = local_permis();
     let adresse = adresse_version();
     if !adresse_sure(&adresse, local) {
@@ -385,6 +400,9 @@ pub fn sha256_fichier(p: &Path) -> Result<String, String> {
 /// SHA-256; `recu` tracks the bytes received. The file exists under its name
 /// only once the SHA-256 (and size) are checked; otherwise it is deleted.
 pub fn telecharger(p: &Paquet, dest: &Path, recu: &AtomicU64) -> Result<(), String> {
+    if dans_flatpak() {
+        return Err("Flatpak".into());
+    }
     if !adresse_sure(&p.url, local_permis()) {
         return Err("adresse refusée".into());
     }
