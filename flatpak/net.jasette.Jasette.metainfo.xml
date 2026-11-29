@@ -136,8 +136,8 @@
   <releases>
     <release version="1.0.1" date="2026-11-28">
       <description>
-        <p>First release on Flathub.</p>
-        <p xml:lang="fr">Première version sur Flathub.</p>
+        <p>First Flatpak release, from jasette.net.</p>
+        <p xml:lang="fr">Première version Flatpak, depuis jasette.net.</p>
       </description>
     </release>
   </releases>
