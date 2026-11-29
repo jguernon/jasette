@@ -6,10 +6,11 @@ import Foundation
 /**
  * The services. The ids of services other than Google carry a prefix in
  * the UI, as on desktop and Android: « m: » Messenger, « i: »
- * Instagram, « w: » WhatsApp… The prefix also says which bridge to send a command to.
+ * Instagram, « w: » WhatsApp, « a: » iMessage… The prefix also says which
+ * bridge (and which server, see Routage) to send a command to.
  */
 enum Service: String, CaseIterable, Identifiable {
-    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin
+    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, imessage
 
     var id: String { rawValue }
     var cle: String { rawValue }
@@ -27,6 +28,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .discord: return "Discord"
         case .reddit: return "Reddit"
         case .linkedin: return "LinkedIn"
+        case .imessage: return "iMessage"
         }
     }
 
@@ -43,8 +45,24 @@ enum Service: String, CaseIterable, Identifiable {
         case .discord: return "d:"
         case .reddit: return "r:"
         case .linkedin: return "l:"
+        case .imessage: return "a:"
         }
     }
+
+    /**
+     * Commands the service's bridge does not take (the protocol does not
+     * describe them yet for iMessage): they are never sent, and the matching
+     * actions are hidden (reactions are shown read-only).
+     */
+    var commandesRefusees: Set<String> {
+        switch self {
+        case .imessage: return ["typing", "read", "react", "edit", "unsend", "delete", "create_group"]
+        default: return []
+        }
+    }
+
+    /// Does this service's bridge take the command [cmd]?
+    func accepte(_ cmd: String) -> Bool { !commandesRefusees.contains(cmd) }
 
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }

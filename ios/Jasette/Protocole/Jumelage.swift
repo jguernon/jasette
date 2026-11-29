@@ -92,19 +92,23 @@ func erreurDe(_ v: [String: Any]) -> String? {
 
 // MARK: - The Keychain
 
-/// The server configuration, in the Keychain (kSecAttrAccessibleAfterFirstUnlock).
+/**
+ * The server configurations, in the Keychain (kSecAttrAccessibleAfterFirstUnlock):
+ * the main server under the « serveur » account, each extra server under
+ * « serveur.<id> » (MetaServeur.compte).
+ */
 enum Trousseau {
     private static let service = "ca.jasette.ios.serveur"
-    private static let compte = "serveur"
+    static let principal = "serveur"
 
-    private static var requete: [String: Any] {
+    private static func requete(_ compte: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: compte]
     }
 
-    static func lire() -> ConfigServeur? {
-        var q = requete
+    static func lire(compte: String = principal) -> ConfigServeur? {
+        var q = requete(compte)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var res: CFTypeRef?
@@ -113,10 +117,10 @@ enum Trousseau {
     }
 
     @discardableResult
-    static func garder(_ c: ConfigServeur?) -> Bool {
-        SecItemDelete(requete as CFDictionary)
+    static func garder(_ c: ConfigServeur?, compte: String = principal) -> Bool {
+        SecItemDelete(requete(compte) as CFDictionary)
         guard let c, let d = try? JSONEncoder().encode(c) else { return true }
-        var q = requete
+        var q = requete(compte)
         q[kSecValueData as String] = d
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess

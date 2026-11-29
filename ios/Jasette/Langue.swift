@@ -127,6 +127,23 @@ private let ANGLAIS: [String: String] = [
     "association": "pairing",
     "reconnexion": "reconnecting",
     "téléphone hors ligne": "phone offline",
+
+    // Extra servers.
+    "Autres serveurs": "Other servers",
+    "Ajouter un serveur": "Add a server",
+    "Utiliser ce serveur pour :": "Use this server for:",
+    "Retirer ce serveur": "Remove this server",
+    "Retirer ce serveur ?": "Remove this server?",
+    "Ce serveur n'offre aucun service.": "This server offers no service.",
+    "En attente de la première connexion…": "Waiting for the first connection…",
+    "Ce serveur est déjà jumelé.": "This server is already paired.",
+    "Connecté": "Connected",
+    "via": "via",
+    "cet appareil l'oubliera ; ses services reviendront au serveur principal s'il les offre.":
+        "this device will forget it; its services go back to the main server if it offers them.",
+    "Chaque service passe par un seul serveur. Les marques (épinglées, archives…) restent sur le serveur principal.":
+        "Each service goes through one server only. Marks (pinned, archives…) stay on the main server.",
+    "Impossible d'enregistrer ce serveur dans le trousseau.": "Could not save this server in the Keychain.",
     "Les notifications push et la connexion des services viendront dans une prochaine version. Jasette se met à jour quand l'app est ouverte.":
         "Push notifications and service sign-in will come in a later version. Jasette refreshes while the app is open.",
 

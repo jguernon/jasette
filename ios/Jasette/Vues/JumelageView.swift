@@ -1,6 +1,7 @@
 // Jasette iOS — pairing with a server (PROTOCOLE.md §3.3): address and
 // code, then the verification code to compare before sending anything
-// that depends on the code.
+// that depends on the code. The same flow pairs an extra server
+// (Réglages > Autres serveurs > Ajouter un serveur), with [surAjout].
 
 import SwiftUI
 import UIKit
@@ -13,6 +14,8 @@ struct JumelageView: View {
     @State private var verification: Jumelage.Verification?
     @State private var occupe = false
     @State private var erreur: String?
+    /// Set: pairing an extra server (kept beside the main one), called once it is added.
+    var surAjout: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
@@ -22,12 +25,13 @@ struct JumelageView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 15))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Jasette").font(.largeTitle.bold()).foregroundStyle(Theme.texteFort)
-                        Text(t("Utiliser mon serveur Jasette")).font(.subheadline).foregroundStyle(Theme.textePale)
+                        Text(surAjout == nil ? t("Utiliser mon serveur Jasette") : t("Ajouter un serveur"))
+                            .font(.subheadline).foregroundStyle(Theme.textePale)
                     }
                 }
                 .padding(.top, 24)
 
-                BandeauLimite()
+                if surAjout == nil { BandeauLimite() }
 
                 if let v = verification {
                     confirmation(v)
@@ -129,7 +133,12 @@ struct JumelageView: View {
         erreur = nil
         defer { occupe = false }
         do {
-            verification = try await Jumelage.verifier(adresse: adresse, code: code)
+            let v = try await Jumelage.verifier(adresse: adresse, code: code)
+            if surAjout != nil && depot.dejaJumele(empreinte: v.empreinte) {
+                erreur = t("Ce serveur est déjà jumelé.")
+                return
+            }
+            verification = v
         } catch {
             erreur = error.localizedDescription
         }
@@ -142,7 +151,12 @@ struct JumelageView: View {
         do {
             let c = try await Jumelage.jumeler(v, nom: nom.isEmpty ? "iPhone" : nom)
             verification = nil
-            depot.jumele(c)
+            if let surAjout {
+                depot.ajouterServeur(c)
+                surAjout()
+            } else {
+                depot.jumele(c)
+            }
         } catch {
             verification = nil
             erreur = error.localizedDescription
@@ -150,8 +164,10 @@ struct JumelageView: View {
     }
 
     #if DEBUG
+    /// `-essaiSuppAdresse` / `-essaiSuppCode`: the same for an extra server.
     private func essai() async {
-        guard let a = Essai.valeur("essaiAdresse"), let c = Essai.valeur("essaiCode") else { return }
+        let suffixe = surAjout == nil ? "" : "Supp"
+        guard let a = Essai.valeur("essai\(suffixe)Adresse"), let c = Essai.valeur("essai\(suffixe)Code") else { return }
         adresse = a
         code = c
         if let n = Essai.valeur("essaiNom") { nom = n }
