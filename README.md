@@ -1,8 +1,14 @@
 # Jasette
 
-All your messaging apps in a single app: Google Messages (SMS/RCS), Messenger,
-Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn. For Linux and
-Android.
+All your messaging apps in a single app — **20 services**:
+
+| | |
+|---|---|
+| **Phone and social** | Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Snapchat (experimental), iMessage (through a Mac) |
+| **Work** | Slack, GroupMe, Zulip |
+| **Open protocols** | IRC, Matrix, XMPP, Mastodon |
+
+For Linux, Android, Windows, macOS and iPhone.
 
 Overview page and downloads: https://jasette.net/
 
@@ -21,7 +27,15 @@ Overview page and downloads: https://jasette.net/
   Reddit bridge talks to Reddit chat's Matrix server with
   [mautrix-go](https://github.com/mautrix/go). The LinkedIn bridge (messaging
   only) relies on linkedingo, the library from
-  [mautrix-linkedin](https://github.com/mautrix/linkedin).
+  [mautrix-linkedin](https://github.com/mautrix/linkedin). The Matrix bridge
+  uses [mautrix-go](https://github.com/mautrix/go) (built with `-tags goolm`,
+  no libolm), the IRC bridge [irc-go](https://github.com/ergochat/irc-go), the
+  XMPP bridge [mellium.im/xmpp](https://mellium.im/xmpp); Slack, GroupMe,
+  Mastodon and Zulip speak their web APIs directly. The iMessage bridge runs
+  on a Mac and reads Messages' database read-only (sending goes through
+  AppleScript). The Snapchat bridge (experimental) drives a small Node.js
+  helper built on [snapcap-native](https://github.com/codingbutter/snapcap-native)
+  (MIT), which runs Snap's own web code, downloaded from Snap at sign-in.
 - **Jasette server** (`serveur/`): optional. It keeps the sessions on an
   always-on machine, and your other devices (desktop, Android) connect to
   it, over a pinned TLS link and code-based pairing. Protocol:
@@ -150,6 +164,32 @@ small pages, no automatic action, never « typing » nor
 read receipts sent; at your own risk. `JASETTE_LINKEDIN_LECTURE_SEULE=1`
 forbids the bridge from sending, reacting and marking as read.
 
+**Slack** (`k:`): workspaces signed in through an app.slack.com window
+(desktop: `connexion/jasette-connexion-slack.py`); channels, DMs, threads,
+edits. **GroupMe** (`g:`): web.groupme.com window or a dev.groupme.com
+token; ❤️ is the only reaction. **Zulip** (`z:`): server, e-mail and API key
+(or password); one conversation per stream and topic.
+
+**IRC** (`c:`): Libera.Chat, OFTC or any network (TLS, SASL optional);
+**Matrix** (`e:`): any homeserver, password or SSO, encrypted rooms once you
+enter your recovery key; **XMPP** (`j:`): JID and password (no OMEMO);
+**Mastodon** (`f:`): direct messages, OAuth with your instance. In the
+**Groupes** tab, « Découvrir » searches and joins IRC, Matrix, XMPP and Zulip
+rooms (`serveur/PROTOCOLE.md`, §5.13 bis).
+
+**iMessage** (`a:`): install the same Jasette server on a Mac, with only
+iMessage checked; the other devices add it under Settings > Serveur Jasette >
+« Autres serveurs ». No reactions, edits or group creation from Jasette.
+
+**Snapchat** (`p:`, **experimental**): an unofficial client — Snap's terms
+forbid it and the account can be limited, locked or banned; use a test
+account. Jasette shows a warning that must be accepted before signing in
+(snapchat.com window, `connexion/jasette-connexion-snapchat.py`). Text,
+photos and videos both ways, live; needs Node.js ≥ 22 on the machine that
+runs the bridge. The bridge paces its calls, never crawls history, and stops
+for good (no automatic retry) when Snap refuses or locks the session. See
+`pont-snapchat/INTEGRATION.md`.
+
 **Groupes tab**: large spaces (Discord servers, subreddit chats, Telegram channels and
 supergroups, WhatsApp communities, Messenger community chats and
 broadcast channels) live there, never in the inbox
@@ -193,9 +233,11 @@ device, hashed (PBKDF2).
 
 ## Disclaimer
 
-Jasette is not affiliated with any of the services it connects. It uses their
-unofficial web protocols: a service can change and break a connection
-at any time. Use it at your own risk, respecting the terms of
+Jasette is not affiliated with any of the services it connects (Google, Meta,
+WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Apple,
+Slack, GroupMe, Snap, Zulip, Mastodon, the Matrix.org Foundation…; IRC and
+XMPP are open protocols). For several services it uses their unofficial web
+protocols: a service can change and break a connection at any time. Use it at your own risk, respecting the terms of
 each service.
 
 ## License
