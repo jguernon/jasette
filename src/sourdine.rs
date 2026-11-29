@@ -1,25 +1,25 @@
-//! La sourdine par conversation : « Mettre en sourdine » coupe seulement les
-//! notifications système de cette conversation (aucune bulle, aucun son de
-//! notification) pour 1 h, 8 h, 24 h, 1 semaine ou « jusqu'à ce que je la
-//! réactive ». Dans l'app, rien ne change (messages, non-lus, ordre de la
-//! liste, sons du fil ouvert), sauf une cloche barrée (Lucide `bell-off`)
-//! dans la liste, l'en-tête du fil et la fiche.
+//! Per-conversation mute: « Mettre en sourdine » only silences the
+//! system notifications of that conversation (no popup, no notification
+//! sound) for 1 h, 8 h, 24 h, 1 week or « jusqu'à ce que je la
+//! réactive » (until I turn it back on). In the app, nothing changes (messages, unread, list
+//! order, open-thread sounds), except a crossed-out bell (Lucide `bell-off`)
+//! in the list, the thread header and the contact card.
 //!
-//! Gardée dans les réglages (`sourdine` : id → échéance en ms, 0 = sans
-//! fin) et partagée par le serveur Jasette s'il y en a un (marque
-//! `sourdine`, serveur/PROTOCOLE.md §5.5). Une échéance passée ne compte
-//! plus : les notifications reviennent et l'icône s'en va d'elles-mêmes
+//! Kept in the settings (`sourdine`: id → deadline in ms, 0 = no
+//! end) and shared by the Jasette server if there is one (mark
+//! `sourdine`, serveur/PROTOCOLE.md §5.5). A past deadline no longer
+//! counts: notifications come back and the icon goes away on their own
 //! (`sourdine_tic`).
 //!
-//! Offerte par le menu « … » de la conversation ouverte, le clic droit dans
-//! la liste et la fiche de la personne (alors pour toutes ses conversations
-//! liées, src/personne.rs). Elle ouvre la modale des durées.
+//! Offered by the open conversation's « … » menu, right-click in
+//! the list and the person's card (then for all their linked
+//! conversations, src/personne.rs). It opens the durations modal.
 
 use super::*;
 use chrono::{Datelike, NaiveDateTime, Timelike};
 use std::collections::BTreeMap;
 
-/// Les durées offertes par la modale.
+/// The durations offered by the modal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Duree {
     Heure,
@@ -52,7 +52,7 @@ impl Duree {
         }
     }
 
-    /// L'échéance (ms) d'une sourdine posée à `maintenant` ; 0 : sans fin.
+    /// The deadline (ms) of a mute set at `maintenant`; 0: no end.
     pub fn echeance(self, maintenant: i64) -> i64 {
         const HEURE: i64 = 3_600_000;
         match self {
@@ -65,13 +65,13 @@ impl Duree {
     }
 }
 
-/// `id` est-elle en sourdine à `maintenant` (ms) ? Une échéance passée ne compte plus.
+/// Is `id` muted at `maintenant` (ms)? A past deadline no longer counts.
 pub(crate) fn active(sourdine: &BTreeMap<String, i64>, id: &str, maintenant: i64) -> bool {
     sourdine.get(id).is_some_and(|t| *t == 0 || *t > maintenant)
 }
 
-/// L'échéance commune de plusieurs conversations (la fiche) : 0 si l'une est
-/// sans fin, sinon la plus lointaine ; None si aucune n'est en sourdine.
+/// The common deadline of several conversations (the card): 0 if one is
+/// endless, otherwise the furthest; None if none is muted.
 pub(crate) fn echeance_de(sourdine: &BTreeMap<String, i64>, ids: &[String], maintenant: i64) -> Option<i64> {
     let l: Vec<i64> = ids.iter().filter(|id| active(sourdine, id, maintenant)).filter_map(|id| sourdine.get(id).copied()).collect();
     if l.is_empty() {
@@ -86,8 +86,8 @@ pub(crate) fn echeance_de(sourdine: &BTreeMap<String, i64>, ids: &[String], main
 const JOURS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MOIS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// « En sourdine jusqu'à demain 14 h 00 » (heures locales) ; `fin` None :
-/// « En sourdine » (jusqu'à réactivation).
+/// « En sourdine jusqu'à demain 14 h 00 » (local time); `fin` None:
+/// « En sourdine » (until turned back on).
 pub(crate) fn libelle_a(fin: Option<NaiveDateTime>, maintenant: NaiveDateTime, en: bool) -> String {
     let Some(fin) = fin else {
         return if en { "Muted".into() } else { "En sourdine".into() };
@@ -116,7 +116,7 @@ pub(crate) fn libelle_a(fin: Option<NaiveDateTime>, maintenant: NaiveDateTime, e
     }
 }
 
-/// Le libellé d'une échéance (ms ; 0 : sans fin), à l'heure locale.
+/// A deadline's label (ms; 0: no end), in local time.
 pub(crate) fn libelle(echeance: i64) -> String {
     let maintenant = chrono::Local::now().naive_local();
     let fin = (echeance > 0).then(|| local(echeance).map(|d| d.naive_local())).flatten();
@@ -126,7 +126,7 @@ pub(crate) fn libelle(echeance: i64) -> String {
     libelle_a(fin, maintenant, anglais())
 }
 
-/// La modale des durées : les conversations à mettre en sourdine et le nom montré.
+/// The durations modal: the conversations to mute and the name shown.
 #[derive(Clone)]
 pub(crate) struct ModaleSourdine {
     pub ids: Vec<String>,
@@ -134,13 +134,13 @@ pub(crate) struct ModaleSourdine {
 }
 
 impl Jasette {
-    /// La conversation `id` est en sourdine (sa notification système est coupée).
+    /// Conversation `id` is muted (its system notification is silenced).
     pub(crate) fn en_sourdine(&self, id: &str) -> bool {
         active(&self.reglages.sourdine, id, maintenant_ms())
     }
 
-    /// Pose (`Some(échéance)`) ou lève (None) la sourdine de `ids`, gardée
-    /// et partagée (marque `sourdine`). Les échues s'en vont au passage.
+    /// Sets (`Some(échéance)`) or lifts (None) the mute of `ids`, saved
+    /// and shared (mark `sourdine`). Expired ones are dropped along the way.
     pub(crate) fn poser_sourdine(&mut self, ids: &[String], echeance: Option<i64>) {
         let maintenant = maintenant_ms();
         let s = &mut self.reglages.sourdine;
@@ -158,8 +158,8 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// L'entrée de menu : « Réactiver les notifications » si l'une de `ids`
-    /// est en sourdine (les lève toutes), sinon « Mettre en sourdine… » (la modale).
+    /// The menu entry: « Réactiver les notifications » if one of `ids`
+    /// is muted (lifts them all), otherwise « Mettre en sourdine… » (the modal).
     pub(crate) fn entree_sourdine(&self, ids: &[String]) -> (&'static str, &'static str) {
         if ids.iter().any(|id| self.en_sourdine(id)) {
             ("bell", t("Réactiver les notifications"))
@@ -168,7 +168,7 @@ impl Jasette {
         }
     }
 
-    /// Le geste de l'entrée de menu (voir `entree_sourdine`).
+    /// The menu entry's action (see `entree_sourdine`).
     pub(crate) fn basculer_sourdine(&mut self, ids: Vec<String>, nom: String) {
         if ids.iter().any(|id| self.en_sourdine(id)) {
             self.poser_sourdine(&ids, None);
@@ -177,9 +177,9 @@ impl Jasette {
         }
     }
 
-    /// Toutes les 15 s : une sourdine échue s'en va (l'icône disparaît ; les
-    /// notifications, elles, reviennent dès l'échéance). Gardé ici seulement :
-    /// le serveur l'élague de son côté.
+    /// Every 15 s: an expired mute goes away (the icon disappears; the
+    /// notifications come back right at the deadline). Pruned here only:
+    /// the server prunes it on its side.
     pub(crate) fn sourdine_tic(&mut self) -> bool {
         if self.reglages.sourdine.is_empty() || self.dernier_tic_sourdine.is_some_and(|t| t.elapsed() < Duration::from_secs(15)) {
             return false;
@@ -191,13 +191,13 @@ impl Jasette {
         self.reglages.sourdine.len() != avant
     }
 
-    /// La cloche barrée, à côté de l'heure ou du nom.
+    /// The crossed-out bell, next to the time or the name.
     pub(crate) fn icone_sourdine(taille: f32, couleur: Hsla) -> Svg {
         icone("bell-off", taille, couleur)
     }
 
-    /// La modale « Mettre en sourdine » : les cinq durées ; un clic pose la
-    /// sourdine et ferme. Échap ou un clic dehors : fermée sans rien changer.
+    /// The « Mettre en sourdine » modal: the five durations; a click sets the
+    /// mute and closes. Esc or a click outside: closed without changing anything.
     pub(crate) fn modale_sourdine_vue(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let m = self.modale_sourdine.clone()?;
         let mut liste = div().flex().flex_col().gap(px(2.));
@@ -307,7 +307,7 @@ mod essais {
         assert_eq!(Duree::Toujours.echeance(m), 0);
     }
 
-    /// Le filtre : en sourdine jusqu'à l'échéance (exclue), toujours avec 0.
+    /// The filter: muted until the deadline (excluded), always with 0.
     #[test]
     fn active_et_echeance() {
         let s = BTreeMap::from([("m:1".to_string(), 0), ("w:2".to_string(), 5_000), ("i:3".to_string(), 100)]);
@@ -324,7 +324,7 @@ mod essais {
 
     #[test]
     fn libelles() {
-        let m = a(27, 9, 30); // un vendredi
+        let m = a(27, 9, 30); // a Friday
         assert_eq!(libelle_a(None, m, false), "En sourdine");
         assert_eq!(libelle_a(Some(a(27, 10, 30)), m, false), "En sourdine jusqu'à 10 h 30");
         assert_eq!(libelle_a(Some(a(28, 14, 0)), m, false), "En sourdine jusqu'à demain 14 h 00");

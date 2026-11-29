@@ -1,17 +1,17 @@
 package main
 
-// La connexion : les cookies de la fenêtre de connexion, puis la récupération
-// des clés XChat du compte avec le code d'accès X Chat.
+// Login: the cookies from the login window, then retrieving the account's
+// XChat keys with the X Chat passcode.
 //
-// X garde les clés privées de chaque compte dans un coffre « Juicebox »
-// (plusieurs serveurs, chacun n'a qu'une part du secret) : le code d'accès
-// à 4 chiffres que l'on choisit dans X Chat ouvre ce coffre. Un nombre limité
-// d'essais est permis ; après, X Chat est verrouillé et il faut changer le
-// code depuis l'application X. Ce pont ne fait donc qu'un essai par commande
-// « login », et ne crée jamais de code (ni de nouvelles clés) : un compte sans
-// code doit d'abord activer X Chat sur x.com ou dans l'application.
+// X keeps each account's private keys in a « Juicebox » vault
+// (several servers, each holding only a share of the secret): the 4-digit
+// passcode chosen in X Chat opens this vault. Only a limited number
+// of attempts is allowed; after that, X Chat is locked and the code must be
+// changed from the X app. So this bridge makes only one attempt per
+// « login » command, and never creates a code (or new keys): an account with no
+// code must first enable X Chat on x.com or in the app.
 //
-// Adapté de connector/login.go et connector/keybackup.go de mautrix-twitter.
+// Adapted from mautrix-twitter's connector/login.go and connector/keybackup.go.
 
 import (
 	"cmp"
@@ -33,15 +33,15 @@ import (
 	"go.mau.fi/mautrix-twitter/pkg/twittermeow/methods"
 )
 
-// Les cookies sans lesquels X ne reconnaît pas la session (comme le pont officiel).
+// The cookies without which X doesn't recognize the session (like the official bridge).
 var requiredCookies = []string{"auth_token", "ct0"}
 
-// Le nom sous lequel la fenêtre de connexion glisse le code d'accès parmi les
-// cookies (l'interface transmet les cookies tels quels au pont).
+// The name under which the login window slips the passcode among the
+// cookies (the UI passes the cookies to the bridge as is).
 const pinCookie = "jasette_pin"
 
-// Vérifie la forme des cookies avant de déranger X : auth_token et ct0 sont
-// des chaînes hexadécimales.
+// Checks the cookies' shape before bothering X: auth_token and ct0 are
+// hex strings.
 func checkCookies(c map[string]string) error {
 	var missing []string
 	for _, name := range requiredCookies {
@@ -69,14 +69,14 @@ func checkCookies(c map[string]string) error {
 	return nil
 }
 
-// L'identifiant du compte, tiré du cookie twid (« u=123 », parfois encodé).
+// The account id, taken from the twid cookie (« u=123 », sometimes encoded).
 func userIDFromTwid(twid string) string {
 	twid = strings.Trim(twid, "\"")
 	twid = strings.ReplaceAll(twid, "u%3D", "")
 	return strings.TrimPrefix(twid, "u=")
 }
 
-// Connexion avec les cookies (et le code d'accès) de la fenêtre de connexion.
+// Login with the cookies (and passcode) from the login window.
 func (p *Pont) login(cmd Cmd) {
 	p.mu.Lock()
 	if p.loggingIn {
@@ -150,7 +150,7 @@ func (p *Pont) login(cmd Cmd) {
 		return
 	}
 
-	// Un autre compte qu'avant : on repart d'un cache vide.
+	// A different account than before: we start again from an empty cache.
 	old := loadSessionAny()
 	if old == nil || old.UserID != userID {
 		p.forgetAccount()
@@ -183,7 +183,7 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// Les erreurs de X, en français.
+// X's errors, in French.
 func explain(err error) error {
 	switch {
 	case err == nil:
@@ -210,13 +210,13 @@ func explain(err error) error {
 	return fmt.Errorf("X : %w", err)
 }
 
-// Les erreurs qui demandent une action de l'utilisateur (on arrête de réessayer).
+// Errors that require user action (we stop retrying).
 func isAuthError(err error) bool {
 	return twittermeow.IsAuthError(err) || errors.Is(err, twittermeow.ErrUserSuspended) ||
 		errors.Is(err, twittermeow.ErrNotActive) || errors.Is(err, twittermeow.ErrAccountTemporarilyLocked)
 }
 
-// ---- Les clés du compte (Juicebox) ----
+// ---- The account keys (Juicebox) ----
 
 type accountKeys struct {
 	SecretKey         string `json:"secret_key"`
@@ -224,7 +224,7 @@ type accountKeys struct {
 	SigningKeyVersion string `json:"signing_key_version"`
 }
 
-// Ouvre le coffre Juicebox du compte avec le code d'accès et rend ses clés.
+// Opens the account's Juicebox vault with the passcode and returns its keys.
 func recoverAccountKeys(ctx context.Context, cli *twittermeow.Client, userID, pin string) (*accountKeys, error) {
 	resp, err := cli.GetPublicKeys(ctx, []string{userID})
 	if err != nil {
@@ -313,8 +313,8 @@ func newJuiceboxClient(configJSON string, tokens map[string]string, httpClient *
 	return juiceboxgo.NewClient(config, typed, httpClient, log.With().Str("c", "juicebox").Logger())
 }
 
-// La clé la plus récente du compte qui a un coffre Juicebox enregistré.
-// « found » est faux si le compte n'a aucun coffre (X Chat jamais activé).
+// The account's most recent key that has a registered Juicebox vault.
+// « found » is false if the account has no vault (X Chat never enabled).
 func selectRegisteredKey(ctx context.Context, httpClient *http.Client, data *response.GetPublicKeysResponse) (response.PublicKeyWithTokenMap, bool, error) {
 	if data == nil || len(data.Data.UserResultsByRestIDs) == 0 {
 		return response.PublicKeyWithTokenMap{}, false, nil
@@ -351,8 +351,8 @@ func selectRegisteredKey(ctx context.Context, httpClient *http.Client, data *res
 	return response.PublicKeyWithTokenMap{}, false, nil
 }
 
-// Le secret du coffre : du JSON chez certains clients, sinon les deux scalaires
-// bout à bout (clé secrète, puis clé de signature).
+// The vault's secret: JSON for some clients, otherwise the two scalars
+// end to end (secret key, then signing key).
 func parseRecoveredSecret(secret []byte) *accountKeys {
 	if len(secret) > 0 && secret[0] == '{' {
 		var k accountKeys

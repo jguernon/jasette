@@ -10,11 +10,11 @@ import ca.jasette.android.ui.EcranPrive
 import ca.jasette.android.ui.JasetteTheme
 
 /**
- * La vue Privées, ouverte par le lanceur au cadenas (`.LanceurPrive`, activé
- * seulement quand la Liste privée l'est). Une tâche à part (taskAffinity) :
- * l'icône normale ne la ramène jamais. FLAG_SECURE : ni capture d'écran, ni
- * aperçu dans les apps récentes. Elle se reverrouille dès qu'elle passe en
- * arrière-plan, et après 1 minute sans toucher l'écran ([Prive.expiree]).
+ * The Private view, opened by the padlock launcher (`.LanceurPrive`, enabled
+ * only when the Private list is). A separate task (taskAffinity):
+ * the normal icon never brings it back. FLAG_SECURE: no screenshot, no
+ * preview in recent apps. It relocks as soon as it goes to the
+ * background, and after 1 minute without touching the screen ([Prive.expiree]).
  */
 class PriveActivity : ComponentActivity() {
 

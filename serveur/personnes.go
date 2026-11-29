@@ -1,11 +1,11 @@
-// La fiche de la personne : les marques `personnes` et `personnes_refus`
+// The person card: the `personnes` and `personnes_refus` marks
 // (PROTOCOLE.md, §5.5, « Règle des personnes »).
 //
-// Une personne relie à la main des conversations à deux de services
-// différents (« Mon Amour » sur Google, « Stephanie Legendre » sur
-// Messenger). La correspondance automatique (même numéro, nom proche) se fait
-// chez les clients, sans rien demander aux services : le serveur ne garde
-// que les liens choisis à la main et les refus (« Pas la même personne »).
+// A person manually links one-to-one conversations from different
+// services (« Mon Amour » on Google, « Stephanie Legendre » on
+// Messenger). Automatic matching (same number, similar name) happens
+// on the clients, without asking the services anything: the server keeps
+// only the hand-picked links and the refusals (« Pas la même personne »).
 package main
 
 import (
@@ -14,31 +14,31 @@ import (
 )
 
 const (
-	personnesMax      = 2000 // personnes au plus
-	convsParPersonne  = 32   // conversations au plus par personne
-	tailleIdPersonne  = 64   // octets au plus par id de personne
-	personnesRefusMax = 5000 // refus au plus
+	personnesMax      = 2000 // max people
+	convsParPersonne  = 32   // max conversations per person
+	tailleIdPersonne  = 64   // max bytes per person id
+	personnesRefusMax = 5000 // max refusals
 )
 
-// Personne : des conversations (ids préfixés, comme les autres marques) qui
-// sont la même personne. Principal (facultatif) : la conversation dont le nom
-// est celui de la personne ; une des Convs, sinon ignoré.
+// Personne: conversations (prefixed ids, like the other marks) that
+// are the same person. Principal (optional): the conversation whose name
+// is the person's; one of Convs, otherwise ignored.
 type Personne struct {
 	ID        string   `json:"id"`
 	Convs     []string `json:"convs"`
 	Principal string   `json:"principal,omitempty"`
 }
 
-// idValide : un id de conversation propre (non vide, UTF-8, borné).
+// idValide: a clean conversation id (non-empty, UTF-8, bounded).
 func idValide(id string) bool {
 	return id != "" && len(id) <= tailleIdMax && utf8.ValidString(id)
 }
 
-// nettoyerPersonnes : jamais nul ; ids de personne uniques et bornés ;
-// chaque conversation dans une seule personne (la première qui la nomme) ;
-// au plus 32 conversations par personne ; une personne de moins de deux
-// conversations ne relie rien et disparaît ; Principal seulement s'il est
-// une de ses conversations.
+// nettoyerPersonnes: never nil; unique, bounded person ids;
+// each conversation in a single person (the first that names it);
+// at most 32 conversations per person; a person with fewer than two
+// conversations links nothing and disappears; Principal only if it is
+// one of its conversations.
 func nettoyerPersonnes(l []Personne) []Personne {
 	r := make([]Personne, 0, len(l))
 	idsVus := map[string]bool{}
@@ -80,8 +80,8 @@ func nettoyerPersonnes(l []Personne) []Personne {
 	return r
 }
 
-// nettoyerRefus : des paires de deux conversations différentes, rangées
-// (la plus petite d'abord), sans doublon, bornées. Jamais nul.
+// nettoyerRefus: pairs of two different conversations, sorted
+// (smallest first), no duplicates, bounded. Never nil.
 func nettoyerRefus(l [][]string) [][]string {
 	r := make([][]string, 0, len(l))
 	vus := map[[2]string]bool{}
@@ -105,9 +105,9 @@ func nettoyerRefus(l [][]string) [][]string {
 	return r
 }
 
-// lirePersonnes : la valeur de `personnes` d'une trame, avec indulgence (un
-// élément mal formé est sauté, pas toute la trame). Faux si elle est absente
-// ou nulle (rien ne change) ou n'est pas une liste.
+// lirePersonnes: the value of `personnes` in a frame, leniently (a
+// malformed element is skipped, not the whole frame). False if it is absent
+// or null (nothing changes) or not a list.
 func lirePersonnes(brute json.RawMessage) ([]Personne, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false
@@ -140,8 +140,8 @@ func lirePersonnes(brute json.RawMessage) ([]Personne, bool) {
 	return nettoyerPersonnes(r), true
 }
 
-// lireRefus : la valeur de `personnes_refus` d'une trame, avec la même
-// indulgence. Faux si absente, nulle ou pas une liste.
+// lireRefus: the value of `personnes_refus` in a frame, with the same
+// leniency. False if absent, null or not a list.
 func lireRefus(brute json.RawMessage) ([][]string, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false
@@ -184,10 +184,10 @@ func egalesRefus(a, b [][]string) bool {
 	return true
 }
 
-// unirPersonnes : les personnes de `dabord` telles quelles (même id : celle
-// de `dabord` gagne, entière), puis celles de `ensuite` qu'il n'a pas, moins
-// les conversations que `dabord` relie déjà ailleurs (une conversation n'est
-// qu'à une personne). Une personne qui n'a plus deux conversations tombe.
+// unirPersonnes: the people of `dabord` as they are (same id: the one
+// from `dabord` wins, whole), then those of `ensuite` it lacks, minus
+// the conversations `dabord` already links elsewhere (a conversation belongs
+// to only one person). A person left with fewer than two conversations drops.
 func unirPersonnes(dabord, ensuite []Personne) []Personne {
 	r := append([]Personne{}, dabord...)
 	ids := map[string]bool{}
@@ -213,7 +213,7 @@ func unirPersonnes(dabord, ensuite []Personne) []Personne {
 	return nettoyerPersonnes(r)
 }
 
-// unirRefus : les refus de `dabord`, puis ceux de `ensuite` qu'il n'a pas.
+// unirRefus: the refusals of `dabord`, then those of `ensuite` it lacks.
 func unirRefus(dabord, ensuite [][]string) [][]string {
 	return nettoyerRefus(append(append([][]string{}, dabord...), ensuite...))
 }

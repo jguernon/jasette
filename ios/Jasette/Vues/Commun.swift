@@ -1,10 +1,10 @@
-// Jasette iOS — les petites pièces communes : avatar, image du serveur,
-// bandeau de version limitée, heures.
+// Jasette iOS — the small shared pieces: avatar, server image,
+// limited-version banner, times.
 
 import SwiftUI
 import UIKit
 
-/// Le bandeau « Version limitée (alpha) » (écran de jumelage, À propos).
+/// The « Version limitée (alpha) » banner (pairing screen, About).
 struct BandeauLimite: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -21,7 +21,7 @@ struct BandeauLimite: View {
     }
 }
 
-/// Les images déjà décodées (petites copies), en mémoire.
+/// The already decoded images (small copies), in memory.
 final class CacheImages: @unchecked Sendable {
     static let partage = CacheImages()
     private let c = NSCache<NSString, UIImage>()
@@ -43,7 +43,7 @@ final class CacheImages: @unchecked Sendable {
     }
 }
 
-/// Une image du serveur (chemin absolu du serveur), copiée dans le cache local.
+/// An image from the server (absolute server path), copied into the local cache.
 struct ImageDistante<Repli: View>: View {
     @Environment(Depot.self) private var depot
     let chemin: String?
@@ -69,7 +69,7 @@ struct ImageDistante<Repli: View>: View {
     }
 }
 
-/// L'avatar d'une conversation : sa photo, sinon ses initiales ; le logo du service en coin.
+/// A conversation's avatar: its photo, otherwise its initials; the service logo in the corner.
 struct AvatarConv: View {
     @Environment(Depot.self) private var depot
     let conv: Conv
@@ -109,7 +109,7 @@ func initiales(_ nom: String) -> String {
     return mots.prefix(2).compactMap { $0.first.map { String($0).uppercased() } }.joined()
 }
 
-/// L'heure d'une conversation dans la liste : « 14:05 », « Hier », « lun. », « 12/03/25 ».
+/// A conversation's time in the list: « 14:05 », « Hier », « lun. », « 12/03/25 ».
 func heureListe(_ ms: Int64) -> String {
     guard ms > 0 else { return "" }
     let d = Date(timeIntervalSince1970: Double(ms) / 1000)

@@ -1,9 +1,9 @@
 package main
 
-// La session (session.json) et la base SQLite (messenger.db) :
-// les clés de whatsmeow et le cache local des fils, contacts et messages.
-// Meta pousse les données plutôt que de les servir à la demande : on garde
-// donc tout ce qui arrive, et l'interface lit dans ce cache.
+// The session (session.json) and the SQLite database (messenger.db):
+// whatsmeow's keys and the local cache of threads, contacts and messages.
+// Meta pushes data rather than serving it on demand: so we keep
+// everything that arrives, and the UI reads from this cache.
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	waLog "go.mau.fi/whatsmeow/util/log"
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure Go SQLite (driver « sqlite »)
 
 	"go.mau.fi/mautrix-meta/pkg/messagix/cookies"
 	"go.mau.fi/mautrix-meta/pkg/messagix/securehistory"
@@ -24,23 +24,23 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/types"
 )
 
-// ---- La session ----
+// ---- The session ----
 
 type Session struct {
 	Platform types.Platform   `json:"platform"`
 	Cookies  *cookies.Cookies `json:"cookies"`
 	UserID   int64            `json:"user_id"`
 	Name     string           `json:"name,omitempty"`
-	// L'appareil « WhatsApp » enregistré pour les conversations chiffrées.
+	// The « WhatsApp » device registered for encrypted conversations.
 	WADeviceID uint16 `json:"wa_device_id,omitempty"`
-	// L'appareil d'historique sécurisé (après le NIP à 6 chiffres).
+	// The secure history device (after the 6-digit PIN).
 	HistoryDevice   *securehistory.Device `json:"history_device,omitempty"`
 	HistoryDeclined bool                  `json:"history_declined,omitempty"`
 }
 
 func sessionPath() string { return filepath.Join(metaDir(), "session.json") }
 
-// La session gardée, même si ses cookies ne marchent plus.
+// The saved session, even if its cookies no longer work.
 func loadSessionAny() *Session {
 	b, err := os.ReadFile(sessionPath())
 	if err != nil {
@@ -58,7 +58,7 @@ func loadSessionAny() *Session {
 	return &s
 }
 
-// La session gardée, si elle permet de se connecter.
+// The saved session, if it can be used to log in.
 func loadSession() *Session {
 	s := loadSessionAny()
 	if s == nil || !s.Platform.IsValid() || !s.Cookies.IsLoggedIn() {
@@ -81,7 +81,7 @@ func saveSession(s *Session) {
 	}
 }
 
-// ---- La base ----
+// ---- The database ----
 
 func dbPath() string { return filepath.Join(metaDir(), "messenger.db") }
 
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS jasette_kv (k TEXT PRIMARY KEY, v BLOB NOT NULL);
 
 func (p *Pont) openStore() error {
 	path := dbPath()
-	// Créé d'avance en 600 : SQLite garde ensuite ces droits (et pour -wal / -shm).
+	// Created beforehand as 600: SQLite then keeps these permissions (also for -wal / -shm).
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 		_ = f.Close()
 	}
@@ -120,12 +120,12 @@ func (p *Pont) openStore() error {
 	return nil
 }
 
-// ---- Le cache en mémoire (fils et contacts), écrit aussi dans la base ----
+// ---- The in-memory cache (threads and contacts), also written to the database ----
 
 type convState struct {
 	Key          int64            `json:"key"`
 	Type         table.ThreadType `json:"type"`
-	Name         string           `json:"name,omitempty"` // nom donné au fil (groupes)
+	Name         string           `json:"name,omitempty"` // name given to the thread (groups)
 	Snippet      string           `json:"snippet,omitempty"`
 	SnippetFrom  int64            `json:"snippet_from,omitempty"`
 	Picture      string           `json:"picture,omitempty"`
@@ -136,12 +136,12 @@ type convState struct {
 	Hidden       bool             `json:"hidden,omitempty"`
 	ReadOnly     bool             `json:"read_only,omitempty"`
 	MoreBefore   *bool            `json:"more_before,omitempty"`
-	// Le dernier message connu localement (pour l'aperçu des fils chiffrés).
+	// The last message known locally (for encrypted threads' preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
 	LastTime   int64  `json:"last_time,omitempty"`
-	// Le fil parent donné par Messenger (ParentThreadKey) : pour une
-	// discussion de communauté, le dossier du Groupe Facebook.
+	// The parent thread given by Messenger (ParentThreadKey): for a
+	// community chat, the Facebook Group's folder.
 	Parent int64 `json:"parent,omitempty"`
 }
 
@@ -211,15 +211,15 @@ func (p *Pont) saveKV(k string, v any) {
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Ce qui est gardé pour un message : le format de l'interface, plus de quoi
-// recalculer l'expéditeur et répondre aux accusés de lecture.
+// What's kept for a message: the UI format, plus what's needed to
+// recompute the sender and answer read receipts.
 type msgRow struct {
 	Message
 	SenderID int64  `json:"sender_id,omitempty"`
-	WASender string `json:"wa_sender,omitempty"` // JID de l'expéditeur (fils chiffrés)
-	Read     bool   `json:"read,omitempty"`      // accusé de lecture déjà envoyé
+	WASender string `json:"wa_sender,omitempty"` // sender JID (encrypted threads)
+	Read     bool   `json:"read,omitempty"`      // read receipt already sent
 }
 
 func (p *Pont) putMsg(r *msgRow) {
@@ -245,7 +245,7 @@ func (p *Pont) delMsg(id string) {
 	_, _ = p.db.ExecContext(p.ctx, "DELETE FROM jasette_msg WHERE id=$1", id)
 }
 
-// Les messages d'un fil, du plus vieux au plus récent, avant « before » (ms) si non nul.
+// A thread's messages, oldest to newest, before "before" (ms) if non-zero.
 func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) []*msgRow {
 	var rows *sql.Rows
 	var err error
@@ -270,14 +270,14 @@ func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) 
 			res = append(res, &r)
 		}
 	}
-	// Du plus vieux au plus récent.
+	// Oldest to newest.
 	for i, j := 0, len(res)-1; i < j; i, j = i+1, j-1 {
 		res[i], res[j] = res[j], res[i]
 	}
 	return res
 }
 
-// Mes messages envoyés récents d'un fil (pour les accusés de lecture).
+// My recent sent messages in a thread (for read receipts).
 func (p *Pont) myRecentMsgs(conv string, upTo int64, limit int) []*msgRow {
 	rows := p.queryMsgs(conv, upTo, "", limit)
 	var res []*msgRow
@@ -289,7 +289,7 @@ func (p *Pont) myRecentMsgs(conv string, upTo int64, limit int) []*msgRow {
 	return res
 }
 
-// Mes messages reçus, pas encore marqués lus (fils chiffrés).
+// My received messages not yet marked read (encrypted threads).
 func (p *Pont) unreadIncoming(conv string, upTo int64) []*msgRow {
 	rows := p.queryMsgs(conv, upTo, "", 50)
 	var res []*msgRow

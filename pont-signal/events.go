@@ -1,7 +1,7 @@
 package main
 
-// Les événements de signalmeow : messages (texte, pièces jointes, réactions,
-// modifications, suppressions), accusés, saisie, contacts.
+// signalmeow events: messages (text, attachments, reactions,
+// edits, deletions), receipts, typing, contacts.
 
 import (
 	"context"
@@ -20,8 +20,8 @@ import (
 
 type eventAny = events.SignalEvent
 
-// L'identifiant d'un message chez Signal : l'ACI de l'auteur et l'horodatage
-// d'envoi (ms), comme dans mautrix-signal.
+// A message's identifier at Signal: the author's ACI and the send
+// timestamp (ms), as in mautrix-signal.
 func msgID(sender uuid.UUID, ts uint64) string {
 	return sender.String() + "|" + strconv.FormatUint(ts, 10)
 }
@@ -39,8 +39,8 @@ func parseMsgID(id string) (uuid.UUID, uint64, error) {
 	return u, ts, err
 }
 
-// Le gestionnaire de signalmeow. Rendre « false » fait rejouer l'événement
-// plus tard : on ne le fait jamais (tout est rangé dans le cache tout de suite).
+// The signalmeow handler. Returning « false » makes the event replay
+// later: we never do that (everything is stored in the cache right away).
 func (p *Pont) onEvent(raw eventAny) bool {
 	switch evt := raw.(type) {
 	case *events.ChatEvent:
@@ -60,8 +60,8 @@ func (p *Pont) onEvent(raw eventAny) bool {
 	case *events.ACIFound:
 		p.handleACIFound(evt)
 	case *events.DeleteForMe:
-		// Effacement d'un message ou d'un fil sur un autre appareil : on
-		// garde la copie locale (Jasette n'efface rien sans qu'on le demande).
+		// Deletion of a message or thread on another device: we
+		// keep the local copy (Jasette deletes nothing unless asked).
 	case *events.MessageRequestResponse, *events.ViewOnceOpen, *events.PrimaryDeviceSeen:
 	case *events.QueueEmpty:
 		log.Info().Msg("file d'attente de Signal vidée")
@@ -115,7 +115,7 @@ func (p *Pont) handleChat(evt *events.ChatEvent) {
 
 func (p *Pont) handleData(evt *events.ChatEvent, conv string, dm *signalpb.DataMessage, fromMe bool) {
 	sender := evt.Info.Sender
-	// Une modification du groupe (nom, membres, image) : on relit le groupe.
+	// A group change (name, members, image): reread the group.
 	if gv2 := dm.GetGroupV2(); gv2 != nil && isGroupID(conv) {
 		p.mu.Lock()
 		c := p.convs[conv]
@@ -153,7 +153,7 @@ func (p *Pont) handleData(evt *events.ChatEvent, conv string, dm *signalpb.DataM
 	p.liveMessage(conv, r)
 }
 
-// Un message en direct : rangé, puis annoncé à l'interface.
+// A live message: stored, then announced to the UI.
 func (p *Pont) liveMessage(conv string, r *msgRow) {
 	p.mu.Lock()
 	c := p.getOrMakeConv(conv)
@@ -179,7 +179,7 @@ func (p *Pont) liveMessage(conv string, r *msgRow) {
 			go p.fetchUnknownNames([]string{r.SenderID})
 		}
 	}
-	// Une conversation à une personne : la personne est le seul membre.
+	// A one-to-one conversation: the person is the only member.
 	if !isGroupID(conv) {
 		p.mu.Lock()
 		if c := p.convs[conv]; c != nil && len(c.Members) == 0 {
@@ -194,7 +194,7 @@ func (p *Pont) liveMessage(conv string, r *msgRow) {
 	p.stopTyping(conv)
 }
 
-// Un message de Signal au format de l'interface (nil s'il n'y a rien à montrer).
+// A Signal message in the UI's format (nil if there is nothing to show).
 func (p *Pont) convertData(conv string, sender uuid.UUID, dm *signalpb.DataMessage) *msgRow {
 	me := p.myACI()
 	ts := dm.GetTimestamp()
@@ -224,7 +224,7 @@ func (p *Pont) convertData(conv string, sender uuid.UUID, dm *signalpb.DataMessa
 		if a == nil {
 			continue
 		}
-		// Un texte trop long pour le message lui-même arrive en pièce jointe.
+		// A text too long for the message itself arrives as an attachment.
 		if a.GetContentType() == "text/x-signal-plain" {
 			if long := p.longText(a); long != "" {
 				r.Text = long
@@ -281,7 +281,7 @@ func (p *Pont) convertData(conv string, sender uuid.UUID, dm *signalpb.DataMessa
 	}
 	r.Media = mediaSummary(r.Attachments)
 	if r.Text == "" && len(r.Attachments) == 0 {
-		// Mise à jour du groupe, clé de profil, fin d'appel… : rien à montrer.
+		// Group update, profile key, call ended…: nothing to show.
 		return nil
 	}
 	return r
@@ -294,9 +294,9 @@ func joinText(a, b string) string {
 	return a + "\n\n" + b
 }
 
-// Une pièce jointe : le « pointeur » de Signal (où la trouver et sa clé de
-// déchiffrement) voyage dans le champ « key » ; l'interface le renvoie tel
-// quel avec la commande « download ».
+// An attachment: Signal's « pointeur » (where to find it and its decryption
+// key) travels in the « key » field; the UI sends it back as-is
+// with the « download » command.
 func attachmentOf(msg string, index int, a *signalpb.AttachmentPointer, name string) Attachment {
 	key, _ := proto.Marshal(a)
 	mid := "sg:" + msg + ":" + strconv.Itoa(index)
@@ -323,7 +323,7 @@ func attachmentOf(msg string, index int, a *signalpb.AttachmentPointer, name str
 	}
 }
 
-// Le texte complet d'un long message (pièce jointe « text/x-signal-plain »).
+// The full text of a long message (« text/x-signal-plain » attachment).
 func (p *Pont) longText(a *signalpb.AttachmentPointer) string {
 	ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
 	defer annule()
@@ -335,13 +335,13 @@ func (p *Pont) longText(a *signalpb.AttachmentPointer) string {
 	return string(data)
 }
 
-// Le code neutre (PROTOCOLE.md §5.14) des messages de service connus.
+// The neutral code (PROTOCOLE.md §5.14) of known service messages.
 var systemCodes = map[string]string{
 	"🔐 Le numéro de sécurité de cette personne a changé":                            "safety_number_changed",
 	"⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone": "decrypt_failed",
 }
 
-// Un message « système » (appel, erreur de déchiffrement…).
+// A "system" message (call, decryption error…).
 func (p *Pont) adminMessage(conv string, sender uuid.UUID, ts uint64, text string) {
 	if conv == "" {
 		return
@@ -365,7 +365,7 @@ func (p *Pont) handleDecryptionError(evt *events.DecryptionError) {
 	p.adminMessage(evt.Sender.String(), evt.Sender, evt.Timestamp, "⚠ Un message n'a pas pu être déchiffré : vérifie dans Signal sur le téléphone")
 }
 
-// Une réaction (ou son retrait) : la réaction suit le message visé.
+// A reaction (or its removal): the reaction follows the target message.
 func (p *Pont) handleReaction(conv string, sender uuid.UUID, re *signalpb.DataMessage_Reaction) {
 	author, err := signalmeow.ParseStringOrBinaryUUID(re.GetTargetAuthorAci(), re.GetTargetAuthorAciBinary())
 	if err != nil || author == uuid.Nil {
@@ -386,7 +386,7 @@ func (p *Pont) handleReaction(conv string, sender uuid.UUID, re *signalpb.DataMe
 	p.emitMsg(target, false)
 }
 
-// Un message effacé pour tout le monde par son auteur.
+// A message deleted for everyone by its author.
 func (p *Pont) handleDelete(conv, id string) {
 	target := p.getMsg(id)
 	if target == nil {
@@ -399,7 +399,7 @@ func (p *Pont) handleDelete(conv, id string) {
 	p.emitMsg(target, false)
 }
 
-// « Est en train d'écrire » : s'éteint seul après 15 s (comme Signal).
+// "Is typing": turns itself off after 15 s (like Signal).
 func (p *Pont) handleTyping(conv string, on bool) {
 	p.mu.Lock()
 	if t := p.typing[conv]; t != nil {
@@ -424,7 +424,7 @@ func (p *Pont) stopTyping(conv string) {
 	}
 }
 
-// Les accusés de réception et de lecture de mes messages.
+// Delivery and read receipts for my messages.
 func (p *Pont) handleReceipt(evt *events.Receipt) {
 	var status string
 	switch evt.Content.GetType() {
@@ -441,12 +441,12 @@ func (p *Pont) handleReceipt(evt *events.Receipt) {
 		if r == nil || !r.FromMe {
 			continue
 		}
-		// Dans un groupe, chaque membre envoie ses accusés : on garde qui a lu.
+		// In a group, each member sends their receipts: we keep who has read.
 		added := false
 		if status == "OUTGOING_READ" && isGroupID(r.Conv) && evt.Sender != uuid.Nil {
 			r.Readers, added = addReader(r.Readers, evt.Sender.String())
 		}
-		// Ne jamais revenir en arrière (lu > distribué > envoyé).
+		// Never go backwards (read > delivered > sent).
 		if r.Status == "OUTGOING_READ" || r.Status == status {
 			if !added {
 				continue
@@ -459,7 +459,7 @@ func (p *Pont) handleReceipt(evt *events.Receipt) {
 	}
 }
 
-// J'ai lu des messages sur un autre appareil (le téléphone).
+// I read messages on another device (the phone).
 func (p *Pont) handleReadSelf(evt *events.ReadSelf) {
 	for _, rd := range evt.Messages {
 		sender, err := signalmeow.ParseStringOrBinaryUUID(rd.GetSenderAci(), rd.GetSenderAciBinary())
@@ -481,7 +481,7 @@ func (p *Pont) handleReadSelf(evt *events.ReadSelf) {
 	}
 }
 
-// Les contacts du téléphone (ou du stockage de Signal) : noms et photos.
+// The phone's contacts (or Signal's storage): names and photos.
 func (p *Pont) handleContactList(evt *events.ContactList) {
 	cli := p.client()
 	for _, ct := range evt.Contacts {
@@ -490,8 +490,8 @@ func (p *Pont) handleContactList(evt *events.ContactList) {
 		}
 		full := ct
 		if !evt.IsFromDB && cli != nil {
-			// La liste du téléphone ne contient que le carnet : on complète
-			// avec ce que signalmeow sait (profil).
+			// The phone's list only contains the address book: we fill in
+			// with what signalmeow knows (profile).
 			if r, err := cli.Store.RecipientStore.LoadAndUpdateRecipient(p.ctx, ct.ACI, uuid.Nil, nil); err == nil && r != nil {
 				r.ContactAvatar = ct.ContactAvatar
 				full = r
@@ -499,7 +499,7 @@ func (p *Pont) handleContactList(evt *events.ContactList) {
 		}
 		p.updateContact(full)
 		if img := full.ContactAvatar.Image; len(img) > 0 {
-			// La photo du carnet d'adresses du téléphone, livrée avec la liste.
+			// The photo from the phone's address book, delivered with the list.
 			_ = saveAvatar("contact:"+ct.ACI.String(), img)
 		}
 	}
@@ -507,8 +507,8 @@ func (p *Pont) handleContactList(evt *events.ContactList) {
 	log.Info().Int("contacts", len(evt.Contacts)).Bool("base", evt.IsFromDB).Msg("contacts reçus")
 }
 
-// Une personne connue par son numéro (PNI) a maintenant son ACI : son fil
-// change d'identifiant.
+// A person known by their number (PNI) now has their ACI: their thread
+// changes identifier.
 func (p *Pont) handleACIFound(evt *events.ACIFound) {
 	from, to := evt.PNI.String(), evt.ACI.String()
 	p.mu.Lock()
@@ -536,7 +536,7 @@ func (p *Pont) handleACIFound(evt *events.ACIFound) {
 	log.Info().Str("de", from).Str("vers", to).Msg("fil renommé (ACI trouvé)")
 }
 
-// ---- Le cache des messages ----
+// ---- The message cache ----
 
 func mediaSummary(atts []Attachment) string {
 	if len(atts) == 0 {
@@ -545,7 +545,7 @@ func mediaSummary(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// La première chaîne non vide.
+// The first non-empty string.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -571,7 +571,7 @@ func setReaction(l []Reaction, actor, emoji string, fromMe bool) []Reaction {
 	return out
 }
 
-// Range un message. Vrai s'il est nouveau ou changé (à montrer en direct).
+// Stores a message. True if it is new or changed (to show live).
 func (p *Pont) storeRow(r *msgRow) bool {
 	old := p.getMsg(r.ID)
 	if old != nil {
@@ -587,7 +587,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 		if len(r.Readers) == 0 {
 			r.Readers = old.Readers
 		}
-		// Une pièce jointe envoyée d'ici : la copie locale reste la bonne.
+		// An attachment sent from here: the local copy remains the right one.
 		if len(old.Attachments) > 0 && strings.HasPrefix(old.Attachments[0].MediaID, "local:") && len(r.Attachments) == len(old.Attachments) {
 			r.Attachments, r.Media = old.Attachments, old.Media
 		}
@@ -600,7 +600,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 	return old.Text != r.Text || len(old.Attachments) != len(r.Attachments) || old.TmpID != r.TmpID || !sameReactions(old.Reactions, r.Reactions)
 }
 
-// Garde le dernier message d'un fil pour l'aperçu.
+// Keeps the last message of a thread for the preview.
 func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -629,7 +629,7 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.saveConv(conv, c)
 }
 
-// Après une modification : l'aperçu suit si c'était le dernier message.
+// After an edit: the preview follows if it was the last message.
 func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	p.mu.Lock()
 	c := p.convs[conv]
@@ -640,9 +640,9 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	}
 }
 
-// Annonce un message à l'interface. Une mise à jour (nouveau=false) n'est
-// envoyée que si l'interface a déjà ce message affiché, pour ne pas faire
-// sonner une notification pour un vieux message.
+// Announces a message to the UI. An update (nouveau=false) is only
+// sent if the UI already shows this message, so as not to ring
+// a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]

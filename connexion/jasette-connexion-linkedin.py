@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Jasette — la fenêtre de connexion LinkedIn.
+"""Jasette — the LinkedIn login window.
 
-Ouvre https://www.linkedin.com/login. L'utilisateur s'y connecte lui-même
-(captcha, vérification par courriel et double authentification compris).
-Une fois connecté (les cookies li_at et JSESSIONID existent sur
-linkedin.com, hors des pages de connexion et de vérification), la fenêtre
-écrit sur sa sortie standard une seule ligne JSON :
+Opens https://www.linkedin.com/login. The user logs in there themselves
+(captcha, email verification and two-factor authentication included).
+Once logged in (the li_at and JSESSIONID cookies exist on
+linkedin.com, outside the login and verification pages), the window
+writes a single JSON line on its standard output:
 
     {"cookies": {"li_at": "...", "JSESSIONID": "...", "bcookie": "...", ...,
                  "jasette_user_agent": "Mozilla/5.0 ..."},
      "platform": "linkedin"}
 
-et se ferme. Jasette la passe au pont jasette-linkedin :
+and closes. Jasette passes it to the jasette-linkedin bridge:
     {"cmd":"login","cookies":<cookies>,"platform":"linkedin"}
 
-`jasette_user_agent` n'est pas un cookie : l'agent de cette fenêtre, que le
-pont reprend pour ressembler à la même session de navigateur. Le pont garde
-les cookies dans <données>/linkedin/session.json (0600).
+`jasette_user_agent` is not a cookie: it is this window's user agent, which the
+bridge reuses to look like the same browser session. The bridge keeps
+the cookies in <data>/linkedin/session.json (0600).
 
-Code de sortie : 0 si les cookies ont été écrits, 1 si la fenêtre a été
-fermée avant (rien n'est écrit sur la sortie standard).
+Exit code: 0 if the cookies were written, 1 if the window was
+closed before (nothing is written on standard output).
 
-Les données de navigation restent dans ~/.local/share/jasette/connexion-linkedin
-(LinkedIn se souvient de toi la fois suivante). Rien d'autre n'est lu.
+The browsing data stays in ~/.local/share/jasette/connexion-linkedin
+(LinkedIn remembers you next time). Nothing else is read.
 """
 import json
 import os
@@ -37,10 +37,10 @@ from gi.repository import GLib, Gtk, WebKit  # noqa: E402
 
 DEBUT = "https://www.linkedin.com/login"
 DOMAINES = ["https://www.linkedin.com/", "https://linkedin.com/"]
-# Sans eux, LinkedIn ne reconnaît pas la session (li_at : la session ;
-# JSESSIONID : le jeton CSRF).
+# Without them, LinkedIn does not recognize the session (li_at: the session;
+# JSESSIONID: the CSRF token).
 REQUIS = {"li_at", "JSESSIONID"}
-# Les pages où la connexion n'est pas finie.
+# The pages where the login is not finished.
 EN_COURS = ("/login", "/checkpoint", "/uas/", "/authwall", "/signup")
 NOM_VALIDE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 
@@ -75,25 +75,25 @@ class Connexion(Gtk.ApplicationWindow):
 
         self.vue = WebKit.WebView(network_session=session)
         reglages = self.vue.get_settings()
-        # L'agent propre de WebKit : un moteur qui se dit Chrome se fait
-        # repérer. JASETTE_LINKEDIN_AGENT pour essayer autre chose.
+        # WebKit's own user agent: an engine claiming to be Chrome gets
+        # spotted. JASETTE_LINKEDIN_AGENT to try something else.
         if os.environ.get("JASETTE_LINKEDIN_AGENT"):
             reglages.set_user_agent(os.environ["JASETTE_LINKEDIN_AGENT"])
         reglages.set_enable_developer_extras(False)
         self.vue.connect("load-changed", self.charge)
-        # « Continuer avec Google / Apple » : une fenêtre surgissante.
+        # « Continuer avec Google / Apple » (Continue with Google / Apple): a popup window.
         self.vue.connect("create", self.surgissante)
         self.vue.connect("notify::uri", lambda v, _p: self.verifier())
         self.set_child(self.vue)
         self.connect("close-request", self.fermee)
-        # Les cookies arrivent parfois après le dernier changement d'adresse.
+        # The cookies sometimes arrive after the last URL change.
         GLib.timeout_add_seconds(2, self.minuterie)
         self.vue.load_uri(DEBUT)
 
     def surgissante(self, vue, _action):
-        """Une fenêtre surgissante (connexion Google ou Apple), liée à la vue principale."""
+        """A popup window (Google or Apple login), tied to the main view."""
         reglages = WebKit.Settings()
-        # Google refuse les navigateurs « intégrés » qui se disent Chrome.
+        # Google refuses « embedded » browsers that claim to be Chrome.
         reglages.set_user_agent("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
         nouvelle = WebKit.WebView(related_view=vue, settings=reglages)
         fen = Gtk.Window(title="Connexion — Jasette", transient_for=self)
@@ -122,7 +122,7 @@ class Connexion(Gtk.ApplicationWindow):
             self.verifier()
 
     def lire_agent(self):
-        """L'agent du navigateur de cette fenêtre (le pont le reprend)."""
+        """This window's browser user agent (the bridge reuses it)."""
         def fini(vue, res):
             try:
                 val = vue.evaluate_javascript_finish(res)
@@ -167,12 +167,12 @@ class Connexion(Gtk.ApplicationWindow):
 
     def connecte(self, trouves):
         if self.fini or not REQUIS.issubset(trouves):
-            # Pas encore connecté : la minuterie revérifie.
+            # Not logged in yet: the timer checks again.
             return
         if not connexion_finie(self.vue.get_uri() or ""):
             return
         if self.agent is None:
-            # L'agent d'abord (une page de plus au plus) : la minuterie revérifie.
+            # The user agent first (one more page at most): the timer checks again.
             self.lire_agent()
             return
         self.fini = True

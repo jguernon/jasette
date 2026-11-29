@@ -1,12 +1,12 @@
 package main
 
-// Les images et fichiers que j'envoie : Google renvoie ensuite le message avec
-// seulement le nom du fichier (pas d'identifiant de média), et les autres
-// appareils (le téléphone, en client du serveur) n'avaient qu'un nom à
-// afficher. On garde ici, au moment de l'envoi, la pièce telle que Google l'a
-// reçue (identifiant, clé, type, taille), avec une copie du fichier dans le
-// cache des pièces : le message renvoyé la retrouve par son tmp_id ou par le
-// nom du fichier.
+// Images and files I send: Google then echoes the message back with
+// only the file name (no media id), and other
+// devices (the phone, as a server client) only had a name to
+// show. So here, at send time, we keep the attachment as Google
+// received it (id, key, type, size), with a copy of the file in the
+// attachment cache: the echoed message finds it by its tmp_id or by the
+// file name.
 
 import (
 	"encoding/json"
@@ -26,7 +26,7 @@ type envoye struct {
 
 var (
 	envoyesMu sync.Mutex
-	envoyes   map[string]envoye // nom du fichier -> pièce
+	envoyes   map[string]envoye // file name -> attachment
 )
 
 const envoyesMax = 500
@@ -43,7 +43,7 @@ func chargerEnvoyes() {
 	}
 }
 
-// retenirEnvoye : appelé après UploadMedia, avant l'envoi du message.
+// retenirEnvoye: called after UploadMedia, before sending the message.
 func retenirEnvoye(media *gmproto.MediaContent, nom, mime, tmp string, data []byte) {
 	if media == nil || media.GetMediaID() == "" || nom == "" {
 		return
@@ -57,7 +57,7 @@ func retenirEnvoye(media *gmproto.MediaContent, nom, mime, tmp string, data []by
 		W:       int64(media.GetDimensions().GetWidth()),
 		H:       int64(media.GetDimensions().GetHeight()),
 	}
-	// La copie locale : le téléchargement de cette pièce la trouve tout de suite.
+	// The local copy: downloading this attachment finds it right away.
 	dir := filepath.Join(mediaDir(), "pieces")
 	_ = os.MkdirAll(dir, 0o700)
 	_ = writeWhole(filepath.Join(dir, hashName(p.MediaID)+extension(mime, data)), data)
@@ -66,7 +66,7 @@ func retenirEnvoye(media *gmproto.MediaContent, nom, mime, tmp string, data []by
 	defer envoyesMu.Unlock()
 	chargerEnvoyes()
 	envoyes[nom] = envoye{Piece: p, TmpID: tmp, Quand: time.Now().Unix()}
-	// Les plus vieilles partent au-delà de la limite.
+	// The oldest ones are dropped beyond the limit.
 	for len(envoyes) > envoyesMax {
 		var vieux string
 		var t int64 = 1 << 62
@@ -83,7 +83,7 @@ func retenirEnvoye(media *gmproto.MediaContent, nom, mime, tmp string, data []by
 	}
 }
 
-// pieceEnvoyee : la pièce gardée pour un message à moi renvoyé sans elle.
+// pieceEnvoyee: the attachment kept for one of my messages echoed without it.
 func pieceEnvoyee(nom, tmp string) (Attachment, bool) {
 	envoyesMu.Lock()
 	defer envoyesMu.Unlock()

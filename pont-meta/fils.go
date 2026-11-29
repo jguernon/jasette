@@ -1,16 +1,16 @@
 package main
 
-// La liste des fils au démarrage, fils chiffrés compris.
+// The thread list at startup, encrypted threads included.
 //
-// Les conversations à deux récentes de Messenger sont presque toutes
-// chiffrées (ENCRYPTED_OVER_WA_ONE_TO_ONE) et vivent dans le groupe de
-// synchro 95. messagix demande bien leur première page en ouvrant le socket
-// (sendInitialThreadFetch), mais jette la réponse : ni les fils ni la plage
-// qui permet de paginer n'arrivent. Le pont ne connaissait donc les fils
-// chiffrés que par les lignes « hybrides » des fils ouverts d'avant (avec
-// la date de la bascule, souvent vieille de plusieurs années), ou par un
-// message reçu en direct. On redemande ici cette première page nous-mêmes,
-// comme le site web, puis les pages plus anciennes au rythme habituel.
+// Messenger's recent one-to-one conversations are almost all
+// encrypted (ENCRYPTED_OVER_WA_ONE_TO_ONE) and live in sync
+// group 95. messagix does request their first page when opening the socket
+// (sendInitialThreadFetch), but discards the reply: neither the threads nor the
+// range used for paging arrive. So the bridge only knew encrypted
+// threads through the "hybrid" rows of former open threads (with
+// the switchover date, often years old), or through a message
+// received live. Here we request that first page ourselves,
+// like the website, then the older pages at the usual pace.
 
 import (
 	"cmp"
@@ -26,11 +26,11 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
 
-// Le groupe de synchro des fils chiffrés.
+// The sync group of encrypted threads.
 const groupeChiffre = 95
 
-// Les dossiers « e2ee_cutover* » : la place d'un fil ouvert passé au
-// chiffré (mautrix-meta les traite comme le dossier d'origine).
+// The "e2ee_cutover*" folders: the place of an open thread switched to
+// encryption (mautrix-meta treats them as the original folder).
 func dossierNormal(f string) string {
 	switch f {
 	case "e2ee_cutover":
@@ -45,13 +45,13 @@ func dossierNormal(f string) string {
 	return f
 }
 
-// ---- Diagnostic (sans nom ni contenu) ----
+// ---- Diagnostics (no names or content) ----
 
 type bilanRecus struct {
 	Chiffres, Normaux int
 }
 
-// Les lignes de fils d'une table, chiffrées ou non.
+// A table's thread rows, encrypted or not.
 func compteFils(tbl *table.LSTable) bilanRecus {
 	var b bilanRecus
 	if tbl == nil {
@@ -77,8 +77,8 @@ type bilanListe struct {
 	Total, Chiffres, Caches, Montres, MontresChiffres, Recents, RecentsChiffres, SansNom int
 }
 
-// L'état de la liste : combien de fils, chiffrés, cachés, montrés, et
-// combien des fils montrés datent de moins de 30 jours. À appeler avec p.mu.
+// The list's state: how many threads, encrypted, hidden, shown, and
+// how many shown threads are under 30 days old. Call with p.mu held.
 func (p *Pont) bilanListe(now int64) bilanListe {
 	var b bilanListe
 	for _, c := range p.convs {
@@ -108,21 +108,21 @@ func (p *Pont) bilanListe(now int64) bilanListe {
 	return b
 }
 
-// Toutes les lignes de fils reçues depuis le lancement, d'où qu'elles
-// viennent (réponses à nos demandes ou flux du socket) : de quoi voir, sans
-// nom ni contenu, si les fils chiffrés arrivent et avec quelle date.
+// All thread rows received since launch, wherever they come
+// from (replies to our requests or the socket stream): enough to see, without
+// names or content, whether encrypted threads arrive and with what date.
 type compteurFils struct {
 	Remplaces, MisAJour      int // LSDeleteThenInsertThread, LSUpdateOrInsertThread
 	Chiffres, Normaux        int
-	Nouveaux, Rajeunis       int // fil inconnu jusque-là ; date d'activité avancée
-	ChiffresMois, ChiffresAn int // date de la ligne chiffrée : < 30 j, < 1 an
-	ChiffresVieux, SansDate  int // plus vieille ; aucune date
-	Douteux                  int // clé, type ou date invraisemblable (champs décalés ?)
+	Nouveaux, Rajeunis       int // thread unknown until now; activity date moved forward
+	ChiffresMois, ChiffresAn int // date of the encrypted row: < 30 d, < 1 year
+	ChiffresVieux, SansDate  int // older; no date
+	Douteux                  int // implausible key, type or date (shifted fields?)
 }
 
 const jourMs = int64(24 * 3600 * 1000)
 
-// Note une ligne de fil. À appeler avec p.mu.
+// Records a thread row. Call with p.mu held.
 func (k *compteurFils) noter(remplace bool, cle int64, tt table.ThreadType, activite int64, nouveau, rajeuni bool, now int64) {
 	if remplace {
 		k.Remplaces++
@@ -155,8 +155,8 @@ func (k *compteurFils) noter(remplace bool, cle int64, tt table.ThreadType, acti
 	}
 }
 
-// Une ligne de fil qu'un décalage des champs aurait abîmée : clé nulle,
-// type inconnu de messagix, date hors de 2004 .. demain.
+// A thread row that a field shift would have corrupted: null key,
+// type unknown to messagix, date outside 2004 .. tomorrow.
 func ligneDouteuse(cle int64, tt table.ThreadType, activite, now int64) bool {
 	if cle <= 0 || tt <= table.UNKNOWN_THREAD_TYPE || tt > 1000 {
 		return true
@@ -183,10 +183,10 @@ func (p *Pont) logBilan(etape string) {
 		Msg("fils Messenger")
 }
 
-// ---- La première page des fils chiffrés ----
+// ---- The first page of encrypted threads ----
 
-// Redemande la première page du groupe 95 (la réponse de messagix est
-// perdue), et met à jour la plage pour la pagination qui suit.
+// Re-requests the first page of group 95 (messagix's reply is
+// lost), and updates the range for the paging that follows.
 func (p *Pont) premierePageChiffree(cli *messagix.Client) {
 	gen := cli.ThreadRangeGeneration(groupeChiffre)
 	ctx, annule := context.WithTimeout(p.ctx, 45*time.Second)
@@ -206,7 +206,7 @@ func (p *Pont) premierePageChiffree(cli *messagix.Client) {
 	recus := compteFils(tbl)
 	p.handleTable(tbl, false)
 	cli.PostHandlePublishResponse(tbl)
-	// La plage arrive parfois à part, par le flux du groupe 95.
+	// The range sometimes arrives separately, via the group 95 stream.
 	ctx, annule = context.WithTimeout(p.ctx, 15*time.Second)
 	plage := cli.WaitForThreadRange(ctx, groupeChiffre, gen) == nil
 	annule()
@@ -214,14 +214,14 @@ func (p *Pont) premierePageChiffree(cli *messagix.Client) {
 		Bool("plage_reçue", plage).Msg("fils Messenger : première page du groupe 95")
 }
 
-// L'instantané du groupe 95 par GraphQL, comme au chargement de la page
-// quand elle n'a pas de synchro (had_page_sync=false) : messagix le demande
-// aussi, mais n'en garde que les liens « fil ouvert -> fil chiffré ». Une
-// seule requête, sans toucher aux curseurs du flux.
+// The group 95 snapshot via GraphQL, as when the page loads
+// without sync (had_page_sync=false): messagix requests it
+// too, but only keeps the "open thread -> encrypted thread" links. A
+// single request, without touching the stream cursors.
 func (p *Pont) instantaneChiffre(cli *messagix.Client) {
 	version, params, ok := paramsSynchro(cli)
 	for essai := 0; !ok && essai < 5 && p.ctx.Err() == nil; essai++ {
-		// L'état n'est lisible qu'une fois le socket synchronisé.
+		// The state is only readable once the socket is synced.
 		time.Sleep(2 * time.Second)
 		version, params, ok = paramsSynchro(cli)
 	}
@@ -249,9 +249,9 @@ func (p *Pont) instantaneChiffre(cli *messagix.Client) {
 		Msg("fils Messenger : instantané du groupe 95")
 }
 
-// La version et les paramètres de synchro « contact » (ceux que messagix
-// donne au groupe 95), lus dans l'état de messagix : rien n'est gardé ni
-// écrit dans le journal.
+// The "contact" sync version and parameters (the ones messagix
+// gives group 95), read from messagix's state: nothing is kept or
+// written to the log.
 func paramsSynchro(cli *messagix.Client) (int64, string, bool) {
 	raw, err := cli.DumpState()
 	if err != nil || raw == nil {
@@ -272,10 +272,10 @@ func paramsSynchro(cli *messagix.Client) (int64, string, bool) {
 	return etat.Configs.VersionID, params, etat.Configs.VersionID != 0 && params != ""
 }
 
-// ---- Les noms qui manquent ----
+// ---- Missing names ----
 
-// Les personnes des fils à deux montrés (les n plus récents) dont on n'a
-// ni le nom ni un nom de fil. À appeler avec p.mu.
+// The people in shown one-to-one threads (the n most recent) for whom we have
+// neither a name nor a thread name. Call with p.mu held.
 func (p *Pont) contactsManquants(n int) []int64 {
 	type fil struct {
 		key int64
@@ -302,8 +302,8 @@ func (p *Pont) contactsManquants(n int) []int64 {
 	return ids
 }
 
-// Demande, une à une et sans se presser, la fiche des personnes sans nom
-// (souvent des fils chiffrés avec des gens qui ne sont pas des amis).
+// Requests, one by one and without hurrying, the profile of nameless people
+// (often encrypted threads with people who aren't friends).
 func (p *Pont) completerContacts(cli *messagix.Client, n, plafond int) {
 	p.mu.Lock()
 	ids := p.contactsManquants(n)
@@ -335,8 +335,8 @@ func (p *Pont) completerContacts(cli *messagix.Client, n, plafond int) {
 	}
 }
 
-// Une ligne du fil ouvert d'avant (clé Facebook rangée sous le fil chiffré
-// qui l'a remplacé) plus vieille que ce que l'on sait déjà du fil chiffré.
+// A row of the former open thread (Facebook key filed under the encrypted
+// thread that replaced it) older than what we already know of the encrypted thread.
 func ancienFilOuvert(cleRecue, cle, activite int64, c *convState) bool {
 	return cleRecue != cle && c.Type.IsWhatsApp() && activite < c.LastActivity
 }

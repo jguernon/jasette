@@ -1,17 +1,17 @@
 package main
 
-// La photo des auteurs dans les groupes et la mosaïque des groupes sans
+// Author photos in groups and the mosaic for groups without an
 // image (PROTOCOLE.md §5.13).
 //
-//   - Auteurs : chaque message d'un autre dans un groupe ou un supergroupe
-//     porte « sender_id » (« u<id> ») ; sa photo de profil (la petite
-//     version) vient de peerAvatar, avec les règles de photos_auteurs.go
-//     (paresseux, une fois par personne et par jour, au plus 10 par minute
-//     et 200 par jour, refus gardé jusqu'au lendemain). Une photo cachée par
-//     la confidentialité n'a pas d'identifiant : les initiales, sans requête.
-//   - Mosaïque : un groupe sans image reçoit « avatars_groupe » avec ses
-//     derniers auteurs (Telegram ne donne pas la liste des membres sans
-//     requête) et les photos déjà sur le disque, sans requête de plus.
+//   - Authors: each message from someone else in a group or supergroup
+//     carries « sender_id » (« u<id> »); their profile photo (the small
+//     version) comes from peerAvatar, with the rules of photos_auteurs.go
+//     (lazy, once per person per day, at most 10 per minute
+//     and 200 per day, refusal kept until the next day). A photo hidden by
+//     privacy has no identifier: initials, without a request.
+//   - Mosaic: a group without an image receives « avatars_groupe » with its
+//     latest authors (Telegram doesn't give the member list without a
+//     request) and the photos already on disk, with no extra request.
 
 import (
 	"context"
@@ -30,15 +30,15 @@ func (p *Pont) nouveauxAuteurs() *photosAuteurs {
 			defer annule()
 			path, err := p.peerAvatar(ctx, id)
 			if errors.Is(err, errPasDImage) {
-				return "", nil // pas de photo (ou cachée) : les initiales jusqu'à demain
+				return "", nil // no photo (or hidden): initials until tomorrow
 			}
 			return path, err
 		},
 		refusTelegram)
 }
 
-// refusTelegram : une erreur de Telegram lui-même (FLOOD_WAIT, accès,
-// pair inconnu…) : rien avant demain. Le reste (réseau, hors ligne) est passager.
+// refusTelegram: an error from Telegram itself (FLOOD_WAIT, access,
+// unknown peer…): nothing before tomorrow. The rest (network, offline) is transient.
 func refusTelegram(err error) bool {
 	if _, ok := tgerr.As(err); ok {
 		return true
@@ -46,8 +46,8 @@ func refusTelegram(err error) bool {
 	return false
 }
 
-// photoConnue : la photo d'un pair déjà sur le disque, sans requête. À
-// appeler sans p.mu (lecture de la base).
+// photoConnue: a peer's photo already on disk, without a request. Call
+// without p.mu (reads the database).
 func (p *Pont) photoConnue(k string) string {
 	var path string
 	if p.loadKV("avatar:"+k, &path) && path != "" {
@@ -58,11 +58,11 @@ func (p *Pont) photoConnue(k string) string {
 	return ""
 }
 
-// Le nombre de membres d'une mosaïque (comme les autres ponts).
+// The number of members in a mosaic (like the other bridges).
 const mosaiqueMax = 4
 
-// choisirMosaique : les membres montrés dans la mosaïque d'un groupe : pas
-// moi, pas de doublon, ceux qui ont une photo d'abord, quatre au plus.
+// choisirMosaique: the members shown in a group's mosaic: not
+// me, no duplicates, those with a photo first, four at most.
 func choisirMosaique(membres []string, moi func(string) bool, photo func(string) string) []string {
 	var avec, sans []string
 	vus := map[string]bool{}
@@ -84,8 +84,8 @@ func choisirMosaique(membres []string, moi func(string) bool, photo func(string)
 	return l
 }
 
-// mosaiques : « avatars_groupe » pour les groupes montrés qui n'ont pas
-// d'image, avec leurs derniers auteurs gardés et les photos déjà connues.
+// mosaiques: « avatars_groupe » for the shown groups that have no
+// image, with their latest stored authors and the already-known photos.
 func (p *Pont) mosaiques(convs []string) {
 	p.mu.Lock()
 	moi := keyOf('u', p.me)

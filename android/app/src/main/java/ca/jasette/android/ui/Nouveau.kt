@@ -42,12 +42,12 @@ import ca.jasette.android.Service
 import ca.jasette.android.t
 
 /*
- * « Nouveau message » (NouveauMessage dans App.kt) : les puces de service,
- * « Créer un groupe », les personnes choisies et « Créer ». Comme
- * `entete_nouveau` du bureau (src/nouveau.rs).
+ * « Nouveau message » (NouveauMessage in App.kt): the service chips,
+ * « Créer un groupe », the chosen people and « Créer ». Like the desktop's
+ * `entete_nouveau` (src/nouveau.rs).
  */
 
-/** Une puce : choisie (accent), permise, ou désactivée (pâle ; pas de transparence en EGA). */
+/** A chip: chosen (accent), allowed, or disabled (pale; no transparency in EGA). */
 @Composable
 fun Puce(actif: Boolean, permise: Boolean, onClick: () -> Unit, contenu: @Composable RowScope.(Color) -> Unit) {
     val couleur = when {
@@ -67,7 +67,7 @@ fun Puce(actif: Boolean, permise: Boolean, onClick: () -> Unit, contenu: @Compos
     ) { contenu(couleur) }
 }
 
-/** Les puces de service : Tout (par défaut), puis chaque service connecté. Défilent à l'horizontale. */
+/** The service chips: All (default), then each connected service. They scroll horizontally. */
 @Composable
 fun PucesServices(choix: ChoixNouveau, connectes: List<Service>, choisir: (Service?) -> Unit) {
     Row(
@@ -89,9 +89,9 @@ fun PucesServices(choix: ChoixNouveau, connectes: List<Service>, choisir: (Servi
 }
 
 /**
- * « Créer un groupe » : bascule le mode groupe. Désactivé, avec « Pas encore
- * offert pour ce service », sur la puce d'un service qui ne sait pas créer de
- * groupe. Dessous, une courte explication quand des puces sont désactivées.
+ * « Créer un groupe »: toggles group mode. Disabled, with « Pas encore
+ * offert pour ce service », on the chip of a service that can't create
+ * groups. Below, a short explanation when chips are disabled.
  */
 @Composable
 fun LigneCreerGroupe(choix: ChoixNouveau, connectes: List<Service>, basculer: () -> Unit) {
@@ -135,7 +135,7 @@ fun LigneCreerGroupe(choix: ChoixNouveau, connectes: List<Service>, basculer: ()
     }
 }
 
-/** Les personnes choisies, en puces sous la recherche ; ✕ pour en enlever une. */
+/** The chosen people, as chips under the search; ✕ to remove one. */
 @Composable
 fun PucesChoisis(choix: ChoixNouveau, enlever: (String) -> Unit) {
     Row(
@@ -161,7 +161,7 @@ fun PucesChoisis(choix: ChoixNouveau, enlever: (String) -> Unit) {
 private fun initialesCourtes(nom: String): String =
     nom.split(Regex("\\s+")).mapNotNull { m -> m.firstOrNull { it.isLetterOrDigit() } }.take(2).joinToString("").uppercase()
 
-/** Le nom du groupe (si le service le permet) et « Créer · n » (au moins deux personnes). */
+/** The group name (if the service allows it) and « Créer · n » (at least two people). */
 @Composable
 fun BarreCreer(choix: ChoixNouveau, nom: String, changerNom: (String) -> Unit, creer: () -> Unit) {
     val s = choix.verrou ?: return
@@ -204,7 +204,7 @@ fun BarreCreer(choix: ChoixNouveau, nom: String, changerNom: (String) -> Unit, c
     }
 }
 
-/** La coche d'une personne en mode groupe : un rond vide, ou plein avec ✓. */
+/** A person's check mark in group mode: an empty circle, or filled with ✓. */
 @Composable
 fun Coche(oui: Boolean) {
     Box(

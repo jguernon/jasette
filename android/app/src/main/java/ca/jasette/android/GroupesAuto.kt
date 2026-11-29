@@ -1,34 +1,34 @@
 package ca.jasette.android
 
-// Le regroupement automatique de la boîte de réception (Réglages >
-// « Regrouper automatiquement », désactivé par défaut) : les expéditeurs de
-// codes de vérification (🔐 Codes), de publicités (🏷️ Promotions), de
-// rendez-vous (📅 Rendez-vous : confirmations et rappels), d'argent
-// (💵 Argent : virements, dépôts, retraits, achats, solde, paie) et d'avis
-// (📦 Avis : livraisons, factures, alertes) deviennent chacun une seule
-// rangée repliable de la boîte.
+// Automatic grouping of the inbox (Settings >
+// « Regrouper automatiquement », off by default): senders of
+// verification codes (🔐 Codes), ads (🏷️ Promotions),
+// appointments (📅 Rendez-vous: confirmations and reminders), money
+// (💵 Argent: transfers, deposits, withdrawals, purchases, balance, pay) and notices
+// (📦 Avis: deliveries, invoices, alerts) each become a single
+// collapsible row of the inbox.
 //
-// La même logique, pas à pas, que src/groupes_auto.rs (bureau) ; les deux
-// côtés lisent les mêmes essais : assets/essais/groupes-auto.txt
-// (GroupesAutoTest.kt). Toute modification se fait des deux côtés.
+// The same logic, step by step, as src/groupes_auto.rs (desktop); both
+// sides read the same test cases: assets/essais/groupes-auto.txt
+// (GroupesAutoTest.kt). Any change is made on both sides.
 //
-// Tout se décide localement, sans IA ni service externe, par EXPÉDITEUR :
-// 1. chaque message reçu reçoit une sorte ([sorteMessage]) : un code de
-//    vérification (Codes.kt), une promo, un rendez-vous, de l'argent, un
-//    avis, ou rien ;
-// 2. l'expéditeur est un numéro court, un nom alphanumérique ou un expéditeur
-//    ordinaire ([sorteExpediteur]) ;
-// 3. [classer] décide d'après les derniers messages reçus : au moins deux qui
-//    concordent (trois hors SMS pour un expéditeur ordinaire), au moins la
-//    moitié ; un seul code suffit d'un numéro court ou d'un nom. Rendez-vous,
-//    Argent et Avis comptent ensemble contre les promos, puis le plus nombreux
-//    des trois l'emporte (à égalité : Argent, puis Rendez-vous, puis Avis).
-// Jamais classés (l'appelant le dit par `exclue`) : contact, favori, Head,
-// épinglée, groupe, grand espace, privée ; ni une conversation où j'ai écrit.
-// La correction à la main (marque `groupes_auto`) gagne toujours ([groupeFinal]).
+// Everything is decided locally, without AI or external service, per SENDER:
+// 1. each received message gets a kind ([sorteMessage]): a
+//    verification code (Codes.kt), a promo, an appointment, money, a
+//    notice, or nothing;
+// 2. the sender is a short code, an alphanumeric name or an ordinary
+//    sender ([sorteExpediteur]);
+// 3. [classer] decides from the last received messages: at least two that
+//    agree (three outside SMS for an ordinary sender), at least
+//    half; a single code is enough from a short code or a name. Appointments,
+//    Money and Notices count together against promos, then the most frequent
+//    of the three wins (on a tie: Money, then Appointments, then Notices).
+// Never classified (the caller says so through `exclue`): contact, favorite, Head,
+// pinned, group, large space, private; nor a conversation where I wrote.
+// The manual correction (`groupes_auto` mark) always wins ([groupeFinal]).
 
-/** Un groupe de la boîte. */
-/** `fond` et `fondEga` : la couleur de son rond, comme les tuiles des Réglages. */
+/** An inbox group. */
+/** `fond` and `fondEga`: its circle's color, like the Settings tiles. */
 enum class GroupeAuto(val cle: String, val fond: Long, val fondEga: Long) {
     CODES("codes", 0x8b5cf6, 0xaa00aa),
     PROMOS("promos", 0xec4899, 0xaa00aa),
@@ -36,7 +36,7 @@ enum class GroupeAuto(val cle: String, val fond: Long, val fondEga: Long) {
     ARGENT("argent", 0x16a34a, 0x00aa00),
     AVIS("avis", 0xf59e0b, 0xaa5500);
 
-    /** Le titre de sa rangée (à traduire par t()). */
+    /** Its row's title (to translate with t()). */
     val titre: String get() = when (this) {
         CODES -> "Codes"
         PROMOS -> "Promotions"
@@ -45,10 +45,10 @@ enum class GroupeAuto(val cle: String, val fond: Long, val fondEga: Long) {
         AVIS -> "Avis"
     }
 
-    /** Son nom dans les Réglages et la fenêtre « Classer » (à traduire par t()). */
+    /** Its name in Settings and the « Classer » window (to translate with t()). */
     val nomLong: String get() = if (this == CODES) "Codes de vérification" else titre
 
-    /** Sa précision, en petit (à traduire par t()), ou null. */
+    /** Its detail, in small print (to translate with t()), or null. */
     val precision: String? get() = when (this) {
         CODES, PROMOS -> null
         RDV -> "confirmations, rappels"
@@ -56,7 +56,7 @@ enum class GroupeAuto(val cle: String, val fond: Long, val fondEga: Long) {
         AVIS -> "livraisons, factures, alertes"
     }
 
-    /** « Ce n'est pas un code » : la sortir de son groupe (à traduire par t()). */
+    /** « Ce n'est pas un code »: take it out of its group (to translate with t()). */
     val pasUn: String get() = when (this) {
         CODES -> "Ce n'est pas un code"
         PROMOS -> "Ce n'est pas une promo"
@@ -67,8 +67,8 @@ enum class GroupeAuto(val cle: String, val fond: Long, val fondEga: Long) {
 }
 
 /**
- * Une valeur de la marque `groupes_auto` : [Correction] « mettre dans g » (g
- * null : « aucun », jamais regroupée) ; null : valeur inconnue.
+ * A value of the `groupes_auto` mark: [Correction] "put in g" (g
+ * null: "aucun", never grouped); null: unknown value.
  */
 data class Correction(val groupe: GroupeAuto?)
 
@@ -82,22 +82,22 @@ fun lireCorrection(v: String?): Correction? = when (v) {
     else -> null
 }
 
-/** Le groupe d'une conversation : la correction à la main d'abord (inconnue : ignorée), sinon la détection. */
+/** A conversation's group: the manual correction first (unknown: ignored), otherwise detection. */
 fun groupeFinal(correction: String?, detecte: GroupeAuto?): GroupeAuto? {
     val c = lireCorrection(correction)
     return if (c != null) c.groupe else detecte
 }
 
-/** La sorte d'un message reçu. */
+/** The kind of a received message. */
 enum class SorteMessage { CODE, PROMO, RDV, ARGENT, AVIS, AUTRE }
 
-/** La sorte d'un expéditeur. */
+/** The kind of a sender. */
 enum class SorteExpediteur {
-    /** Un numéro court (3 à 6 chiffres). */
+    /** A short code (3 to 6 digits). */
     COURT,
-    /** Un nom au lieu d'un numéro (« Google », « Desjardins »). */
+    /** A name instead of a number ("Google", "Desjardins"). */
     ALPHANUMERIQUE,
-    /** Un numéro ordinaire, ou une personne d'un autre service. */
+    /** An ordinary number, or a person from another service. */
     ORDINAIRE,
 }
 
@@ -143,7 +143,7 @@ private val AVIS = listOf(
     "order", "ramassage", "pickup", "échéance", "relevé", "statement",
 )
 
-/** Un mot (ou une expression) entier dans [t] ; un bout qui est un signe n'exige pas de limite de ce côté. */
+/** A whole word (or phrase) in [t]; an end that is a symbol needs no boundary on that side. */
 private fun mot(t: CharArray, m: String): Boolean {
     if (m.isEmpty() || m.length > t.size) return false
     val avant = m.first().isLetterOrDigit()
@@ -159,12 +159,12 @@ private fun mot(t: CharArray, m: String): Boolean {
 
 private fun chiffre(c: Char) = c in '0'..'9'
 
-/** Un pourcentage : un chiffre, une espace au plus, puis « % ». */
+/** A percentage: a digit, at most one space, then "%". */
 private fun pourcentage(t: CharArray): Boolean = t.indices.any { i ->
     t[i] == '%' && i >= 1 && (chiffre(t[i - 1]) || (i >= 2 && t[i - 1].isWhitespace() && chiffre(t[i - 2])))
 }
 
-/** La sorte d'un message reçu (voir src/groupes_auto.rs, `sorte_message`). */
+/** The kind of a received message (see src/groupes_auto.rs, `sorte_message`). */
 fun sorteMessage(texte: String): SorteMessage {
     if (codeVerification(texte) != null) return SorteMessage.CODE
     val original = CharArray(texte.length) { if (texte[it] == '’') '\'' else texte[it] }
@@ -188,7 +188,7 @@ fun sorteMessage(texte: String): SorteMessage {
     }
 }
 
-/** La sorte d'un expéditeur, d'après son numéro (Google) ou, sans numéro, son nom (voir `sorte_expediteur`). */
+/** A sender's kind, from its number (Google) or, without a number, its name (see `sorte_expediteur`). */
 fun sorteExpediteur(nom: String, numero: String): SorteExpediteur {
     val source = if (numero.isBlank()) nom else numero
     val utiles = source.filter { !it.isWhitespace() && it !in "-+()." }
@@ -198,29 +198,29 @@ fun sorteExpediteur(nom: String, numero: String): SorteExpediteur {
     return SorteExpediteur.ORDINAIRE
 }
 
-/** Les messages reçus qui comptent : les 10 derniers. */
+/** The received messages that count: the last 10. */
 const val MESSAGES_GROUPE_MAX = 10
 
-/** Ce que [classer] sait d'une conversation. */
+/** What [classer] knows about a conversation. */
 data class EntreeGroupe(
     val sms: Boolean,
     val expediteur: SorteExpediteur,
-    /** Contact, favori, Head, épinglée, groupe, grand espace, privée : jamais classée. */
+    /** Contact, favorite, Head, pinned, group, large space, private: never classified. */
     val exclue: Boolean,
-    /** J'y ai déjà écrit : jamais classée. */
+    /** I already wrote there: never classified. */
     val jAiEcrit: Boolean,
-    /** Les sortes des messages reçus, du plus vieux au plus récent. */
+    /** The kinds of the received messages, oldest to newest. */
     val sortes: List<SorteMessage>,
 )
 
-/** Le groupe détecté d'une conversation (null : elle reste dans la boîte). */
+/** A conversation's detected group (null: it stays in the inbox). */
 fun classer(e: EntreeGroupe): GroupeAuto? {
     if (e.exclue || e.jAiEcrit || e.sortes.isEmpty()) return null
     val s = e.sortes.takeLast(MESSAGES_GROUPE_MAX)
     val n = s.size
     val compte = { x: SorteMessage -> s.count { it == x } }
     val commercial = e.expediteur != SorteExpediteur.ORDINAIRE
-    // Un code évident d'un numéro court ou d'un nom : tout de suite.
+    // An obvious code from a short code or a name: right away.
     if (commercial && s[n - 1] == SorteMessage.CODE) return GroupeAuto.CODES
     val codes = compte(SorteMessage.CODE)
     if (codes >= 2 && codes * 2 >= n) return GroupeAuto.CODES
@@ -229,8 +229,8 @@ fun classer(e: EntreeGroupe): GroupeAuto? {
     val argent = compte(SorteMessage.ARGENT)
     val avis = compte(SorteMessage.AVIS)
     val promos = compte(SorteMessage.PROMO)
-    // Rendez-vous, Argent et Avis ensemble contre les promos ; à égalité, eux.
-    // Puis le plus nombreux des trois : Argent, puis Rendez-vous, puis Avis.
+    // Appointments, Money and Notices together against promos; on a tie, them.
+    // Then the most frequent of the three: Money, then Appointments, then Notices.
     val tous = rdv + argent + avis
     val (g, c) = when {
         promos > tous -> GroupeAuto.PROMOS to promos
@@ -241,9 +241,9 @@ fun classer(e: EntreeGroupe): GroupeAuto? {
     return if (c >= seuil && c * 2 >= n) g else null
 }
 
-/** La rangée Codes monte en haut 15 minutes après l'arrivée d'un code. */
+/** The Codes row moves to the top for 15 minutes after a code arrives. */
 const val CODES_EN_HAUT_MS = 15L * 60 * 1000
 
-/** La rangée Codes est-elle en haut ? (dernier code reçu à [codeMs]) */
+/** Is the Codes row at the top? (last code received at [codeMs]) */
 fun codesEnHaut(codeMs: Long, maintenantMs: Long): Boolean =
     codeMs > 0 && maintenantMs >= codeMs && maintenantMs - codeMs < CODES_EN_HAUT_MS

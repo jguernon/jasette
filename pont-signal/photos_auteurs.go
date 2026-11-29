@@ -1,22 +1,22 @@
 package main
 
-// La photo des auteurs dans les groupes (PROTOCOLE.md §5.13), avec prudence.
-// Même fichier dans pont-wa, pont-signal et pont-telegram.
+// Author photos in groups (PROTOCOLE.md §5.13), with care.
+// Same file in pont-wa, pont-signal and pont-telegram.
 //
-// Chaque message d'un autre dans un groupe porte « sender_id », et
-// {"ev":"sender_avatar","service":…,"id":<sender_id>,"path":…} donne sa photo.
-// Les règles, demandées par Jonathan :
-//   - paresseux : seulement pour les auteurs des messages réellement chargés
-//     ou reçus dans un groupe (noter) ;
-//   - une fois par personne et par jour, avec un état sur le disque
-//     (<données>/<service>/auteurs.json) : une photo déjà connue est redonnée
-//     sans réseau ;
-//   - au plus auteursParMinute requêtes par minute, étalées (une toutes les
-//     six secondes), et auteursParJour par jour ;
-//   - jamais de rafale : une seule file, petite (auteursFile) ; ce qui n'y
-//     entre pas attend de revoir l'auteur ;
-//   - un refus du service (limite, confidentialité, pas de photo) garde les
-//     initiales, sans nouvel essai avant le lendemain.
+// Each message from someone else in a group carries « sender_id », and
+// {"ev":"sender_avatar","service":…,"id":<sender_id>,"path":…} gives their photo.
+// The rules, as requested by Jonathan:
+//   - lazy: only for authors of messages actually loaded
+//     or received in a group (noter);
+//   - once per person per day, with state on disk
+//     (<data>/<service>/auteurs.json): an already-known photo is given again
+//     without network;
+//   - at most auteursParMinute requests per minute, spread out (one every
+//     six seconds), and auteursParJour per day;
+//   - never a burst: a single, small queue (auteursFile); what doesn't
+//     fit waits until the author is seen again;
+//   - a refusal from the service (limit, privacy, no photo) keeps the
+//     initials, with no new attempt before the next day.
 
 import (
 	"context"
@@ -32,15 +32,15 @@ const (
 	auteursFile      = 32
 )
 
-// Ce que l'on sait d'un auteur : sa photo sur le disque (vide : les
-// initiales) et le jour de la dernière demande.
+// What we know about an author: their photo on disk (empty: the
+// initials) and the day of the last request.
 type entreeAuteur struct {
 	Path  string `json:"path,omitempty"`
 	Jour  string `json:"jour"`
 	Refus bool   `json:"refus,omitempty"`
 }
 
-// L'état gardé sur le disque : le compte du jour et chaque auteur.
+// The state kept on disk: the day's count and each author.
 type etatAuteurs struct {
 	Jour   string                  `json:"jour"`
 	Compte int                     `json:"compte"`
@@ -51,17 +51,17 @@ type photosAuteurs struct {
 	mu       sync.Mutex
 	fichier  string
 	etat     etatAuteurs
-	annonces map[string]string // id → chemin déjà annoncé aux clients (cette session)
+	annonces map[string]string // id → path already announced to clients (this session)
 	enFile   map[string]bool
 	file     chan string
 	dernier  time.Time
 
-	// charger : la requête au service (télécharge et rend le chemin ; ""
-	// sans erreur : pas de photo). refus : l'erreur est un refus du service
-	// (rien avant demain) plutôt qu'une panne passagère.
+	// charger: the request to the service (downloads and returns the path; ""
+	// without error: no photo). refus: the error is a refusal from the service
+	// (nothing before tomorrow) rather than a transient failure.
 	charger func(ctx context.Context, id string) (string, error)
 	refus   func(error) bool
-	// Remplaçables par les essais.
+	// Replaceable by the tests.
 	horloge  func() time.Time
 	attendre func(ctx context.Context, d time.Duration) error
 	emettre  func(id, path string)
@@ -111,9 +111,9 @@ func surDisque(path string) bool {
 	return err == nil && st.Size() > 0
 }
 
-// noter : un message d'un autre dans un groupe, chargé ou reçu. Redonne sa
-// photo connue (une fois par session) et la demande au plus une fois par
-// jour. Ne bloque jamais.
+// noter: a message from someone else in a group, loaded or received. Gives back
+// their known photo (once per session) and requests it at most once per
+// day. Never blocks.
 func (a *photosAuteurs) noter(id string) {
 	if a == nil || id == "" {
 		return
@@ -132,11 +132,11 @@ func (a *photosAuteurs) noter(id string) {
 	case a.file <- id:
 		a.enFile[id] = true
 	default:
-		// File pleine : on redemandera en revoyant l'auteur.
+		// Queue full: we'll ask again when we see the author again.
 	}
 }
 
-// connue : la photo d'un auteur déjà sur le disque, sans requête ("" sinon).
+// connue: an author's photo already on disk, without a request ("" otherwise).
 func (a *photosAuteurs) connue(id string) string {
 	if a == nil {
 		return ""
@@ -149,7 +149,7 @@ func (a *photosAuteurs) connue(id string) string {
 	return ""
 }
 
-// boucle : les demandes, une à la fois.
+// boucle: the requests, one at a time.
 func (a *photosAuteurs) boucle(ctx context.Context) {
 	for {
 		select {
@@ -163,8 +163,8 @@ func (a *photosAuteurs) boucle(ctx context.Context) {
 	}
 }
 
-// traiter : une demande, si le jour et les plafonds le permettent. Rend
-// l'erreur du contexte seulement (fin du pont).
+// traiter: one request, if the day and the caps allow it. Returns
+// only the context's error (end of the bridge).
 func (a *photosAuteurs) traiter(ctx context.Context, id string) error {
 	a.mu.Lock()
 	delete(a.enFile, id)
@@ -178,7 +178,7 @@ func (a *photosAuteurs) traiter(ctx context.Context, id string) error {
 	}
 	if a.etat.Compte >= auteursParJour {
 		a.mu.Unlock()
-		return nil // plafond du jour : on redemandera demain, en revoyant l'auteur
+		return nil // daily cap: we'll ask again tomorrow, when we see the author again
 	}
 	attente := time.Minute/auteursParMinute - a.horloge().Sub(a.dernier)
 	a.mu.Unlock()
@@ -205,7 +205,7 @@ func (a *photosAuteurs) traiter(ctx context.Context, id string) error {
 	}
 	e := entreeAuteur{Path: path, Jour: jour, Refus: err != nil}
 	if err != nil {
-		e.Path = "" // refus : les initiales jusqu'à demain
+		e.Path = "" // refusal: initials until tomorrow
 	}
 	a.etat.Gens[id] = e
 	a.garder()
@@ -216,7 +216,7 @@ func (a *photosAuteurs) traiter(ctx context.Context, id string) error {
 	return nil
 }
 
-// garder : l'état sur le disque (avec a.mu).
+// garder: the state on disk (with a.mu).
 func (a *photosAuteurs) garder() {
 	if a.fichier == "" {
 		return

@@ -1,19 +1,19 @@
 package main
 
-// « Quoi de neuf ? » : la partie commune à tous les ponts (PROTOCOLE.md, §5.12).
-// Ce fichier est copié tel quel dans chaque pont qui publie une note
-// (pont-ig, pont-meta, pont-wa, pont-telegram, pont-bluesky, pont-discord) :
-// le modifier
-// partout à la fois.
+// « Quoi de neuf ? »: the part shared by all bridges (PROTOCOLE.md, §5.12).
+// This file is copied as is into every bridge that publishes a note
+// (pont-ig, pont-meta, pont-wa, pont-telegram, pont-bluesky, pont-discord):
+// change it
+// everywhere at once.
 //
-// Le pont garde ma note actuelle dans <données>/<service>/notes-etat.json
-// (0600) : texte, date, échéance, source (« main » ou « musique »), la note
-// écrite à la main mise de côté par la musique, l'ancienne bio (services où
-// la note est une bio) et les dates des dernières publications (garde-fou :
-// au plus parHeure publications par heure glissante).
+// The bridge keeps my current note in <data>/<service>/notes-etat.json
+// (0600): text, date, expiry, source (« main » or « musique »), the handwritten
+// note set aside by music, the old bio (services where
+// the note is a bio) and the dates of the last publications (safeguard:
+// at most parHeure publications per sliding hour).
 //
-// Une commande = au plus une requête au service : jamais de nouvel essai,
-// jamais de boucle. Le texte de la note actuelle n'est pas republié.
+// One command = at most one request to the service: never a retry,
+// never a loop. The text of the current note is not republished.
 
 import (
 	"context"
@@ -28,45 +28,45 @@ import (
 	"unicode/utf8"
 )
 
-// etatNote : ce que le pont sait de ma note sur son service.
+// etatNote: what the bridge knows about my note on its service.
 type etatNote struct {
 	Text     string `json:"text"`
 	Time     int64  `json:"time"`    // ms
-	Expires  int64  `json:"expires"` // ms, 0 : sans échéance
+	Expires  int64  `json:"expires"` // ms, 0: no expiry
 	Source   string `json:"source"`
 	Audience int    `json:"audience"`
-	// L'id de la note chez le service (Instagram : inbox_tray_item_id ;
-	// Messenger : rich_status_id), pour l'effacer.
+	// The note's id on the service (Instagram: inbox_tray_item_id;
+	// Messenger: rich_status_id), to clear it.
 	ID string `json:"id,omitempty"`
 
-	// La note écrite à la main que la musique a remplacée.
+	// The handwritten note that music replaced.
 	MainText     string `json:"main_text,omitempty"`
 	MainTime     int64  `json:"main_time,omitempty"`
 	MainAudience int    `json:"main_audience,omitempty"`
 
-	// Ancienne : la bio d'avant la première note (WhatsApp, Telegram,
-	// Bluesky), remise à l'effacement. nil : rien de gardé.
+	// Ancienne: the bio from before the first note (WhatsApp, Telegram,
+	// Bluesky), restored on clear. nil: nothing kept.
 	Ancienne *string `json:"ancienne,omitempty"`
 
-	// Les dates (ms) des publications de la dernière heure.
+	// The dates (ms) of the publications in the last hour.
 	Publications []int64 `json:"publications,omitempty"`
 }
 
-// erreurNote : un message déjà clair pour l'utilisateur, montré tel quel.
+// erreurNote: a message already clear to the user, shown as is.
 type erreurNote string
 
 func (e erreurNote) Error() string { return string(e) }
 
-// opsNote : ce que chaque service sait faire.
+// opsNote: what each service can do.
 type opsNote struct {
-	nom      string        // « Instagram », pour les messages
-	limite   int           // caractères (points de code) au plus
-	parHeure int           // publications au plus par heure glissante
-	duree    time.Duration // durée de vie d'une note chez le service (0 : aucune)
-	// publier pose `texte` ; rend l'id de la note chez le service (ou "").
-	// Il peut remplir e.Ancienne (bio d'avant) si elle est nil.
+	nom      string        // « Instagram », for messages
+	limite   int           // characters (code points) at most
+	parHeure int           // publications at most per sliding hour
+	duree    time.Duration // lifetime of a note on the service (0: none)
+	// publier sets `texte`; returns the note's id on the service (or "").
+	// It may fill e.Ancienne (the previous bio) if it is nil.
 	publier func(ctx context.Context, texte string, audience int, e *etatNote) (string, error)
-	// effacer retire la note (ou remet e.Ancienne).
+	// effacer removes the note (or restores e.Ancienne).
 	effacer func(ctx context.Context, e *etatNote) error
 }
 
@@ -75,7 +75,7 @@ type notesPont struct {
 	ops  opsNote
 	etat etatNote
 	lu   bool
-	// maintenant : l'horloge (remplacée dans les tests).
+	// maintenant: the clock (replaced in tests).
 	maintenant func() time.Time
 }
 
@@ -89,7 +89,7 @@ func cheminEtatNote() string {
 	return filepath.Join(dataDir(), serviceName(), "notes-etat.json")
 }
 
-// charger : à appeler sous n.mu.
+// charger: call with n.mu held.
 func (n *notesPont) charger() {
 	if n.lu {
 		return
@@ -110,13 +110,13 @@ func (n *notesPont) garder() {
 	}
 }
 
-// echue : la note actuelle a dépassé son échéance (le service l'a retirée).
-// À appeler sous n.mu.
+// echue: the current note is past its expiry (the service removed it).
+// Call with n.mu held.
 func (n *notesPont) echue(ms int64) bool {
 	return n.etat.Text != "" && n.etat.Expires > 0 && ms >= n.etat.Expires
 }
 
-// noteMoi : l'événement note_moi de l'état. À appeler sous n.mu.
+// noteMoi: the note_moi event for the state. Call with n.mu held.
 func (n *notesPont) noteMoi() map[string]any {
 	ms := n.maintenant().UnixMilli()
 	if n.echue(ms) {
@@ -135,12 +135,12 @@ func (n *notesPont) noteMoi() map[string]any {
 	return f
 }
 
-// mainValide : une note écrite à la main est de côté et a moins de 24 h.
+// mainValide: a handwritten note is set aside and is less than 24 h old.
 func (n *notesPont) mainValide(ms int64) bool {
 	return n.etat.MainText != "" && ms-n.etat.MainTime < dureeNoteMain.Milliseconds()
 }
 
-// annoncer : ma note actuelle (quand le pont est prêt).
+// annoncer: my current note (when the bridge is ready).
 func (n *notesPont) annoncer() {
 	n.mu.Lock()
 	n.charger()
@@ -160,7 +160,7 @@ func resultatNote(op, req string, err error) {
 	emit("note_result", f)
 }
 
-// clair : l'erreur à montrer, en français.
+// clair: the error to show, in French.
 func (n *notesPont) clair(op string, err error) error {
 	var e erreurNote
 	if errors.As(err, &e) {
@@ -173,7 +173,7 @@ func (n *notesPont) clair(op string, err error) error {
 	return erreurNote(fmt.Sprintf("La note %s n'a pas pu être %s : %v", n.ops.nom, verbe, err))
 }
 
-// quota : vrai si une publication de plus est permise. À appeler sous n.mu.
+// quota: true if one more publication is allowed. Call with n.mu held.
 func (n *notesPont) quota(ms int64) bool {
 	garde := n.etat.Publications[:0]
 	for _, t := range n.etat.Publications {
@@ -189,7 +189,7 @@ func (n *notesPont) tropDePublications() error {
 	return erreurNote(fmt.Sprintf("Trop de publications sur %s en une heure : réessaie plus tard.", n.ops.nom))
 }
 
-// set : note_set. Une seule requête au service, au plus.
+// set: note_set. At most one request to the service.
 func (n *notesPont) set(ctx context.Context, texte string, audience int, source, req string, pret bool) {
 	texte = strings.TrimSpace(texte)
 	if source != "musique" {
@@ -217,7 +217,7 @@ func (n *notesPont) set(ctx context.Context, texte string, audience int, source,
 		n.etat.Text, n.etat.ID = "", ""
 	}
 	if n.etat.Text == texte && cmpOrNote(n.etat.Source, "main") == source && n.etat.Audience == audience {
-		// Déjà la note actuelle : rien à publier.
+		// Already the current note: nothing to publish.
 		resultatNote("set", req, nil)
 		return
 	}
@@ -234,8 +234,8 @@ func (n *notesPont) set(ctx context.Context, texte string, audience int, source,
 		return
 	}
 	if source == "musique" {
-		// La musique passe par-dessus une note écrite à la main : on la met
-		// de côté (pour la remettre quand la musique s'arrête).
+		// Music overrides a handwritten note: we set it
+		// aside (to restore it when the music stops).
 		if n.etat.Text != "" && cmpOrNote(n.etat.Source, "main") == "main" {
 			n.etat.MainText, n.etat.MainTime, n.etat.MainAudience = n.etat.Text, n.etat.Time, n.etat.Audience
 		}
@@ -253,9 +253,9 @@ func (n *notesPont) set(ctx context.Context, texte string, audience int, source,
 	resultatNote("set", req, nil)
 }
 
-// clear : note_clear. Source « musique » : seulement une note musicale ; la
-// note écrite à la main mise de côté revient si elle a moins de 24 h (une
-// seule requête : elle remplace la note musicale).
+// clear: note_clear. Source « musique »: only a music note; the
+// handwritten note set aside comes back if it is less than 24 h old (a
+// single request: it replaces the music note).
 func (n *notesPont) clear(ctx context.Context, source, req string, pret bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -266,7 +266,7 @@ func (n *notesPont) clear(ctx context.Context, source, req string, pret bool) {
 	}
 	musique := source == "musique"
 	if musique && (n.etat.Text == "" || n.etat.Source != "musique") {
-		// Rien de musical à retirer : une note écrite à la main reste.
+		// Nothing musical to remove: a handwritten note stays.
 		resultatNote("clear", req, nil)
 		return
 	}

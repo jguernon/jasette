@@ -25,21 +25,21 @@ import ca.jasette.android.Service
 import ca.jasette.android.t
 
 /**
- * Les conversations marquées (Head, favoris, épingles) dont la conversation
- * n'est pas chargée dans [Depot] : on les montre quand même, depuis
- * [CacheMarques], pour qu'une marque ne disparaisse jamais de l'écran parce
- * que son service est coupé ou pas encore prêt.
+ * Marked conversations (Head, favorites, pins) whose conversation
+ * isn't loaded in [Depot]: we show them anyway, from
+ * [CacheMarques], so a mark never disappears from the screen because
+ * its service is off or not ready yet.
  */
 enum class Absence {
-    /** Le service est prêt : la conversation est simplement hors de la liste chargée (plus ancienne). */
+    /** The service is ready: the conversation is simply outside the loaded list (older). */
     PRETE,
-    /** Le service est en train de se connecter. */
+    /** The service is connecting. */
     CHARGEMENT,
-    /** Le service est déconnecté, arrêté, ou n'est plus offert par le serveur. */
+    /** The service is disconnected, stopped, or no longer offered by the server. */
     DECONNECTE,
 }
 
-/** Pourquoi la conversation [id] n'est pas chargée, ou null si elle l'est. */
+/** Why conversation [id] isn't loaded, or null if it is. */
 fun absence(id: String): Absence? {
     if (Depot.conv(id) != null) return null
     val s = Service.de(id)
@@ -52,45 +52,45 @@ fun absence(id: String): Absence? {
 }
 
 /**
- * Grisé : le service est vraiment déconnecté. Un service qui se connecte
- * (démarrage, reconnexion) ne grise rien : ses conversations viennent du cache
- * ([ca.jasette.android.CacheConvs] ou [CacheMarques]) et sont montrées normalement.
+ * Grayed: the service is really disconnected. A connecting service
+ * (startup, reconnection) grays nothing: its conversations come from the cache
+ * ([ca.jasette.android.CacheConvs] or [CacheMarques]) and are shown normally.
  */
 fun Absence?.grise() = this == Absence.DECONNECTE
 
-/** Le service n'est pas là (déconnecté ou en train de se connecter) : pas de fil à demander. */
+/** The service isn't there (disconnected or connecting): no thread to request. */
 fun Absence?.horsLigne() = this == Absence.CHARGEMENT || this == Absence.DECONNECTE
 
-/** La petite indication sous une conversation absente, ou null (seulement « déconnecté »). */
+/** The small hint under an absent conversation, or null (only « déconnecté »). */
 fun Absence?.indication(): String? = when (this) {
     Absence.DECONNECTE -> t("déconnecté")
     else -> null
 }
 
-/** Un id marqué est-il dans le Head, les favoris ou les épingles ? */
+/** Is a marked id in the Head, favorites or pins? */
 fun estMarquee(id: String) = Marques.estDansHead(id) || Marques.estFavori(id) || Marques.estEpinglee(id)
 
 /**
- * La conversation à montrer pour un id marqué : la vraie si elle est chargée,
- * sinon sa fiche du cache, sinon (jamais vue) une conversation sans nom, que
- * l'avatar générique et le logo du service (déduit du préfixe de l'id) montrent.
+ * The conversation to show for a marked id: the real one if loaded,
+ * otherwise its cached card, otherwise (never seen) a nameless conversation, which
+ * the generic avatar and the service logo (deduced from the id's prefix) show.
  */
 fun convMarquee(id: String): Conv = Depot.conv(id) ?: CacheMarques.conv(id) ?: Conv(
     id = id, name = "", preview = "", fromMe = false, time = 0, unread = false, group = false, rcs = false,
     color = "", members = emptyList(), readOnly = false, archived = false, e2ee = false, number = "",
 )
 
-/** Les épinglées absentes de la liste chargée (ajoutées en haut de la boîte de réception). */
+/** Pinned ones absent from the loaded list (added at the top of the inbox). */
 fun epinglesAbsentes(): List<Conv> = Marques.epingles.filter { Depot.conv(it) == null }.map { convMarquee(it) }
 
-/** Le filtre qui grise une photo (saturation nulle, un peu pâlie). */
+/** The filter that grays a photo (zero saturation, slightly faded). */
 val filtreGris: ColorFilter by lazy {
     ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 }
 
 /**
- * Le fil d'une conversation absente, sans message en cache : « <Service>
- * n'est pas connecté » (ou se connecte), et un bouton vers Réglages → Comptes.
+ * The thread of an absent conversation, with no cached message: « <Service>
+ * n'est pas connecté » (or is connecting), and a button to Settings → Accounts.
  */
 @Composable
 fun FilHorsLigne(service: Service, absence: Absence?, reglages: () -> Unit) {

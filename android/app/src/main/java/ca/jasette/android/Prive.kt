@@ -15,19 +15,19 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 /**
- * La Liste privée (comme src/prive.rs du bureau) : le code à 6 chiffres qui
- * ouvre la vue Privées, et le verrou de cette vue.
+ * The Private list (like the desktop's src/prive.rs): the 6-digit code that
+ * opens the Private view, and that view's lock.
  *
- * - La liste elle-même est une marque ([Marques.privees], `privees` du §5.5),
- *   partagée par le serveur Jasette. Le code, lui, ne quitte jamais l'appareil :
- *   seul son haché est gardé, dans les SharedPreferences privées « prive »
- *   (PBKDF2WithHmacSHA256, sel aléatoire de 16 octets), jamais le code en clair.
- * - Après 5 mauvais codes : attente croissante (30 s, puis le double à chaque
- *   erreur, 1 h au plus). Le compte est gardé : relancer l'app ne l'efface pas.
- * - La vue se reverrouille quand elle passe en arrière-plan ([PriveActivity]
- *   onStop) ou après 1 minute sans toucher l'écran ([DELAI_MS]).
- * - Le lanceur « Jasette privé » (activity-alias `.LanceurPrive`, icône au
- *   cadenas) n'est activé que lorsque la liste l'est.
+ * - The list itself is a mark ([Marques.privees], `privees` in §5.5),
+ *   shared by the Jasette server. The code, however, never leaves the device:
+ *   only its hash is kept, in the private "prive" SharedPreferences
+ *   (PBKDF2WithHmacSHA256, random 16-byte salt), never the code in clear.
+ * - After 5 wrong codes: increasing wait (30 s, then doubled at each
+ *   error, 1 h at most). The count is kept: restarting the app doesn't erase it.
+ * - The view relocks when it goes to the background ([PriveActivity]
+ *   onStop) or after 1 minute without touching the screen ([DELAI_MS]).
+ * - The « Jasette privé » launcher (activity-alias `.LanceurPrive`, padlock
+ *   icon) is only enabled when the list is.
  */
 object Prive {
     private const val PREFS = "prive"
@@ -39,15 +39,15 @@ object Prive {
 
     private var prefs: SharedPreferences? = null
 
-    /** La Liste privée est activée sur cet appareil (un code y est posé). */
+    /** The Private list is enabled on this device (a code is set). */
     var actif by mutableStateOf(false)
         private set
 
-    /** La vue Privées est ouverte (bon code donné, pas encore reverrouillée). */
+    /** The Private view is open (right code given, not relocked yet). */
     var deverrouille by mutableStateOf(false)
         private set
 
-    /** Dernier toucher dans la vue Privées (horloge depuis le démarrage). */
+    /** Last touch in the Private view (clock since boot). */
     private var activite = 0L
 
     fun charger(ctx: Context) {
@@ -67,7 +67,7 @@ object Prive {
 
     private fun b64(o: ByteArray) = Base64.encodeToString(o, Base64.NO_WRAP)
 
-    /** Pose (ou remplace) le code ; active la liste et son lanceur. */
+    /** Sets (or replaces) the code; enables the list and its launcher. */
     fun poserCode(ctx: Context, code: String) {
         val sel = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val h = deriver(code, sel, ITERATIONS)
@@ -82,7 +82,7 @@ object Prive {
         poserLanceur(ctx, true)
     }
 
-    /** Vérifie un code (comparaison en temps constant). Compte les échecs. */
+    /** Checks a code (constant-time comparison). Counts failures. */
     fun verifier(code: String): Boolean {
         val p = prefs ?: return false
         if (attente() > 0) return false
@@ -108,13 +108,13 @@ object Prive {
         return ok
     }
 
-    /** Les secondes à attendre avant le prochain essai (0 : on peut). */
+    /** The seconds to wait before the next try (0: allowed). */
     fun attente(): Long {
         val reste = (prefs?.getLong("attente_jusqu", 0L) ?: 0L) - System.currentTimeMillis()
         return if (reste > 0) (reste + 999) / 1000 else 0
     }
 
-    /** Désactive la liste ici : le haché part, le lanceur aussi, la vue se ferme. */
+    /** Disables the list here: the hash goes, the launcher too, the view closes. */
     fun desactiver(ctx: Context) {
         prefs?.edit()?.clear()?.commit()
         actif = false
@@ -131,15 +131,15 @@ object Prive {
         deverrouille = false
     }
 
-    /** Un toucher dans la vue Privées : le délai repart. */
+    /** A touch in the Private view: the timeout restarts. */
     fun toucher() {
         activite = SystemClock.elapsedRealtime()
     }
 
-    /** Plus d'une minute sans toucher : vrai s'il faut reverrouiller. */
+    /** More than a minute without a touch: true if it must relock. */
     fun expiree() = deverrouille && SystemClock.elapsedRealtime() - activite >= DELAI_MS
 
-    /** Le lanceur au cadenas : activé avec la liste, désactivé avec elle. */
+    /** The padlock launcher: enabled with the list, disabled with it. */
     fun poserLanceur(ctx: Context, oui: Boolean) {
         val etat = if (oui) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         try {

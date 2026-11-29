@@ -1,41 +1,41 @@
-# SMS du téléphone et Google Play
+# Phone SMS and Google Play
 
-Notes pour plus tard (publication sur Google Play en pause depuis le 25 novembre 2026).
+Notes for later (Google Play publication on hold since November 25, 2026).
 
-## Ce qui a été ajouté
+## What was added
 
-En mode autonome, Réglages → Google Messages offre « Utiliser les SMS du
-téléphone » (`PontSms.kt`) : Jasette lit et envoie les SMS et MMS de
-l'appareil, sans compte Google. Le manifeste demande donc :
+In standalone mode, Settings → Google Messages offers « Utiliser les SMS du
+téléphone » (`PontSms.kt`): Jasette reads and sends the device's SMS and MMS,
+without a Google account. The manifest therefore requests:
 
-- `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS` (groupe SMS) ;
-- `READ_CONTACTS` (déjà là, pour les noms) ;
-- `android.hardware.telephony` est déclaré facultatif.
+- `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS` (SMS group);
+- `READ_CONTACTS` (already there, for names);
+- `android.hardware.telephony` is declared optional.
 
-## Le problème avec Google Play
+## The problem with Google Play
 
-La politique « Utilisation des autorisations SMS ou Journal d'appels » de Play
-réserve ces permissions aux apps **choisies comme gestionnaire SMS par
-défaut** (ou à quelques exceptions listées : sauvegarde, sécurité, etc.).
-Jasette ne se déclare pas app SMS par défaut (il lui faudrait un
-`SmsReceiver` `SMS_DELIVER`, un `MmsReceiver` `WAP_PUSH_DELIVER`, un service
-`RESPOND_VIA_MESSAGE` et une activité `SENDTO`, et gérer elle-même toute la
-messagerie SMS/MMS du téléphone). Un AAB qui contient ces permissions serait
-donc refusé à l'examen, sauf déclaration acceptée dans la Play Console
-(formulaire « Autorisations sensibles »), peu probable ici.
+Play's « Use of SMS or Call Log permission groups » policy
+reserves these permissions for apps **chosen as the default SMS
+handler** (or a few listed exceptions: backup, security, etc.).
+Jasette does not declare itself a default SMS app (it would need an
+`SMS_DELIVER` `SmsReceiver`, a `WAP_PUSH_DELIVER` `MmsReceiver`, a
+`RESPOND_VIA_MESSAGE` service and a `SENDTO` activity, and to handle all of the
+phone's SMS/MMS messaging itself). An AAB containing these permissions would
+therefore be rejected at review, unless a declaration is accepted in the Play Console
+(« Sensitive permissions » form), which is unlikely here.
 
-Ce n'est pas bloquant aujourd'hui : l'APK est distribué par le site
+It is not blocking today: the APK is distributed through the website
 (jonathanguernon.net/jasette).
 
-## Options le jour où Play reprend
+## Options the day Play resumes
 
-1. **Une variante Play sans SMS** (le plus simple) : une saveur Gradle `play`
-   dont le manifeste retire les quatre permissions SMS
-   (`tools:node="remove"`), et `Depot.smsActif` toujours faux (le bouton
-   n'apparaît pas). L'APK du site garde la fonction.
-2. **Devenir app SMS par défaut** : beaucoup de travail (réception, MMS,
-   notifications de l'opérateur, réponses rapides), et la déclaration Play.
-3. Retirer la fonction de toutes les versions.
+1. **A Play variant without SMS** (the simplest): a `play` Gradle flavor
+   whose manifest removes the four SMS permissions
+   (`tools:node="remove"`), and `Depot.smsActif` always false (the button
+   does not appear). The website APK keeps the feature.
+2. **Become the default SMS app**: a lot of work (receiving, MMS,
+   carrier notifications, quick replies), plus the Play declaration.
+3. Remove the feature from all versions.
 
-Recommandation : l'option 1. Ajouter alors une ligne dans `RISQUES.md` et le
-formulaire de déclaration des permissions (`FORMULAIRES.md`).
+Recommendation: option 1. Then add a line in `RISQUES.md` and the
+permission declaration form (`FORMULAIRES.md`).

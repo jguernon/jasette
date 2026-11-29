@@ -1,7 +1,7 @@
 package main
 
-// Les réactions envoyées d'ici (commande « react ») : une seule par
-// personne et par message ; un emoji vide retire la mienne.
+// Reactions sent from here (« react » command): only one per
+// person per message; an empty emoji removes mine.
 
 import (
 	"context"
@@ -73,7 +73,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		p.emitNow(r)
 		return
 	}
-	// Tout de suite à l'écran ; remis comme avant si Telegram refuse.
+	// Shown right away; restored as before if Telegram refuses.
 	r.Reactions = setMyReaction(r.Reactions, me, emoji)
 	p.putMsg(r)
 	p.emitNow(r)

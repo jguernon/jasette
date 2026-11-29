@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Les ponts parlent à Google et à Meta. -->
+    <!-- The bridges talk to Google and Meta. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Le service au premier plan garde les ponts vivants. -->
+    <!-- The foreground service keeps the bridges alive. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Les contacts du téléphone (photos, « Nouveau message ») : demandée seulement
-         quand l'utilisateur en a besoin, jamais au démarrage. Ils ne quittent pas le téléphone. -->
+    <!-- The phone's contacts (photos, « Nouveau message »): requested only
+         when the user needs them, never at startup. They never leave the phone. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- « Enregistrer aussi dans les Contacts Google » (crayon de la fiche de la personne),
-         demandée seulement au moment d'enregistrer, avec une explication. -->
+    <!-- « Enregistrer aussi dans les Contacts Google » (pencil on the person's card),
+         requested only at save time, with an explanation. -->
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
-    <!-- « Utiliser les SMS du téléphone » (PontSms.kt, mode autonome) : lire et envoyer
-         les SMS et MMS de l'appareil. Demandées seulement au clic, après une explication.
-         Google Play les réserve aux apps SMS par défaut : voir play/SMS.md. -->
+    <!-- « Utiliser les SMS du téléphone » (PontSms.kt, standalone mode): read and send
+         the device's SMS and MMS. Requested only on click, after an explanation.
+         Google Play reserves them for default SMS apps: see play/SMS.md. -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
-    <!-- SEND_SMS sous-entend la téléphonie : elle reste facultative (tablettes). -->
+    <!-- SEND_SMS implies telephony: it stays optional (tablets). -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <!-- La mise à jour dans l'app (MiseAJour.kt) : installer l'APK release publié
-         sur jonathanguernon.net/jasette, après vérification de son SHA-256 et de sa signature. -->
+    <!-- In-app update (MiseAJour.kt): install the release APK published
+         on jonathanguernon.net/jasette, after checking its SHA-256 and its signature. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -35,10 +35,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Jasette">
 
-        <!-- « Partager ce que j'écoute sur Spotify » (Musique.kt) : un écouteur de
-             notifications, seule façon de lire la session multimédia de Spotify
-             (titre, artiste). Aucune notification n'y est lue. L'utilisateur
-             l'active lui-même dans Android (Réglages > Quoi de neuf). -->
+        <!-- « Partager ce que j'écoute sur Spotify » (Musique.kt): a notification
+             listener, the only way to read Spotify's media session
+             (title, artist). No notification is read there. The user
+             enables it themselves in Android (Settings > Quoi de neuf). -->
         <service
             android:name=".EcouteMusique"
             android:exported="true"
@@ -55,7 +55,7 @@
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Deux lanceurs, un par icône : les réglages activent l'un ou l'autre. -->
+        <!-- Two launchers, one per icon: the settings enable one or the other. -->
         <activity-alias
             android:name=".LanceurSombre"
             android:enabled="true"
@@ -66,7 +66,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Le partage direct : les conversations récentes (Raccourcis.kt). -->
+            <!-- Direct share: the recent conversations (Raccourcis.kt). -->
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -81,15 +81,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Le partage direct : les conversations récentes (Raccourcis.kt). -->
+            <!-- Direct share: the recent conversations (Raccourcis.kt). -->
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity-alias>
 
-        <!-- La Liste privée : sa propre activité, dans une tâche à part (l'icône
-             normale ne la ramène pas), et son lanceur au cadenas, désactivé tant
-             que la liste ne l'est pas (Prive.poserLanceur). -->
+        <!-- The Private list: its own activity, in a separate task (the normal
+             icon doesn't bring it back), and its padlock launcher, disabled as long
+             as the list is (Prive.poserLanceur). -->
         <activity
             android:name=".PriveActivity"
             android:exported="false"
@@ -110,10 +110,10 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Le menu de partage d'Android : une fenêtre légère par-dessus l'app
-             d'origine (PartageActivity), texte, liens, images, vidéos, sons et
-             fichiers. Une tâche à part, hors des apps récentes : la fermer
-             ramène l'app d'origine. -->
+        <!-- Android's share menu: a light window over the originating
+             app (PartageActivity), text, links, images, videos, sounds and
+             files. A separate task, out of recent apps: closing it
+             brings back the originating app. -->
         <activity
             android:name=".PartageActivity"
             android:exported="true"
@@ -143,7 +143,7 @@
             </intent-filter>
         </activity>
 
-        <!-- L'appareil photo écrit ses photos et vidéos dans le cache de l'app. -->
+        <!-- The camera writes its photos and videos into the app cache. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fichiers"
@@ -154,13 +154,13 @@
                 android:resource="@xml/fichiers" />
         </provider>
 
-        <!-- Android Auto : les notifications de message (lues à voix haute,
-             réponse dictée, NotifAuto.kt) et l'écran Jasette (Voiture.kt). -->
+        <!-- Android Auto: message notifications (read aloud,
+             dictated reply, NotifAuto.kt) and the Jasette screen (Voiture.kt). -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-        <!-- L'écran Jasette dans Android Auto (Voiture.kt) : Car App Library,
-             catégorie messagerie, Car API 7 (ConversationItem). -->
+        <!-- The Jasette screen in Android Auto (Voiture.kt): Car App Library,
+             messaging category, Car API 7 (ConversationItem). -->
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
             android:value="7" />
@@ -172,12 +172,12 @@
                 <category android:name="androidx.car.app.category.MESSAGING" />
             </intent-filter>
         </service>
-        <!-- Répondre et Marquer comme lu, depuis une notification (NotifAuto.kt). -->
+        <!-- Reply and Mark as read, from a notification (NotifAuto.kt). -->
         <receiver
             android:name=".AutoRecepteur"
             android:exported="false" />
 
-        <!-- Le statut de la session d'installation d'une mise à jour (MiseAJour.kt). -->
+        <!-- The status of an update's install session (MiseAJour.kt). -->
         <receiver
             android:name=".MiseAJourRecepteur"
             android:exported="false" />

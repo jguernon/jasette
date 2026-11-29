@@ -1,7 +1,7 @@
 package main
 
-// Les fils (liste, archives), l'historique, l'envoi, la lecture, la
-// recherche et les nouvelles conversations.
+// Threads (list, archives), history, sending, reading,
+// search and new conversations.
 
 import (
 	"cmp"
@@ -19,7 +19,7 @@ import (
 	"github.com/gotd/td/tgerr"
 )
 
-// ---- La liste des fils ----
+// ---- The thread list ----
 
 func (p *Pont) conv(id string) *convState {
 	p.mu.Lock()
@@ -27,7 +27,7 @@ func (p *Pont) conv(id string) *convState {
 	return p.convs[id]
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) convOut(id string, c *convState) Conversation {
 	pe := p.peers[id]
 	name := ""
@@ -73,9 +73,9 @@ func (p *Pont) convOut(id string, c *convState) Conversation {
 	}
 }
 
-// Le classement de l'onglet Groupes (§5.13) : un canal de diffusion
-// (« channel ») ou un supergroupe (« supergroup ») ; une personne ou un
-// groupe simple ('g') n'est pas un grand espace.
+// The Groups tab classification (§5.13): a broadcast channel
+// (« channel ») or a supergroup (« supergroup »); a person or a
+// basic group ('g') is not a large space.
 func grandEspace(pe *peer) (bool, string) {
 	if pe == nil || pe.Kind != 'c' {
 		return false, ""
@@ -93,7 +93,7 @@ func orEmpty(s []string) []string {
 	return s
 }
 
-// Renvoie la liste à l'interface quand elle a changé (au plus toutes les 2 s).
+// Sends the list back to the UI when it has changed (at most every 2 s).
 func (p *Pont) listLoop() {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
@@ -168,14 +168,14 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 		}
 		go func() {
 			p.avatars(keys)
-			// Après les images des groupes : la mosaïque de ceux qui n'en ont pas.
+			// After the group images: the mosaic for those that have none.
 			p.mosaiques(keys)
 		}()
 	}
 }
 
-// Relit la liste des fils chez Telegram (boîte de réception, et archives si
-// l'interface les a demandées).
+// Re-reads the thread list from Telegram (inbox, and archives if
+// the UI asked for them).
 func (p *Pont) refreshDialogs(force bool) {
 	p.mu.Lock()
 	if !force && time.Since(p.lastDialogs) < 20*time.Second {
@@ -303,10 +303,10 @@ func (p *Pont) refreshFolder(folder int) {
 	}
 }
 
-// ---- L'historique ----
+// ---- History ----
 
-// Lit l'historique chez Telegram (sans le marquer comme lu : seul « read »
-// le fait), le garde, et le renvoie. Hors connexion : le cache.
+// Reads history from Telegram (without marking it as read: only « read »
+// does that), stores it, and sends it back. Offline: the cache.
 func (p *Pont) messages(cmd Cmd) {
 	count := int(cmd.Count)
 	if count <= 0 {
@@ -349,7 +349,7 @@ func (p *Pont) messages(cmd Cmd) {
 				}
 				fetched = true
 				more = len(msgs) >= min(count, 100)
-				// Telegram rend du plus récent au plus vieux.
+				// Telegram returns newest to oldest.
 				for i := len(msgs) - 1; i >= 0; i-- {
 					r := p.convert(msgs[i])
 					if r == nil {
@@ -390,7 +390,7 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": conv, "items": items, "older": older, "more": more})
 }
 
-// ---- L'envoi ----
+// ---- Sending ----
 
 func randomID() int64 {
 	var b [8]byte
@@ -425,7 +425,7 @@ func (p *Pont) send(cmd Cmd) {
 	p.sendCommon(cmd, text, "", "")
 }
 
-// Le numéro du message envoyé, dans la réponse de Telegram.
+// The sent message's ID, in Telegram's response.
 func sentID(res tg.UpdatesClass, rid int64) (int, int) {
 	switch v := res.(type) {
 	case *tg.UpdateShortSentMessage:
@@ -544,7 +544,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	}
 	r.TmpID = tmp
 	if len(atts) > 0 {
-		// La copie locale : l'interface l'a sans téléchargement.
+		// The local copy: the UI has it without downloading.
 		r.Attachments, r.Media = atts, mediaSummary(atts)
 	}
 	p.mu.Lock()
@@ -559,10 +559,10 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	p.emitNow(r)
 }
 
-// ---- Lu ----
+// ---- Read ----
 
-// Marque le fil comme lu chez Telegram (et donc sur les autres appareils).
-// La seule commande qui le fait.
+// Marks the thread as read at Telegram (and therefore on other devices).
+// The only command that does so.
 func (p *Pont) markRead(cmd Cmd) {
 	p.mu.Lock()
 	c := p.convs[cmd.Conv]
@@ -574,8 +574,8 @@ func (p *Pont) markRead(cmd Cmd) {
 	wasUnread := c.Unread > 0 || c.UnreadMark
 	mentions := c.Mentions > 0
 	if !wasUnread && !mentions {
-		// Rien de non lu ni de mention : aucune requête (« Tout marquer comme
-		// lu » n'envoie que celles qui servent).
+		// Nothing unread and no mentions: no request (« Tout marquer comme
+		// lu » (Mark all as read) only sends the useful ones).
 		p.mu.Unlock()
 		return
 	}
@@ -584,7 +584,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	p.saveConv(cmd.Conv, c)
 	p.listDirty = true
 	p.mu.Unlock()
-	// Plusieurs « lu » d'un coup (Tout marquer comme lu) : étalés.
+	// Several "read"s at once (Mark all as read): spread out.
 	if attendreLu(p.ctx) != nil {
 		return
 	}
@@ -606,8 +606,8 @@ func (p *Pont) markRead(cmd Cmd) {
 	if err != nil {
 		log.Debug().Err(err).Msg("lu")
 	}
-	// Lire l'historique n'efface pas les mentions chez Telegram : sans cet
-	// appel, la prochaine liste des fils les rendrait (seulement s'il y en a).
+	// Reading history doesn't clear mentions at Telegram: without this
+	// call, the next thread list would return them (only if there are any).
 	if mentions {
 		if _, err := api.MessagesReadMentions(ctx, &tg.MessagesReadMentionsRequest{Peer: ip}); err != nil {
 			log.Debug().Err(err).Msg("mentions lues")
@@ -618,7 +618,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// « Est en train d'écrire ».
+// "Is typing".
 func (p *Pont) sendTyping(cmd Cmd) {
 	api := p.tgAPI()
 	if api == nil {
@@ -639,7 +639,7 @@ func (p *Pont) sendTyping(cmd Cmd) {
 
 // ---- Archives ----
 
-// Archive ou désarchive un fil (dossier 1 de Telegram, comme dans l'app).
+// Archives or unarchives a thread (Telegram's folder 1, as in the app).
 func (p *Pont) archive(cmd Cmd) {
 	api := p.tgAPI()
 	if api == nil {
@@ -671,7 +671,7 @@ func (p *Pont) archive(cmd Cmd) {
 	emit("conversation", map[string]any{"item": item})
 }
 
-// ---- Nouvelles conversations et recherche ----
+// ---- New conversations and search ----
 
 func isPhone(s string) bool {
 	s = strings.TrimPrefix(s, "+")
@@ -686,8 +686,8 @@ func isPhone(s string) bool {
 	return true
 }
 
-// Ouvre un fil : un nom d'utilisateur (@nom), un numéro (s'il est dans les
-// contacts ou visible), ou un fil déjà connu ; sinon une recherche.
+// Opens a thread: a username (@name), a number (if it's in the
+// contacts or visible), or an already-known thread; otherwise a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmp.Or(cmd.Number, cmd.Text))
 	if q == "" {
@@ -747,8 +747,8 @@ func (p *Pont) peerKnown(k string) bool {
 	return p.peers[k] != nil
 }
 
-// Recherche de personnes, groupes et canaux : ceux que l'on connaît, puis
-// l'annuaire de Telegram (contacts.search).
+// Search for people, groups and channels: those we know, then
+// Telegram's directory (contacts.search).
 func (p *Pont) search(q string) {
 	type item struct {
 		ID     string `json:"id"`
@@ -790,7 +790,7 @@ func (p *Pont) search(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// Les « lu » partent un à la fois, au moins rythmeLuEcart l'un après l'autre.
+// "Read"s go out one at a time, at least rythmeLuEcart apart.
 const rythmeLuEcart = 400 * time.Millisecond
 
 var rythmeLu struct {

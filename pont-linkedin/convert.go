@@ -1,8 +1,8 @@
 package main
 
-// De LinkedIn à Jasette : les ids, les personnes, les conversations et les
-// messages (texte, InMail, images, vidéos, vocaux, fichiers, GIF, messages
-// transférés, publications partagées, réponses, réactions).
+// From LinkedIn to Jasette: ids, people, conversations and
+// messages (text, InMail, images, videos, voice notes, files, GIFs, forwarded
+// messages, shared posts, replies, reactions).
 
 import (
 	"encoding/json"
@@ -13,29 +13,29 @@ import (
 	"go.mau.fi/mautrix-linkedin/pkg/linkedingo"
 )
 
-// ---- Les plafonds ----
+// ---- Limits ----
 
 const (
-	maxTexte   = 8000     // caractères d'un message (comme le site)
-	maxEnvoi   = 20 << 20 // octets d'une pièce jointe envoyée
-	maxPage    = 20       // messages par page d'historique (comme le site)
-	maxEnMem   = 300      // messages gardés en mémoire par conversation
+	maxTexte   = 8000     // characters in a message (like the website)
+	maxEnvoi   = 20 << 20 // bytes of a sent attachment
+	maxPage    = 20       // messages per history page (like the website)
+	maxEnMem   = 300      // messages kept in memory per conversation
 	maxDlFile  = 200 << 20
 	maxAvatar  = 4 << 20
-	tailleAvat = 200 // largeur voulue d'une photo de profil
+	tailleAvat = 200 // desired width of a profile photo
 	largVign   = 1024
 )
 
-// ---- Les ids ----
+// ---- Ids ----
 
 const (
 	prefConv = "urn:li:msg_conversation:(urn:li:fsd_profile:"
 	prefMsg  = "urn:li:msg_message:(urn:li:fsd_profile:"
 )
 
-// court : la partie propre d'un URN de conversation ou de message de ma
-// boîte (« urn:li:msg_conversation:(urn:li:fsd_profile:<moi>,<id>) » →
-// « <id> ») ; tout autre URN reste entier.
+// court: the meaningful part of a conversation or message URN from my
+// inbox (« urn:li:msg_conversation:(urn:li:fsd_profile:<moi>,<id>) » →
+// « <id> »); any other URN stays whole.
 func court(urn linkedingo.URN, me string) string {
 	s := urn.String()
 	if urn.IsEmpty() {
@@ -52,7 +52,7 @@ func court(urn linkedingo.URN, me string) string {
 	return s
 }
 
-// urnConv, urnMsg : l'URN entier d'un id court.
+// urnConv, urnMsg: the full URN of a short id.
 func urnConv(id, me string) linkedingo.URN {
 	if strings.HasPrefix(id, "urn:") {
 		return linkedingo.NewURN(id)
@@ -67,7 +67,7 @@ func urnMsg(id, me string) linkedingo.URN {
 	return linkedingo.NewURN(prefMsg + me + "," + id + ")")
 }
 
-// convDe : la conversation d'un message (selon ce que LinkedIn a rempli).
+// convDe: a message's conversation (depending on what LinkedIn filled in).
 func convDe(m linkedingo.Message) linkedingo.URN {
 	for _, u := range []linkedingo.URN{m.Conversation.EntityURN, m.ConversationURN, m.BackendConversationURN} {
 		if !u.IsEmpty() && strings.HasPrefix(u.String(), "urn:li:msg_conversation:") {
@@ -77,18 +77,18 @@ func convDe(m linkedingo.Message) linkedingo.URN {
 	return linkedingo.URN{}
 }
 
-// ---- Les personnes ----
+// ---- People ----
 
 type personne struct {
-	ID    string `json:"id"` // l'id LinkedIn (dernier morceau de l'URN)
+	ID    string `json:"id"` // the LinkedIn id (last part of the URN)
 	URN   string `json:"urn"`
 	Nom   string `json:"nom"`
-	Photo string `json:"photo,omitempty"` // adresse d'une petite version
+	Photo string `json:"photo,omitempty"` // address of a small version
 	Org   bool   `json:"org,omitempty"`
 }
 
-// adresseImage : l'adresse d'une version de l'image, la plus petite qui
-// fait au moins « largeur » px (0 : la plus grande).
+// adresseImage: the address of a version of the image, the smallest one
+// that is at least « largeur » px wide (0: the largest).
 func adresseImage(vi *linkedingo.VectorImage, largeur int) (string, int, int) {
 	if vi == nil || len(vi.Artifacts) == 0 {
 		return "", 0, 0
@@ -124,7 +124,7 @@ func adresseImage(vi *linkedingo.VectorImage, largeur int) (string, int, int) {
 
 func texteDe(t linkedingo.AttributedText) string { return strings.TrimSpace(t.Text) }
 
-// personneDe : nom et photo d'un participant (membre, page, autre).
+// personneDe: name and photo of a participant (member, page, other).
 func personneDe(p linkedingo.MessagingParticipant) personne {
 	r := personne{ID: p.EntityURN.ID(), URN: p.EntityURN.String()}
 	pt := p.ParticipantType
@@ -145,25 +145,25 @@ func personneDe(p linkedingo.MessagingParticipant) personne {
 	return r
 }
 
-// ---- Les conversations ----
+// ---- Conversations ----
 
-// conv : ce que le pont sait d'une conversation (gardé dans convs.json).
+// conv: what the bridge knows about a conversation (kept in convs.json).
 type conv struct {
 	ID         string     `json:"id"`
 	Titre      string     `json:"titre,omitempty"`
 	Groupe     bool       `json:"groupe,omitempty"`
-	Membres    []personne `json:"membres,omitempty"` // sans moi
+	Membres    []personne `json:"membres,omitempty"` // without me
 	Time       int64      `json:"time"`
 	Unread     bool       `json:"unread,omitempty"`
 	Preview    string     `json:"preview,omitempty"`
 	LastFromMe bool       `json:"last_from_me,omitempty"`
 	LastID     string     `json:"last_id,omitempty"`
-	Pending    bool       `json:"pending,omitempty"`  // demande de message chez LinkedIn
-	Acceptee   bool       `json:"acceptee,omitempty"` // acceptée dans Jasette (la réponse l'acceptera chez LinkedIn)
-	Ignoree    bool       `json:"ignoree,omitempty"`  // cachée dans Jasette
+	Pending    bool       `json:"pending,omitempty"`  // message request on LinkedIn
+	Acceptee   bool       `json:"acceptee,omitempty"` // accepted in Jasette (the reply will accept it at LinkedIn)
+	Ignoree    bool       `json:"ignoree,omitempty"`  // hidden in Jasette
 	Archivee   bool       `json:"archivee,omitempty"`
 	Spam       bool       `json:"spam,omitempty"`
-	Partie     bool       `json:"partie,omitempty"` // je n'en fais plus partie
+	Partie     bool       `json:"partie,omitempty"` // I'm no longer a member
 	InMail     bool       `json:"inmail,omitempty"`
 }
 
@@ -217,8 +217,8 @@ func (c *conv) membre(id string) *personne {
 	return nil
 }
 
-// appliquerConv : une conversation de LinkedIn sur ce que le pont en sait.
-// Rend le dernier message connu de LinkedIn (pour l'aperçu), s'il y en a un.
+// appliquerConv: a LinkedIn conversation applied to what the bridge knows.
+// Returns the last message known from LinkedIn (for the preview), if any.
 func appliquerConv(c *conv, lc linkedingo.Conversation, me string) *linkedingo.Message {
 	if lc.Title != "" {
 		c.Titre = lc.Title
@@ -265,8 +265,8 @@ func appliquerConv(c *conv, lc linkedingo.Conversation, me string) *linkedingo.M
 		}
 		c.Pending = lc.State == linkedingo.ConversationStatePending && !mien
 	}
-	// « read » n'est fiable que dans une conversation complète (un
-	// événement partiel le laisse à faux).
+	// « read » is only reliable in a full conversation (a partial
+	// event leaves it false).
 	if lc.LastActivityAt.UnixMilli() > 0 || len(lc.ConversationParticipants) > 0 {
 		c.Unread = !lc.Read
 		if dernier != nil && dernier.Sender.EntityURN.ID() == me {
@@ -285,17 +285,17 @@ func contient(l []string, s string) bool {
 	return false
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// mediaKey : la clé d'une pièce jointe (en JSON dans « key »).
+// mediaKey: an attachment's key (as JSON in « key »).
 type mediaKey struct {
-	URL   string `json:"u"`           // l'original
-	Vign  string `json:"t,omitempty"` // une version réduite (images)
+	URL   string `json:"u"`           // the original
+	Vign  string `json:"t,omitempty"` // a reduced version (images)
 	Conv  string `json:"c"`
 	Msg   string `json:"m"`
 	Time  int64  `json:"ts"`
 	Rang  int    `json:"i"`
-	Large bool   `json:"g,omitempty"` // l'original est plus grand que la vignette
+	Large bool   `json:"g,omitempty"` // the original is larger than the thumbnail
 }
 
 func (k mediaKey) bytes() []byte {
@@ -312,10 +312,10 @@ func shorten(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// nomParticipant : « Prénom Nom » d'un participant, ou "".
+// nomParticipant: a participant's « Prénom Nom » (first and last name), or "".
 func nomParticipant(p linkedingo.MessagingParticipant) string { return personneDe(p).Nom }
 
-// adresseFil : l'adresse web d'une publication partagée (fsd_update).
+// adresseFil: the web address of a shared post (fsd_update).
 func adresseFil(h *linkedingo.HostURNData) string {
 	if h == nil || h.Type != "FEED_UPDATE" || h.HostURN.IsEmpty() {
 		return ""
@@ -334,8 +334,8 @@ func adresseFil(h *linkedingo.HostURNData) string {
 	return "https://www.linkedin.com/feed/update/" + id + "/"
 }
 
-// pieces : les pièces jointes d'un message (images, vidéos, vocaux,
-// fichiers, GIF). Rend aussi l'aperçu (« Photo »…).
+// pieces: a message's attachments (images, videos, voice notes,
+// files, GIFs). Also returns the preview (« Photo »…).
 func pieces(rc []linkedingo.RenderContent, conv, msg string, ts int64) []Attachment {
 	var l []Attachment
 	ajouter := func(a Attachment, k mediaKey) {
@@ -398,7 +398,7 @@ func resume(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// apercuPiece : le texte de la liste pour un message sans texte.
+// apercuPiece: the list text for a message without text.
 func apercuPiece(atts []Attachment) string {
 	if len(atts) == 0 {
 		return ""
@@ -414,8 +414,8 @@ func apercuPiece(atts []Attachment) string {
 	return "📎 Fichier"
 }
 
-// convertir : un message de LinkedIn en message de Jasette. noms : le nom
-// connu d'une personne (par son id), quand le message ne le porte pas.
+// convertir: a LinkedIn message into a Jasette message. noms: the known
+// name of a person (by id), when the message doesn't carry it.
 func convertir(m linkedingo.Message, convID, me string, noms func(string) string) Message {
 	id := court(m.EntityURN, me)
 	auteur := m.Sender.EntityURN.ID()
@@ -444,7 +444,7 @@ func convertir(m linkedingo.Message, convID, me string, noms func(string) string
 	}
 	var lignes []string
 	if s := strings.TrimSpace(m.Subject); s != "" {
-		// InMail : l'objet en tête.
+		// InMail: the subject at the top.
 		lignes = append(lignes, s, "")
 	}
 	corps := texteDe(m.Body)
@@ -494,9 +494,9 @@ func convertir(m linkedingo.Message, convID, me string, noms func(string) string
 	return r
 }
 
-// reactionsDe : les réactions d'un message, de ses résumés (LinkedIn ne dit
-// pas qui, sauf moi : demander chaque personne serait une rafale). Les
-// autres sont anonymes, une par personne ; le direct les nomme ensuite.
+// reactionsDe: a message's reactions, from its summaries (LinkedIn doesn't say
+// who, except me: asking for each person would be a burst). The
+// others are anonymous, one per person; the live feed names them later.
 func reactionsDe(rs []linkedingo.ReactionSummary) []Reaction {
 	var l []Reaction
 	for _, s := range rs {
@@ -515,7 +515,7 @@ func reactionsDe(rs []linkedingo.ReactionSummary) []Reaction {
 	return l
 }
 
-// retire : le message retiré par son auteur.
+// retire: the message removed by its author.
 func retire(m Message) Message {
 	m.Text, m.System = "🚫 Message retiré", "deleted"
 	m.Kind = "admin"
@@ -526,7 +526,7 @@ func retire(m Message) Message {
 	return m
 }
 
-// apercu : le texte de la liste pour un message.
+// apercu: the list text for a message.
 func apercu(m Message) string {
 	if m.Kind == "admin" {
 		return shorten(m.Text, 120)

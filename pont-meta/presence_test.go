@@ -40,8 +40,8 @@ func lire(t *testing.T, buf *bytes.Buffer) []evPresence {
 	return l
 }
 
-// Le flux : l'id du contact donne la conversation individuelle (fil chiffré
-// compris), id sans préfixe (l'interface ajoute « m: »).
+// The stream: the contact's id gives the one-to-one conversation (encrypted
+// thread included), id without prefix (the UI adds « m: »).
 func TestApplyPresenceFlux(t *testing.T) {
 	buf := capturer(t)
 	p := &Pont{
@@ -65,12 +65,12 @@ func TestApplyPresenceFlux(t *testing.T) {
 	if len(evs) != 2 || evs[0].Item.Conv != "200" || !evs[0].Item.Online || evs[1].Item.Conv != "9300" || evs[1].Item.Online || evs[1].Item.Last != 5000 || evs[1].Item.User != "300" {
 		t.Fatalf("événements %+v", evs)
 	}
-	// Rien de neuf : rien d'émis.
+	// Nothing new: nothing emitted.
 	p.applyPresenceFlux([]majPresence{{ID: 200, Actif: true}, {ID: 300, Derniere: 5000}}, false)
 	if evs := lire(t, buf); len(evs) != 0 {
 		t.Errorf("répétitions %+v", evs)
 	}
-	// Tout l'état, sans 200 : hors ligne.
+	// Full state, without 200: offline.
 	p.applyPresenceFlux(nil, true)
 	if evs := lire(t, buf); len(evs) != 1 || evs[0].Item.Conv != "200" || evs[0].Item.Online {
 		t.Errorf("événements %+v", evs)

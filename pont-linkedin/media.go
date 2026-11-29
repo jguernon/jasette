@@ -1,13 +1,13 @@
 package main
 
-// Les fichiers : les pièces jointes (téléchargées à la demande, une
-// vignette pour l'affichage), les photos des conversations, des auteurs et
-// la mienne (paresseusement, au rythme du CDN).
+// Files: attachments (downloaded on demand, a
+// thumbnail for display), conversation photos, authors' photos and
+// mine (lazily, at the CDN's pace).
 //
-// Les images de LinkedIn ont plusieurs tailles (VectorImage) : l'affichage
-// prend celle d'environ 1024 px, l'original vient sur demande (`full`). Les
-// adresses sont signées et expirent : une adresse refusée est renouvelée en
-// relisant le message (une requête).
+// LinkedIn's images come in several sizes (VectorImage): display
+// takes the ~1024 px one, the original comes on demand (`full`). The
+// addresses are signed and expire: a refused address is renewed by
+// rereading the message (one request).
 
 import (
 	"context"
@@ -24,8 +24,8 @@ import (
 	"go.mau.fi/mautrix-linkedin/pkg/linkedingo"
 )
 
-// hoteSur : les hôtes de fichiers acceptés (LinkedIn, son CDN, et les GIF
-// des claviers de GIF).
+// hoteSur: the accepted file hosts (LinkedIn, its CDN, and the GIFs
+// from GIF keyboards).
 func hoteSur(u string) bool {
 	pu, err := url.Parse(u)
 	if err != nil || pu.Scheme != "https" {
@@ -41,8 +41,8 @@ func hoteSur(u string) bool {
 	return false
 }
 
-// telecharger : un fichier (au plus limit octets), au rythme du CDN. Rend
-// le code HTTP d'un refus (0 sans réponse).
+// telecharger: a file (at most limit bytes), at the CDN's pace. Returns
+// the HTTP code of a refusal (0 without a response).
 func (p *Pont) telecharger(ctx context.Context, cli liAPI, u string, limit int64) ([]byte, string, int, error) {
 	if !hoteSur(u) {
 		return nil, "", 0, errors.New("adresse de fichier refusée")
@@ -53,7 +53,7 @@ func (p *Pont) telecharger(ctx context.Context, cli liAPI, u string, limit int64
 		if errors.As(err, &re) {
 			return nil, "", re.StatusCode, fmt.Errorf("HTTP %d", re.StatusCode)
 		}
-		// Sans l'adresse (elle est signée).
+		// Without the address (it is signed).
 		return nil, "", 0, errors.New("réseau")
 	}
 	defer resp.Body.Close()
@@ -69,13 +69,13 @@ func (p *Pont) telecharger(ctx context.Context, cli liAPI, u string, limit int64
 
 func expiree(code int) bool { return code == 401 || code == 403 || code == 404 || code == 410 }
 
-// nomVignette : la vignette d'une pièce, à côté de l'original sans se
-// confondre avec lui (« <hash>.* » ne la trouve pas).
+// nomVignette: an attachment's thumbnail, next to the original without being
+// confused with it (« <hash>.* » doesn't match it).
 func nomVignette(dir, mediaID string) string {
 	return filepath.Join(dir, hashName(mediaID)+"-v.jpg")
 }
 
-// original : la copie déjà gardée de l'original, ou "".
+// original: the already-kept copy of the original, or "".
 func original(dir, mediaID string) string {
 	matches, _ := filepath.Glob(filepath.Join(dir, hashName(mediaID)+".*"))
 	for _, m := range matches {
@@ -86,9 +86,9 @@ func original(dir, mediaID string) string {
 	return ""
 }
 
-// download : une pièce jointe, téléchargée une seule fois. Pour l'affichage,
-// la vignette (images) ; l'original sur demande (`full`). Au plus
-// dlSimultanes à la fois, une seule fois par fichier en même temps.
+// download: an attachment, downloaded only once. For display,
+// the thumbnail (images); the original on demand (`full`). At most
+// dlSimultanes at a time, only once per file concurrently.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	ok := func(path string, full bool) {
@@ -171,7 +171,7 @@ func (p *Pont) download(cmd Cmd) {
 	ok(path, !vignette)
 }
 
-// cleFraiche : la pièce jointe relue dans son message (adresses neuves).
+// cleFraiche: the attachment reread from its message (fresh addresses).
 func (p *Pont) cleFraiche(ctx context.Context, cli liAPI, k mediaKey) (mediaKey, bool) {
 	p.mu.Lock()
 	me := p.me
@@ -198,10 +198,10 @@ func (p *Pont) cleFraiche(ctx context.Context, cli liAPI, k mediaKey) (mediaKey,
 	return k, false
 }
 
-// ---- Les photos ----
+// ---- Photos ----
 
-// cleImage : une adresse d'image sans sa requête (la signature change,
-// l'image non).
+// cleImage: an image address without its query (the signature changes,
+// the image doesn't).
 func cleImage(u string) string {
 	if i := strings.IndexByte(u, '?'); i >= 0 {
 		return u[:i]
@@ -209,7 +209,7 @@ func cleImage(u string) string {
 	return u
 }
 
-// image : une photo gardée sous avatars/ (une seule fois par image).
+// image: a photo kept under avatars/ (only once per image).
 func (p *Pont) image(ctx context.Context, u string) string {
 	if u == "" {
 		return ""
@@ -233,7 +233,7 @@ func (p *Pont) image(ctx context.Context, u string) string {
 	return path
 }
 
-// photoMoi : ma photo (avatar_moi).
+// photoMoi: my photo (avatar_moi).
 func (p *Pont) photoMoi() {
 	p.mu.Lock()
 	u := ""
@@ -251,8 +251,8 @@ func (p *Pont) photoMoi() {
 	}
 }
 
-// fetchAvatars : les photos des conversations à deux, une à la fois,
-// seulement celles qui ont changé ; 60 au plus.
+// fetchAvatars: one-on-one conversation photos, one at a time,
+// only those that changed; 60 at most.
 func (p *Pont) fetchAvatars(list []Conversation) {
 	ctx, annule := context.WithTimeout(p.ctx, 10*time.Minute)
 	defer annule()
@@ -281,8 +281,8 @@ func (p *Pont) fetchAvatars(list []Conversation) {
 	}
 }
 
-// auteursDe : les photos des auteurs des messages d'un groupe
-// (sender_avatar), une fois par personne, 20 par appel au plus.
+// auteursDe: the photos of a group's message authors
+// (sender_avatar), once per person, 20 per call at most.
 func (p *Pont) auteursDe(id string, items []Message) {
 	type demande struct{ qui, u string }
 	var l []demande

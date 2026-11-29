@@ -47,7 +47,7 @@ import ca.jasette.android.dernierCode
 import ca.jasette.android.nomAffiche
 import ca.jasette.android.t
 
-/** L'icône d'un groupe (glyphe Material, comme les tuiles des Réglages). */
+/** A group's icon (Material glyph, like the Settings tiles). */
 fun iconeGroupe(g: GroupeAuto): androidx.compose.ui.graphics.vector.ImageVector = when (g) {
     GroupeAuto.CODES -> Icones.cle
     GroupeAuto.PROMOS -> Icones.etiquette
@@ -56,7 +56,7 @@ fun iconeGroupe(g: GroupeAuto): androidx.compose.ui.graphics.vector.ImageVector 
     GroupeAuto.AVIS -> Icones.colis
 }
 
-/** L'avatar d'un groupe : un rond de sa couleur, avec son icône blanche. */
+/** A group's avatar: a circle in its color, with its white icon. */
 @Composable
 fun AvatarGroupe(g: GroupeAuto, taille: Dp) {
     Box(
@@ -67,11 +67,11 @@ fun AvatarGroupe(g: GroupeAuto, taille: Dp) {
     }
 }
 
-/** Le titre d'une rangée de groupe : le nom seul ; les non-lus sont dans la pastille de l'avatar. */
+/** A group row's title: the name alone; unread counts are in the avatar's badge. */
 @Suppress("UNUSED_PARAMETER")
 fun titreGroupe(g: GroupeAuto, membres: List<Conv>): String = t(g.titre)
 
-/** L'aperçu d'une rangée de groupe (Codes : « Google : 482913 » ; Promotions : les noms). */
+/** A group row's preview (Codes: « Google : 482913 »; Promotions: the names). */
 fun apercuGroupe(g: GroupeAuto, membres: List<Conv>): String {
     val recent = membres.maxByOrNull { it.time } ?: return ""
     return when (g) {
@@ -82,7 +82,7 @@ fun apercuGroupe(g: GroupeAuto, membres: List<Conv>): String {
     }.replace('\n', ' ')
 }
 
-/** La rangée d'un groupe dans la boîte de réception ; la toucher l'ouvre. */
+/** A group's row in the inbox; tapping it opens it. */
 @Composable
 fun RangeeGroupe(g: GroupeAuto, membres: List<Conv>, ouvrir: () -> Unit) {
     val nonLue = g != GroupeAuto.PROMOS && membres.any { it.unread }
@@ -94,7 +94,7 @@ fun RangeeGroupe(g: GroupeAuto, membres: List<Conv>, ouvrir: () -> Unit) {
         val nonLus = membres.count { it.unread }
         Box {
             AvatarGroupe(g, 52.dp)
-            // La pastille des non-lus, comme celles de la barre de navigation.
+            // The unread badge, like those of the navigation bar.
             if (nonLus > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)) {
                 Pastille(if (nonLus > 99) "99+" else nonLus.toString())
             }
@@ -129,7 +129,7 @@ fun RangeeGroupe(g: GroupeAuto, membres: List<Conv>, ouvrir: () -> Unit) {
     }
 }
 
-/** « Copier » le dernier code, directement sur la rangée Codes (« Copié » ensuite). */
+/** « Copier » the last code, directly on the Codes row (« Copié » afterwards). */
 @Composable
 private fun BoutonCopierCode(code: String) {
     val pressePapiers = LocalClipboardManager.current
@@ -158,7 +158,7 @@ private fun BoutonCopierCode(code: String) {
     }
 }
 
-/** L'en-tête d'un groupe ouvert : retour, son nom, et « Tout marquer comme lu » (action explicite). */
+/** An open group's header: back, its name, and « Tout marquer comme lu » (explicit action). */
 @Composable
 fun EnteteGroupe(g: GroupeAuto, membres: List<Conv>, fermer: () -> Unit) {
     val nonLues = membres.filter { it.unread }.map { it.id }
@@ -180,9 +180,9 @@ fun EnteteGroupe(g: GroupeAuto, membres: List<Conv>, fermer: () -> Unit) {
 }
 
 /**
- * « Classer… » (menu d'appui long d'une conversation) : les cinq groupes, le
- * groupe actuel coché, et « Ne pas regrouper ». Un appui corrige à la main
- * (marque partagée `groupes_auto`, comme « Ce n'est pas … ») et ferme.
+ * « Classer… » (a conversation's long-press menu): the five groups, the
+ * current group checked, and « Ne pas regrouper ». A tap corrects by hand
+ * (shared `groupes_auto` mark, like « Ce n'est pas … ») and closes.
  */
 @Composable
 fun FenetreClasser(c: Conv, fermer: () -> Unit) {

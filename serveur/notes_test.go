@@ -30,8 +30,8 @@ func lireNotes(t *testing.T, c *Client) trameNotes {
 	return tr
 }
 
-// Les marques de « Quoi de neuf ? » : défauts, absent = rien ne change,
-// notes_services normalisé (vide ou « tout » : ["tout"]), gardées sur disque.
+// The « Quoi de neuf ? » marks: defaults, absent = nothing changes,
+// notes_services normalized (empty or « tout »: ["tout"]), saved on disk.
 func TestMarquesNotes(t *testing.T) {
 	s, c := serveurEssai(t)
 	s.recevoirMarques(c, json.RawMessage(`{"version":0}`))
@@ -46,7 +46,7 @@ func TestMarquesNotes(t *testing.T) {
 		t.Fatalf("changées : %+v", m)
 	}
 	v := m.Version
-	// Absents : rien ne change, même version.
+	// Absent: nothing changes, same version.
 	s.recevoirMarques(c, json.RawMessage(`{"version":`+itoa(v)+`}`))
 	if m2 := lireNotes(t, c).Marques; m2.Version != v || *m2.Musique != "Pixel 9" || m2.Format != "genre" {
 		t.Fatalf("absents : %+v", m2)
@@ -64,9 +64,9 @@ func TestMarquesNotes(t *testing.T) {
 	}
 }
 
-// note_moi est gardé et rejoué ; note_result est relayé sans être gardé ;
-// notes (Instagram) est gardé, rejoué, puis oublié et plus relayé quand le
-// réglage est désactivé.
+// note_moi is kept and replayed; note_result is relayed without being kept;
+// notes (Instagram) is kept, replayed, then forgotten and no longer relayed when the
+// setting is disabled.
 func TestNotesRelais(t *testing.T) {
 	s, c := serveurEssai(t)
 	p := &Pont{svc: "instagram", srv: s, dernier: map[string][]byte{}, demandes: map[string]demande{},

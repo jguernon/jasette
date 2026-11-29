@@ -7,9 +7,9 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 )
 
-// createGroup : un groupe avec plusieurs numéros (RCS si tous l'ont, sinon
-// MMS), comme mautrix-gmessages. Le nom ne vaut que pour un groupe RCS.
-// Le pont répond par la conversation (open), ou une erreur create_group.
+// createGroup: a group with several numbers (RCS if all have it, otherwise
+// MMS), like mautrix-gmessages. The name only applies to an RCS group.
+// The bridge replies with the conversation (open), or a create_group error.
 func (p *Pont) createGroup(cmd Cmd) {
 	membres, err := membresGroupe(cmd.Members)
 	if err != nil {

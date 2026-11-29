@@ -24,8 +24,8 @@ func lirePresence(t *testing.T, c *Client) *bool {
 	return tr.Marques.Presence
 }
 
-// presence_en_ligne : vrai par défaut (et pour un ancien fichier) ; un ancien
-// client (sans le champ) ne le change pas ; gardé sur disque.
+// presence_en_ligne: true by default (and for an old file); an old
+// client (without the field) does not change it; saved on disk.
 func TestPresenceEnLigneMarque(t *testing.T) {
 	s, c := serveurEssai(t)
 	if !s.marques.PresenceEnLigne {
@@ -46,7 +46,7 @@ func TestPresenceEnLigneMarque(t *testing.T) {
 	if m := chargerMarques(); m.PresenceEnLigne {
 		t.Fatal("relu : vrai")
 	}
-	// Un fichier d'avant ce réglage : vrai.
+	// A file from before this setting: true.
 	t.Setenv("JASETTE_DATA", t.TempDir())
 	if err := ecrireAtomique(marquesPath(), []byte(`{"head":["a"],"version":3}`)); err != nil {
 		t.Fatal(err)
@@ -56,9 +56,9 @@ func TestPresenceEnLigneMarque(t *testing.T) {
 	}
 }
 
-// Les événements presence : relayés, gardés (le dernier par conversation),
-// rejoués après les listes ; oubliés si le pont s'arrête ou si le réglage est
-// désactivé, et alors plus relayés.
+// presence events: relayed, kept (the last per conversation),
+// replayed after the lists; forgotten if the bridge stops or the setting is
+// disabled, and then no longer relayed.
 func TestPresenceRelais(t *testing.T) {
 	s, c := serveurEssai(t)
 	p := &Pont{svc: "whatsapp", srv: s, dernier: map[string][]byte{}, demandes: map[string]demande{},
@@ -79,7 +79,7 @@ func TestPresenceRelais(t *testing.T) {
 		t.Fatalf("rejeu : %q", r)
 	}
 
-	// Désactivé : oublié, et plus relayé.
+	// Disabled: forgotten, and no longer relayed.
 	s.recevoirMarques(c, json.RawMessage(`{"presence_en_ligne":false,"version":0}`))
 	<-c.evs
 	if len(p.presence) != 0 {

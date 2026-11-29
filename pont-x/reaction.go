@@ -1,8 +1,8 @@
 package main
 
-// Les réactions envoyées d'ici (commande « react ») : une seule par personne
-// et par message ; un emoji vide retire la mienne. X garderait plusieurs
-// réactions d'une même personne : pour en changer, on retire d'abord l'ancienne.
+// Reactions sent from here (« react » command): only one per person
+// and per message; an empty emoji removes mine. X would keep several
+// reactions from the same person: to change one, we remove the old one first.
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"go.mau.fi/mautrix-twitter/pkg/twittermeow/data/payload"
 )
 
-// Ma réaction actuelle sur un message ("" s'il n'y en a pas).
+// My current reaction on a message ("" if none).
 func myReaction(l []Reaction) string {
 	for _, r := range l {
 		if r.FromMe {
@@ -27,7 +27,7 @@ func myReaction(l []Reaction) string {
 	return ""
 }
 
-// Remplace ma réaction.
+// Replaces my reaction.
 func setMyReaction(l []Reaction, actor int64, emoji string) []Reaction {
 	out := make([]Reaction, 0, len(l)+1)
 	for _, r := range l {
@@ -44,7 +44,7 @@ func setMyReaction(l []Reaction, actor int64, emoji string) []Reaction {
 	return out
 }
 
-// Deux listes de réactions identiques (sans regarder les noms affichés) ?
+// Two identical reaction lists (ignoring display names)?
 func sameReactions(a, b []Reaction) bool {
 	if len(a) != len(b) {
 		return false
@@ -57,7 +57,7 @@ func sameReactions(a, b []Reaction) bool {
 	return true
 }
 
-// Annonce un message à l'interface, sans condition.
+// Announces a message to the interface, unconditionally.
 func (p *Pont) emitNow(r *msgRow) {
 	p.mu.Lock()
 	out := p.msgOut(r)
@@ -98,7 +98,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		return
 	}
 
-	// Tout de suite à l'écran ; remis comme avant si X refuse.
+	// Shown on screen right away; restored if X refuses.
 	r.Reactions = setMyReaction(r.Reactions, me, emoji)
 	p.putMsg(r)
 	p.emitNow(r)
@@ -114,7 +114,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 	}
 	if err != nil {
 		if cur := p.getMsg(r.ID); cur != nil {
-			// Si l'ancienne a été retirée mais la nouvelle refusée, il n'en reste plus.
+			// If the old one was removed but the new one refused, none is left.
 			cur.Reactions = setMyReaction(cur.Reactions, me, old)
 			p.putMsg(cur)
 			p.emitNow(cur)
@@ -123,15 +123,15 @@ func (p *Pont) sendReaction(cmd Cmd) {
 	}
 }
 
-// Une réaction (ajout ou retrait), par XChat ou par l'ancienne API selon le
-// fil, comme doHandleMatrixReaction du pont officiel.
+// A reaction (add or remove), via XChat or the old API depending on the
+// thread, like the official bridge's doHandleMatrixReaction.
 func (p *Pont) xReact(ctx context.Context, cli *twittermeow.Client, conv, msgID, emoji string, remove bool) error {
 	mode := p.modeOf(conv)
 	if mode != sendREST {
 		resp, err := cli.SendXChatReaction(ctx, conv, msgID, emoji, remove, mode == sendEncrypted)
 		switch {
 		case errors.Is(err, crypto.ErrKeyNotFound):
-			// Pas de clé finalement : l'ancienne API, comme pour l'envoi.
+			// No key after all: the old API, as for sending.
 		case err != nil:
 			return err
 		case resp != nil && len(resp.Errors) > 0:

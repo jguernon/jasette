@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * « Pastille sur l'onglet Canaux » et « Pastille sur l'onglet Archives »
- * (Réglages → Apparence) : décochée, l'onglet n'a plus de pastille de non-lus
- * dans le rail ni dans la barre du bas. Cochées par défaut ; propres à
- * l'appareil (préférences « affichage », comme [Taille]).
+ * « Pastille sur l'onglet Canaux » and « Pastille sur l'onglet Archives »
+ * (Settings → Appearance): unchecked, the tab no longer has an unread badge
+ * in the rail or the bottom bar. Checked by default; device-specific
+ * ("affichage" preferences, like [Taille]).
  */
 object Pastilles {
     var canaux by mutableStateOf(true)

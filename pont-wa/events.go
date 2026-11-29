@@ -1,7 +1,7 @@
 package main
 
-// L'historique (« history sync »), les messages en direct, les accusés, la
-// saisie, et la conversion des messages de WhatsApp au format de l'interface.
+// History (« history sync »), live messages, receipts,
+// typing, and converting WhatsApp messages to the interface's format.
 
 import (
 	"cmp"
@@ -27,10 +27,10 @@ type waCommonKey = waCommon.MessageKey
 
 func jsonDecode(b []byte, v any) error { return json.Unmarshal(b, v) }
 
-// ---- L'historique ----
+// ---- History ----
 
-// Un morceau d'historique envoyé par le téléphone (juste après l'association,
-// ou à la demande pour un fil).
+// A chunk of history sent by the phone (right after pairing,
+// or on request for a thread).
 func (p *Pont) handleHistory(cli *whatsmeow.Client, evt *events.HistorySync) {
 	d := evt.Data
 	if d == nil {
@@ -96,7 +96,7 @@ func (p *Pont) handleHistory(cli *whatsmeow.Client, evt *events.HistorySync) {
 		p.mu.Unlock()
 		touched = append(touched, id)
 	}
-	// Ceux qui attendaient une page d'historique.
+	// Those waiting for a history page.
 	p.mu.Lock()
 	for _, id := range touched {
 		for _, ch := range p.histWait[id] {
@@ -114,7 +114,7 @@ func (p *Pont) handleHistory(cli *whatsmeow.Client, evt *events.HistorySync) {
 	}()
 }
 
-// Les réactions gardées avec un message de l'historique.
+// Reactions stored with a history message.
 func (p *Pont) historyReactions(cli *whatsmeow.Client, conv string, web *waWeb.WebMessageInfo) {
 	if len(web.GetReactions()) == 0 {
 		return
@@ -140,9 +140,9 @@ func (p *Pont) historyReactions(cli *whatsmeow.Client, conv string, web *waWeb.W
 	p.putMsg(r)
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Un message (en direct si live, sinon de l'historique).
+// A message (live if live, otherwise from history).
 func (p *Pont) handleMessage(cli *whatsmeow.Client, evt *events.Message, live bool) {
 	chat := p.canon(cli, evt.Info.Chat)
 	if skipChat(chat) || evt.Message == nil {
@@ -208,7 +208,7 @@ func (p *Pont) handleMessage(cli *whatsmeow.Client, evt *events.Message, live bo
 	}
 }
 
-// Le nom public et le numéro d'un expéditeur, vus dans un message.
+// A sender's public name and number, as seen in a message.
 func (p *Pont) learnSender(cli *whatsmeow.Client, info *types.MessageInfo) {
 	sender := info.Sender.ToNonAD()
 	p.mu.Lock()
@@ -244,7 +244,7 @@ func (p *Pont) applyReaction(cli *whatsmeow.Client, info *types.MessageInfo, tar
 	}
 	actor := p.canon(cli, info.Sender).String()
 	if info.IsFromMe && cli.Store.ID != nil {
-		// Ma réaction (d'un autre de mes appareils) : comme celles envoyées d'ici.
+		// My reaction (from another of my devices): like those sent from here.
 		r.Reactions = setMyReaction(r.Reactions, cli.Store.ID.ToNonAD().String(), emoji)
 		p.putMsg(r)
 		p.emitMsg(r, false)
@@ -255,7 +255,7 @@ func (p *Pont) applyReaction(cli *whatsmeow.Client, info *types.MessageInfo, tar
 	p.emitMsg(r, false)
 }
 
-// Un message que ce pont n'a pas pu déchiffrer (WhatsApp le redemande).
+// A message this bridge couldn't decrypt (WhatsApp requests it again).
 func (p *Pont) handleUndecryptable(cli *whatsmeow.Client, evt *events.UndecryptableMessage) {
 	if evt.DecryptFailMode == events.DecryptFailHide {
 		return
@@ -290,7 +290,7 @@ func (p *Pont) handleUndecryptable(cli *whatsmeow.Client, evt *events.Undecrypta
 	}
 }
 
-// Les accusés : distribués et lus (mes messages), ou lus ailleurs (les leurs).
+// Receipts: delivered and read (my messages), or read elsewhere (theirs).
 func (p *Pont) handleReceipt(cli *whatsmeow.Client, evt *events.Receipt) {
 	chat := p.canon(cli, evt.Chat)
 	if skipChat(chat) {
@@ -298,7 +298,7 @@ func (p *Pont) handleReceipt(cli *whatsmeow.Client, evt *events.Receipt) {
 	}
 	conv := chat.String()
 	if evt.IsFromMe {
-		// Lu sur un autre de mes appareils.
+		// Read on another of my devices.
 		if evt.Type == types.ReceiptTypeRead || evt.Type == types.ReceiptTypeReadSelf {
 			p.mu.Lock()
 			if c := p.convs[conv]; c != nil {
@@ -320,7 +320,7 @@ func (p *Pont) handleReceipt(cli *whatsmeow.Client, evt *events.Receipt) {
 	default:
 		return
 	}
-	// Dans un groupe, chaque membre envoie ses accusés : on garde qui a lu.
+	// In a group, each member sends their receipts: we keep who has read.
 	reader := ""
 	if chat.Server == types.GroupServer && status == "OUTGOING_READ" && !evt.Sender.IsEmpty() {
 		reader = p.canon(cli, evt.Sender).String()
@@ -332,7 +332,7 @@ func (p *Pont) handleReceipt(cli *whatsmeow.Client, evt *events.Receipt) {
 		}
 		var added bool
 		r.Readers, added = addReader(r.Readers, reader)
-		// Ne jamais revenir en arrière (lu > distribué > envoyé).
+		// Never go backwards (read > delivered > sent).
 		if r.Status == "OUTGOING_READ" || r.Status == status {
 			if !added {
 				continue
@@ -345,7 +345,7 @@ func (p *Pont) handleReceipt(cli *whatsmeow.Client, evt *events.Receipt) {
 	}
 }
 
-// « Est en train d'écrire » (ou d'enregistrer un vocal).
+// « Is typing » (or recording a voice note).
 func (p *Pont) handleTyping(cli *whatsmeow.Client, evt *events.ChatPresence) {
 	chat := p.canon(cli, evt.Chat)
 	if skipChat(chat) || evt.IsFromMe {
@@ -371,7 +371,7 @@ func (p *Pont) handleTyping(cli *whatsmeow.Client, evt *events.ChatPresence) {
 
 // ---- Conversion ----
 
-// Les champs d'un message qui ne montrent rien à l'interface.
+// Message fields that show nothing in the interface.
 var invisibleFields = map[protoreflect.Name]bool{
 	"senderKeyDistributionMessage": true,
 	"messageContextInfo":           true,
@@ -388,7 +388,7 @@ var invisibleFields = map[protoreflect.Name]bool{
 	"messageHistoryBundle":         true,
 }
 
-// Un message de WhatsApp, au format de l'interface (nil s'il n'y a rien à montrer).
+// A WhatsApp message, in the interface's format (nil if there's nothing to show).
 func (p *Pont) waRow(cli *whatsmeow.Client, conv string, evt *events.Message) *msgRow {
 	info := &evt.Info
 	m := evt.Message
@@ -543,12 +543,12 @@ func (p *Pont) waRow(cli *whatsmeow.Client, conv string, evt *events.Message) *m
 		if orig != nil {
 			quoted = cmp.Or(quoted, snippet(cmp.Or(orig.Body, orig.Text), orig.Attachments))
 		}
-		// Répond à un de mes messages : l'auteur cité (participant) est moi,
-		// ou, faute de participant, l'original gardé est de moi.
+		// Replies to one of my messages: the quoted author (participant) is me,
+		// or, lacking a participant, the stored original is mine.
 		r.ReplyToMe = !r.FromMe && (who == "moi" || (orig != nil && orig.FromMe))
 		setReply(r, ci.GetStanzaID(), who, shorten(quoted, 80))
 	}
-	// Me mentionne : mon numéro ou mon LID parmi les JID mentionnés.
+	// Mentions me: my number or my LID among the mentioned JIDs.
 	if ci := contextOf(m); ci != nil && !r.FromMe && len(ci.GetMentionedJID()) > 0 && cli.Store.ID != nil {
 		r.MentionsMe = mentionneMoi(ci.GetMentionedJID(), *cli.Store.ID, cli.Store.LID)
 	}
@@ -563,7 +563,7 @@ func (p *Pont) waRow(cli *whatsmeow.Client, conv string, evt *events.Message) *m
 	return r
 }
 
-// Vrai si le message a autre chose que des champs techniques.
+// True if the message has anything besides technical fields.
 func hasVisibleField(m *waE2E.Message) bool {
 	visible := false
 	m.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
@@ -576,7 +576,7 @@ func hasVisibleField(m *waE2E.Message) bool {
 	return visible
 }
 
-// Le texte simple d'un message (pour les citations et les modifications).
+// A message's plain text (for quotes and edits).
 func plainText(m *waE2E.Message) string {
 	if m == nil {
 		return ""
@@ -601,8 +601,8 @@ func mediaWord(m *waE2E.Message) string {
 	return ""
 }
 
-// Vrai si un des JID mentionnés (texte) est moi : mon numéro ou mon LID,
-// sans tenir compte de l'appareil.
+// True if one of the mentioned JIDs (text) is me: my number or my LID,
+// regardless of the device.
 func mentionneMoi(mentionnes []string, moi, lid types.JID) bool {
 	for _, s := range mentionnes {
 		j, err := types.ParseJID(s)
@@ -617,7 +617,7 @@ func mentionneMoi(mentionnes []string, moi, lid types.JID) bool {
 	return false
 }
 
-// Le contexte (citation) d'un message, quel que soit son type.
+// A message's context (quote), whatever its type.
 func contextOf(m *waE2E.Message) *waE2E.ContextInfo {
 	for _, ci := range []*waE2E.ContextInfo{
 		m.GetExtendedTextMessage().GetContextInfo(), m.GetImageMessage().GetContextInfo(),
@@ -635,7 +635,7 @@ func contextOf(m *waE2E.Message) *waE2E.ContextInfo {
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
 
-// Met la citation : champs à part, et une ligne en tête du texte.
+// Sets the quote: separate fields, and a line at the top of the text.
 func setReply(r *msgRow, id, who, quoted string) {
 	r.ReplyTo = id
 	line := quoted
@@ -661,7 +661,7 @@ func snippet(text string, atts []Attachment) string {
 	return previewOf("", atts)
 }
 
-// Le message à citer dans un envoi.
+// The message to quote in an outgoing message.
 func replyContext(cli *whatsmeow.Client, reply *msgRow) *waE2E.ContextInfo {
 	if reply == nil {
 		return nil
@@ -695,7 +695,7 @@ func mediaSummary(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// La première chaîne non vide.
+// The first non-empty string.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -721,7 +721,7 @@ func setReaction(l []Reaction, actor string, emoji string, fromMe bool) []Reacti
 	return out
 }
 
-// Range un message. Vrai s'il est nouveau ou changé (à montrer en direct).
+// Stores a message. True if it is new or changed (to show live).
 func (p *Pont) storeRow(r *msgRow) bool {
 	old := p.getMsg(r.ID)
 	if old != nil {
@@ -737,7 +737,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 		if len(r.Readers) == 0 {
 			r.Readers = old.Readers
 		}
-		// Une pièce jointe envoyée d'ici : la copie locale reste la bonne.
+		// An attachment sent from here: the local copy remains the right one.
 		if len(old.Attachments) > 0 && strings.HasPrefix(old.Attachments[0].MediaID, "local:") && len(r.Attachments) == len(old.Attachments) {
 			r.Attachments, r.Media = old.Attachments, old.Media
 		}
@@ -768,7 +768,7 @@ func previewOf(text string, atts []Attachment) string {
 	}
 }
 
-// Garde le dernier message d'un fil pour l'aperçu.
+// Keeps the last message of a thread for the preview.
 func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -784,7 +784,7 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.saveConv(conv, c)
 }
 
-// Après une modification : l'aperçu suit si c'était le dernier message.
+// After an edit: the preview follows if it was the last message.
 func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	p.mu.Lock()
 	c := p.convs[conv]
@@ -795,9 +795,9 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	}
 }
 
-// Annonce un message à l'interface. Une mise à jour (nouveau=false) n'est
-// envoyée que si l'interface a déjà ce message affiché, pour ne pas faire
-// sonner une notification pour un vieux message.
+// Announces a message to the UI. An update (nouveau=false) is only
+// sent if the UI already shows this message, so as not to ring
+// a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]

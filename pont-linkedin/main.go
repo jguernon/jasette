@@ -1,51 +1,51 @@
-// Jasette — le pont LinkedIn (messagerie seulement).
+// Jasette — the LinkedIn bridge (messaging only).
 //
-// Le frère des ponts X, Reddit et Discord : un programme sans fenêtre que
-// l'interface lance et à qui elle parle en JSON, une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// Sibling of the X, Reddit and Discord bridges: a windowless program that
+// the interface launches and talks to in JSON, one line per message:
+//   - standard input: the interface's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur. Jamais de cookie ni de jeton.
+// Logs go to standard error. Never any cookie or token.
 //
-// Ce pont utilise linkedingo, la bibliothèque de mautrix-linkedin (le pont
-// bridgev2 officiel de mautrix ; seule la bibliothèque, sans Matrix ni
-// SQLite, donc sans CGO) :
-//   - la connexion se fait avec les cookies de linkedin.com (li_at et
-//     JSESSIONID, le second servant aussi de jeton CSRF), pris dans la
-//     fenêtre de connexion où l'utilisateur s'est connecté lui-même ;
-//   - la liste et l'historique viennent des requêtes GraphQL de la
-//     messagerie (voyagerMessagingGraphQL), comme le site web ;
-//   - le direct vient du flux « realtime » du site (messages, réactions,
-//     « écrit », lu), avec un battement par minute, comme le site.
+// This bridge uses linkedingo, the library of mautrix-linkedin (mautrix's
+// official bridgev2 bridge; only the library, without Matrix or
+// SQLite, hence without CGO):
+//   - login uses linkedin.com's cookies (li_at and
+//     JSESSIONID, the latter also serving as the CSRF token), taken from the
+//     login window where the user signed in themselves;
+//   - the list and history come from the messaging GraphQL requests
+//     (voyagerMessagingGraphQL), like the website;
+//   - the live feed comes from the site's « realtime » stream (messages, reactions,
+//     « écrit » (typing), read), with a heartbeat per minute, like the website.
 //
-// Prudence : LinkedIn surveille l'automatisation. Le pont se présente comme
-// le navigateur de la fenêtre de connexion (son User-Agent), espace ses
-// requêtes (au moins une seconde, plus du hasard), ne charge qu'une page
-// d'historique à la fois (20 messages, sur demande), ne lit la liste que
-// par petites pages, n'accuse pas réception des messages, n'envoie jamais
-// « écrit… », et ne marque lu, n'envoie ni ne réagit qu'à la demande de
-// l'utilisateur. JASETTE_LINKEDIN_LECTURE_SEULE=1 interdit même ces trois-là.
+// Caution: LinkedIn watches for automation. The bridge presents itself as
+// the login window's browser (its User-Agent), spaces out its
+// requests (at least one second, plus randomness), loads only one page
+// of history at a time (20 messages, on demand), reads the list only
+// in small pages, sends no delivery receipts, never sends
+// « écrit… » (typing), and only marks read, sends or reacts at the
+// user's request. JASETTE_LINKEDIN_LECTURE_SEULE=1 forbids even those three.
 //
-// Les événements et les commandes sont ceux des autres ponts. Propre à LinkedIn :
+// Events and commands are those of the other bridges. Specific to LinkedIn:
 //
-//   - la connexion : {"cmd":"login","cookies":{"li_at":"…","JSESSIONID":"…",
-//     …,"jasette_user_agent":"…"}} → paired, account, state ready ; ou
-//     error (where : login) et state unpaired.
-//   - les ids : la partie propre d'un URN de conversation
-//     (« urn:li:msg_conversation:(urn:li:fsd_profile:<moi>,<id>) » → « <id> ») ;
-//     un message : de même pour « urn:li:msg_message:(…,<id>) ».
-//   - les demandes de message (state PENDING) : request:true ; « accept »
-//     les accepte ici (la première réponse les accepte chez LinkedIn),
-//     « ignore » les cache dans Jasette.
-//   - InMail : l'objet en tête du texte. Sales Navigator, Recruiter et les
-//     boîtes des pages d'entreprise : pas pris en charge (autres boîtes).
-//   - pas d'archives, de suppression, de création de groupe ni de
-//     modification : refusés clairement.
+//   - login: {"cmd":"login","cookies":{"li_at":"…","JSESSIONID":"…",
+//     …,"jasette_user_agent":"…"}} → paired, account, state ready; or
+//     error (where: login) and state unpaired.
+//   - ids: the meaningful part of a conversation URN
+//     (« urn:li:msg_conversation:(urn:li:fsd_profile:<moi>,<id>) » → « <id> »);
+//     a message: likewise for « urn:li:msg_message:(…,<id>) ».
+//   - message requests (state PENDING): request:true; « accept »
+//     accepts them here (the first reply accepts them at LinkedIn),
+//     « ignore » hides them in Jasette.
+//   - InMail: the subject at the top of the text. Sales Navigator, Recruiter and
+//     company page inboxes: not supported (other inboxes).
+//   - no archiving, deletion, group creation or
+//     editing: clearly refused.
 //
-// Tout l'état est gardé dans <données>/linkedin/ (dossier 700, fichiers 600) :
-//   - session.json : les cookies de linkedin.com, l'identité du compte, le
-//     User-Agent de la fenêtre de connexion et le jeton de synchronisation ;
-//   - convs.json   : les conversations connues (pour ne pas tout relire).
+// All state is kept in <data>/linkedin/ (folder 700, files 600):
+//   - session.json: linkedin.com's cookies, the account identity, the
+//     login window's User-Agent and the sync token;
+//   - convs.json  : the known conversations (so as not to reread everything).
 package main
 
 import (
@@ -66,14 +66,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes out to the UI (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -83,7 +83,7 @@ type Conversation struct {
 	Archived bool     `json:"archived"`
 	E2EE     bool     `json:"e2ee"`
 
-	// Une demande de message (pas encore acceptée).
+	// A message request (not accepted yet).
 	Request bool `json:"request,omitempty"`
 }
 
@@ -91,40 +91,40 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message ("deleted"…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	Time   int64  `json:"time"` // millisecondes
+	Time   int64  `json:"time"` // milliseconds
 	Status string `json:"status"`
-	Kind   string `json:"kind"` // "linkedin" ou "admin"
+	Kind   string `json:"kind"` // "linkedin" or "admin"
 	TmpID  string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// Le message cité ; le texte cité est aussi en tête de « text ».
+	// The quoted message; the quoted text is also at the head of "text".
 	ReplyTo   string `json:"reply_to,omitempty"`
 	ReplyText string `json:"reply_text,omitempty"`
 
-	// Groupes : qui a lu ce message (reçus du direct).
+	// Groups: who read this message (received from the live feed).
 	ReadBy []string `json:"read_by,omitempty"`
 
-	// L'id LinkedIn de l'auteur (groupes) : sa photo arrive par « sender_avatar ».
+	// The author's LinkedIn id (groups): their photo arrives via « sender_avatar ».
 	SenderID string `json:"sender_id,omitempty"`
 
-	// L'URN complet de l'auteur et le texte brut, pour répondre (pas envoyés).
+	// The author's full URN and the raw text, for replying (not sent).
 	senderURN string
 	corps     string
 }
 
 type Attachment struct {
-	MediaID string `json:"media_id"` // « <message>#<rang> »
-	// De quoi retrouver le fichier (adresse, vignette, message) : du JSON,
-	// en base64 dans la trame. Jamais null (le bureau ne lisait plus le fil
-	// Reddit quand il l'était).
+	MediaID string `json:"media_id"` // « <message>#<rank> »
+	// What's needed to find the file again (address, thumbnail, message): JSON,
+	// base64-encoded in the frame. Never null (the desktop stopped reading the
+	// Reddit thread when it was).
 	Key  []byte `json:"key"`
 	Mime string `json:"mime"`
 	Name string `json:"name"`
@@ -137,7 +137,7 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	Actor  string `json:"actor"` // l'id LinkedIn de la personne ("" : inconnue)
+	Actor  string `json:"actor"` // the person's LinkedIn id ("": unknown)
 }
 
 type Cmd struct {
@@ -188,7 +188,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -202,10 +202,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours LinkedIn.
+// The service served by this bridge: always LinkedIn.
 func serviceName() string { return "linkedin" }
 
-// Tout ce qui est propre au service : <données>/linkedin (700).
+// Everything specific to the service: <data>/linkedin (700).
 func liDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -213,7 +213,7 @@ func liDir() string {
 	return d
 }
 
-// Les photos et pièces jointes téléchargées : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and attachments: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -251,14 +251,14 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « li: » pour ne jamais
-// croiser les fichiers des autres ponts (même dossier de médias).
+// File name derived from an identifier. Prefixed « li: » so as never to
+// collide with the other bridges' files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("li:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier (0600), puis le renomme : jamais de fichier à moitié écrit.
+// Writes a file in full (0600), then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
@@ -282,9 +282,9 @@ func writeWhole(path string, data []byte) error {
 	return err
 }
 
-// lectureSeule : JASETTE_LINKEDIN_LECTURE_SEULE=1 interdit tout ce qui
-// écrit chez LinkedIn (envoi, réaction, lu). Pour un premier essai sur un
-// vrai compte.
+// lectureSeule: JASETTE_LINKEDIN_LECTURE_SEULE=1 forbids everything that
+// writes at LinkedIn (send, reaction, read). For a first trial on a
+// real account.
 func lectureSeule() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("JASETTE_LINKEDIN_LECTURE_SEULE")))
 	return v != "" && v != "0" && v != "non" && v != "false"
@@ -298,8 +298,8 @@ func main() {
 	}
 	log = zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr, NoColor: true}).Level(level).With().Timestamp().Str("pont", "linkedin").Logger()
 
-	// linkedingo journalise par le journal du contexte : avertissements
-	// seulement (ses lignes de débogage nomment les adresses demandées).
+	// linkedingo logs through the context's logger: warnings
+	// only (its debug lines name the requested addresses).
 	libLog := log.With().Str("lib", "linkedingo").Logger().Level(zerolog.WarnLevel)
 	ctx, cancel := context.WithCancel(libLog.WithContext(context.Background()))
 	defer cancel()
@@ -323,11 +323,11 @@ func main() {
 		}
 		p.dispatch(cmd)
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// "quit" or the UI is gone: we shut down cleanly.
 	p.shutdown()
 }
 
-// dispatch : une commande de l'interface (chacune dans sa goroutine).
+// dispatch: a command from the interface (each in its own goroutine).
 func (p *Pont) dispatch(cmd Cmd) {
 	switch cmd.Cmd {
 	case "login":
@@ -363,15 +363,15 @@ func (p *Pont) dispatch(cmd Cmd) {
 	case "edit":
 		emitErr("edit", fmt.Errorf("LinkedIn : modifiez le message dans LinkedIn"))
 	case "typing":
-		// Jasette n'annonce jamais « écrit… » à notre nom (prudence).
+		// Jasette never announces « écrit… » (typing) on our behalf (caution).
 	case "presence":
-		// LinkedIn : rien à suivre.
+		// LinkedIn: nothing to follow.
 	case "note_set", "note_clear":
 		emit("note_result", map[string]any{"op": cmd.Cmd, "ok": false, "error": "LinkedIn n'a pas de note ni de statut"})
 	case "archive", "delete":
 		emitErr(cmd.Cmd, fmt.Errorf("LinkedIn : pas d'archives ni de suppression ici (celles de Jasette s'en chargent)"))
 	case "history_pin":
-		// Propre aux fils chiffrés de Messenger : rien à faire ici.
+		// Specific to Messenger's encrypted threads: nothing to do here.
 	case "unpair", "logout":
 		go p.unpair()
 	default:

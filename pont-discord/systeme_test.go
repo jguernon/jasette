@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Un message retiré porte le code neutre « deleted » (PROTOCOLE.md §5.14) :
-// le client le montre dans sa langue.
+// A removed message carries the neutral code « deleted » (PROTOCOLE.md §5.14):
+// the client shows it in its own language.
 func TestRetiredSystem(t *testing.T) {
 	m := retired(Message{ID: "1", Conv: "c", Text: "salut"})
 	if m.System != "deleted" || m.Text != "🚫 Message retiré" {

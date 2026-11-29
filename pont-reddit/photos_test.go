@@ -26,8 +26,8 @@ func TestT2De(t *testing.T) {
 	}
 }
 
-// L'annuaire : une demande par personne et par jour, 10 requêtes par minute,
-// une pause qui double après un refus, le cache sur le disque (0600).
+// The directory: one request per person per day, 10 requests per minute,
+// a pause that doubles after a refusal, the cache on disk (0600).
 func TestAnnuaire(t *testing.T) {
 	t.Setenv("JASETTE_DATA", t.TempDir())
 	now := time.Date(2026, 11, 26, 10, 0, 0, 0, time.Local)
@@ -40,7 +40,7 @@ func TestAnnuaire(t *testing.T) {
 	if n := a.demander([]string{"@t2_a:reddit.com", "sr:quebec"}, map[string]string{"sr:quebec": "Quebec"}); n != 1 {
 		t.Fatalf("en file déjà, ou subreddit : %d", n)
 	}
-	// Les personnes d'abord, groupées ; puis le subreddit seul.
+	// People first, batched; then the subreddit alone.
 	if l := a.prochain(); len(l) != 1 || l[0] != "@t2_a:reddit.com" {
 		t.Fatalf("lot : %v", l)
 	}
@@ -51,11 +51,11 @@ func TestAnnuaire(t *testing.T) {
 	if u, ajour := a.url("@t2_a:reddit.com"); u != "https://i.redd.it/a.png" || !ajour {
 		t.Fatalf("url : %q %v", u, ajour)
 	}
-	// Déjà demandée aujourd'hui : rien de plus.
+	// Already requested today: nothing more.
 	if n := a.demander([]string{"@t2_a:reddit.com"}, nil); n != 0 {
 		t.Fatal("redemandée le même jour")
 	}
-	// Le cache sur le disque, 0600, relu par un autre annuaire.
+	// The cache on disk, 0600, read back by another directory.
 	st, err := os.Stat(photosPath())
 	if err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("photos.json : %v %v", err, st)
@@ -65,7 +65,7 @@ func TestAnnuaire(t *testing.T) {
 	if u, ajour := b.url("@t2_a:reddit.com"); u == "" || !ajour {
 		t.Fatal("cache du disque non relu")
 	}
-	// Le lendemain : l'ancienne adresse sert encore, mais sera redemandée.
+	// The next day: the old address still works, but will be requested again.
 	now = now.Add(24 * time.Hour)
 	if u, ajour := b.url("@t2_a:reddit.com"); u == "" || ajour {
 		t.Fatal("photo d'hier prise pour à jour")
@@ -74,7 +74,7 @@ func TestAnnuaire(t *testing.T) {
 		t.Fatal("photo d'hier pas redemandée")
 	}
 
-	// 10 requêtes par minute au plus.
+	// 10 requests per minute at most.
 	for i := 0; i < photosParMinute; i++ {
 		if d := a.attente(); d != 0 {
 			t.Fatalf("requête %d retenue (%v)", i, d)
@@ -87,7 +87,7 @@ func TestAnnuaire(t *testing.T) {
 	if d := a.attente(); d != 0 {
 		t.Fatalf("une minute plus tard : %v", d)
 	}
-	// Un refus : le lot reste en file, pause de 5 min, puis 10.
+	// A refusal: the batch stays queued, 5 min pause, then 10.
 	a.resultat([]string{"sr:quebec"}, nil, os.ErrPermission)
 	if l := a.prochain(); len(l) != 1 {
 		t.Fatal("lot refusé perdu")
@@ -105,7 +105,7 @@ func TestAnnuaire(t *testing.T) {
 	}
 }
 
-// journal : un tampon sûr pour le journal du pont.
+// journal: a safe buffer for the bridge's log.
 type journal struct {
 	mu sync.Mutex
 	b  strings.Builder
@@ -140,19 +140,19 @@ func TestPhotosContreFauxServeur(t *testing.T) {
 	go p.login(map[string]string{"reddit_session": "SECRETSESS", "csrf_token": "c5rf"})
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "state" && e["state"] == "ready" })
 
-	// La conversation à deux (alice) prend la photo de Reddit ; carl (la
-	// demande) n'en a pas ; moi : avatar_moi ; le subreddit : son icône.
+	// The one-to-one conversation (alice) gets Reddit's photo; carl (the
+	// request) has none; me: avatar_moi; the subreddit: its icon.
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "avatar" && e["conv"] == "!dm:reddit.com" })
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "avatar_moi" && e["service"] == "reddit" })
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "avatar" && e["conv"] == "sr:quebecgames" })
 
-	// Les auteurs d'un salon de subreddit : sender_avatar après la demande.
+	// The authors in a subreddit room: sender_avatar after the request.
 	p.messages(Cmd{Conv: "!sr:reddit.com"})
 	sortie.attendre(t, func(e map[string]any) bool {
 		return e["ev"] == "sender_avatar" && e["id"] == "@t2_b:reddit.com"
 	})
 
-	// Une liste redemandée ne redemande rien (cache du jour).
+	// A list requested again requests nothing (today's cache).
 	p.listConversations(false)
 	time.Sleep(300 * time.Millisecond)
 	if p.photos.demander([]string{"@t2_a:reddit.com", "@t2_c:reddit.com"}, nil) != 0 {
@@ -179,7 +179,7 @@ func TestPhotosContreFauxServeur(t *testing.T) {
 		t.Fatalf("subreddits demandés : %v", abouts)
 	}
 
-	// Média : v3 refusé (404), puis la voie authentifiée v1.
+	// Media: v3 refused (404), then the authenticated v1 route.
 	p.download(Cmd{MediaID: "mxc://reddit.com/img404"})
 	md := sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "media" && e["media_id"] == "mxc://reddit.com/img404" })
 	if md["path"] == nil {
@@ -192,7 +192,7 @@ func TestPhotosContreFauxServeur(t *testing.T) {
 		t.Fatalf("voies du média : %s", medias)
 	}
 
-	// Le journal : un bilan en Info, sans adresse signée, cookie ni jeton.
+	// The log: a summary at Info, with no signed address, cookie or token.
 	j := jl.String()
 	if !strings.Contains(j, "photos Reddit : bilan") || !strings.Contains(j, "icône de subreddit : bilan") {
 		t.Fatalf("bilan absent du journal : %s", j)
@@ -211,8 +211,8 @@ func TestPhotosContreFauxServeur(t *testing.T) {
 	}
 }
 
-// Un salon de modération (reddit_modmail) : un groupe dans la boîte de
-// réception, même si un subreddit y est nommé, et pas de « type peu connu ».
+// A moderation room (reddit_modmail): a group in the inbox,
+// even if a subreddit is named in it, and no « type peu connu » (little-known type).
 func TestModmail(t *testing.T) {
 	jl := &journal{}
 	log = zerolog.New(jl).Level(zerolog.InfoLevel)

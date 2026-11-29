@@ -6,14 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Le regroupement automatique de la boîte de réception, côté app : les
- * réglages (Réglages > « Regrouper automatiquement », cinq cases décochées
- * par défaut, PAR APPAREIL comme « Dans la boîte de réception »), ce que la
- * détection (GroupesAuto.kt) sait de chaque conversation, et la boîte
- * réorganisée en rangées ([repartir]).
+ * Automatic grouping of the inbox, app side: the
+ * settings (Settings > « Regrouper automatiquement », five boxes unchecked
+ * by default, PER DEVICE like « Dans la boîte de réception »), what the
+ * detection (GroupesAuto.kt) knows about each conversation, and the inbox
+ * rearranged into rows ([repartir]).
  *
- * Promotions (case cochée) : aucune notification, pas dans les non-lus ni
- * dans Android Auto. Codes, Rendez-vous, Argent et Avis gardent leurs
+ * Promotions (box checked): no notification, not in unread counts nor
+ * in Android Auto. Codes, Appointments, Money and Notices keep their
  * notifications.
  */
 object RegroupementAuto {
@@ -35,8 +35,8 @@ object RegroupementAuto {
         codes = p.getBoolean("groupe_codes", false)
         promos = p.getBoolean("groupe_promos", false)
         avis = p.getBoolean("groupe_avis", false)
-        // Rendez-vous et Argent sont sortis d'Avis (2026-11) : jamais choisis
-        // sur cet appareil, ils suivent la case Avis.
+        // Appointments and Money were split out of Notices (2026-11): never chosen
+        // on this device, they follow the Notices box.
         rdv = p.getBoolean("groupe_rdv", avis)
         argent = p.getBoolean("groupe_argent", avis)
     }
@@ -49,7 +49,7 @@ object RegroupementAuto {
         GroupeAuto.AVIS -> avis
     }
 
-    /** Au moins une case cochée. */
+    /** At least one box checked. */
     val unActif: Boolean get() = codes || promos || rdv || argent || avis
 
     fun choisir(ctx: Context, g: GroupeAuto, oui: Boolean) {
@@ -64,7 +64,7 @@ object RegroupementAuto {
             .putBoolean("groupe_${g.cle}", oui).apply()
     }
 
-    /** La sorte de chaque texte déjà vu (la détection des codes n'est pas gratuite). */
+    /** The kind of each text already seen (code detection isn't free). */
     private val sortesVues = object : LinkedHashMap<String, SorteMessage>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SorteMessage>?) = size > 4000
     }
@@ -74,9 +74,9 @@ object RegroupementAuto {
     }
 
     /**
-     * Un contact : relié à une fiche, nommé à la main, dans les contacts du
-     * téléphone, ou (Google) un nom à lettres sur un vrai numéro — Google
-     * Messages ne montre un nom que pour un contact du téléphone.
+     * A contact: linked to a card, named by hand, in the phone's
+     * contacts, or (Google) a lettered name on a real number — Google
+     * Messages only shows a name for a phone contact.
      */
     fun contact(c: Conv): Boolean {
         if (contactPerso(c) != null || Marques.personnes.any { c.id in it.convs }) return true
@@ -85,12 +85,12 @@ object RegroupementAuto {
         return Contacts.cleDe(c.number).isNotEmpty() && c.name.any { it.isLetter() }
     }
 
-    /** Jamais classée : contact, favori, Head, épinglée, groupe, grand espace, privée, spam. */
+    /** Never classified: contact, favorite, Head, pinned, group, large space, private, spam. */
     fun exclue(c: Conv): Boolean =
         c.group || c.large || Marques.estFavori(c.id) || Marques.estDansHead(c.id) || Marques.estEpinglee(c.id) ||
             Marques.estPrivee(c.id) || Marques.estSpam(c.id) || contact(c)
 
-    /** Ce que la détection sait de [c] : ses messages reçus connus, sinon son aperçu. */
+    /** What detection knows about [c]: its known received messages, otherwise its preview. */
     fun entree(c: Conv, msgs: List<Msg>? = Depot.messages[c.id]): EntreeGroupe {
         val recus = msgs.orEmpty().filter { !it.fromMe && it.text.isNotBlank() }.takeLast(MESSAGES_GROUPE_MAX)
         val sortes = if (recus.isNotEmpty()) recus.map { sorte(it.text) }
@@ -104,48 +104,48 @@ object RegroupementAuto {
         )
     }
 
-    /** Jamais classée, même corrigée à la main : groupe, grand espace, favori, Head, épinglée, privée, spam. */
+    /** Never classified, even corrected by hand: group, large space, favorite, Head, pinned, private, spam. */
     fun horsClassement(c: Conv): Boolean =
         c.group || c.large || Marques.estFavori(c.id) || Marques.estDansHead(c.id) || Marques.estEpinglee(c.id) ||
             Marques.estPrivee(c.id) || Marques.estSpam(c.id)
 
     /**
-     * Son groupe, case cochée ou non : la correction à la main, sinon la
-     * détection (qui laisse aussi de côté les contacts et les conversations où
-     * j'ai écrit). Sert aussi à l'avatar (la liste, les notifications, Android
-     * Auto) : un expéditeur automatique montre l'icône de son groupe même sans
-     * regroupement.
+     * Its group, box checked or not: the manual correction, otherwise
+     * detection (which also leaves aside contacts and conversations where
+     * I wrote). Also used for the avatar (list, notifications, Android
+     * Auto): an automatic sender shows its group's icon even without
+     * grouping.
      */
     fun groupe(c: Conv): GroupeAuto? =
         if (horsClassement(c)) null else groupeFinal(Marques.groupeAuto(c.id), classer(entree(c)))
 
-    /** Son groupe si sa case est cochée (sinon null : elle reste dans la boîte). */
+    /** Its group if its box is checked (otherwise null: it stays in the inbox). */
     fun groupeActif(c: Conv): GroupeAuto? {
         if (!unActif) return null
         return groupe(c)?.takeIf { actif(it) }
     }
 
-    /** Une promotion regroupée : ni notification, ni non-lu, ni Android Auto. */
+    /** A grouped promotion: no notification, no unread, no Android Auto. */
     fun promo(c: Conv?): Boolean = c != null && promos && groupeActif(c) == GroupeAuto.PROMOS
 }
 
-/** Une ligne de la boîte de réception : une conversation, ou la rangée d'un groupe. */
+/** An inbox line: a conversation, or a group's row. */
 sealed interface LigneBoite {
     data class Conversation(val conv: Conv) : LigneBoite
     data class Rangee(val groupe: GroupeAuto, val membres: List<Conv>) : LigneBoite
 }
 
-/** Le dernier code reçu d'un groupe : (conversation, code), la plus récente qui en a un. */
+/** A group's last received code: (conversation, code), the most recent that has one. */
 fun dernierCode(membres: List<Conv>): Pair<Conv, String>? =
     membres.sortedByDescending { it.time }.firstNotNullOfOrNull { c ->
         if (c.fromMe) null else codeVerification(c.preview)?.let { c to it }
     }
 
 /**
- * La boîte réorganisée : les [nbEpingles] premières (épinglées) restent en
- * tête ; les conversations d'un groupe ([groupeDe] non null) deviennent une
- * seule rangée, placée à l'heure de son membre le plus récent ; la rangée
- * Codes monte juste sous les épinglées pendant 15 minutes après un code.
+ * The rearranged inbox: the first [nbEpingles] (pinned) stay at the
+ * top; a group's conversations ([groupeDe] not null) become a
+ * single row, placed at the time of its most recent member; the Codes
+ * row moves right under the pinned for 15 minutes after a code.
  */
 fun repartir(visibles: List<Conv>, nbEpingles: Int, maintenant: Long, groupeDe: (Conv) -> GroupeAuto?): List<LigneBoite> {
     val tete = visibles.take(nbEpingles).map { LigneBoite.Conversation(it) }

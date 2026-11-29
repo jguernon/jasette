@@ -18,30 +18,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Les images locales (avatars et photos téléchargées par les ponts, photos des
- * contacts du téléphone par leur URI content://), décodées
- * hors du fil principal, réduites à [cote] pixels au plus, gardées en mémoire.
+ * Local images (avatars and photos downloaded by the bridges, phone
+ * contacts' photos through their content:// URI), decoded
+ * off the main thread, scaled to [cote] pixels at most, kept in memory.
  */
 private val cache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
 /**
- * Oublie les images lues par le ContentResolver (photos des contacts) : une
- * photo changée garde parfois la même URI.
+ * Forgets the images read through the ContentResolver (contacts' photos): a
+ * changed photo sometimes keeps the same URI.
  */
 fun oublierImagesContenu() {
     for (k in cache.snapshot().keys) if (k.startsWith("content:")) cache.remove(k)
 }
 
-/** Oublie les images décodées d'un fichier (réécrit sous le même nom). */
+/** Forgets a file's decoded images (rewritten under the same name). */
 fun oublierImage(chemin: String) {
     for (k in cache.snapshot().keys) if (k.startsWith("$chemin@")) cache.remove(k)
 }
 
 /**
- * Décode [chemin] : un fichier, ou une URI « content:// » (photo d'un contact,
- * lue directement par le ContentResolver, sans copie sur le disque).
+ * Decodes [chemin]: a file, or a "content://" URI (a contact's photo,
+ * read directly through the ContentResolver, without copying to disk).
  */
 private fun decoder(chemin: String, cote: Int, resolveur: ContentResolver, pixels: Int = 0): ImageBitmap? {
     val cle = if (pixels > 0) "$chemin@$cote@px$pixels" else "$chemin@$cote"
@@ -61,8 +61,8 @@ private fun decoder(chemin: String, cote: Int, resolveur: ContentResolver, pixel
         val bmp = lire(BitmapFactory.Options().apply { inSampleSize = echantillon })
             ?: return null
         val fin = if (pixels > 0) {
-            // Live et Sirène : l'avatar en gros pixels d'époque (carré central
-            // réduit à pixels × pixels, agrandi ensuite sans lissage).
+            // Live and Sirène: the avatar in big period pixels (central square
+            // scaled to pixels × pixels, then enlarged without smoothing).
             val c = minOf(bmp.width, bmp.height)
             val carre = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - c) / 2, (bmp.height - c) / 2, c, c)
             android.graphics.Bitmap.createScaledBitmap(carre, pixels, pixels, true)
@@ -82,7 +82,7 @@ fun ImageFichier(
     cote: Int = 1024,
     contentScale: ContentScale = ContentScale.Crop,
     filtre: androidx.compose.ui.graphics.ColorFilter? = null,
-    /** > 0 : l'image réduite à pixels × pixels et dessinée en gros pixels (avatars rétro). */
+    /** > 0: the image scaled to pixels × pixels and drawn in big pixels (retro avatars). */
     pixels: Int = 0,
     enAttente: @Composable () -> Unit = {},
 ) {
@@ -102,5 +102,5 @@ fun ImageFichier(
     }
 }
 
-/** Live et Sirène : les avatars en 32 × 32 gros pixels, comme les photos d'époque. */
+/** Live and Sirène: avatars in 32 × 32 big pixels, like period photos. */
 const val PIXELS_RETRO = 32

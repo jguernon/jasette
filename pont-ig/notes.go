@@ -1,24 +1,24 @@
 package main
 
-// « Quoi de neuf ? » sur Instagram (PROTOCOLE.md, §5.12) : ma note de la
-// boîte de réception, et les notes de mes contacts (bulles du Head).
+// « Quoi de neuf ? » on Instagram (PROTOCOLE.md, §5.12): my inbox
+// note, and my contacts' notes (Head bubbles).
 //
-// Voie web seulement (POST https://www.instagram.com/api/graphql, avec les
-// jetons de la page : fb_dtsg, lsd…, comme les autres requêtes d'instameow) :
-//   - IGDInboxTrayQuery : le plateau des notes, une par auteur, sans variable ;
-//     réponse dans data.response.inbox_tray_items ;
-//   - usePolarisCreateInboxTrayItemSubmitMutation : poser ma note (elle
-//     remplace la précédente), en-tête X-Root-Field-Name
-//     xdt_create_inbox_tray_item, réponse dans
-//     data.xdt_create_inbox_tray_item.inbox_tray_item ;
-//   - usePolarisDeleteInboxTrayItemSubmitMutation : l'effacer ; réponse
-//     data.xdt_delete_inbox_tray_item, null en cas de succès.
-// Formes tirées de dumpsta-gram (engine/dumpstagram/_private/web/…/notes.py)
-// et d'OpenCLI (clis/instagram/note.js).
+// Web path only (POST https://www.instagram.com/api/graphql, with the
+// page's tokens: fb_dtsg, lsd…, like instameow's other requests):
+//   - IGDInboxTrayQuery: the notes tray, one per author, no variables;
+//     reply in data.response.inbox_tray_items;
+//   - usePolarisCreateInboxTrayItemSubmitMutation: set my note (it
+//     replaces the previous one), header X-Root-Field-Name
+//     xdt_create_inbox_tray_item, reply in
+//     data.xdt_create_inbox_tray_item.inbox_tray_item;
+//   - usePolarisDeleteInboxTrayItemSubmitMutation: clear it; reply
+//     data.xdt_delete_inbox_tray_item, null on success.
+// Shapes taken from dumpsta-gram (engine/dumpstagram/_private/web/…/notes.py)
+// and from OpenCLI (clis/instagram/note.js).
 //
-// Les doc_id ont des valeurs par défaut ici ; <données>/instagram/notes-docs.json
-// ({"nom":"doc_id"}) les remplace sans recompiler. Chaque requête part une
-// seule fois (MakeRequestOnce) : jamais de double publication.
+// The doc_ids have default values here; <data>/instagram/notes-docs.json
+// ({"nom":"doc_id"}) overrides them without recompiling. Each request goes out
+// only once (MakeRequestOnce): never a double publication.
 
 import (
 	"bytes"
@@ -44,7 +44,7 @@ const (
 	docCreateIG = "usePolarisCreateInboxTrayItemSubmitMutation"
 	docDeleteIG = "usePolarisDeleteInboxTrayItemSubmitMutation"
 
-	// Lecture du plateau : au plus toutes les 15 minutes.
+	// Reading the tray: at most every 15 minutes.
 	intervalleNotes = 15 * time.Minute
 )
 
@@ -54,7 +54,7 @@ var docsNotesIG = map[string]string{
 	docDeleteIG: "28419182984337833",
 }
 
-// docNote : le doc_id d'une requête, notes-docs.json d'abord.
+// docNote: a request's doc_id, notes-docs.json first.
 func docNote(nom string) string {
 	if b, err := os.ReadFile(filepath.Join(igDir(), "notes-docs.json")); err == nil {
 		var m map[string]string
@@ -65,11 +65,11 @@ func docNote(nom string) string {
 	return docsNotesIG[nom]
 }
 
-// errPerimee : la requête n'est plus reconnue (doc_id périmé, réponse d'une
-// autre forme).
+// errPerimee: the request is no longer recognized (stale doc_id, reply of
+// another shape).
 var errPerimee = errors.New("requête périmée")
 
-// reponseGraphQL : l'enveloppe d'une réponse GraphQL de Meta.
+// reponseGraphQL: the envelope of a Meta GraphQL reply.
 type reponseGraphQL struct {
 	Data   map[string]json.RawMessage `json:"data"`
 	Errors []struct {
@@ -81,8 +81,8 @@ type reponseGraphQL struct {
 	ErrorSummary string `json:"errorSummary"`
 }
 
-// lireGraphQL : la réponse brute (sans le préfixe « for (;;); »), ou une
-// erreur lisible. Un document inconnu ou une réponse sans données : errPerimee.
+// lireGraphQL: the raw reply (without the « for (;;); » prefix), or a
+// readable error. An unknown document or a reply without data: errPerimee.
 func lireGraphQL(corps []byte, racine string) (json.RawMessage, error) {
 	corps = bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(corps), []byte("for (;;);")))
 	var r reponseGraphQL
@@ -94,8 +94,8 @@ func lireGraphQL(corps []byte, racine string) (json.RawMessage, error) {
 	}
 	brut, ok := r.Data[racine]
 	if len(r.Errors) > 0 && (!ok || string(brut) == "null") {
-		// Des erreurs sans données : refusée. (Des erreurs à côté de
-		// données sont des avertissements.)
+		// Errors without data: refused. (Errors alongside
+		// data are warnings.)
 		m := strings.TrimSpace(cmpOrNote(r.Errors[0].Message, cmpOrNote(r.Errors[0].Summary, r.Errors[0].Description)))
 		bas := strings.ToLower(m)
 		if m == "" || strings.Contains(bas, "persisted") || strings.Contains(bas, "doc_id") ||
@@ -110,9 +110,9 @@ func lireGraphQL(corps []byte, racine string) (json.RawMessage, error) {
 	return brut, nil
 }
 
-// identiteIG : mon actor_id (côté Facebook, RelayAPIConfigDefaults.actorID ;
-// sinon GetOwnFBID) et mon id Instagram (PolarisViewer.id), lus dans l'état
-// d'instameow (jamais dans les cookies).
+// identiteIG: my actor_id (Facebook side, RelayAPIConfigDefaults.actorID;
+// otherwise GetOwnFBID) and my Instagram id (PolarisViewer.id), read from
+// instameow's state (never from the cookies).
 func (p *Pont) identiteIG() (acteur, igid string) {
 	cli := p.client()
 	if cli == nil {
@@ -144,8 +144,8 @@ func (p *Pont) identiteIG() (acteur, igid string) {
 	return acteur, igid
 }
 
-// graphQLNote : une requête GraphQL web d'Instagram, envoyée une seule fois,
-// avec l'en-tête X-Root-Field-Name si `racine` est donnée.
+// graphQLNote: an Instagram web GraphQL request, sent only once,
+// with the X-Root-Field-Name header if `racine` is given.
 func (p *Pont) graphQLNote(ctx context.Context, nom, racine string, variables any) ([]byte, error) {
 	cli := p.client()
 	if cli == nil || cli.GetHTTP() == nil {
@@ -195,7 +195,7 @@ func idMutation() string {
 	return hex.EncodeToString(b)
 }
 
-// erreurIG : le message montré à l'utilisateur.
+// erreurIG: the message shown to the user.
 func erreurIG(op string, err error) error {
 	var e erreurNote
 	if errors.As(err, &e) {
@@ -211,7 +211,7 @@ func erreurIG(op string, err error) error {
 	return erreurNote(fmt.Sprintf("La note Instagram n'a pas pu être %s (%v).", verbe, err))
 }
 
-// analyserNoteCreee : l'id de la note dans la réponse d'une création.
+// analyserNoteCreee: the note's id in a creation reply.
 func analyserNoteCreee(corps []byte) (string, error) {
 	brut, err := lireGraphQL(corps, "xdt_create_inbox_tray_item")
 	if err != nil {
@@ -232,7 +232,7 @@ func analyserNoteCreee(corps []byte) (string, error) {
 	return cmpOrNote(r.Item.ID, r.Item.ID2), nil
 }
 
-// analyserNoteEffacee : succès si la racine est là (null : succès).
+// analyserNoteEffacee: success if the root is there (null: success).
 func analyserNoteEffacee(corps []byte) error {
 	_, err := lireGraphQL(corps, "xdt_delete_inbox_tray_item")
 	return err
@@ -266,7 +266,7 @@ func (p *Pont) publierNoteIG(ctx context.Context, texte string, audience int, _ 
 func (p *Pont) effacerNoteIG(ctx context.Context, e *etatNote) error {
 	id := e.ID
 	if id == "" {
-		// Une note posée ailleurs : son id vient de la dernière lecture du plateau.
+		// A note set elsewhere: its id comes from the last tray read.
 		p.mu.Lock()
 		id = p.maNoteTray
 		p.mu.Unlock()
@@ -284,20 +284,20 @@ func (p *Pont) effacerNoteIG(ctx context.Context, e *etatNote) error {
 	return nil
 }
 
-// ---- Les notes des contacts ----
+// ---- Contacts' notes ----
 
-// noteContact : une note du plateau.
+// noteContact: a note from the tray.
 type noteContact struct {
 	ItemID   string
 	AuthorID string
-	FBID     int64 // interop_messaging_user_fbid de l'auteur, s'il est donné
+	FBID     int64 // the author's interop_messaging_user_fbid, if given
 	Username string
 	Text     string
 	Time     int64 // ms
 }
 
-// analyserPlateau : les notes du plateau (IGDInboxTrayQuery), dans l'ordre ;
-// les éléments qui ne sont pas des notes (ambient_data…) sont sautés.
+// analyserPlateau: the tray's notes (IGDInboxTrayQuery), in order;
+// items that are not notes (ambient_data…) are skipped.
 func analyserPlateau(corps []byte) ([]noteContact, error) {
 	brut, err := lireGraphQL(corps, "response")
 	if err != nil {
@@ -346,7 +346,7 @@ func analyserPlateau(corps []byte) ([]noteContact, error) {
 
 func notesEnv() bool { return os.Getenv("JASETTE_NOTES") == "1" }
 
-// setNotesContacts : la commande notes_contacts.
+// setNotesContacts: the notes_contacts command.
 func (p *Pont) setNotesContacts(on bool) {
 	p.mu.Lock()
 	p.notesOn = on
@@ -359,8 +359,8 @@ func (p *Pont) setNotesContacts(on bool) {
 	}
 }
 
-// demanderNotes : réveille la boucle ; `force` (notes_list) relit si la
-// dernière lecture a plus de 15 minutes, sinon redonne la dernière.
+// demanderNotes: wakes the loop; `force` (notes_list) re-reads if the
+// last read is more than 15 minutes old, otherwise resends the last one.
 func (p *Pont) demanderNotes(force bool) {
 	if force {
 		p.mu.Lock()
@@ -381,8 +381,8 @@ func (p *Pont) demanderNotes(force bool) {
 	}
 }
 
-// notesLoop : le plateau au plus toutes les 15 minutes, seulement si le
-// réglage est activé et le pont prêt. Trois échecs de suite : une heure de pause.
+// notesLoop: the tray at most every 15 minutes, only if the
+// setting is on and the bridge ready. Three failures in a row: an hour's pause.
 func (p *Pont) notesLoop() {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()

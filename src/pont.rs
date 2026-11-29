@@ -1,13 +1,13 @@
-//! Le pont Go (`jasette-pont`), lancé comme processus enfant.
+//! The Go bridge (`jasette-pont`), launched as a child process.
 //!
-//! Commandes : une ligne JSON sur son entrée standard. Nouvelles : une ligne
-//! JSON sur sa sortie standard, lue par un fil à part et gardée jusqu'à ce que
-//! l'interface la prenne ([`Pont::recevoir`]). Ses journaux passent tels quels
-//! dans la sortie d'erreur de Jasette.
+//! Commands: one JSON line on its standard input. News: one JSON line
+//! on its standard output, read by a separate thread and kept until
+//! the UI takes it ([`Pont::recevoir`]). Its logs go straight
+//! to Jasette's standard error.
 //!
-//! Ou bien le même service servi par un serveur Jasette ([`Pont::distant`],
-//! voir `distant.rs`) : même interface, l'interface n'a qu'à choisir lequel
-//! créer.
+//! Or the same service served by a Jasette server ([`Pont::distant`],
+//! see `distant.rs`): same interface, the UI only has to choose which one to
+//! create.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 #[path = "distant.rs"]
 pub mod distant;
 
-#[allow(unused_imports)] // utilisés par l'interface (réglages « serveur Jasette »)
+#[allow(unused_imports)] // used by the UI (“Jasette server” settings)
 pub use distant::{ConfigServeur, PORT_PAR_DEFAUT, Verification, code_verification, jumeler, verifier_serveur};
 pub use distant::{CopieMarques, Marques, NouvelleMarques, Personne, SuiviMarques, nettoyer_personnes, nettoyer_refus};
 pub use distant::{ContactPerso, nettoyer_contacts_perso};
@@ -31,24 +31,24 @@ pub struct Pont {
     genre: Genre,
 }
 
-/// « Afficher qui est en ligne » : passé aux ponts locaux à leur lancement
-/// (`JASETTE_PRESENCE`, PROTOCOLE.md §5.10), puis par la commande `presence`.
+/// « Afficher qui est en ligne » (Show who's online): passed to local bridges at launch
+/// (`JASETTE_PRESENCE`, PROTOCOLE.md §5.10), then via the `presence` command.
 static PRESENCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub fn regler_presence(oui: bool) {
     PRESENCE.store(oui, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// « Afficher les notes de mes contacts » : passé aux ponts locaux à leur
-/// lancement (`JASETTE_NOTES`, PROTOCOLE.md §5.12), puis par `notes_contacts`.
+/// « Afficher les notes de mes contacts » (Show my contacts' notes): passed to local bridges at
+/// launch (`JASETTE_NOTES`, PROTOCOLE.md §5.12), then via `notes_contacts`.
 static NOTES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub fn regler_notes(oui: bool) {
     NOTES.store(oui, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// « Afficher les stories Facebook et Instagram » : passé aux ponts locaux à
-/// leur lancement (`JASETTE_STORIES`, PROTOCOLE.md §5.15), puis par `stories`.
+/// « Afficher les stories Facebook et Instagram »: passed to local bridges at
+/// launch (`JASETTE_STORIES`, PROTOCOLE.md §5.15), then via `stories`.
 static STORIES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn regler_stories(oui: bool) {
@@ -56,19 +56,19 @@ pub fn regler_stories(oui: bool) {
 }
 
 enum Genre {
-    /// Un processus enfant sur cette machine.
+    /// A child process on this machine.
     Local { enfant: Mutex<Child>, entree: Mutex<ChildStdin>, nouvelles: Mutex<Receiver<Value>> },
-    /// Un service d'un serveur Jasette.
+    /// A service of a Jasette server.
     Distant(distant::PontDistant),
 }
 
-/// La variable d'environnement `var`, sinon `nom` à côté de l'exécutable,
-/// sinon dans `.cache/bin` du projet.
+/// The environment variable `var`, otherwise `nom` next to the executable,
+/// otherwise in the project's `.cache/bin`.
 pub(crate) fn chemin(nom: &str, var: &str) -> Option<PathBuf> {
     if let Some(p) = std::env::var_os(var) {
         return Some(PathBuf::from(p));
     }
-    // Windows : jasette-pont.exe, etc.
+    // Windows: jasette-pont.exe, etc.
     #[cfg(target_os = "windows")]
     let nom = &format!("{nom}.exe");
     let mut essais = Vec::new();
@@ -82,15 +82,15 @@ pub(crate) fn chemin(nom: &str, var: &str) -> Option<PathBuf> {
 }
 
 impl Pont {
-    /// Le pont Google Messages.
+    /// The Google Messages bridge.
     pub fn lancer() -> Result<Self, String> {
         Self::lancer_nomme("jasette-pont", "JASETTE_PONT", None)
     }
 
-    /// Le pont d'un service autre que Google : « messenger » ou « instagram »
-    /// (le pont Meta, une copie par service, chacune avec son dossier de
-    /// données), ou « whatsapp », « signal », « x », « telegram », « bluesky », « discord », « reddit », « linkedin » (un pont chacun, qui parle
-    /// le même protocole ; erreur si son binaire est absent).
+    /// The bridge of a service other than Google: “messenger” or “instagram”
+    /// (the Meta bridge, one copy per service, each with its own data
+    /// folder), or “whatsapp”, “signal”, “x”, “telegram”, “bluesky”, “discord”, “reddit”, “linkedin” (one bridge each, speaking
+    /// the same protocol; error if its binary is missing).
     pub fn lancer_meta(service: &str) -> Result<Self, String> {
         match service {
             "whatsapp" => return Self::lancer_nomme("jasette-wa", "JASETTE_WA", None),
@@ -103,7 +103,7 @@ impl Pont {
             "linkedin" => return Self::lancer_nomme("jasette-linkedin", "JASETTE_LINKEDIN", None),
             _ => {}
         }
-        // Instagram a changé de protocole : son propre pont (instameow), s'il est là.
+        // Instagram changed protocol: its own bridge (instameow), if present.
         if service == "instagram" && chemin("jasette-ig", "JASETTE_IG").is_some() {
             return Self::lancer_nomme("jasette-ig", "JASETTE_IG", Some(service));
         }
@@ -113,7 +113,7 @@ impl Pont {
     fn lancer_nomme(nom: &str, var: &str, service: Option<&str>) -> Result<Self, String> {
         let chemin = chemin(nom, var).ok_or_else(|| format!("{nom} introuvable"))?;
         let mut cmd = Command::new(&chemin);
-        // Windows : un pont est un programme « console » ; pas de fenêtre noire.
+        // Windows: a bridge is a “console” program; no black window.
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
@@ -125,7 +125,7 @@ impl Pont {
         cmd.env("JASETTE_PRESENCE", if PRESENCE.load(std::sync::atomic::Ordering::Relaxed) { "1" } else { "0" });
         cmd.env("JASETTE_NOTES", if NOTES.load(std::sync::atomic::Ordering::Relaxed) { "1" } else { "0" });
         cmd.env("JASETTE_STORIES", if STORIES.load(std::sync::atomic::Ordering::Relaxed) { "1" } else { "0" });
-        // En développement, les photos téléchargées restent dans .cache du projet.
+        // In development, downloaded photos stay in the project's .cache.
         if std::env::var_os("JASETTE_MEDIA").is_none() {
             let projet = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".cache");
             if projet.is_dir() {
@@ -163,13 +163,13 @@ impl Pont {
         })
     }
 
-    /// Le service `service` (« google », « messenger », « instagram »,
-    /// « whatsapp », « signal », « x », « telegram », « bluesky » ou « discord ») d'un
-    /// serveur Jasette jumelé. Ne bloque pas : la connexion (une seule par
-    /// serveur, partagée entre les services) se fait en arrière-plan, et
-    /// l'interface reçoit `state: connecting` puis l'état réel du pont du
-    /// serveur.
-    #[allow(dead_code)] // appelé par l'interface en mode « Utiliser un serveur Jasette »
+    /// The service `service` (“google”, “messenger”, “instagram”,
+    /// “whatsapp”, “signal”, “x”, “telegram”, “bluesky” or “discord”) of a
+    /// paired Jasette server. Non-blocking: the connection (only one per
+    /// server, shared between services) happens in the background, and
+    /// the UI receives `state: connecting` then the real state of the
+    /// server's bridge.
+    #[allow(dead_code)] // called by the UI in « Utiliser un serveur Jasette » (Use a Jasette server) mode
     pub fn distant(config: &ConfigServeur, service: &str) -> Self {
         Self { genre: Genre::Distant(distant::PontDistant::brancher(config, service)) }
     }
@@ -186,12 +186,12 @@ impl Pont {
         }
     }
 
-    /// Un processus sur cette machine (pas un service du serveur Jasette).
+    /// A process on this machine (not a Jasette server service).
     pub fn local(&self) -> bool {
         matches!(self.genre, Genre::Local { .. })
     }
 
-    /// Tout ce qui est arrivé depuis la dernière fois.
+    /// Everything that arrived since last time.
     pub fn recevoir(&self) -> Vec<Value> {
         match &self.genre {
             Genre::Local { nouvelles, .. } => nouvelles.lock().map(|rx| rx.try_iter().collect()).unwrap_or_default(),
@@ -201,7 +201,7 @@ impl Pont {
 }
 
 impl Pont {
-    /// Le serveur Jasette est-il joignable en ce moment ? `None` pour un pont local.
+    /// Is the Jasette server reachable right now? `None` for a local bridge.
     pub fn serveur_joignable(&self) -> Option<bool> {
         match &self.genre {
             Genre::Local { .. } => None,
@@ -209,7 +209,7 @@ impl Pont {
         }
     }
 
-    /// Les marques reçues du serveur Jasette (rien pour un pont local).
+    /// The marks received from the Jasette server (nothing for a local bridge).
     pub fn recevoir_marques(&self) -> Vec<NouvelleMarques> {
         match &self.genre {
             Genre::Local { .. } => Vec::new(),
@@ -217,7 +217,7 @@ impl Pont {
         }
     }
 
-    /// La copie locale d'une photo de contact perso du serveur (rien pour un pont local).
+    /// The local copy of a server's custom contact photo (nothing for a local bridge).
     pub fn photo_locale(&self, distant: &str) -> Option<PathBuf> {
         match &self.genre {
             Genre::Local { .. } => None,
@@ -225,7 +225,7 @@ impl Pont {
         }
     }
 
-    /// Une photo de contact perso est-elle arrivée du serveur depuis la dernière fois ?
+    /// Has a custom contact photo arrived from the server since last time?
     pub fn photos_nouvelles(&self) -> bool {
         match &self.genre {
             Genre::Local { .. } => false,
@@ -233,8 +233,8 @@ impl Pont {
         }
     }
 
-    /// Téléverse une photo de contact perso au serveur, sur un fil à part ;
-    /// faux pour un pont local (rien n'est fait).
+    /// Uploads a custom contact photo to the server, on a separate thread;
+    /// false for a local bridge (nothing is done).
     pub fn televerser_photo(&self, local: PathBuf, fini: impl FnOnce(Result<String, String>) + Send + 'static) -> bool {
         match &self.genre {
             Genre::Local { .. } => false,
@@ -245,8 +245,8 @@ impl Pont {
         }
     }
 
-    /// Envoie une trame `marques` au serveur ; faux pour un pont local ou
-    /// une connexion coupée.
+    /// Sends a `marques` frame to the server; false for a local bridge or
+    /// a dropped connection.
     pub fn envoyer_marques(&self, trame: &Value) -> bool {
         match &self.genre {
             Genre::Local { .. } => false,
@@ -257,7 +257,7 @@ impl Pont {
 
 impl Drop for Pont {
     fn drop(&mut self) {
-        // Un pont distant appartient au serveur : on se débranche seulement.
+        // A remote bridge belongs to the server: we only disconnect.
         if let Genre::Local { enfant, .. } = &self.genre {
             self.envoyer(&json!({"cmd": "quit"}));
             if let Ok(mut e) = enfant.lock() {

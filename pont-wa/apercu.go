@@ -1,7 +1,7 @@
-// Les aperçus de liens fournis par le service (PROTOCOLE.md, §5.9) : titre,
-// description, site et vignette d'une adresse du message, tels que le service
-// les envoie avec lui. L'interface les montre en priorité sur ceux qu'elle
-// irait chercher elle-même.
+// Link previews supplied by the service (PROTOCOLE.md, §5.9): title,
+// description, site and thumbnail of an address in the message, as the service
+// sends them along with it. The UI shows them in preference to those it
+// would fetch itself.
 package main
 
 import (
@@ -14,21 +14,21 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 )
 
-// LinkPreview : le champ « link_preview » d'un message (absent s'il n'y en a pas).
+// LinkPreview: a message's « link_preview » field (absent if there is none).
 type LinkPreview struct {
 	URL         string `json:"url"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
 	Site        string `json:"site,omitempty"`
-	// La vignette : un fichier écrit par le pont (dossier des médias),
-	// l'adresse https d'une image que l'interface ira chercher, ou une pièce
-	// à demander au pont (commande « download », comme une pièce jointe).
+	// The thumbnail: a file written by the bridge (media folder),
+	// the https address of an image the UI will fetch, or an attachment
+	// to request from the bridge (« download » command, like an attachment).
 	Image      string      `json:"image,omitempty"`
 	ImageURL   string      `json:"image_url,omitempty"`
 	ImageMedia *Attachment `json:"image_media,omitempty"`
 }
 
-// nouvelApercu : nil s'il n'y a ni adresse, ni rien à montrer.
+// nouvelApercu: nil if there is neither an address nor anything to show.
 func nouvelApercu(url, titre, description, site string) *LinkPreview {
 	url, titre, description = strings.TrimSpace(url), strings.TrimSpace(titre), strings.TrimSpace(description)
 	if url == "" || titre == "" && description == "" {
@@ -37,8 +37,8 @@ func nouvelApercu(url, titre, description, site string) *LinkPreview {
 	return &LinkPreview{URL: url, Title: titre, Description: description, Site: strings.TrimSpace(site)}
 }
 
-// vignetteApercu : écrit une vignette (JPEG, PNG…) dans <médias>/apercus,
-// nommée d'après son contenu ; rend son chemin, ou "" en cas d'échec.
+// vignetteApercu: writes a thumbnail (JPEG, PNG…) into <media>/apercus,
+// named after its content; returns its path, or "" on failure.
 func vignetteApercu(data []byte) string {
 	if len(data) == 0 || len(data) > 4<<20 {
 		return ""
@@ -60,8 +60,8 @@ func vignetteApercu(data []byte) string {
 	return chemin
 }
 
-// apercuWA : l'aperçu qu'envoie WhatsApp avec un message texte (titre,
-// description et vignette JPEG incluse dans le message).
+// apercuWA: the preview WhatsApp sends with a text message (title,
+// description and JPEG thumbnail embedded in the message).
 func apercuWA(x *waE2E.ExtendedTextMessage) *LinkPreview {
 	lp := nouvelApercu(x.GetMatchedText(), x.GetTitle(), x.GetDescription(), "")
 	if lp != nil {

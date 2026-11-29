@@ -1,14 +1,14 @@
-// Les stories des contacts (PROTOCOLE.md, §5.15) : un cercle autour de
-// l'avatar d'un contact qui a une story Instagram ou Facebook active.
+// Contacts' stories (PROTOCOLE.md, §5.15): a ring around the
+// avatar of a contact who has an active Instagram or Facebook story.
 //
-// Le réglage `stories` (marque partagée, faux par défaut) est transmis aux
-// ponts Instagram et Messenger comme notes_contacts : JASETTE_STORIES=1|0 au
-// lancement, puis la commande `stories`. Le serveur garde la dernière liste
-// `stories` de chaque pont pour la rejouer, et l'oublie quand le réglage est
-// désactivé. La marque `stories_ouvertes` retient, par conversation, l'heure
-// de la story la plus récente ouverte depuis Jasette (le cercle disparaît
-// alors, sur tous les appareils, jusqu'à une story plus récente) : jamais rien
-// n'est marqué « vu » chez Meta.
+// The `stories` setting (shared mark, false by default) is passed to the
+// Instagram and Messenger bridges like notes_contacts: JASETTE_STORIES=1|0 at
+// startup, then the `stories` command. The server keeps each bridge's last
+// `stories` list to replay it, and forgets it when the setting is
+// disabled. The `stories_ouvertes` mark remembers, per conversation, the time
+// of the most recent story opened from Jasette (the ring then disappears,
+// on all devices, until a more recent story): nothing is ever
+// marked « vu » (seen) at Meta.
 package main
 
 import (
@@ -18,7 +18,7 @@ import (
 	"unicode/utf8"
 )
 
-// Les ponts qui lisent les stories.
+// The bridges that read stories.
 var servicesStories = []string{"instagram", "messenger"}
 
 func envStories(on bool) string {
@@ -37,9 +37,9 @@ func lisStories(svc string) bool {
 	return false
 }
 
-// storiesChange : la marque `stories` vient de changer. Les ponts reçoivent
-// la commande (sans redémarrer) ; désactivée, les listes gardées sont
-// oubliées. À appeler sous s.mu.
+// storiesChange: the `stories` mark just changed. The bridges receive
+// the command (without restarting); when disabled, the kept lists are
+// forgotten. Call under s.mu.
 func (s *Serveur) storiesChange(on bool) {
 	for _, svc := range servicesStories {
 		p := s.ponts[svc]
@@ -59,13 +59,13 @@ func (s *Serveur) storiesChange(on bool) {
 }
 
 const (
-	// Une story dure 24 h : au-delà de 48 h, l'entrée ne sert plus.
+	// A story lasts 24 h: beyond 48 h, the entry is useless.
 	storiesOuvertesDuree = 48 * time.Hour
 	storiesOuvertesMax   = 2000
 )
 
-// nettoyerStoriesOuvertes : ids propres, heures positives, rien d'échu
-// (purge à chaque écriture), borné (les plus récentes restent).
+// nettoyerStoriesOuvertes: clean ids, positive times, nothing expired
+// (purged on every write), bounded (the most recent remain).
 func nettoyerStoriesOuvertes(m map[string]int64) map[string]int64 {
 	limite := time.Now().Add(-storiesOuvertesDuree).UnixMilli()
 	r := make(map[string]int64, len(m))
@@ -87,9 +87,9 @@ func nettoyerStoriesOuvertes(m map[string]int64) map[string]int64 {
 	return r
 }
 
-// unirStoriesOuvertes : l'heure la plus récente de chaque côté. Une entrée
-// n'est jamais retirée par un client (seulement par la purge) : ouvrir une
-// story sur un appareil ne peut pas être défait par un autre en retard.
+// unirStoriesOuvertes: the most recent time from either side. An entry
+// is never removed by a client (only by the purge): opening a
+// story on one device cannot be undone by another lagging one.
 func unirStoriesOuvertes(a, b map[string]int64) map[string]int64 {
 	r := make(map[string]int64, len(a)+len(b))
 	for id, t := range b {
@@ -115,7 +115,7 @@ func egalesStoriesOuvertes(a, b map[string]int64) bool {
 	return true
 }
 
-// lireStoriesOuvertes : absent, null ou mal formé : rien (false).
+// lireStoriesOuvertes: absent, null or malformed: nothing (false).
 func lireStoriesOuvertes(brute json.RawMessage) (map[string]int64, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false

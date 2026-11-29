@@ -10,12 +10,12 @@ import (
 	"github.com/gotd/td/tg"
 )
 
-// Telegram coupe le titre d'un groupe à 128 caractères.
+// Telegram truncates a group's title to 128 characters.
 const maxNomGroupeTG = 128
 
-// createGroup : un groupe simple Telegram (messages.createChat). Telegram
-// exige un titre : sans nom choisi, ceux des membres. Le pont répond par la
-// conversation (open), ou une erreur create_group.
+// createGroup: a basic Telegram group (messages.createChat). Telegram
+// requires a title: with no chosen name, the members' names. The bridge replies with the
+// conversation (open), or a create_group error.
 func (p *Pont) createGroup(cmd Cmd) {
 	membres, err := membresGroupe(cmd.Members)
 	if err != nil {
@@ -97,8 +97,8 @@ func (p *Pont) createGroup(cmd Cmd) {
 	go p.avatars([]string{conv})
 }
 
-// cleMembre : la clé (u<n>) d'une personne, donnée telle quelle (résultat de
-// « search ») ou par son numéro (contacts.resolvePhone). Jamais un groupe.
+// cleMembre: a person's key (u<n>), given as is (result of
+// « search ») or by their number (contacts.resolvePhone). Never a group.
 func (p *Pont) cleMembre(ctx context.Context, api *tg.Client, m string) (string, error) {
 	if kind, _, ok := splitKey(m); ok {
 		if kind != 'u' {

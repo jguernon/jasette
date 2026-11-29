@@ -3,23 +3,23 @@ package ca.jasette.android
 import org.json.JSONObject
 
 /**
- * « Partager ce que j'écoute » (serveur/PROTOCOLE.md §5.12) : la partie sans
- * Android, testable sur la JVM. Le lecteur (EcouteMusique.kt) appelle
- * [MoteurMusique.pas] régulièrement ; le moteur décide s'il faut publier ou
- * effacer, avec l'anti-rafale :
+ * « Partager ce que j'écoute » (share what I'm listening to, serveur/PROTOCOLE.md §5.12): the part without
+ * Android, testable on the JVM. The player (EcouteMusique.kt) calls
+ * [MoteurMusique.pas] regularly; the engine decides whether to publish or
+ * clear, with anti-burst:
  *
- * - au plus une publication toutes les 15 minutes, et seulement si le texte a
- *   changé depuis la dernière publication musicale (ou si la note actuelle
- *   n'est pas musicale : la musique passe par-dessus la note écrite à la main) ;
- * - une pause n'efface rien : `note_clear` (source « musique ») seulement après
- *   20 minutes sans lecture, une seule fois ;
- * - pour une période de 15 minutes, on retient ce qui a **joué le plus
- *   longtemps** (durées cumulées), pas seulement le dernier morceau.
+ * - at most one publication every 15 minutes, and only if the text has
+ *   changed since the last music publication (or if the current note
+ *   isn't a music one: music goes over the hand-written note);
+ * - a pause clears nothing: `note_clear` (source "musique") only after
+ *   20 minutes without playback, only once;
+ * - for a 15-minute period, we keep what **played the
+ *   longest** (cumulative durations), not just the last track.
  */
 
-/** Ce qui joue : un morceau, ou un épisode de balado ([balado], [emission]). */
+/** What is playing: a track, or a podcast episode ([balado], [emission]). */
 data class Ecoute(val titre: String, val artiste: String, val emission: String = "", val balado: Boolean = false) {
-    /** Ce qu'on cumule : l'artiste (ou l'émission), ou le morceau pour le format « titre ». */
+    /** What we accumulate: the artist (or the show), or the track for the "titre" format. */
     fun cle(format: String): String = when {
         format == "titre" -> "$titre\u0000$artiste"
         balado -> "🎙\u0000" + emission.ifEmpty { artiste }
@@ -33,19 +33,19 @@ class MoteurMusique {
         object Effacer : Action()
     }
 
-    /** L'heure de la dernière lecture vue (ms), 0 : jamais. */
+    /** The time of the last playback seen (ms), 0: never. */
     var derniereLecture = 0L
-    /** L'heure de la dernière publication musicale (ms), 0 : jamais. */
+    /** The time of the last music publication (ms), 0: never. */
     var dernierePublication = 0L
-    /** Le texte de la dernière note musicale publiée, ou null (aucune, ou effacée). */
+    /** The text of the last published music note, or null (none, or cleared). */
     var texteMusical: String? = null
 
-    /** Les écoutes des 15 dernières minutes : (heure, clé, durée ms), et la dernière écoute de chaque clé. */
+    /** Listens of the last 15 minutes: (time, key, duration ms), and the last listen of each key. */
     private val echantillons = ArrayDeque<Triple<Long, String, Long>>()
     private val ecoutes = HashMap<String, Ecoute>()
     private var dernierPas = 0L
 
-    /** Ce qui a joué le plus longtemps pendant les 15 dernières minutes. */
+    /** What played the longest during the last 15 minutes. */
     private fun retenue(maintenant: Long): Ecoute? {
         while (echantillons.isNotEmpty() && maintenant - echantillons.first().first >= QUINZE_MIN) echantillons.removeFirst()
         val total = HashMap<String, Long>()
@@ -55,11 +55,11 @@ class MoteurMusique {
     }
 
     /**
-     * Un pas, à appeler toutes les minutes environ (et à chaque changement du lecteur).
-     * [lecture] : ce qui joue maintenant, null en pause ou à l'arrêt.
-     * [actuelleMusicale] : la note actuelle (sur un service au moins) vient de la musique.
-     * [peutPublier] : partage activé ici, au moins un service prêt.
-     * [texte] : le texte d'une écoute, ou null s'il n'est pas encore prêt (genre en cours de recherche).
+     * A step, to call about every minute (and at each player change).
+     * [lecture]: what is playing now, null when paused or stopped.
+     * [actuelleMusicale]: the current note (on at least one service) comes from music.
+     * [peutPublier]: sharing enabled here, at least one service ready.
+     * [texte]: a listen's text, or null if not ready yet (genre lookup in progress).
      */
     fun pas(
         maintenant: Long,
@@ -74,7 +74,7 @@ class MoteurMusique {
         if (lecture != null) {
             derniereLecture = maintenant
             val cle = lecture.cle(format)
-            // Le premier pas d'une écoute compte au moins une seconde : elle existe.
+            // The first step of a listen counts at least one second: it exists.
             echantillons.addLast(Triple(maintenant, cle, maxOf(ecart, 1_000L)))
             ecoutes[cle] = lecture
             val choisie = retenue(maintenant) ?: lecture
@@ -86,7 +86,7 @@ class MoteurMusique {
             dernierePublication = maintenant
             return Action.Publier(t)
         }
-        // Rien ne joue : on efface une seule fois, après 20 minutes.
+        // Nothing is playing: clear only once, after 20 minutes.
         if (texteMusical != null && derniereLecture != 0L && maintenant - derniereLecture >= VINGT_MIN) {
             texteMusical = null
             echantillons.clear()
@@ -99,12 +99,12 @@ class MoteurMusique {
     companion object {
         const val QUINZE_MIN = 15 * 60_000L
         const val VINGT_MIN = 20 * 60_000L
-        /** Un pas ne compte jamais plus de 2 minutes (appareil en veille entre deux pas). */
+        /** A step never counts more than 2 minutes (device asleep between two steps). */
         const val MAX_PAS = 2 * 60_000L
     }
 }
 
-/** [s] coupé à [max] caractères (points de code), avec « … » s'il est coupé. */
+/** [s] cut to [max] characters (code points), with "…" if cut. */
 fun tronquerNote(s: String, max: Int): String {
     val n = s.codePointCount(0, s.length)
     if (n <= max) return s
@@ -113,14 +113,14 @@ fun tronquerNote(s: String, max: Int): String {
     return s.substring(0, fin).trimEnd() + "…"
 }
 
-/** Le nombre de caractères d'une note, en points de code (comme les ponts). */
+/** The number of characters of a note, in code points (like the bridges). */
 fun longueurNote(s: String): Int = s.codePointCount(0, s.length)
 
 /**
- * Le texte de la note musicale (§5.12), tronqué à [limite] :
+ * The music note's text (§5.12), truncated to [limite]:
  * « 🎵 Écoute Daft Punk », « 🎙️ Écoute Joe Rogan », « 🎵 Écoute du rock ! »,
- * « 🎙️ Écoute un podcast », « 🎵 Titre — Artiste ». [genre] : le genre
- * trouvé (format « genre »), ou null (inconnu : comme « artiste »).
+ * « 🎙️ Écoute un podcast », « 🎵 Titre — Artiste ». [genre]: the genre
+ * found ("genre" format), or null (unknown: like "artiste").
  */
 fun texteMusique(e: Ecoute, format: String, genre: String?, anglais: Boolean, limite: Int): String {
     val emoji = if (e.balado) "🎙️" else "🎵"
@@ -135,7 +135,7 @@ fun texteMusique(e: Ecoute, format: String, genre: String?, anglais: Boolean, li
     return tronquerNote(brut, limite)
 }
 
-/** Les genres courants, avec leur article (« du rock », « de la pop »). */
+/** Common genres, with their French article (« du rock », « de la pop »). */
 private val GENRES_FR = mapOf(
     "rock" to "du rock", "pop" to "de la pop", "hip hop" to "du hip-hop", "hip-hop" to "du hip-hop",
     "rap" to "du rap", "jazz" to "du jazz", "electronic" to "de l'électro", "electronica" to "de l'électro",
@@ -155,7 +155,7 @@ private val GENRES_FR = mapOf(
 private fun genreFrancais(g: String): String {
     val k = g.trim().lowercase()
     GENRES_FR[k]?.let { return it }
-    // Tel quel, avec un article : « de l' » devant une voyelle.
+    // As is, with an article: « de l' » before a vowel.
     return if (k.firstOrNull()?.let { it in "aeiouyéèêàh" } == true) "de l'$g" else "du $g"
 }
 
@@ -167,8 +167,8 @@ private fun genreAnglais(g: String): String = when (g.trim().lowercase()) {
 }
 
 /**
- * Le genre d'une réponse de MusicBrainz (`/ws/2/artist/?query=…&fmt=json`) :
- * le tag le plus voté (`count`) du premier artiste, ou null.
+ * The genre from a MusicBrainz response (`/ws/2/artist/?query=…&fmt=json`):
+ * the most voted tag (`count`) of the first artist, or null.
  */
 fun genreMusicBrainz(json: String): String? = try {
     val artistes = JSONObject(json).optJSONArray("artists")
@@ -191,10 +191,10 @@ fun genreMusicBrainz(json: String): String? = try {
 }
 
 /**
- * La sélection « Publier sur » après un clic sur la case d'un service
- * ([cle]) : depuis « Tout », tous les [compatibles] sauf lui ; sinon on
- * l'ajoute ou le retire. Jamais vide (le dernier ne se décoche pas).
- * Seule la case « Tout » ramène ["tout"].
+ * The « Publier sur » selection after a click on a service's box
+ * ([cle]): from « Tout », all [compatibles] except it; otherwise it is
+ * added or removed. Never empty (the last one can't be unchecked).
+ * Only the « Tout » box brings back ["tout"].
  */
 fun basculerNotesService(actuel: List<String>, cle: String, compatibles: List<String>): List<String> {
     val base = if (actuel == listOf("tout")) compatibles else actuel
@@ -203,11 +203,11 @@ fun basculerNotesService(actuel: List<String>, cle: String, compatibles: List<St
 }
 
 /**
- * Ce que joue Spotify, d'après les métadonnées de sa session (MediaMetadata),
- * ou null sans titre ni artiste. Un balado se reconnaît à l'id du média
- * (`METADATA_KEY_MEDIA_ID`) qui contient « episode » (spotify:episode:…) ;
- * l'émission est dans l'album, sinon dans l'artiste. Supposé d'après les
- * sessions de Spotify observées ailleurs (MPRIS) : à vérifier au premier essai.
+ * What Spotify is playing, from its session metadata (MediaMetadata),
+ * or null without title or artist. A podcast is recognized by the media id
+ * (`METADATA_KEY_MEDIA_ID`) containing "episode" (spotify:episode:…);
+ * the show is in the album, otherwise in the artist. Assumed from
+ * Spotify sessions observed elsewhere (MPRIS): to verify on first try.
  */
 fun ecouteSpotify(titre: String?, artiste: String?, album: String?, idMedia: String?): Ecoute? {
     val t = titre.orEmpty().trim()

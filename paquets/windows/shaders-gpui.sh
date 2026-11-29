@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Jasette (Windows) — les shaders HLSL de GPUI, précompilés par fxc.exe sous wine.
+# Jasette (Windows) — GPUI's HLSL shaders, precompiled by fxc.exe under wine.
 #
-# gpui_windows les compile dans son build.rs seulement quand la machine qui
-# compile est Windows (#[cfg(target_os = "windows")] d'un script de build =
-# l'hôte). En compilation croisée depuis Linux, la version release cherche
-# alors $OUT_DIR/shaders_bytes.rs, absent. Ce script le fabrique, de la même
-# façon que ce build.rs (fxc /T vs_4_1|ps_4_1 /O3, puis un tableau Rust par
-# shader), avec fxc.exe et d3dcompiler_47.dll du SDK Windows (paquet NuGet
-# Microsoft.Windows.SDK.CPP, téléchargé une fois dans .cache/telechargements).
+# gpui_windows compiles them in its build.rs only when the machine doing the
+# build is Windows (#[cfg(target_os = "windows")] in a build script =
+# the host). When cross-compiling from Linux, the release build then looks
+# for $OUT_DIR/shaders_bytes.rs, which is missing. This script makes it, the same
+# way as that build.rs (fxc /T vs_4_1|ps_4_1 /O3, then one Rust array per
+# shader), with fxc.exe and d3dcompiler_47.dll from the Windows SDK (NuGet package
+# Microsoft.Windows.SDK.CPP, downloaded once into .cache/telechargements).
 #
-#   shaders-gpui.sh <dossier des sources de gpui-pre-windows> <fichier de sortie>
+#   shaders-gpui.sh <gpui-pre-windows source folder> <output file>
 set -euo pipefail
 SRC="$1"; SORTIE="$2"
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(dirname "$(dirname "$ICI")")"
-# Le .cache du dépôt principal (aussi depuis un worktree git rangé dans .cache).
+# The main repo's .cache (also from a git worktree kept in .cache).
 C="${JASETTE_CACHE:-$(dirname "$(git -C "$PROJET" rev-parse --path-format=absolute --git-common-dir)")/.cache}"
 FXC="$C/telechargements/fxc"
 export WINEPREFIX="${WINEPREFIX:-$C/wine}"
@@ -41,7 +41,7 @@ for module in quad opaque_quad shadow path_tile underline monochrome_sprite subp
 		(cd "$TRAVAIL" && wine fxc.exe /nologo /T "${prefixe}_4_1" /E "${module}_${entree}" /Fh "${module}_${prefixe}.h" \
 			/Vn "$const" /O3 shaders.hlsl >> "$TRAVAIL/fxc.log" 2>&1) \
 			|| { echo "fxc : échec pour ${module}_${entree} (voir $TRAVAIL/fxc.log)" >&2; exit 1; }
-		# « const BYTE NOM[] = { … }; » devient « const NOM: &[u8] = &[ … ]; »
+		# « const BYTE NOM[] = { … }; » becomes « const NOM: &[u8] = &[ … ]; »
 		python3 -I - "$TRAVAIL/${module}_${prefixe}.h" "$const" >> "$TRAVAIL/shaders_bytes.rs" <<'PY'
 import sys
 texte = open(sys.argv[1], encoding="utf-8", errors="replace").read()

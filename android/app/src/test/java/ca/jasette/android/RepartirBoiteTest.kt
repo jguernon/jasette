@@ -3,7 +3,7 @@ package ca.jasette.android
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** La boîte réorganisée en rangées de groupes (RegroupementAuto.kt, `repartir`). */
+/** The inbox rearranged into group rows (RegroupementAuto.kt, `repartir`). */
 class RepartirBoiteTest {
     private fun conv(id: String, time: Long, preview: String = "") = Conv(
         id = id, name = id, preview = preview, fromMe = false, time = time, unread = true, group = false, rcs = false,
@@ -32,9 +32,9 @@ class RepartirBoiteTest {
         val code = conv("k", maintenant - 60_000, "Votre code est 482913")
         val l = listOf(conv("e", 1), conv("a", maintenant), code)
         val g = mapOf("k" to GroupeAuto.CODES)
-        // Un code d'il y a une minute : sous les épinglées, devant plus récent que lui.
+        // A code from a minute ago: under the pinned, ahead of more recent ones.
         assertEquals(listOf("e", "[codes:k]", "a"), ids(repartir(l, 1, maintenant) { g[it.id] }))
-        // Après 15 minutes : à sa place, par l'heure.
+        // After 15 minutes: in its place, by time.
         assertEquals(listOf("e", "a", "[codes:k]"), ids(repartir(l, 1, maintenant + CODES_EN_HAUT_MS) { g[it.id] }))
         assertEquals("482913", dernierCode(listOf(code))?.second)
     }

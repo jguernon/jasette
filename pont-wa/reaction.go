@@ -1,7 +1,7 @@
 package main
 
-// Les réactions envoyées d'ici (commande « react ») : une seule par personne
-// et par message ; un emoji vide retire la mienne.
+// Reactions sent from here (« react » command): only one per person
+// per message; an empty emoji removes mine.
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// Ma réaction actuelle sur un message ("" s'il n'y en a pas).
+// My current reaction on a message ("" if there is none).
 func myReaction(l []Reaction) string {
 	for _, r := range l {
 		if r.FromMe {
@@ -23,8 +23,8 @@ func myReaction(l []Reaction) string {
 	return ""
 }
 
-// Remplace ma réaction (toutes celles marquées « moi », quel que soit
-// l'identifiant sous lequel elles sont arrivées).
+// Replaces my reaction (all those marked « me », whatever
+// identifier they arrived under).
 func setMyReaction(l []Reaction, actor, emoji string) []Reaction {
 	out := make([]Reaction, 0, len(l)+1)
 	for _, r := range l {
@@ -41,7 +41,7 @@ func setMyReaction(l []Reaction, actor, emoji string) []Reaction {
 	return out
 }
 
-// Deux listes de réactions identiques (sans regarder les noms affichés) ?
+// Two identical reaction lists (ignoring the displayed names)?
 func sameReactions(a, b []Reaction) bool {
 	if len(a) != len(b) {
 		return false
@@ -54,7 +54,7 @@ func sameReactions(a, b []Reaction) bool {
 	return true
 }
 
-// Annonce un message à l'interface, sans condition.
+// Announces a message to the UI, unconditionally.
 func (p *Pont) emitNow(r *msgRow) {
 	p.mu.Lock()
 	out := p.msgOut(r)
@@ -96,22 +96,22 @@ func (p *Pont) sendReaction(cmd Cmd) {
 		p.emitNow(r)
 		return
 	}
-	// L'expéditeur du message visé (moi pour mes messages).
+	// The sender of the target message (me for my messages).
 	sender := me
 	if !r.FromMe {
 		if sender, err = types.ParseJID(r.SenderJID); err != nil || r.SenderJID == "" {
-			sender = chat // conversation à deux : l'autre personne
+			sender = chat // one-to-one conversation: the other person
 		}
 	}
 
-	// Tout de suite à l'écran ; remis comme avant si WhatsApp refuse.
+	// Shown right away; restored as before if WhatsApp refuses.
 	r.Reactions = setMyReaction(r.Reactions, me.String(), emoji)
 	p.putMsg(r)
 	p.emitNow(r)
 
 	ctx, annule := context.WithTimeout(p.ctx, time.Minute)
 	defer annule()
-	// Un emoji vide retire la réaction ; un autre remplace l'ancienne.
+	// An empty emoji removes the reaction; another replaces the old one.
 	_, err = cli.SendMessage(ctx, chat, cli.BuildReaction(chat, sender, r.ID, emoji))
 	if err != nil {
 		if cur := p.getMsg(r.ID); cur != nil {
@@ -123,7 +123,7 @@ func (p *Pont) sendReaction(cmd Cmd) {
 	}
 }
 
-// Ajoute quelqu'un à la liste de ceux qui ont lu un de mes messages (groupes).
+// Adds someone to the list of those who have read one of my messages (groups).
 func addReader(l []string, who string) ([]string, bool) {
 	if who == "" {
 		return l, false

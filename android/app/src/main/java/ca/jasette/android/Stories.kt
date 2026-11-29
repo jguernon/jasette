@@ -12,33 +12,33 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
- * Les stories des contacts (serveur/PROTOCOLE.md §5.15) : qui a une story
- * Instagram ou Facebook active, pour un cercle autour de son avatar. Jasette
- * n'affiche pas la story : toucher le cercle ouvre le lien (l'app officielle
- * le prend si elle est installée), et retient « ouverte » dans la marque
- * partagée `stories_ouvertes`. Jamais rien n'est marqué vu chez Meta.
- * Tout se passe sur le fil principal.
+ * Contacts' stories (serveur/PROTOCOLE.md §5.15): who has an active Instagram
+ * or Facebook story, for a ring around their avatar. Jasette
+ * doesn't display the story: tapping the ring opens the link (the official app
+ * takes it if installed), and remembers "opened" in the shared
+ * `stories_ouvertes` mark. Nothing is ever marked seen at Meta.
+ * Everything happens on the main thread.
  */
 object Stories {
-    /** Une story active d'un contact (événement `stories`). */
+    /** A contact's active story (`stories` event). */
     data class Story(
         val conv: String,
         val latest: Long,
         val until: Long,
         val seen: Boolean,
         val link: String,
-        /** "instagram" ou "facebook". */
+        /** "instagram" or "facebook". */
         val service: String,
     )
 
-    /** Les stories reçues, par service puis par conversation (id préfixé). */
+    /** Received stories, by service then by conversation (prefixed id). */
     private val parService = HashMap<Service, Map<String, Story>>()
-    /** Toutes, par conversation (id préfixé) ; l'état observé par l'interface. */
+    /** All of them, by conversation (prefixed id); the state observed by the UI. */
     val parConv = mutableStateMapOf<String, Story>()
-    /** Pourquoi un service ne donne rien (`indispo`), à montrer sous la case du réglage. */
+    /** Why a service gives nothing (`indispo`), to show under the setting's box. */
     val indispo = mutableStateMapOf<Service, String>()
 
-    /** L'horloge du cercle : avance chaque minute (une story échue disparaît toute seule). */
+    /** The ring's clock: ticks every minute (an expired story disappears on its own). */
     var horloge by mutableLongStateOf(System.currentTimeMillis())
         private set
     private val principal = Handler(Looper.getMainLooper())
@@ -56,7 +56,7 @@ object Stories {
         principal.postDelayed(tic, 60_000L)
     }
 
-    /** Un événement `stories` d'un pont (ids déjà préfixés). */
+    /** A `stories` event from a bridge (ids already prefixed). */
     fun recevoir(v: JSONObject, service: Service) {
         if (!Marques.stories || (service != Service.INSTAGRAM && service != Service.MESSENGER)) return
         val items = v.optJSONArray("items")
@@ -73,7 +73,7 @@ object Stories {
         }
         val raison = v.chaine("indispo")
         if (raison.isNotEmpty()) indispo[service] = raison else indispo.remove(service)
-        // La liste remplace la précédente de ce service.
+        // The list replaces this service's previous one.
         parService[service] = n
         reconstruire()
     }
@@ -85,17 +85,17 @@ object Stories {
         for ((k, s) in tout) if (parConv[k] != s) parConv[k] = s
     }
 
-    /** Le service est dissocié : ses stories ne valent plus rien. */
+    /** The service is unpaired: its stories are worthless. */
     fun oublier(service: Service) {
         parService.remove(service)
         indispo.remove(service)
         reconstruire()
     }
 
-    /** Tout recommence (autre serveur, ponts locaux). */
+    /** Everything starts over (another server, local bridges). */
     fun vider() = regle(false)
 
-    /** Le réglage change : désactivé, tout est oublié. */
+    /** The setting changes: when off, everything is forgotten. */
     fun regle(oui: Boolean) {
         if (oui) return
         parService.clear()
@@ -103,7 +103,7 @@ object Stories {
         indispo.clear()
     }
 
-    /** La story de [id] à cercler, ou null (réglage, échéance, déjà vue, déjà ouverte). */
+    /** The story of [id] to ring, or null (setting, expiry, already seen, already opened). */
     fun active(id: String): Story? {
         if (!Marques.stories) return null
         val s = parConv[id] ?: return null
@@ -111,9 +111,9 @@ object Stories {
     }
 
     /**
-     * La story à cercler pour l'avatar de [conv] : la sienne, sinon celle d'une
-     * autre conversation de sa personne (Instagram avant Facebook) ; [propre] :
-     * la sienne seulement. Jamais pour un groupe.
+     * The story to ring for [conv]'s avatar: its own, otherwise that of another
+     * conversation of its person (Instagram before Facebook); [propre]:
+     * its own only. Never for a group.
      */
     fun pour(conv: Conv, propre: Boolean = false): Story? {
         if (conv.group || conv.large || !Marques.stories || parConv.isEmpty()) return null
@@ -122,13 +122,13 @@ object Stories {
         return premiere(ids)
     }
 
-    /** La première story active parmi [ids], Instagram avant Facebook. */
+    /** The first active story among [ids], Instagram before Facebook. */
     fun premiere(ids: List<String>): Story? {
         val a = ids.mapNotNull { active(it) }
         return a.firstOrNull { it.service == "instagram" } ?: a.firstOrNull()
     }
 
-    /** Ouvre la story hors de Jasette, puis retient qu'elle a été ouverte (partout). */
+    /** Opens the story outside Jasette, then remembers it was opened (everywhere). */
     fun ouvrir(ctx: Context, s: Story) {
         runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -138,9 +138,9 @@ object Stories {
 }
 
 /**
- * Le cercle se montre si la story n'est pas échue, pas déjà vue, et plus
- * récente que celle ouverte depuis Jasette ([ouverte], null : jamais). Une
- * heure inconnue (0, Facebook) : visible tant qu'elle n'a pas été ouverte.
+ * The ring shows if the story isn't expired, not already seen, and more
+ * recent than the one opened from Jasette ([ouverte], null: never). An
+ * unknown time (0, Facebook): visible as long as it hasn't been opened.
  */
 fun cercleVisible(latest: Long, until: Long, seen: Boolean, ouverte: Long?, maintenant: Long): Boolean =
     until > maintenant && !seen && (ouverte == null || latest > ouverte)

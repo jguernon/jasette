@@ -1,9 +1,9 @@
-// Jasette — les fenêtres de connexion sur macOS (WKWebView).
+// Jasette — the login windows on macOS (WKWebView).
 //
-// L'équivalent des scripts Python GTK/WebKit de connexion/ (Linux), en un seul
-// petit programme : jasette-connexion, rangé à côté de jasette dans
-// Jasette.app/Contents/MacOS. Jasette (src/macos.rs) le lance avec, en premier
-// argument, le nom du script Linux qu'il remplace, puis l'option de ce script :
+// The equivalent of the GTK/WebKit Python scripts in connexion/ (Linux), as a single
+// small program: jasette-connexion, kept next to jasette in
+// Jasette.app/Contents/MacOS. Jasette (src/macos.rs) runs it with, as the first
+// argument, the name of the Linux script it replaces, then that script's option:
 //
 //   jasette-connexion jasette-connexion.py                       Google Messages
 //   jasette-connexion jasette-connexion-meta.py --messenger      (--facebook, --instagram)
@@ -11,23 +11,23 @@
 //   jasette-connexion jasette-connexion-reddit.py --reddit       Reddit
 //   jasette-connexion jasette-connexion-linkedin.py --linkedin   LinkedIn
 //
-// Le contrat est le même que celui des scripts : une fois connecté, une seule
-// ligne JSON sur la sortie standard,
-//   {"cookies": {...}, "platform": "..."}       (sans « platform » pour Google)
-// puis code de sortie 0 ; fenêtre fermée avant : rien sur la sortie standard,
-// code 1. Seuls les témoins (cookies) nommés pour le service sont lus.
+// The contract is the same as the scripts': once logged in, a single
+// JSON line on standard output,
+//   {"cookies": {...}, "platform": "..."}       (no « platform » for Google)
+// then exit code 0; window closed before: nothing on standard output,
+// code 1. Only the cookies named for the service are read.
 //
-// Chaque service garde sa propre session de navigation (WKWebsiteDataStore
-// à identifiant fixe, macOS 14 et plus ; le magasin par défaut de l'app
-// avant), pour que le site se souvienne de toi la fois suivante.
+// Each service keeps its own browsing session (WKWebsiteDataStore
+// with a fixed identifier, macOS 14 and later; the app's default store
+// before), so that the site remembers you next time.
 //
-// Compilation (macos/construire.sh) :
+// Build (macos/construire.sh):
 //   swiftc -O -target arm64-apple-macos12 main.swift -o jasette-connexion
 
 import Cocoa
 import WebKit
 
-// MARK: - Les services
+// MARK: - The services
 
 enum Genre {
     case google, meta, x, reddit, linkedin
@@ -37,16 +37,16 @@ struct Profil {
     let genre: Genre
     let titre: String
     let debut: URL
-    /// Les hôtes dont on lit les témoins, dans l'ordre (le premier trouvé gagne).
+    /// The hosts whose cookies we read, in order (the first one found wins).
     let hotes: [String]
     let requis: Set<String>
-    /// nil : tous les noms valides (LinkedIn).
+    /// nil: all valid names (LinkedIn).
     let voulus: Set<String>?
-    /// « platform » dans le JSON (nil pour Google).
+    /// « platform » in the JSON (nil for Google).
     let plateforme: String?
-    /// L'agent du navigateur (nil : celui de WebKit).
+    /// The browser user agent (nil: WebKit's own).
     let agent: String?
-    /// L'identifiant fixe du magasin de navigation de ce service.
+    /// The fixed identifier of this service's browsing data store.
     let magasin: String
 }
 
@@ -126,7 +126,7 @@ func journal(_ texte: String) {
     FileHandle.standardError.write(("jasette-connexion : " + texte + "\n").data(using: .utf8)!)
 }
 
-/// Le témoin s'applique-t-il à cet hôte ? (domaine exact, ou parent avec un point)
+/// Does the cookie apply to this host? (exact domain, or parent with a dot)
 func applique(_ c: HTTPCookie, a hote: String) -> Bool {
     var d = c.domain.lowercased()
     if d.hasPrefix(".") { d.removeFirst() }
@@ -141,7 +141,7 @@ func commencePar(_ uri: String, _ prefixes: [String]) -> Bool {
     prefixes.contains { uri.hasPrefix($0) }
 }
 
-// MARK: - La fenêtre
+// MARK: - The window
 
 final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
     let p: Profil
@@ -181,18 +181,18 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         fenetre.center()
         vue.navigationDelegate = self
         vue.uiDelegate = self
-        // Les sites d'une seule page changent d'adresse sans nouveau chargement.
+        // Single-page sites change URL without a new load.
         observation = vue.observe(\.url, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.verifier() }
         }
-        // Les témoins arrivent parfois après le dernier changement d'adresse.
+        // The cookies sometimes arrive after the last URL change.
         minuterie = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.verifier() }
         vue.load(URLRequest(url: p.debut))
         fenetre.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // ---- Fermeture ----
+    // ---- Closing ----
 
     func windowWillClose(_ notification: Notification) {
         if !fini {
@@ -201,7 +201,7 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         }
     }
 
-    // ---- Chargements ----
+    // ---- Loads ----
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if webView !== vue { return }
@@ -213,11 +213,11 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         verifier()
     }
 
-    /// « Continuer avec Google / Apple » : une fenêtre surgissante, même session.
+    /// « Continuer avec Google / Apple » (Continue with Google / Apple): a popup window, same session.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let nouvelle = WKWebView(frame: NSRect(x: 0, y: 0, width: 500, height: 680), configuration: configuration)
-        // Google refuse les navigateurs « intégrés » qui se disent Chrome.
+        // Google refuses « embedded » browsers that claim to be Chrome.
         nouvelle.customUserAgent = AGENT_FIREFOX
         nouvelle.uiDelegate = self
         let fen = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 680),
@@ -238,11 +238,11 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         }
     }
 
-    // ---- La connexion ----
+    // ---- The login ----
 
     func adresse() -> String { vue.url?.absoluteString ?? "" }
 
-    /// La page affichée est-elle celle d'un compte connecté (ou en voie de l'être) ?
+    /// Is the page shown that of a logged-in account (or one about to be)?
     func surLeSite() -> Bool {
         let u = adresse()
         switch p.genre {
@@ -291,7 +291,7 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         if fini || !p.requis.isSubset(of: Set(trouves.keys)) { return }
         switch p.genre {
         case .reddit:
-            // Connecté : la page du chat pose csrf_token et token_v2 à jour.
+            // Logged in: the chat page sets up-to-date csrf_token and token_v2.
             if !chatOuvert {
                 chatOuvert = true
                 let chat = "https://www.reddit.com/chat/"
@@ -347,7 +347,7 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
     }
 }
 
-// MARK: - Le menu (copier, coller, quitter)
+// MARK: - The menu (copy, paste, quit)
 
 func menuPrincipal() -> NSMenu {
     let barre = NSMenu()
@@ -370,7 +370,7 @@ func menuPrincipal() -> NSMenu {
     return barre
 }
 
-// MARK: - Le départ
+// MARK: - Startup
 
 guard let p = profil(arguments: Array(CommandLine.arguments.dropFirst())) else {
     journal("service inconnu : \(CommandLine.arguments.dropFirst().joined(separator: " "))")

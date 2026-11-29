@@ -1,22 +1,22 @@
-// Le « Mood » d'une conversation (bureau) : la couleur de mes bulles, une
-// teinte légère des bulles reçues et le fond du fil, un dégradé doux à trois
-// taches floues, en variante sombre (profonde) ou verre (pastel).
+// A conversation's « Mood » (desktop): the color of my bubbles, a
+// light tint on received bubbles and the thread background, a soft gradient with three
+// blurred blobs, in a dark (deep) or glass (pastel) variant.
 //
-// - Choisi par le menu ⋮ du fil (item « Mood »), dans une feuille avec un
-//   aperçu en direct et une grille de cartes ; « Par défaut » le retire.
-// - Gardé dans reglages.json (`moods`, id → nom), et partagé par le serveur
-//   Jasette s'il y en a un (marque `moods`, PROTOCOLE.md §5.5). Android a la
-//   même table (ui/Mood.kt) : mêmes noms, mêmes couleurs.
-// - L'EGA n'en a pas : ni l'item, ni les couleurs (un mood posé est ignoré).
-// - La même feuille choisit l'« emoji rapide » de la conversation (aucun par
-//   défaut) : un bouton rond à droite de la saisie, à la place de l'envoi
-//   quand le champ est vide, qui l'envoie d'un clic. Il existe aussi en EGA :
-//   le menu ⋮ y a l'item « Emoji rapide », et la feuille n'a que cette rangée.
-//   Marque `emojis` (id → emoji, 32 octets au plus), comme `moods`.
+// - Picked from the thread's ⋮ menu (« Mood » item), in a sheet with a
+//   live preview and a grid of cards; « Par défaut » removes it.
+// - Kept in reglages.json (`moods`, id → name), and shared by the Jasette
+//   server if there is one (`moods` mark, PROTOCOLE.md §5.5). Android has the
+//   same table (ui/Mood.kt): same names, same colors.
+// - EGA has none: neither the item nor the colors (a set mood is ignored).
+// - The same sheet picks the conversation's « emoji rapide » (quick emoji, none by
+//   default): a round button right of the input, in place of send
+//   when the field is empty, which sends it in one click. It also exists in EGA:
+//   the ⋮ menu has the « Emoji rapide » item there, and the sheet has only that row.
+//   `emojis` mark (id → emoji, 32 bytes at most), like `moods`.
 use super::*;
 
-/// L'état de la feuille ouverte : la conversation, le mood essayé, l'emoji
-/// rapide essayé (None : aucun) et le sélecteur « Autre… » déplié.
+/// The open sheet's state: the conversation, the mood being tried, the quick
+/// emoji being tried (None: none) and whether the « Autre… » picker is expanded.
 #[derive(Clone)]
 pub(crate) struct FeuilleMood {
     pub id: String,
@@ -25,12 +25,12 @@ pub(crate) struct FeuilleMood {
     pub autre: bool,
 }
 
-/// Les emojis rapides proposés (« Aucun » vient avant, « Autre… » après).
+/// The offered quick emojis (« Aucun » comes before, « Autre… » after).
 pub(crate) const EMOJIS_RAPIDES: [&str; 16] =
     ["👍", "❤️", "😂", "😍", "🥰", "🔥", "🎉", "😘", "🤗", "👋", "🌹", "✨", "🙏", "😎", "💯", "😊"];
 
-/// Un mood : mes bulles (dégradé début → fin, et leur texte), puis trois
-/// taches de couleur, d'où viennent le fond du fil et la bulle reçue.
+/// A mood: my bubbles (start → end gradient, and their text), then three
+/// color blobs, from which the thread background and received bubble come.
 pub(crate) struct Mood {
     pub id: &'static str,
     fr: &'static str,
@@ -40,8 +40,8 @@ pub(crate) struct Mood {
     taches: [u32; 3],
 }
 
-/// Les moods, dans l'ordre de la grille (« Par défaut » vient avant).
-/// Contraste du texte sur mes bulles : 4,5 au moins aux deux bouts du dégradé.
+/// The moods, in grid order (« Par défaut » comes before).
+/// Text contrast on my bubbles: at least 4.5 at both ends of the gradient.
 pub(crate) const MOODS: [Mood; 12] = [
     Mood { id: "rose_bebe", fr: "Rose bébé", en: "Baby pink", envoye: (0xffb8d2, 0xf7a1c6), texte: 0x4a1130, taches: [0xff9ec4, 0xffc4dc, 0xe9a8ff] },
     Mood { id: "amour", fr: "Amour", en: "Love", envoye: (0xe11d48, 0xbe123c), texte: 0xffffff, taches: [0xff3b5c, 0xff7a8a, 0xb0174f] },
@@ -57,14 +57,14 @@ pub(crate) const MOODS: [Mood; 12] = [
     Mood { id: "coucher", fr: "Coucher de soleil", en: "Sunset", envoye: (0xcc3f0c, 0xbe2a5a), texte: 0xffffff, taches: [0xff8a3d, 0xff5e7e, 0x8b5cf6] },
 ];
 
-/// Les taches : (x, y) en fraction du cadre, et l'opacité en sombre et en verre.
+/// The blobs: (x, y) as a fraction of the frame, and opacity in dark and in glass.
 const PLACES: [(f32, f32, f32, f32); 3] = [(0.15, 0.20, 0.55, 0.62), (0.85, 0.55, 0.45, 0.55), (0.35, 0.92, 0.42, 0.50)];
 
 fn tr(fr: &'static str, en: &'static str) -> &'static str {
     if anglais() { en } else { fr }
 }
 
-/// Le mood de ce nom ; jamais en EGA.
+/// The mood with this name; never in EGA.
 pub(crate) fn mood(nom: &str) -> Option<&'static Mood> {
     if th().ega {
         return None;
@@ -72,7 +72,7 @@ pub(crate) fn mood(nom: &str) -> Option<&'static Mood> {
     MOODS.iter().find(|m| m.id == nom)
 }
 
-/// a → b, canal par canal (t = 0 : a ; t = 1 : b).
+/// a → b, channel by channel (t = 0: a; t = 1: b).
 fn mix(a: u32, b: u32, t: f32) -> u32 {
     let canal = |s: u32| {
         let (x, y) = (((a >> s) & 0xff) as f32, ((b >> s) & 0xff) as f32);
@@ -86,7 +86,7 @@ impl Mood {
         if anglais() { self.en } else { self.fr }
     }
 
-    /// Le haut et le bas du dégradé du fond (sombre : profond ; verre : pastel).
+    /// The top and bottom of the background gradient (dark: deep; glass: pastel).
     pub(crate) fn haut(&self) -> Hsla {
         c(if th().sombre { mix(self.taches[0], 0, 0.84) } else { mix(self.taches[0], 0xffffff, 0.80) })
     }
@@ -98,29 +98,29 @@ impl Mood {
         linear_gradient(180., linear_color_stop(self.haut(), 0.), linear_color_stop(self.bas(), 1.))
     }
 
-    /// Mes bulles : le dégradé en biais, et la couleur de leur texte.
+    /// My bubbles: the diagonal gradient, and their text color.
     pub(crate) fn envoye(&self) -> gpui::Background {
         linear_gradient(135., linear_color_stop(c(self.envoye.0), 0.), linear_color_stop(c(self.envoye.1), 1.))
     }
     pub(crate) fn texte_envoye(&self) -> Hsla {
         c(self.texte)
     }
-    /// L'heure et les coches sur mes bulles.
+    /// The time and check marks on my bubbles.
     pub(crate) fn heure_envoyee(&self) -> Hsla {
         ca(self.texte, 0.72)
     }
-    /// La tache floue de mes bulles sous l'en-tête.
+    /// My bubbles' blurred blob under the header.
     pub(crate) fn tache_envoyee(&self) -> Hsla {
         ca(mix(self.envoye.0, self.envoye.1, 0.5), 0.6)
     }
 
-    /// Les bulles reçues : une teinte légère de la première tache.
+    /// Received bubbles: a light tint of the first blob.
     pub(crate) fn recue(&self) -> Hsla {
         if th().sombre { c(mix(self.taches[0], 0x1c1c1e, 0.80)) } else { ca(mix(self.taches[0], 0xffffff, 0.86), 0.85) }
     }
 
-    /// Les taches floues du fond, sur toute la boîte parente ; `l` : la taille
-    /// d'une tache (px). Pas de fond : seule l'ombre, très floue, dessine.
+    /// The background's blurred blobs, over the whole parent box; `l`: the size
+    /// of a blob (px). No fill: only the very blurred shadow draws.
     pub(crate) fn taches(&self, l: f32) -> Div {
         let mut d = div().absolute().top_0().left_0().right_0().bottom_0().overflow_hidden();
         for (i, (x, y, a_sombre, a_verre)) in PLACES.into_iter().enumerate() {
@@ -147,9 +147,9 @@ impl Mood {
     }
 }
 
-/// Un emoji bien centré dans un rond : une boîte carrée à sa taille, avec une
-/// hauteur de ligne égale à la taille (la hauteur de ligne par défaut, plus
-/// haute, et les métriques de la police d'emojis le poussaient vers le bas).
+/// An emoji well centered in a circle: a square box at its size, with a
+/// line height equal to the size (the default line height, taller,
+/// and the emoji font's metrics pushed it down).
 pub(crate) fn emoji_centre(e: &str, taille: f32) -> Div {
     div()
         .size(px(taille * 1.25))
@@ -163,20 +163,20 @@ pub(crate) fn emoji_centre(e: &str, taille: f32) -> Div {
 }
 
 impl Jasette {
-    /// Le mood de la conversation ouverte (aucun en EGA).
+    /// The open conversation's mood (none in EGA).
     pub(crate) fn mood_fil(&self) -> Option<&'static Mood> {
         let id = self.choisie.as_deref()?;
         mood(self.reglages.moods.get(id)?)
     }
 
-    /// L'emoji rapide de la conversation ouverte (aucun par défaut).
+    /// The open conversation's quick emoji (none by default).
     pub(crate) fn emoji_rapide_fil(&self) -> Option<&str> {
         let id = self.choisie.as_deref()?;
         self.reglages.emojis.get(id).map(String::as_str).filter(|e| !e.is_empty())
     }
 
-    /// Le bouton rond de l'emoji rapide, à droite de la saisie : un clic
-    /// l'envoie seul, comme un message texte.
+    /// The quick emoji's round button, right of the input: a click
+    /// sends it alone, like a text message.
     pub(crate) fn bouton_emoji_rapide(&self, e: &str, cx: &mut Context<Self>) -> AnyElement {
         div()
             .id("emoji-rapide")
@@ -192,15 +192,15 @@ impl Jasette {
             .border_color(th().surface_bord)
             .shadow(ombre_flottante())
             .hover(|s| s.bg(th().survol))
-            // La pression : le bouton pâlit sous le clic.
+            // Press feedback: the button fades under the click.
             .active(|s| s.opacity(0.6))
             .on_click(cx.listener(|this, _, _, cx| this.envoyer_emoji_rapide(cx)))
             .child(emoji_centre(e, 22.))
             .into_any_element()
     }
 
-    /// Envoie l'emoji rapide de la conversation ouverte, par le même chemin
-    /// qu'un message texte (message en attente, tmp_id, coches).
+    /// Sends the open conversation's quick emoji, through the same path
+    /// as a text message (pending message, tmp_id, check marks).
     pub(crate) fn envoyer_emoji_rapide(&mut self, cx: &mut Context<Self>) {
         let Some(e) = self.emoji_rapide_fil().map(str::to_string) else { return };
         let Some(conv) = self.choisie.clone() else { return };
@@ -209,13 +209,13 @@ impl Jasette {
         }
         let tmp = self.en_attente(&conv, e.clone(), String::new(), Vec::new());
         self.commande(json!({"cmd": "send", "conv": conv, "text": e, "tmp_id": tmp}));
-        // Son propre son, à la place de celui de l'envoi (src/sons.rs).
+        // Its own sound, in place of the send one (src/sons.rs).
         self.son_envoi(&conv, true);
         self.emojis_ouverts = false;
         cx.notify();
     }
 
-    /// Pose (ou retire, avec None) l'emoji rapide d'une conversation.
+    /// Sets (or removes, with None) a conversation's quick emoji.
     pub(crate) fn poser_emoji_rapide(&mut self, id: &str, e: Option<String>) {
         let e = e.filter(|e| !e.is_empty() && e.len() <= pont::distant::EMOJI_RAPIDE_MAX);
         if self.reglages.emojis.get(id) == e.as_ref() {
@@ -232,7 +232,7 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// Ouvre la feuille pour une conversation, avec ses choix actuels.
+    /// Opens the sheet for a conversation, with its current choices.
     pub(crate) fn ouvrir_feuille_mood(&mut self, id: &str) {
         self.menu_conv = false;
         self.emojis_ouverts = false;
@@ -242,7 +242,7 @@ impl Jasette {
         self.mood_feuille = Some(FeuilleMood { id: id.to_string(), essai, emoji, autre: false });
     }
 
-    /// Applique ce que la feuille a d'essayé, et la ferme.
+    /// Applies what the sheet has tried, and closes it.
     fn appliquer_feuille_mood(&mut self) {
         if let Some(f) = self.mood_feuille.take() {
             if !th().ega {
@@ -252,7 +252,7 @@ impl Jasette {
         }
     }
 
-    /// L'item « Mood » du menu ⋮ ; en EGA, « Emoji rapide » (sans mood).
+    /// The ⋮ menu's « Mood » item; in EGA, « Emoji rapide » (no mood).
     pub(crate) fn item_menu_mood(&self, id: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         let emoji = self.reglages.emojis.get(id).cloned();
         if th().ega {
@@ -311,8 +311,8 @@ impl Jasette {
         )
     }
 
-    /// Pose (ou retire, avec None) le mood d'une conversation : gardé, puis
-    /// envoyé au serveur avec les autres marques.
+    /// Sets (or removes, with None) a conversation's mood: saved, then
+    /// sent to the server with the other marks.
     pub(crate) fn poser_mood(&mut self, id: &str, nom: Option<&'static str>) {
         let avant = self.reglages.moods.get(id).cloned();
         if avant.as_deref() == nom {
@@ -329,9 +329,9 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// Des bulles d'exemple sur le fond d'un mood (ou du thème, sans mood).
+    /// Sample bubbles on a mood's background (or the theme's, without a mood).
     fn exemple_bulle(m: Option<&Mood>, texte: &'static str, moi: bool, taille: f32, dernier: bool) -> Div {
-        // Live et Sirène : pas de bulles, l'en-tête puis le texte en retrait (comme leur fil).
+        // Live and Sirène: no bubbles, the header then indented text (like their thread).
         if retro::retro() {
             let quand = if moi { "19:25" } else { "19:24" };
             let entete = if th().live {
@@ -380,14 +380,14 @@ impl Jasette {
         }
     }
 
-    /// Le fond d'un aperçu : celui du mood (dégradé et taches), ou celui du fil.
-    /// `r` : le rayon de ses coins. GPUI ne découpe qu'en rectangle : un cadre
-    /// de la couleur de la feuille, arrondi par l'intérieur, recouvre ce que
-    /// les taches laissent déborder dans les coins (il faut 8 px ≥ 0,42 r).
+    /// A preview's background: the mood's (gradient and blobs), or the thread's.
+    /// `r`: its corner radius. GPUI only clips to rectangles: a frame
+    /// in the sheet's color, rounded on the inside, covers what
+    /// the blobs spill into the corners (needs 8 px ≥ 0.42 r).
     fn fond_apercu(m: Option<&Mood>, d: Div, l: f32, r: f32) -> Div {
         let d = d.rounded(coin(r)).overflow_hidden();
         match m {
-            // Live et Sirène : le fond seulement teinté, sans taches.
+            // Live and Sirène: the background only tinted, no blobs.
             Some(m) if retro::retro() => d.bg(m.fond()),
             Some(m) => d.bg(m.fond()).child(m.taches(l)).child(
                 div()
@@ -404,19 +404,19 @@ impl Jasette {
         }
     }
 
-    /// La couleur de la feuille « Mood ».
+    /// The color of the « Mood » sheet.
     fn fond_feuille() -> Hsla {
         if th().sombre || retro::retro() { th().menu } else { blanc(0.97) }
     }
 
-    /// Une carte de la grille : le mood en miniature (fond, une bulle reçue,
-    /// une envoyée), son nom dessous.
+    /// A grid card: the mood in miniature (background, one received bubble,
+    /// one sent), its name below.
     fn carte_mood(&self, m: Option<&'static Mood>, choisi: bool, cx: &mut Context<Self>) -> AnyElement {
         let nom = m.map(|m| m.nom()).unwrap_or_else(|| tr("Par défaut", "Default"));
         let cle = m.map(|m| m.id).unwrap_or("defaut");
         let pastille = |moi: bool, w: f32| {
             if retro::retro() {
-                // En miniature : un trait pour l'en-tête (rouge ou bleu en Sirène), un pour le texte.
+                // In miniature: a line for the header (red or blue in Sirène), one for the text.
                 let nom = if th().live { c(0x8a9bb0) } else if moi { c(0x1838c0) } else { c(0xc01818) };
                 return div()
                     .flex()
@@ -517,7 +517,7 @@ impl Jasette {
             )
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                 if let Some(f) = this.mood_feuille.as_mut() {
-                    // Un double clic (ou un clic sur la carte déjà choisie) applique.
+                    // A double click (or a click on the already chosen card) applies.
                     let nouveau = m.map(|m| m.id);
                     let appliquer = ev.click_count() >= 2 || f.essai == nouveau;
                     f.essai = nouveau;
@@ -530,8 +530,8 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// La rangée « Emoji rapide » de la feuille : Aucun, les emojis courants,
-    /// celui choisi ailleurs s'il n'y est pas, et « Autre… » (le sélecteur).
+    /// The sheet's « Emoji rapide » row: None, the common emojis,
+    /// the one chosen elsewhere if it is not there, and « Autre… » (the picker).
     fn rangee_emoji_rapide(&self, f: &FeuilleMood, cx: &mut Context<Self>) -> AnyElement {
         let pastille = |cle: SharedString, choisi: bool| {
             div()
@@ -612,8 +612,8 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// La feuille « Mood » : aperçu en direct, grille, emoji rapide, Annuler /
-    /// Appliquer. En EGA : l'emoji rapide seul.
+    /// The « Mood » sheet: live preview, grid, quick emoji, Cancel /
+    /// Apply. In EGA: the quick emoji alone.
     pub(crate) fn feuille_mood(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.mood_feuille.clone()?;
         let (id, essai) = (f.id.clone(), f.essai);
@@ -673,8 +673,8 @@ impl Jasette {
                     }))
                     .child(icone("x", 16., th().texte_pale)),
             );
-        // La saisie en miniature : le bouton de l'emoji rapide essayé à droite
-        // (champ vide), sinon celui d'envoi.
+        // The input in miniature: the tried quick emoji's button on the right
+        // (empty field), otherwise the send one.
         let rond = |d: Div| d.size(px(34.)).flex_none().rounded(rayon(999.)).flex().items_center().justify_center();
         let mini_saisie = || {
             div()
@@ -710,7 +710,7 @@ impl Jasette {
                 None => rond(div()).bg(degrade_accent()).shadow(ombre_flottante()).child(icone("arrow-up", 16., blanc(1.))),
             })
         };
-        // L'aperçu en direct : le fond choisi, trois bulles et la saisie, dans le thème actuel.
+        // The live preview: the chosen background, three bubbles and the input, in the current theme.
         let apercu = Self::fond_apercu(
             m,
             div().relative().w_full().h(px(if ega { 64. } else { 220. })).border_1().border_color(if th().sombre { blanc(0.06) } else { blanc(0.85) }),
@@ -801,10 +801,10 @@ impl Jasette {
             .flex()
             .flex_col()
             .gap(px(18.))
-            // Un clic dans la feuille ne la ferme pas.
+            // A click inside the sheet doesn't close it.
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(titre)
-            // La feuille défile si la fenêtre est basse : ses parties gardent leur taille.
+            // The sheet scrolls if the window is short: its parts keep their size.
             .child(apercu.flex_none())
             .when(!ega, |d| d.child(grille.flex_none()))
             .child(div().flex_none().child(emojis))
@@ -834,7 +834,7 @@ impl Jasette {
     }
 }
 
-/// Un coin de la feuille Mood : arrondi, sauf en Sirène (coins carrés).
+/// A corner of the Mood sheet: rounded, except in Sirène (square corners).
 fn coin(r: f32) -> gpui::Pixels {
     if th().sirene { px(0.) } else { px(r) }
 }

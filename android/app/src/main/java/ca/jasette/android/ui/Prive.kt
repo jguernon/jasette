@@ -46,9 +46,9 @@ import ca.jasette.android.t
 import kotlinx.coroutines.delay
 
 /**
- * Le pavé du code à 6 chiffres : six points, les touches 0 à 9 et l'effacement.
- * [verifie] : le code est comparé au code posé (l'attente après 5 erreurs s'applique).
- * [code] est appelé avec les 6 chiffres ; il rend un message d'erreur, ou null.
+ * The 6-digit code keypad: six dots, keys 0 to 9 and backspace.
+ * [verifie]: the code is compared to the set code (the wait after 5 errors applies).
+ * [code] is called with the 6 digits; it returns an error message, or null.
  */
 @Composable
 fun PaveCode(
@@ -61,7 +61,7 @@ fun PaveCode(
 ) {
     var saisie by remember { mutableStateOf("") }
     var message by remember { mutableStateOf(messageInitial) }
-    // Le compte à rebours de l'attente, une fois par seconde.
+    // The wait countdown, once per second.
     var attente by remember { mutableLongStateOf(if (verifie) Prive.attente() else 0L) }
     LaunchedEffect(verifie) {
         while (verifie) {
@@ -137,8 +137,8 @@ fun PaveCode(
 }
 
 /**
- * L'écran de [ca.jasette.android.PriveActivity] (le lanceur au cadenas) : le
- * pavé, puis la vue Privées. Se reverrouille après 1 minute sans toucher l'écran.
+ * The screen of [ca.jasette.android.PriveActivity] (the padlock launcher): the
+ * keypad, then the Private view. Relocks after 1 minute without touching the screen.
  */
 @Composable
 fun EcranPrive(activite: Activity) {
@@ -171,13 +171,13 @@ fun EcranPrive(activite: Activity) {
     App(activite, prive = true)
 }
 
-/** Où en est le réglage de la Liste privée. */
+/** Where the Private list setting stands. */
 private enum class EtapeReglage { NOUVEAU, CONFIRMER, ANCIEN, CHANGER, CHANGER_CONFIRMER, DESACTIVER, QUE_FAIRE, CONFIRMER_REMETTRE }
 
 /**
- * Réglages → Liste privée : désactivée par défaut ; l'activer demande un code
- * (deux fois) ; changer le code demande l'ancien ; la désactiver, le code, puis
- * (s'il reste des privées) quoi en faire.
+ * Settings → Private list: off by default; enabling it asks for a code
+ * (twice); changing the code asks for the old one; disabling it, the code, then
+ * (if private ones remain) what to do with them.
  */
 @Composable
 fun ReglagesPrive() {

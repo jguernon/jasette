@@ -1,21 +1,21 @@
 package main
 
-// La présence en ligne des contacts (PROTOCOLE.md, §5.10).
+// Contacts' online presence (PROTOCOLE.md, §5.10).
 //
-// Réglage « Afficher qui est en ligne » : JASETTE_PRESENCE=1 au lancement,
-// puis la commande {"cmd":"presence","on":true|false}. Désactivé, le pont
-// ferme le flux et ignore la présence que Meta pousse.
+// Setting « Afficher qui est en ligne » (show who's online): JASETTE_PRESENCE=1
+// at launch, then the command {"cmd":"presence","on":true|false}. When off, the
+// bridge closes the stream and ignores the presence Meta pushes.
 //
-// Deux sources, qui donnent les mêmes événements :
+// Two sources, which yield the same events:
 //
-//   - le flux PresenceUnifiedJSON de la passerelle (presence_flux.go), celui
-//     qu'ouvre le site facebook.com depuis que l'ancien MQTT (/orca_presence)
-//     n'existe plus : c'est la voie principale ;
-//   - la table lightspeed LSDeleteThenInsertContactPresence (ContactId,
-//     Status, LastActiveTimestampMs, ExpirationTimestampMs) et
-//     LSTruncatePresenceDatabase, si jamais Meta les pousse encore sur le
-//     socket principal (jamais vu en 2026). Status : 0 hors ligne, sinon
-//     actif, jusqu'à ExpirationTimestampMs.
+//   - the gateway's PresenceUnifiedJSON stream (presence_flux.go), the one
+//     facebook.com opens since the old MQTT (/orca_presence) went away:
+//     this is the main path;
+//   - the lightspeed table LSDeleteThenInsertContactPresence (ContactId,
+//     Status, LastActiveTimestampMs, ExpirationTimestampMs) and
+//     LSTruncatePresenceDatabase, should Meta still push them on the main
+//     socket (never seen in 2026). Status: 0 offline, otherwise
+//     active, until ExpirationTimestampMs.
 
 import (
 	"cmp"
@@ -32,18 +32,18 @@ import (
 
 func presenceEnv() bool { return os.Getenv("JASETTE_PRESENCE") == "1" }
 
-// Ce qu'on sait d'un contact actif.
+// What we know about an active contact.
 type presenceRow struct {
 	conv    string
 	last    int64
-	expires int64 // ms ; 0 = sans échéance
+	expires int64 // ms; 0 = no expiry
 }
 
 func (p *Pont) newFluxPresence() *fluxPresence {
 	return &fluxPresence{nom: "Messenger", config: p.presenceConfig, contacts: p.presenceContacts, recu: p.applyPresenceFlux}
 }
 
-// setPresence : le réglage (commande, ou connexion au socket).
+// setPresence: the setting (command, or socket connection).
 func (p *Pont) setPresence(on bool) {
 	p.mu.Lock()
 	p.presenceOn = on
@@ -60,22 +60,22 @@ func (p *Pont) setPresence(on bool) {
 	}
 }
 
-// presenceWanted : le réglage actuel.
+// presenceWanted: the current setting.
 func (p *Pont) presenceWanted() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.presenceOn
 }
 
-// L'état de la page que garde messagix (DumpState) : ids du socket.
+// The page state messagix keeps (DumpState): socket ids.
 type fbEtat struct {
 	Configs struct {
 		BrowserConfigTable *types.SchedulerJSDefineConfig
 	}
 }
 
-// presenceConfig : de quoi ouvrir le socket streamcontroller de la passerelle,
-// avec les mêmes ids et cookies que le socket principal de messagix.
+// presenceConfig: what's needed to open the gateway's streamcontroller socket,
+// with the same ids and cookies as messagix's main socket.
 func (p *Pont) presenceConfig() (*fluxConfig, error) {
 	p.mu.Lock()
 	cli, ready, on, me := p.cli, p.ready, p.presenceOn, p.me
@@ -121,8 +121,8 @@ func (p *Pont) presenceConfig() (*fluxConfig, error) {
 	}, nil
 }
 
-// presenceContacts : les personnes des conversations individuelles, les plus
-// récentes d'abord.
+// presenceContacts: the people in one-to-one conversations, most
+// recent first.
 func (p *Pont) presenceContacts() []int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -151,7 +151,7 @@ func (p *Pont) presenceContacts() []int64 {
 	return out
 }
 
-// convOfContact : la conversation individuelle d'un contact. À appeler avec p.mu.
+// convOfContact: a contact's one-to-one conversation. Call with p.mu held.
 func (p *Pont) convOfContact(id int64) string {
 	k := idStr(p.canon(id))
 	if c := p.convs[k]; c != nil && c.Type.IsOneToOne() && !c.Hidden {
@@ -170,8 +170,8 @@ func (p *Pont) convOfContact(id int64) string {
 	return ""
 }
 
-// applyPresenceFlux : une publication du flux ; rend combien de personnes ont
-// une conversation. complet : tout l'état (les absents sont hors ligne).
+// applyPresenceFlux: one stream publication; returns how many people have
+// a conversation. complet: the full state (absent ones are offline).
 func (p *Pont) applyPresenceFlux(maj []majPresence, complet bool) int {
 	now := time.Now().UnixMilli()
 	var out []map[string]any
@@ -222,7 +222,7 @@ func (p *Pont) applyPresenceFlux(maj []majPresence, complet bool) int {
 	return rattaches
 }
 
-// handlePresenceTable : à appeler avec p.mu ; rend les événements à émettre.
+// handlePresenceTable: call with p.mu held; returns the events to emit.
 func (p *Pont) handlePresenceTable(tbl *table.LSTable, me int64) []map[string]any {
 	if !p.presenceOn {
 		return nil
@@ -264,7 +264,7 @@ func presenceItem(conv string, user int64, online bool, last int64) map[string]a
 	return map[string]any{"item": map[string]any{"conv": conv, "user": idStr(user), "online": online, "last_active": last}}
 }
 
-// presenceExpire : les contacts actifs dont l'échéance est passée (listLoop).
+// presenceExpire: active contacts whose expiry has passed (listLoop).
 func (p *Pont) presenceExpire() {
 	now := time.Now().UnixMilli()
 	var out []map[string]any

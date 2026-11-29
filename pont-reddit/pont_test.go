@@ -19,7 +19,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Outils ----
+// ---- Tools ----
 
 func jwtDe(claims map[string]any) string {
 	h := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
@@ -36,7 +36,7 @@ func etat(typ, cle, sender, content string) mxEvent {
 	return mxEvent{Type: typ, StateKey: &k, Sender: sender, Content: json.RawMessage(content)}
 }
 
-// sortie : capture les événements émis par le pont.
+// sortie: captures the events emitted by the bridge.
 type sortie struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -101,7 +101,7 @@ func TestDecodeJWT(t *testing.T) {
 	if matrixUserID("t2_abc") != "@t2_abc:reddit.com" {
 		t.Fatal(matrixUserID("t2_abc"))
 	}
-	// Un jeton de visiteur (loid seulement), ou pas un JWT.
+	// A visitor token (loid only), or not a JWT.
 	if _, err := decodeJWT(jwtDe(map[string]any{"loid": "000", "exp": exp})); err == nil {
 		t.Fatal("jeton sans compte accepté")
 	}
@@ -143,7 +143,7 @@ func TestConvertir(t *testing.T) {
 	if !m.FromMe || m.Text != "" || len(m.Attachments) != 1 || m.Attachments[0].MediaID != "mxc://reddit.com/abc" || m.Attachments[0].W != 3 {
 		t.Fatalf("image : %+v", m)
 	}
-	// Réponse : fil m.thread, avec repli vers la racine, puis réponse dans le fil.
+	// Reply: m.thread, with fallback to the root, then a reply in the thread.
 	m, _ = convertir(ev("m.room.message", "@t2_a:reddit.com", "$3", 1000, `{"msgtype":"m.text","body":"oui","m.relates_to":{"rel_type":"m.thread","event_id":"$1","is_falling_back":true,"m.in_reply_to":{"event_id":"$1"}}}`), "!r", me, nom)
 	if m.ReplyTo != "$1" || m.racine != "$1" {
 		t.Fatalf("réponse : %+v", m)
@@ -152,7 +152,7 @@ func TestConvertir(t *testing.T) {
 	if m.ReplyTo != "$3" || m.racine != "$1" || m.Text != "non" {
 		t.Fatalf("réponse dans le fil : %+v", m)
 	}
-	// Modification : ignorée ; message rédigé : retiré.
+	// Edit: ignored; redacted message: removed.
 	if _, ok := convertir(ev("m.room.message", me, "$5", 1, `{"msgtype":"m.text","body":"* x","m.relates_to":{"rel_type":"m.replace","event_id":"$2"}}`), "!r", me, nom); ok {
 		t.Fatal("modification montrée")
 	}
@@ -174,7 +174,7 @@ func TestReactionsEtRedaction(t *testing.T) {
 	if !ok || len(m.Reactions) != 1 || m.Reactions[0].Emoji != "😂" {
 		t.Fatalf("réaction : %+v", m)
 	}
-	// Forme « à plat » du client de Reddit.
+	// The Reddit client's "flat" form.
 	m, ok, _ = p.evenement(s, ev("m.reaction", p.me, "$r2", 1002, `{"event_id":"$1","key":"7url39xga7081.gif","rel_type":"m.annotation"}`))
 	if !ok || len(m.Reactions) != 2 || !m.Reactions[1].FromMe || m.Reactions[1].Emoji != "👍" {
 		t.Fatalf("réaction à plat : %+v", m)
@@ -187,7 +187,7 @@ func TestReactionsEtRedaction(t *testing.T) {
 	if !ok || m.Kind != "admin" || !ch || s.Preview != "Message retiré" {
 		t.Fatalf("message retiré : %+v", m)
 	}
-	// La palette : émojis connus, clés, noms ; un émoji sans équivalent est refusé.
+	// The palette: known emojis, keys, names; an emoji with no equivalent is refused.
 	if cleReaction("👍🏽") != "7url39xga7081.gif" || cleReaction("❤️") == "" || cleReaction(":snoo:") != "fsg2a1oga7081.gif" || cleReaction("🦄") != "" {
 		t.Fatal("palette")
 	}
@@ -212,7 +212,7 @@ func TestProfilEtMention(t *testing.T) {
 	}
 }
 
-// ---- Plafonds ----
+// ---- Caps ----
 
 func TestPlafonds(t *testing.T) {
 	if plafondImage("image/png") != 20<<20 || plafondImage("image/gif") != 100<<20 || plafondImage("video/mp4") != 0 || plafondImage("application/pdf") != 0 {
@@ -242,7 +242,7 @@ func TestPlafonds(t *testing.T) {
 	}
 }
 
-// ---- Classement ----
+// ---- Sorting ----
 
 func TestClassement(t *testing.T) {
 	me := "@t2_moi:reddit.com"
@@ -258,24 +258,24 @@ func TestClassement(t *testing.T) {
 	if c := g.convOut(me, nil); !c.Group || c.Large || c.Name != "alice, bob" {
 		t.Fatalf("groupe : %+v", c)
 	}
-	// Un salon de subreddit : grand espace, parent le subreddit.
+	// A subreddit room: large space, parent is the subreddit.
 	sr := &salon{ID: "!s", Name: "général"}
 	sr.noteState(etat("com.reddit.chat.type", "", "", `{"type":"subreddit_channel","subreddit":{"name":"r/QuebecGames","icon":"https://styles.redditmedia.com/i.png"}}`), me)
 	c := sr.convOut(me, nil)
 	if !c.Large || c.Kind != "subreddit" || c.Parent != "sr:quebecgames" || c.ParentName != "r/QuebecGames" || sr.SubredditIcon == "" {
 		t.Fatalf("communauté : %+v", c)
 	}
-	// Un type inconnu sans subreddit reste dans la boîte de réception.
+	// An unknown type without a subreddit stays in the inbox.
 	if (&salon{Type: "mystere"}).sorte() != sorteGroupe {
 		t.Fatal("type inconnu")
 	}
-	// Invitation sans type : l'indice is_direct.
+	// Invitation without a type: the is_direct hint.
 	inv := &salon{ID: "!i", Invite: true}
 	inv.noteState(etat("m.room.member", me, "@t2_a:reddit.com", `{"membership":"invite","is_direct":true}`), me)
 	if c := inv.convOut(me, map[string]string{"@t2_a:reddit.com": "alice"}); !c.Request || c.Group || c.Name != "alice" || c.Preview != "Demande de message" {
 		t.Fatalf("demande : %+v", c)
 	}
-	// Liste : communautés après le reste ; salons cachés absents.
+	// List: communities after the rest; hidden rooms absent.
 	l := trierConvs(map[string]*salon{
 		"!d": direct, "!s": sr, "!h": {ID: "!h", Type: "direct", Hidden: true, LastTS: 9e12},
 	}, me, nil)
@@ -284,11 +284,11 @@ func TestClassement(t *testing.T) {
 	}
 }
 
-// ---- Faux serveur Matrix (et faux reddit.com) ----
+// ---- Fake Matrix server (and fake reddit.com) ----
 
 type fauxServeur struct {
 	mu       sync.Mutex
-	graphql  [][]string // les ids de chaque requête ChatRedditors
+	graphql  [][]string // the ids of each ChatRedditors request
 	abouts   []string
 	medias   []string
 	syncs    int
@@ -445,7 +445,7 @@ func nouveauFaux(t *testing.T) *fauxServeur {
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n v1"))
 	}))
-	// Les photos des personnes (ChatRedditors) et des subreddits (about.json).
+	// People's photos (ChatRedditors) and subreddits' (about.json).
 	mux.HandleFunc("POST /svc/shreddit/graphql", func(w http.ResponseWriter, r *http.Request) {
 		var corps struct {
 			Operation string `json:"operation"`
@@ -502,7 +502,7 @@ func TestPontContreFauxServeur(t *testing.T) {
 	p.rest.gap = time.Millisecond
 	p.cdn.gap = time.Millisecond
 
-	// Sans reddit_session : refus clair, sans réseau.
+	// Without reddit_session: clear refusal, no network.
 	p.login(map[string]string{"csrf_token": "c5rf"})
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "error" && e["where"] == "login" })
 
@@ -511,7 +511,7 @@ func TestPontContreFauxServeur(t *testing.T) {
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "account" && e["name"] == "jo" })
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "state" && e["state"] == "ready" })
 
-	// La liste : la conversation, la demande, le salon de subreddit (Groupes).
+	// The list: the conversation, the request, the subreddit room (Groups).
 	liste := sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "conversations" })
 	items := liste["items"].([]any)
 	par := map[string]map[string]any{}
@@ -529,7 +529,7 @@ func TestPontContreFauxServeur(t *testing.T) {
 		t.Fatalf("salon de subreddit : %v", c)
 	}
 
-	// Le direct : une image, une réaction, « écrit… ».
+	// Live: an image, a reaction, « écrit… » (typing).
 	sortie.attendre(t, func(e map[string]any) bool {
 		it, _ := e["item"].(map[string]any)
 		r, _ := it["reactions"].([]any)
@@ -539,7 +539,7 @@ func TestPontContreFauxServeur(t *testing.T) {
 		return e["ev"] == "typing" && e["on"] == true && e["conv"] == "!dm:reddit.com"
 	})
 
-	// Le salon absent de /sync, retrouvé par /joined_rooms.
+	// The room missing from /sync, found via /joined_rooms.
 	sortie.attendre(t, func(e map[string]any) bool {
 		if e["ev"] != "conversations" {
 			return false
@@ -553,7 +553,7 @@ func TestPontContreFauxServeur(t *testing.T) {
 		return false
 	})
 
-	// L'historique : une page, puis la suivante (fin : t0_0). Rien n'est lu.
+	// History: one page, then the next (end: t0_0). Nothing is marked read.
 	p.messages(Cmd{Conv: "!dm:reddit.com", Count: 30})
 	pg := sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "messages" && e["older"] == false })
 	if pg["more"] != true {
@@ -570,14 +570,14 @@ func TestPontContreFauxServeur(t *testing.T) {
 	}
 	f.mu.Unlock()
 
-	// « Lu » (sur action), envoi d'une réponse, réaction refusée hors palette.
+	// « Lu » (read, on action), sending a reply, reaction outside the palette refused.
 	p.markRead(Cmd{Conv: "!dm:reddit.com"})
 	p.send(Cmd{Conv: "!dm:reddit.com", Text: "Salut", TmpID: "t1", ReplyTo: "$m1"})
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "sent" && e["tmp_id"] == "t1" && e["ok"] == true })
 	p.react(Cmd{Conv: "!dm:reddit.com", ID: "$m1", Emoji: "🦄"})
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "error" && e["where"] == "react" })
 	p.react(Cmd{Conv: "!dm:reddit.com", ID: "$m1", Emoji: "👍"})
-	p.markRead(Cmd{Conv: "!dm:reddit.com"}) // déjà lu : rien ne part
+	p.markRead(Cmd{Conv: "!dm:reddit.com"}) // already read: nothing is sent
 	f.mu.Lock()
 	envoyes, recus := strings.Join(f.envoyes, "\n"), f.recus
 	f.mu.Unlock()
@@ -588,20 +588,20 @@ func TestPontContreFauxServeur(t *testing.T) {
 		t.Fatalf("accusés : %v", recus)
 	}
 
-	// Une vidéo est refusée avant tout envoi.
+	// A video is refused before anything is sent.
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "v.mp4"), []byte("\x00\x00\x00\x18ftypmp42"), 0o600)
 	p.sendMedia(Cmd{Conv: "!dm:reddit.com", Path: filepath.Join(dir, "v.mp4"), TmpID: "t2"})
 	sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "sent" && e["tmp_id"] == "t2" && e["ok"] == false })
 
-	// Téléchargement d'une image du serveur Matrix.
+	// Downloading an image from the Matrix server.
 	p.download(Cmd{MediaID: "mxc://reddit.com/img1"})
 	md := sortie.attendre(t, func(e map[string]any) bool { return e["ev"] == "media" })
 	if md["path"] == nil {
 		t.Fatalf("média : %v", md)
 	}
 
-	// La session : 0600 dans un dossier 0700, sans le cookie inutile.
+	// The session: 0600 in a 0700 folder, without the useless cookie.
 	st, _ := os.Stat(sessionPath())
 	dst, _ := os.Stat(rdDir())
 	if st.Mode().Perm() != 0o600 || dst.Mode().Perm() != 0o700 {
@@ -611,7 +611,7 @@ func TestPontContreFauxServeur(t *testing.T) {
 	if strings.Contains(string(b), "inutile") {
 		t.Fatal("cookie inutile gardé")
 	}
-	// Aucune ligne émise ne contient le jeton ni les cookies.
+	// No emitted line contains the token or the cookies.
 	for _, e := range sortie.evs() {
 		l, _ := json.Marshal(e)
 		if strings.Contains(string(l), "SECRETSESS") || strings.Contains(string(l), "signature") {

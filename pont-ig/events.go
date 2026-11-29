@@ -1,7 +1,7 @@
 package main
 
-// Les nouveautés du socket (« deltas ») et la conversion des messages
-// d'Instagram au format de l'interface.
+// News from the socket (« deltas ») and conversion of Instagram
+// messages to the interface's format.
 
 import (
 	"cmp"
@@ -16,8 +16,8 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/instameow/slidetypes"
 )
 
-// Le fil d'un delta. S'il est inconnu (et que le delta peut le créer), il est
-// demandé à Instagram.
+// A delta's thread. If it is unknown (and the delta can create it), it is
+// requested from Instagram.
 func (p *Pont) convFor(ctx context.Context, cli *instameow.Client, igid string, allowCreate bool) string {
 	if igid == "" {
 		return ""
@@ -25,7 +25,7 @@ func (p *Pont) convFor(ctx context.Context, cli *instameow.Client, igid string, 
 	p.mu.Lock()
 	conv := p.byIGID[igid]
 	if conv == "" {
-		// Les groupes : l'identifiant court est aussi la clé du fil.
+		// Groups: the short identifier is also the thread key.
 		if _, ok := p.convs[igid]; ok {
 			conv = igid
 		}
@@ -41,7 +41,7 @@ func (p *Pont) convFor(ctx context.Context, cli *instameow.Client, igid string, 
 		log.Warn().Err(err).Str("igid", igid).Msg("fil inconnu : infos")
 		return ""
 	}
-	// Sans ses messages : le delta qui a fait venir le fil va l'annoncer lui-même.
+	// Without its messages: the delta that brought in the thread will announce it itself.
 	conv = p.upsertThread(resp.ThreadInfo.AsIGDirectThread, false)
 	if conv != "" {
 		go p.avatars([]string{conv})
@@ -68,7 +68,7 @@ func (p *Pont) handleDelta(ctx context.Context, cli *instameow.Client, d *slidet
 	case *slidetypes.UpdateThreadFolderEvent:
 		allowCreate = evt.Folder != "OTHER"
 	case *slidetypes.NewMessageEvent:
-		// Certains messages (éphémères ?) n'ont pas le fil en haut : il est dans le message.
+		// Some messages (ephemeral?) lack the thread at the top: it is in the message.
 		if igid == "" && evt.Message != nil {
 			igid = evt.Message.ThreadFBID
 		}
@@ -129,7 +129,7 @@ func (p *Pont) handleDelta(ctx context.Context, cli *instameow.Client, d *slidet
 		}
 	case *slidetypes.DeleteThreadEvent:
 		p.mu.Lock()
-		// Supprimée ailleurs (ou par « delete ») : l'interface la retire.
+		// Deleted elsewhere (or by « delete »): the interface removes it.
 		if !c.Hidden {
 			emit("deleted", map[string]any{"conv": conv})
 		}
@@ -211,12 +211,12 @@ func (p *Pont) handleDelta(ctx context.Context, cli *instameow.Client, d *slidet
 			p.markMineRead(conv, ts, "OUTGOING_READ")
 		}
 	default:
-		// Épinglage, sourdine, administrateurs : rien à montrer dans Jasette.
+		// Pinning, mute, admins: nothing to show in Jasette.
 	}
 }
 
-// « Est en train d'écrire » : le fil vient de l'identifiant long, la personne
-// de son identifiant Instagram.
+// "Is typing": the thread comes from the long identifier, the person
+// from their Instagram identifier.
 func (p *Pont) handleTyping(evt *slidetypes.TypingNotification) {
 	p.mu.Lock()
 	conv := p.byThreadID[evt.ThreadID]
@@ -232,7 +232,7 @@ func (p *Pont) handleTyping(evt *slidetypes.TypingNotification) {
 	emit("typing", map[string]any{"conv": conv, "on": evt.ActivityStatus != 0})
 }
 
-// Un message arrivé en direct : rangé, puis annoncé à l'interface.
+// A message that arrived live: stored, then announced to the interface.
 func (p *Pont) liveMessage(conv string, m *slidetypes.Message) {
 	r := p.igRow(conv, m)
 	if r == nil {
@@ -257,7 +257,7 @@ func (p *Pont) liveMessage(conv string, m *slidetypes.Message) {
 
 // ---- Conversion ----
 
-// Un message d'Instagram, au format de l'interface (nil s'il n'y a rien à montrer).
+// An Instagram message, in the interface's format (nil if there is nothing to show).
 func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 	if m == nil {
 		return nil
@@ -326,7 +326,7 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 		r.Text = content.TextBody
 	case *slidetypes.MessageContentAdminText:
 		if content.IsReactionActionLog {
-			// « X a réagi à un message » : la réaction elle-même suffit.
+			// "X reacted to a message": the reaction itself is enough.
 			return nil
 		}
 		r.Kind = "admin"
@@ -390,8 +390,8 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 		add(content.MediaContentFBID, content.AudioTrack.Web30SPreviewDownloadURL, "audio/mpeg", content.AudioTrack.Title, 0, 0)
 	case *slidetypes.MessageContentXMA:
 		r.Text = content.XMATextBody
-		// Un partage avec un lien (publication, reel, lien externe) : son
-		// aperçu va dans link_preview, le texte ne garde que l'adresse (apercu.go).
+		// A share with a link (post, reel, external link): its
+		// preview goes into link_preview, the text keeps only the address (apercu.go).
 		if lp := apercuIG(content.XMA); lp != nil {
 			if !contientLien(r.Text) {
 				r.Text = joindre(r.Text, lp.URL)
@@ -442,8 +442,8 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 	if r.Text == "" && r.Kind != "admin" {
 		r.Text = m.TextBody
 	}
-	// La boîte de réception ne livre que des messages abrégés (partages sans
-	// contenu) : l'aperçu d'Instagram dit alors de quoi il s'agit.
+	// The inbox only delivers abridged messages (shares without
+	// content): Instagram's preview then says what it is about.
 	if r.Text == "" && len(r.Attachments) == 0 {
 		r.Text = m.IGDSnippet
 	}
@@ -474,7 +474,7 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 	return r
 }
 
-// Le lien d'un partage (publication, reel, lien externe).
+// The link of a share (post, reel, external link).
 func xmaLink(x *slidetypes.XMAContent) string {
 	link := x.TargetURL
 	if u, err := url.Parse(link); err == nil && (u.Host == "l.facebook.com" || u.Host == "l.instagram.com") {
@@ -500,7 +500,7 @@ func mediaSummary(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// La première chaîne non vide.
+// The first non-empty string.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -545,7 +545,7 @@ func setReaction(l []Reaction, actor int64, emoji string, fromMe bool) []Reactio
 	return out
 }
 
-// Range un message. Vrai s'il est nouveau ou changé (à montrer en direct).
+// Stores a message. True if it is new or changed (to show live).
 func (p *Pont) storeRow(r *msgRow) bool {
 	old := p.getMsg(r.ID)
 	if old != nil {
@@ -555,7 +555,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 		if r.Status == "OUTGOING_COMPLETE" && strings.HasPrefix(old.Status, "OUTGOING_") {
 			r.Status = old.Status
 		}
-		// Une pièce jointe envoyée d'ici : la copie locale reste la bonne.
+		// An attachment sent from here: the local copy stays the right one.
 		if len(old.Attachments) > 0 && strings.HasPrefix(old.Attachments[0].MediaID, "local:") && len(r.Attachments) == len(old.Attachments) {
 			r.Attachments, r.Media = old.Attachments, old.Media
 		}
@@ -568,7 +568,7 @@ func (p *Pont) storeRow(r *msgRow) bool {
 	return old.Text != r.Text || len(old.Attachments) != len(r.Attachments) || old.TmpID != r.TmpID || !sameReactions(old.Reactions, r.Reactions)
 }
 
-// Garde le dernier message d'un fil pour l'aperçu.
+// Keeps a thread's last message for the preview.
 func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -597,7 +597,7 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.saveConv(conv, c)
 }
 
-// Après une modification : l'aperçu suit si c'était le dernier message.
+// After an edit: the preview follows if it was the last message.
 func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	p.mu.Lock()
 	c := p.convs[conv]
@@ -608,9 +608,9 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 	}
 }
 
-// Annonce un message à l'interface. Une mise à jour (nouveau=false) n'est
-// envoyée que si l'interface a déjà ce message affiché, pour ne pas faire
-// sonner une notification pour un vieux message.
+// Announces a message to the interface. An update (nouveau=false) is only
+// sent if the interface already shows this message, so as not to
+// ring a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]
@@ -623,7 +623,7 @@ func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	emit("message", map[string]any{"item": out})
 }
 
-// Les accusés : mes messages jusqu'à « ts » passent à lus.
+// Receipts: my messages up to « ts » become read.
 func (p *Pont) markMineRead(conv string, ts int64, status string) {
 	for _, r := range p.myRecentMsgs(conv, ts, 30) {
 		if r.Status == status || r.Status == "OUTGOING_READ" {

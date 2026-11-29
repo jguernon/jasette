@@ -1,8 +1,8 @@
 package main
 
-// La connexion à Telegram (gotd) : l'application (api_id, api_hash), la
-// session, la connexion par numéro + code (+ mot de passe) ou par code QR,
-// et le suivi des mises à jour.
+// The connection to Telegram (gotd): the application (api_id, api_hash), the
+// session, login by number + code (+ password) or by QR code,
+// and following updates.
 
 import (
 	"context"
@@ -36,11 +36,11 @@ type Pont struct {
 	mu     sync.Mutex
 	convs  map[string]*convState
 	peers  map[string]*peer
-	loaded map[string]int64 // fil -> plus vieux message montré à l'interface
+	loaded map[string]int64 // thread -> oldest message shown to the UI
 	me     int64
 	myName string
 
-	// Le client en marche (nil entre deux).
+	// The running client (nil in between).
 	client    *telegram.Client
 	api       *tg.Client
 	gaps      *updates.Manager
@@ -51,31 +51,31 @@ type Pont struct {
 	authed    bool
 	ready     bool
 	authCh    chan struct{}
-	clientUp  chan struct{} // fermé quand le client de runGen est joignable
-	// Le signal « jeton QR accepté » du client en marche.
+	clientUp  chan struct{} // closed when runGen's client is reachable
+	// The « QR token accepted » signal of the running client.
 	loginTokens qrlogin.LoggedIn
 
-	// La connexion en cours.
+	// The login in progress.
 	phone     string
 	codeHash  string
-	pwWait    chan string // le QR attend le mot de passe
+	pwWait    chan string // the QR is waiting for the password
 	qrCancel  context.CancelFunc
 	loginBusy bool
 
 	listDirty     bool
 	listCount     int
 	archiveWanted bool
-	inflight      map[string]int // envois en cours, par fil
+	inflight      map[string]int // sends in progress, per thread
 	lastDialogs   time.Time
 
-	// La présence des contacts (presence.go).
+	// Contacts' presence (presence.go).
 	presenceOn bool
 	presence   map[string]presenceState
 
-	// « Quoi de neuf ? » (notes.go).
+	// « Quoi de neuf ? » ("What's new?", notes.go).
 	notes *notesPont
 
-	// La photo des auteurs dans les groupes (auteurs.go, photos_auteurs.go).
+	// Author photos in groups (auteurs.go, photos_auteurs.go).
 	auteurs *photosAuteurs
 }
 
@@ -107,7 +107,7 @@ func (p *Pont) tgAPI() *tg.Client {
 	return p.api
 }
 
-// ---- L'application (api_id, api_hash) ----
+// ---- The application (api_id, api_hash) ----
 
 type apiConf struct {
 	ID   int    `json:"api_id"`
@@ -120,7 +120,7 @@ var hexHash = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 
 func (a apiConf) valid() bool { return a.ID > 0 && hexHash.MatchString(a.Hash) }
 
-// L'environnement d'abord, puis le fichier.
+// Environment first, then the file.
 func loadAPI() (apiConf, bool) {
 	var a apiConf
 	if id, err := strconv.Atoi(strings.TrimSpace(os.Getenv("JASETTE_TELEGRAM_API_ID"))); err == nil {
@@ -142,15 +142,15 @@ func parseAPIID(raw json.RawMessage) int {
 	return n
 }
 
-// Règle l'application si la commande en apporte une. Rend vrai si
-// l'application est réglée (avant ou maintenant).
+// Sets up the application if the command brings one. Returns true if
+// the application is set up (before or now).
 func (p *Pont) setAPI(cmd Cmd, where string) bool {
 	cur, fromEnv := loadAPI()
 	neuf := apiConf{ID: parseAPIID(cmd.APIID), Hash: strings.ToLower(strings.TrimSpace(cmd.APIHash))}
 	if len(cmd.APIID) > 0 || cmd.APIHash != "" {
 		switch {
 		case fromEnv:
-			// L'environnement l'emporte : on ne l'écrase pas.
+			// The environment wins: don't overwrite it.
 		case !neuf.valid():
 			emitErr(where, errors.New("api_id ou api_hash invalide : l'api_id est un nombre, l'api_hash 32 caractères hexadécimaux (my.telegram.org)"))
 			emit("api", map[string]any{"set": cur.valid()})
@@ -166,7 +166,7 @@ func (p *Pont) setAPI(cmd Cmd, where string) bool {
 			running := p.client != nil
 			p.mu.Unlock()
 			if running {
-				// Une autre application : on repart avec elle.
+				// A different application: start over with it.
 				p.stopClient()
 			}
 		}
@@ -187,7 +187,7 @@ func (p *Pont) setAPI(cmd Cmd, where string) bool {
 	return true
 }
 
-// ---- Démarrage ----
+// ---- Startup ----
 
 func (p *Pont) start() {
 	a, _ := loadAPI()
@@ -202,7 +202,7 @@ func (p *Pont) start() {
 func sessionPath() string { return filepath.Join(tgDir(), "session.json") }
 func updatesPath() string { return filepath.Join(tgDir(), "updates.json") }
 
-// Lance le client de Telegram (et le relance s'il tombe).
+// Starts the Telegram client (and restarts it if it goes down).
 func (p *Pont) runClient(a apiConf) {
 	p.mu.Lock()
 	if p.runCancel != nil {
@@ -324,7 +324,7 @@ func (p *Pont) stopClient() {
 	p.mu.Unlock()
 }
 
-// Attend que le client soit joignable (connexion en cours).
+// Waits until the client is reachable (connection in progress).
 func (p *Pont) waitClient(ctx context.Context) (*telegram.Client, error) {
 	p.mu.Lock()
 	up := p.clientUp
@@ -345,7 +345,7 @@ func (p *Pont) waitClient(ctx context.Context) (*telegram.Client, error) {
 	return p.client, nil
 }
 
-// La vie d'une connexion : attendre d'être connecté, puis suivre les mises à jour.
+// A connection's lifetime: wait to be connected, then follow updates.
 func (p *Pont) session(ctx context.Context, gen int, client *telegram.Client, gaps *updates.Manager) error {
 	st, err := client.Auth().Status(ctx)
 	if err != nil {
@@ -394,7 +394,7 @@ func (p *Pont) session(ctx context.Context, gen int, client *telegram.Client, ga
 	})
 }
 
-// Le client s'est reconnecté (après une coupure) : de nouveau prêt.
+// The client reconnected (after a drop): ready again.
 func (p *Pont) markReadyAgain(gen int) {
 	p.mu.Lock()
 	ok := p.runGen == gen && p.authed && !p.ready && p.gaps != nil
@@ -442,7 +442,7 @@ func (p *Pont) emitAccount() {
 	emit("account", map[string]any{"service": serviceName(), "name": firstOf(name, "Telegram"), "id": strconv.FormatInt(me, 10), "email": ""})
 }
 
-// Une fois prêt : les fils, mon avatar, puis les fils de temps en temps.
+// Once ready: the threads, my avatar, then the threads from time to time.
 func (p *Pont) afterReady(ctx context.Context) {
 	p.refreshDialogs(false)
 	go p.myAvatarDownload()
@@ -458,7 +458,7 @@ func (p *Pont) afterReady(ctx context.Context) {
 	}
 }
 
-// La session a été fermée ailleurs (Appareils > Terminer la session).
+// The session was terminated elsewhere (Devices > Terminate session).
 func (p *Pont) authLost(gen int) {
 	p.mu.Lock()
 	if p.runGen != gen {
@@ -475,7 +475,7 @@ func (p *Pont) authLost(gen int) {
 	}
 }
 
-// ---- La connexion par numéro ----
+// ---- Login by number ----
 
 var phoneChars = regexp.MustCompile(`[\s\-().]`)
 
@@ -550,7 +550,7 @@ func (p *Pont) loginPhone(cmd Cmd) {
 	}
 	sc, ok := sent.(*tg.AuthSentCode)
 	if !ok {
-		// Déjà connecté (auth.sentCodeSuccess) : rare, mais possible.
+		// Already logged in (auth.sentCodeSuccess): rare, but possible.
 		if s, ok := sent.(*tg.AuthSentCodeSuccess); ok {
 			a, _ := s.Authorization.(*tg.AuthAuthorization)
 			p.loggedIn(a)
@@ -619,7 +619,7 @@ func (p *Pont) loginCode(code string) {
 	p.loggedIn(a)
 }
 
-// Le mot de passe (vérification en deux étapes) : l'indice, s'il y en a un.
+// The password (two-step verification): the hint, if there is one.
 func (p *Pont) askPasswordStep(ctx context.Context, api *tg.Client) {
 	ev := map[string]any{"step": "password"}
 	if pw, err := api.AccountGetPassword(ctx); err == nil && pw.Hint != "" {
@@ -637,7 +637,7 @@ func (p *Pont) loginPassword(pw string) {
 		return
 	}
 	if wait != nil {
-		// Le QR attend ce mot de passe.
+		// The QR is waiting for this password.
 		select {
 		case wait <- pw:
 		default:
@@ -660,7 +660,7 @@ func (p *Pont) loginPassword(pw string) {
 	p.loggedIn(a)
 }
 
-// ---- La connexion par code QR ----
+// ---- Login by QR code ----
 
 func (p *Pont) cancelQR() {
 	p.mu.Lock()
@@ -739,7 +739,7 @@ func (p *Pont) pairQR(cmd Cmd) {
 	p.loggedIn(a)
 }
 
-// QR.Auth avec mot de passe à réessayer : un mot de passe faux redemande.
+// QR.Auth with password retry: a wrong password asks again.
 func (p *Pont) qrAuth(ctx context.Context, qr qrlogin.QR) (*tg.AuthAuthorization, error) {
 	p.mu.Lock()
 	tokens := p.loginTokens
@@ -757,7 +757,7 @@ func (p *Pont) qrAuth(ctx context.Context, qr qrlogin.QR) (*tg.AuthAuthorization
 	}
 }
 
-// Connecté : la session est gardée par gotd ; on passe au suivi.
+// Logged in: the session is kept by gotd; move on to following updates.
 func (p *Pont) loggedIn(a *tg.AuthAuthorization) {
 	p.mu.Lock()
 	p.phone, p.codeHash = "", ""
@@ -777,9 +777,9 @@ func (p *Pont) loggedIn(a *tg.AuthAuthorization) {
 	}
 }
 
-// ---- Déconnexion ----
+// ---- Logout ----
 
-// Oublie le compte : cache.
+// Forgets the account: cache.
 func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}
@@ -792,8 +792,8 @@ func (p *Pont) forgetAccount() {
 	}
 }
 
-// Ferme la session de Jasette chez Telegram (comme Appareils > Terminer),
-// puis oublie tout.
+// Terminates Jasette's session at Telegram (like Devices > Terminate),
+// then forgets everything.
 func (p *Pont) unpair() {
 	p.cancelQR()
 	api := p.tgAPI()

@@ -1,43 +1,43 @@
-//! « Nouveau message » : la recherche de personnes, les puces de service
-//! (Tout, puis chaque service connecté) et « Créer un groupe » (personnes
-//! choisies en puces, un seul service par groupe, commande `create_group`
-//! des ponts). Même comportement que `NouveauMessage` d'Android (ui/App.kt).
+//! « Nouveau message » (new message): people search, the service chips
+//! (All, then each connected service) and « Créer un groupe » (people
+//! picked as chips, one service per group, the bridges' `create_group`
+//! command). Same behavior as Android's `NouveauMessage` (ui/App.kt).
 
 use super::*;
 
 impl Service {
-    /// Les ponts qui savent créer un groupe (commande `create_group`, §5.6 bis
-    /// du protocole), Discord compris. X (mautrix-twitter) et Bluesky ne le
-    /// savent pas, Reddit et LinkedIn non plus (Jasette n'y crée pas de salon
-    /// ni de groupe).
+    /// The bridges that can create a group (`create_group` command, protocol §5.6 bis),
+    /// Discord included. X (mautrix-twitter) and Bluesky can't,
+    /// nor can Reddit and LinkedIn (Jasette creates no room
+    /// or group there).
     pub(super) fn cree_groupes(self) -> bool {
         !matches!(self, Service::X | Service::Bluesky | Service::Reddit | Service::LinkedIn)
     }
 
-    /// Le service prend-il un nom de groupe à la création ? Instagram, non.
+    /// Does the service take a group name at creation? Instagram doesn't.
     pub(super) fn nomme_groupes(self) -> bool {
         self.cree_groupes() && self != Service::Instagram
     }
 }
 
-/// Un résultat de `search` (id préfixé) qui désigne un groupe, pas une
-/// personne : il ne peut pas être membre d'un nouveau groupe.
+/// A `search` result (prefixed id) that designates a group, not a
+/// person: it can't be a member of a new group.
 pub(super) fn id_groupe(id: &str) -> bool {
     let svc = service_de(id);
     let brut = &id[svc.prefixe().len()..];
     match svc {
         Service::WhatsApp => brut.ends_with("@g.us") || brut.ends_with("@newsletter") || brut.ends_with("@broadcast"),
-        // Un groupe Signal : son identifiant en base64 (44 caractères), jamais un UUID.
+        // A Signal group: its base64 identifier (44 characters), never a UUID.
         Service::Signal => brut.len() == 44 && !brut.contains('-') && !brut.starts_with('+'),
-        // Telegram : g<n> (groupe simple) ou c<n> (canal, supergroupe).
+        // Telegram: g<n> (basic group) or c<n> (channel, supergroup).
         Service::Telegram => brut.starts_with('g') || brut.starts_with('c'),
         _ => false,
     }
 }
 
-/// Ce que l'écran « Nouveau message » retient tant qu'il est ouvert : la puce
-/// de service choisie, le mode groupe et les personnes choisies (id préfixé,
-/// nom). Remis à zéro (« Tout ») à chaque ouverture.
+/// What the « Nouveau message » screen remembers while it is open: the chosen
+/// service chip, group mode and the chosen people (prefixed id,
+/// name). Reset (« Tout ») at each opening.
 #[derive(Default)]
 pub(super) struct ChoixNouveau {
     pub filtre: Option<Service>,
@@ -46,19 +46,19 @@ pub(super) struct ChoixNouveau {
 }
 
 impl ChoixNouveau {
-    /// Le service du groupe en cours : celui de la première personne choisie.
+    /// The current group's service: that of the first chosen person.
     pub fn verrou(&self) -> Option<Service> {
         self.choisis.first().map(|(id, _)| service_de(id))
     }
 
-    /// Une puce (None : « Tout ») peut-elle être touchée ? Une fois une
-    /// personne choisie, seulement celle de son service.
+    /// Can a chip (None: « Tout ») be tapped? Once a
+    /// person is chosen, only their service's chip.
     pub fn puce_permise(&self, s: Option<Service>) -> bool {
         self.verrou().is_none_or(|v| s == Some(v))
     }
 
-    /// Choisit une puce ; vrai si le filtre a changé. Une puce sans groupes
-    /// (ou « Tout ») fait sortir du mode groupe.
+    /// Picks a chip; true if the filter changed. A chip without groups
+    /// (or « Tout ») leaves group mode.
     pub fn choisir_filtre(&mut self, s: Option<Service>) -> bool {
         if !self.puce_permise(s) || self.filtre == s {
             return false;
@@ -71,13 +71,13 @@ impl ChoixNouveau {
         true
     }
 
-    /// « Créer un groupe » n'est offert que sur la puce d'un seul service
-    /// qui sait créer des groupes (jamais sur « Tout »).
+    /// « Créer un groupe » is only offered on the chip of a single service
+    /// that can create groups (never on « Tout »).
     pub fn groupe_offert(&self) -> bool {
         self.filtre.is_some_and(Service::cree_groupes)
     }
 
-    /// Entre en mode groupe, ou en sort (les personnes choisies sont oubliées).
+    /// Enters or leaves group mode (chosen people are forgotten).
     pub fn basculer_groupe(&mut self) {
         if self.groupe {
             self.groupe = false;
@@ -91,9 +91,9 @@ impl ChoixNouveau {
         self.choisis.iter().any(|(i, _)| i == id)
     }
 
-    /// Ajoute une personne, ou l'enlève si elle l'était déjà. La première
-    /// choisie fixe le service du groupe (sa puce est choisie). Faux si elle
-    /// est refusée (autre service, groupe, service sans groupes).
+    /// Adds a person, or removes them if already chosen. The first
+    /// one chosen sets the group's service (its chip is selected). False if
+    /// refused (other service, group, service without groups).
     pub fn basculer(&mut self, id: &str, nom: &str) -> bool {
         if let Some(i) = self.choisis.iter().position(|(x, _)| x == id) {
             self.choisis.remove(i);
@@ -108,37 +108,37 @@ impl ChoixNouveau {
         true
     }
 
-    /// Les résultats (et la recherche dans les ponts) de ce service sont-ils montrés ?
+    /// Are this service's results (and bridge search) shown?
     pub fn montre(&self, svc: Service) -> bool {
         self.filtre.is_none_or(|f| f == svc) && (!self.groupe || svc.cree_groupes())
     }
 
-    /// Les membres pour `create_group` : ids sans le préfixe du service.
+    /// The members for `create_group`: ids without the service prefix.
     pub fn membres(&self) -> Vec<String> {
         self.choisis.iter().map(|(id, _)| id[service_de(id).prefixe().len()..].to_string()).collect()
     }
 
-    /// Le bouton « Créer » : au moins deux personnes.
+    /// The « Créer » button: at least two people.
     pub fn pret(&self) -> bool {
         self.groupe && self.choisis.len() >= 2
     }
 }
 
-/// La hauteur d'une puce (et le côté d'une puce de service non choisie).
+/// A chip's height (and the side of an unselected service chip).
 const HAUT_PUCE: f32 = 28.;
 const ECART_PUCES: f32 = 4.;
 const LOGO_PUCE: f32 = 18.;
-/// La place des puces : la liste (370 px) moins ses marges (2 × 14 px).
+/// The room for chips: the list (370 px) minus its margins (2 × 14 px).
 const LARGEUR_PUCES: f32 = 342.;
 
-/// La largeur estimée d'un texte de puce (13 px ; la police EGA est plus large).
+/// The estimated width of a chip's text (13 px; the EGA font is wider).
 fn largeur_texte(texte: &str) -> f32 {
     texte.chars().count() as f32 * if th().ega { 8. } else { 7. }
 }
 
-/// Le nombre de lignes des puces de service (elles passent à la ligne) :
-/// « Tout » avec son texte, les services en icônes rondes, le service
-/// choisi avec son nom. Sert à la hauteur de l'en-tête.
+/// The number of lines of service chips (they wrap):
+/// « Tout » with its text, services as round icons, the chosen
+/// service with its name. Used for the header height.
 fn lignes_puces(filtre: Option<Service>, services: &[Service], largeur: f32) -> usize {
     let tout = 20. + largeur_texte(t("Tout"));
     let mut lignes = 1;
@@ -155,7 +155,7 @@ fn lignes_puces(filtre: Option<Service>, services: &[Service], largeur: f32) -> 
     lignes
 }
 
-/// Une puce : service (avec son logo), « Tout » ou personne choisie.
+/// A chip: service (with its logo), « Tout » or a chosen person.
 pub(super) fn puce(id: impl Into<gpui::ElementId>, actif: bool, permise: bool) -> gpui::Stateful<Div> {
     div()
         .id(id)
@@ -179,13 +179,13 @@ pub(super) fn puce(id: impl Into<gpui::ElementId>, actif: bool, permise: bool) -
             th().texte_pale
         })
         .when(actif, |d| d.font_weight(FontWeight::SEMIBOLD))
-        // EGA : pas de transparence, le texte pâle suffit.
+        // EGA: no transparency, the pale text is enough.
         .when(!permise && !th().ega, |d| d.opacity(0.45))
         .when(permise, |d| d.cursor_pointer().hover(|s| s.bg(th().survol)))
 }
 
 impl Jasette {
-    /// Ouvre (ou ferme) « Nouveau message » : toujours sur « Tout », sans groupe.
+    /// Opens (or closes) « Nouveau message »: always on « Tout », no group.
     pub(super) fn basculer_nouveau(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.nouveau_ouvert = !self.nouveau_ouvert;
         self.choix_nouveau = ChoixNouveau::default();
@@ -196,7 +196,7 @@ impl Jasette {
         self.chercher_nouveau();
     }
 
-    /// Ferme « Nouveau message » (après un choix).
+    /// Closes « Nouveau message » (after a choice).
     pub(super) fn fermer_nouveau(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.nouveau_ouvert = false;
         self.choix_nouveau = ChoixNouveau::default();
@@ -204,7 +204,7 @@ impl Jasette {
         self.nom_groupe.update(cx, |s, cx| s.set_value("", window, cx));
     }
 
-    /// Le service est-il connecté (il a sa puce) ?
+    /// Is the service connected (does it have its chip)?
     pub(super) fn service_connecte(&self, s: Service) -> bool {
         if s == Service::GoogleMessages { self.etat.associe() } else { self.meta(s).etat.associe() }
     }
@@ -213,8 +213,8 @@ impl Jasette {
         if s == Service::GoogleMessages { self.etat == Etat::Pret } else { self.meta(s).etat == Etat::Pret }
     }
 
-    /// Relance la recherche de personnes dans les ponts : seulement ceux de
-    /// la puce choisie (et, en mode groupe, ceux qui savent créer un groupe).
+    /// Restarts people search in the bridges: only those of
+    /// the chosen chip (and, in group mode, those that can create a group).
     pub(super) fn chercher_nouveau(&mut self) {
         self.resultats_meta.clear();
         let texte = self.nouveau_texte.clone();
@@ -228,8 +228,8 @@ impl Jasette {
         }
     }
 
-    /// Envoie `create_group` au pont du service choisi, puis ferme l'écran :
-    /// le pont répond par la conversation (open), qui s'ouvre.
+    /// Sends `create_group` to the chosen service's bridge, then closes the screen:
+    /// the bridge answers with the conversation (open), which opens.
     fn creer_groupe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(svc) = self.choix_nouveau.verrou().filter(|_| self.choix_nouveau.pret()) else {
             return;
@@ -239,15 +239,15 @@ impl Jasette {
         self.fermer_nouveau(window, cx);
     }
 
-    /// Sous le champ « À : » : les puces de service, « Créer un groupe », les
-    /// personnes choisies et le bouton « Créer ». Rend l'élément et sa hauteur.
+    /// Under the « À : » field: the service chips, « Créer un groupe », the
+    /// chosen people and the « Créer » button. Returns the element and its height.
     pub(super) fn entete_nouveau(&self, cx: &mut Context<Self>) -> (Div, f32) {
         let choix = &self.choix_nouveau;
         let mut col = div().flex().flex_col().px(px(14.));
         let mut haut = 0.;
-        // Les puces de service : Tout, puis chaque service connecté, en
-        // icônes rondes ; la puce choisie montre aussi son nom. Elles passent
-        // à la ligne plutôt que de défiler (panneau étroit, beaucoup de services).
+        // The service chips: All, then each connected service, as
+        // round icons; the chosen chip also shows its name. They wrap
+        // rather than scroll (narrow panel, many services).
         let services: Vec<Service> = self.reglages.services_ordonnes().into_iter().filter(|s| self.service_connecte(*s)).collect();
         let lignes = lignes_puces(choix.filtre, &services, LARGEUR_PUCES);
         let mut rangee = div()
@@ -274,7 +274,7 @@ impl Jasette {
             rangee = rangee.child(
                 puce(SharedString::from(format!("nv-{}", s.cle())), choisie, choix.puce_permise(Some(s)))
                     .child(logo(s, LOGO_PUCE))
-                    // Les autres : l'icône seule, ronde, le nom dans l'infobulle.
+                    // The others: the icon alone, round, the name in the tooltip.
                     .when(choisie, |d| d.child(nom))
                     .when(!choisie, |d| {
                         d.w(px(HAUT_PUCE))
@@ -292,11 +292,11 @@ impl Jasette {
         }
         col = col.child(rangee);
         haut += 8. + lignes as f32 * HAUT_PUCE + (lignes - 1) as f32 * ECART_PUCES;
-        // Une courte explication quand des puces sont désactivées.
+        // A short explanation when chips are disabled.
         let explication = choix.verrou().is_some().then(|| t("Un groupe reste sur un seul service").to_string());
-        // « Créer un groupe » : une rangée qui bascule le mode groupe.
+        // « Créer un groupe »: a row that toggles group mode.
         let offert = choix.groupe_offert();
-        // Seulement sur la puce d'un service qui sait créer des groupes.
+        // Only on the chip of a service that can create groups.
         if offert || choix.groupe {
         col = col.child(
             div()
@@ -373,7 +373,7 @@ impl Jasette {
         if !choix.groupe || choix.choisis.is_empty() {
             return (col, haut);
         }
-        // Les personnes choisies : une puce chacune, ✕ pour l'enlever.
+        // The chosen people: one chip each, ✕ to remove.
         let mut gens = div().id("nv-choisis").flex().flex_row().items_center().gap(px(6.)).pt(px(6.)).pb(px(6.)).overflow_x_scroll();
         for (id, nom) in &choix.choisis {
             let svc = service_de(id);
@@ -393,7 +393,7 @@ impl Jasette {
         }
         col = col.child(gens);
         haut += 42.;
-        // Le nom (si le service le permet) et « Créer · n ».
+        // The name (if the service allows it) and « Créer · n ».
         let svc = choix.verrou().unwrap_or(Service::GoogleMessages);
         let pret = choix.pret();
         let mut bas = div().flex().flex_row().items_center().gap(px(8.)).pb(px(8.)).h(px(46.));
@@ -439,11 +439,11 @@ impl Jasette {
         (col, haut)
     }
 
-    /// Les choix sous « Nouveau message » : conversations existantes (tous
-    /// les comptes), personnes trouvées par les ponts, ou un numéro tapé ;
-    /// seulement ceux de la puce choisie. En mode groupe : les personnes
-    /// seulement, cochées quand elles sont choisies (les toucher les ajoute
-    /// ou les enlève).
+    /// The choices under « Nouveau message »: existing conversations (all
+    /// accounts), people found by the bridges, or a typed number;
+    /// only those of the chosen chip. In group mode: people
+    /// only, checked when chosen (tapping them adds
+    /// or removes them).
     pub(super) fn suggestions(&self, cx: &mut Context<Self>) -> (Div, usize) {
         let q = plier(&self.nouveau_texte);
         let choix = &self.choix_nouveau;
@@ -453,7 +453,7 @@ impl Jasette {
         if q.is_empty() {
             return (boite, 0);
         }
-        // `photo_el` : l'avatar déjà fait (cerclé d'une story, src/stories.rs), sinon la photo.
+        // `photo_el`: the avatar already built (ringed for a story, src/stories.rs), otherwise the photo.
         let ligne = |id: SharedString,
                      nom: String,
                      detail: String,
@@ -504,7 +504,7 @@ impl Jasette {
                     )
                 })
         };
-        // Les conversations qui existent déjà (pas en mode groupe : ce sont des fils, pas des personnes).
+        // Conversations that already exist (not in group mode: they're threads, not people).
         if !groupe {
             let existantes: Vec<&Conv> = self
                 .convs
@@ -522,7 +522,7 @@ impl Jasette {
                 let id = c.id.clone();
                 let s = service_de(&c.id);
                 let nom = self.nom_affiche(c);
-                // Cerclé si le contact a une story : cliquer le cercle l'ouvre.
+                // Ringed if the contact has a story: clicking the ring opens it.
                 let photo_el = self.story_de(c).is_some().then(|| {
                     let a = self.avatar_story(c, 36., |t| avatar(&nom, "", false, self.photo_conv(c), t));
                     self.avatar_story_cliquable(format!("story-sugg-{}", c.id), c, a, cx)
@@ -540,7 +540,7 @@ impl Jasette {
                 n += 1;
             }
         }
-        // Les personnes trouvées par les ponts (en mode groupe, même avec une conversation ici).
+        // People found by the bridges (in group mode, even with a conversation here).
         let mut montres = 0;
         for (id, nom) in &self.resultats_meta {
             let svc = service_de(id);
@@ -566,7 +566,7 @@ impl Jasette {
                 Service::Messenger => t("Nouvelle conversation Messenger").to_string(),
             };
             let detail = if groupe { svc.court().to_string() } else { detail };
-            // Un contact du téléphone : sa photo, s'il en a une.
+            // A phone contact: their photo, if they have one.
             let photo = if svc == Service::GoogleMessages { cle_numero(id).and_then(|k| self.photos_numeros.get(&k)) } else { None };
             let coche = groupe.then(|| choix.est_choisi(id));
             let (cle, nom_c) = (id.clone(), nom.clone());
@@ -585,7 +585,7 @@ impl Jasette {
             );
             n += 1;
         }
-        // Un numéro (avec l'indicatif pour WhatsApp et Signal) : Google, WhatsApp, Signal.
+        // A number (with the country code for WhatsApp and Signal): Google, WhatsApp, Signal.
         if est_numero(&self.nouveau_texte) {
             for svc in [Service::GoogleMessages, Service::WhatsApp, Service::Signal] {
                 let dispo = if svc == Service::GoogleMessages { self.etat.associe() } else { self.meta(svc).etat == Etat::Pret };
@@ -618,9 +618,9 @@ impl Jasette {
         (boite, n)
     }
 
-    /// Mode groupe : ajoute (ou enlève) une personne ; la première fixe le
-    /// service, et la recherche ne se fait plus que là. Le champ se vide pour
-    /// chercher la suivante.
+    /// Group mode: adds (or removes) a person; the first one sets the
+    /// service, and search then happens only there. The field clears to
+    /// search for the next one.
     fn choisir_membre(this: &mut Self, id: &str, nom: &str, window: &mut Window, cx: &mut Context<Self>) {
         let avant = this.choix_nouveau.filtre;
         let deja = this.choix_nouveau.est_choisi(id);
@@ -642,15 +642,15 @@ mod essais {
 
     #[test]
     fn puces_compactes() {
-        // Neuf services en icônes, « Tout » choisi : une seule ligne ; les onze
-        // (Reddit et LinkedIn compris) passent à la ligne, sans défiler.
+        // Nine services as icons, « Tout » chosen: a single line; all eleven
+        // (Reddit and LinkedIn included) wrap, without scrolling.
         let tous: Vec<Service> = ordonner_services(&[]);
         assert_eq!(tous.len(), 11);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
         assert_eq!(lignes_puces(None, &tous, LARGEUR_PUCES), 2);
-        // Un service choisi montre son nom : la rangée passe à la ligne, sans défiler.
+        // A chosen service shows its name: the row wraps, without scrolling.
         assert_eq!(lignes_puces(Some(Service::GoogleMessages), &tous, LARGEUR_PUCES), 2);
-        // Sept services, Signal choisi : tout tient.
+        // Seven services, Signal chosen: everything fits.
         assert_eq!(lignes_puces(Some(Service::Signal), &tous[..7], LARGEUR_PUCES), 1);
     }
 
@@ -666,7 +666,7 @@ mod essais {
         c.basculer_groupe();
         assert!(c.groupe);
         assert!(!c.montre(Service::X) && c.montre(Service::WhatsApp));
-        // La première personne fixe le service.
+        // The first person sets the service.
         assert!(c.basculer("w:15145550101@s.whatsapp.net", "Ana"));
         assert!(c.filtre == Some(Service::WhatsApp));
         assert!(!c.puce_permise(None) && !c.puce_permise(Some(Service::Signal)));
@@ -676,15 +676,15 @@ mod essais {
         assert!(c.basculer("w:+15145550103", "+15145550103"));
         assert!(c.pret());
         assert_eq!(c.membres(), vec!["15145550101@s.whatsapp.net".to_string(), "+15145550103".to_string()]);
-        // La toucher de nouveau l'enlève ; plus personne : les puces reviennent.
+        // Tapping them again removes them; nobody left: the chips come back.
         assert!(c.basculer("w:15145550101@s.whatsapp.net", ""));
         assert!(!c.pret());
         assert!(c.basculer("w:+15145550103", ""));
         assert!(c.choisis.is_empty() && c.puce_permise(None) && c.puce_permise(Some(Service::Signal)));
-        // « Tout » (ou un service sans groupes) fait sortir du mode groupe.
+        // « Tout » (or a service without groups) leaves group mode.
         assert!(c.choisir_filtre(None));
         assert!(!c.groupe);
-        // Sortir du mode groupe oublie tout le monde.
+        // Leaving group mode forgets everyone.
         c.choisir_filtre(Some(Service::Messenger));
         c.basculer_groupe();
         c.basculer("m:100", "Cy");

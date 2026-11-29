@@ -1,9 +1,9 @@
 package main
 
-// La base SQLite (telegram.db) : le cache local de Jasette (tables
-// « jasette_* ») : fils, personnes et groupes connus (avec leur access_hash,
-// sans lequel Telegram refuse de les adresser) et messages. La session
-// MTProto elle-même est dans session.json (gotd), à part.
+// The SQLite database (telegram.db): Jasette's local cache (tables
+// « jasette_* »): known threads, people and groups (with their access_hash,
+// without which Telegram refuses to address them) and messages. The MTProto
+// session itself is in session.json (gotd), separately.
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure-Go SQLite (« sqlite » driver)
 )
 
 func dbPath() string { return filepath.Join(tgDir(), "telegram.db") }
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS jasette_kv (k TEXT PRIMARY KEY, v BLOB NOT NULL);
 
 func (p *Pont) openStore() error {
 	path := dbPath()
-	// Créés d'avance en 600 : SQLite garde ensuite ces droits.
+	// Created beforehand as 600: SQLite then keeps these permissions.
 	for _, f := range []string{path, path + "-wal", path + "-shm"} {
 		if fh, err := os.OpenFile(f, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 			_ = fh.Close()
@@ -48,33 +48,33 @@ func (p *Pont) openStore() error {
 	return nil
 }
 
-// ---- Le cache en mémoire (fils et personnes), écrit aussi dans la base ----
+// ---- The in-memory cache (threads and people), also written to the database ----
 
 type convState struct {
-	// Le dernier message connu (pour l'aperçu).
+	// The last known message (for the preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
 	LastTime   int64  `json:"last_time,omitempty"`
 	TopID      int    `json:"top_id,omitempty"`
-	// Lu jusqu'à (identifiants de messages de Telegram) : chez moi, et chez
-	// l'autre (mes messages lus).
+	// Read up to (Telegram message identifiers): on my side, and on the
+	// other's (my messages they've read).
 	ReadInbox  int  `json:"read_inbox,omitempty"`
 	ReadOutbox int  `json:"read_outbox,omitempty"`
 	Unread     int  `json:"unread,omitempty"`
 	UnreadMark bool `json:"unread_mark,omitempty"`
 	Archived   bool `json:"archived,omitempty"`
 	Pinned     bool `json:"pinned,omitempty"`
-	// Vu dans la liste des fils de Telegram (sinon : ouvert d'ici, sans message).
+	// Seen in Telegram's thread list (otherwise: opened from here, with no message).
 	InDialogs    bool  `json:"in_dialogs,omitempty"`
 	LastActivity int64 `json:"last_activity,omitempty"`
 	Hidden       bool  `json:"hidden,omitempty"`
-	// Les non-lus qui me mentionnent (unread_mentions_count du dialogue).
+	// Unread messages that mention me (the dialog's unread_mentions_count).
 	Mentions int `json:"mentions,omitempty"`
 }
 
-// Une personne, un groupe ou un canal connu.
+// A known person, group or channel.
 type peer struct {
-	Kind      byte   `json:"kind"` // 'u', 'g' (groupe simple) ou 'c' (canal, supergroupe)
+	Kind      byte   `json:"kind"` // 'u', 'g' (basic group) or 'c' (channel, supergroup)
 	ID        int64  `json:"id"`
 	Hash      int64  `json:"hash,omitempty"`
 	Name      string `json:"name,omitempty"`
@@ -83,8 +83,8 @@ type peer struct {
 	Photo     int64  `json:"photo,omitempty"`
 	Self      bool   `json:"self,omitempty"`
 	Bot       bool   `json:"bot,omitempty"`
-	Broadcast bool   `json:"broadcast,omitempty"` // canal (pas un groupe)
-	CanPost   bool   `json:"can_post,omitempty"`  // canal : je peux y publier
+	Broadcast bool   `json:"broadcast,omitempty"` // channel (not a group)
+	CanPost   bool   `json:"can_post,omitempty"`  // channel: I can post in it
 	Left      bool   `json:"left,omitempty"`
 	Members   int    `json:"members,omitempty"`
 	ContactOf bool   `json:"contact,omitempty"`
@@ -152,15 +152,15 @@ func (p *Pont) loadKV(k string, into any) bool {
 	return json.Unmarshal(raw, into) == nil
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Ce qui est gardé pour un message : le format de l'interface, plus de quoi
-// recalculer l'expéditeur et la citation.
+// What is stored for a message: the interface's format, plus what's needed
+// to recompute the sender and the quote.
 type msgRow struct {
 	Message
-	Body     string `json:"body,omitempty"`      // le texte sans la citation
-	SenderID string `json:"sender_id,omitempty"` // « u123 » ou « c123 »
-	Num      int    `json:"num,omitempty"`       // l'identifiant de Telegram dans le fil
+	Body     string `json:"body,omitempty"`      // the text without the quote
+	SenderID string `json:"sender_id,omitempty"` // « u123 » or « c123 »
+	Num      int    `json:"num,omitempty"`       // Telegram's identifier within the thread
 }
 
 func (p *Pont) putMsg(r *msgRow) {
@@ -198,8 +198,8 @@ func scanRows(rows *sql.Rows) []*msgRow {
 	return res
 }
 
-// Les messages d'un fil gardés ici, du plus vieux au plus récent, avant
-// « before » (ms) si non nul.
+// A thread's messages stored here, oldest to newest, before
+// « before » (ms) if non-zero.
 func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) []*msgRow {
 	var rows *sql.Rows
 	var err error
@@ -219,9 +219,9 @@ func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) 
 	return res
 }
 
-// Les messages des fils non-canaux qui portent ce numéro (Telegram ne dit
-// pas de quel fil vient une suppression hors canal : les numéros y sont
-// uniques pour tout le compte).
+// Messages from non-channel threads that carry this number (Telegram doesn't
+// say which thread a non-channel deletion comes from: numbers there are
+// unique across the whole account).
 func (p *Pont) msgsByNum(num int) []*msgRow {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE id LIKE $1 AND conv NOT LIKE 'c%'", "%/"+itoa(num))
 	if err != nil {

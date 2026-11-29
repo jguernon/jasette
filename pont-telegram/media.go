@@ -1,11 +1,11 @@
 package main
 
-// Pièces jointes (téléchargement / envoi) et avatars.
+// Attachments (download / upload) and avatars.
 //
-// Le champ « key » d'une pièce jointe (base64 dans le JSON) contient un petit
-// JSON (mediaKey) : de quoi redemander le fichier à Telegram (identifiant,
-// access_hash, file_reference) et, si la référence a expiré, le message qui
-// le contient (fil et numéro) pour en obtenir une nouvelle.
+// An attachment's « key » field (base64 in the JSON) holds a small
+// JSON (mediaKey): enough to re-request the file from Telegram (identifier,
+// access_hash, file_reference) and, if the reference has expired, the message
+// containing it (thread and number) to get a fresh one.
 
 import (
 	"bytes"
@@ -30,7 +30,7 @@ import (
 )
 
 type mediaKey struct {
-	Kind  string `json:"k"` // "photo" ou "doc"
+	Kind  string `json:"k"` // "photo" or "doc"
 	ID    int64  `json:"id"`
 	Hash  int64  `json:"h"`
 	Ref   []byte `json:"r"`
@@ -46,7 +46,7 @@ func (k mediaKey) location() tg.InputFileLocationClass {
 	return &tg.InputDocumentFileLocation{ID: k.ID, AccessHash: k.Hash, FileReference: k.Ref}
 }
 
-// La plus grande taille d'une photo.
+// The largest size of a photo.
 func bestSize(sizes []tg.PhotoSizeClass) (string, int, int, int) {
 	typ, w, h, n := "", 0, 0, 0
 	for _, s := range sizes {
@@ -67,8 +67,8 @@ func bestSize(sizes []tg.PhotoSizeClass) (string, int, int, int) {
 	return typ, w, h, n
 }
 
-// À appeler avec p.mu : les pièces jointes d'un message, et le texte à
-// ajouter pour ce qui n'est pas un fichier (position, contact, sondage).
+// Call with p.mu held: a message's attachments, and the text to add
+// for what isn't a file (location, contact, poll).
 func (p *Pont) attachmentsOf(conv string, num int, media tg.MessageMediaClass) ([]Attachment, string) {
 	switch m := media.(type) {
 	case *tg.MessageMediaPhoto:
@@ -124,7 +124,7 @@ func (p *Pont) attachmentsOf(conv string, num int, media tg.MessageMediaClass) (
 	return nil, ""
 }
 
-// Une pièce jointe, téléchargée une seule fois.
+// An attachment, downloaded only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -206,7 +206,7 @@ var (
 	errHorsLigne = errors.New("hors ligne")
 )
 
-// La photo d'un fil (personne, groupe, canal) : la petite version.
+// A thread's photo (person, group, channel): the small version.
 func (p *Pont) peerAvatar(ctx context.Context, k string) (string, error) {
 	p.mu.Lock()
 	c := p.peers[k]
@@ -234,7 +234,7 @@ func (p *Pont) peerAvatar(ctx context.Context, k string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Une seule image par fil : l'ancienne photo s'en va.
+	// One image per thread: the old photo goes away.
 	var old string
 	if p.loadKV("avatar:"+k, &old) && old != "" && old != path {
 		_ = os.Remove(old)
@@ -243,7 +243,7 @@ func (p *Pont) peerAvatar(ctx context.Context, k string) (string, error) {
 	return path, nil
 }
 
-// Les avatars des fils.
+// The threads' avatars.
 func (p *Pont) avatars(convs []string) {
 	for _, k := range convs {
 		if p.ctx.Err() != nil || p.tgAPI() == nil {
@@ -273,7 +273,7 @@ func (p *Pont) myAvatarDownload() {
 	emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
 }
 
-// ---- Envoi de fichiers ----
+// ---- Sending files ----
 
 func readMedia(path, mime string) ([]byte, string, error) {
 	data, err := os.ReadFile(path)
@@ -301,15 +301,15 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Un message vocal enregistré par l'interface (pw-record, en ogg/opus) :
-// c'est déjà le format des vocaux de Telegram.
+// A voice message recorded by the interface (pw-record, as ogg/opus):
+// already Telegram's voice-note format.
 func isVoiceNote(path, mime string) bool {
 	return strings.HasPrefix(mime, "audio/") &&
 		(strings.HasPrefix(filepath.Base(path), "vocal-") || mime == "audio/ogg" || mime == "audio/opus")
 }
 
-// Téléverse un fichier chez Telegram. Rend le média à envoyer, et la pièce
-// jointe locale pour l'interface.
+// Uploads a file to Telegram. Returns the media to send, and the local
+// attachment for the interface.
 func (p *Pont) uploadMedia(ctx context.Context, api *tg.Client, path, mime string) (tg.InputMediaClass, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -340,7 +340,7 @@ func (p *Pont) uploadMedia(ctx context.Context, api *tg.Client, path, mime strin
 		media = &tg.InputMediaUploadedDocument{File: f, MimeType: mime, Attributes: attrs}
 	}
 	a.Mime = mime
-	// Copie dans pieces/ : l'interface la trouve sans téléchargement.
+	// Copy into pieces/: the interface finds it without downloading.
 	dst := filepath.Join(mediaDir(), "pieces", hashName(a.MediaID)+extension(mime, data))
 	_ = writeWhole(dst, data)
 	return media, []Attachment{a}, nil

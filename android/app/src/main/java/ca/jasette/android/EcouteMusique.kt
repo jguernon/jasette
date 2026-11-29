@@ -11,11 +11,11 @@ import android.service.notification.NotificationListenerService
 import android.util.Log
 
 /**
- * L'écouteur de notifications : Android ne donne les sessions multimédia des
- * autres apps (MediaSessionManager.getActiveSessions) qu'à un écouteur à qui
- * l'utilisateur a accordé l'accès aux notifications. On n'y lit **aucune**
- * notification : seulement la session de Spotify (titre, artiste, lecture),
- * transmise à [Musique] (« Partager ce que j'écoute », PROTOCOLE.md §5.12).
+ * The notification listener: Android only gives other apps' media
+ * sessions (MediaSessionManager.getActiveSessions) to a listener to which
+ * the user has granted notification access. We read **no**
+ * notification there: only Spotify's session (title, artist, playback),
+ * passed to [Musique] (« Partager ce que j'écoute », PROTOCOLE.md §5.12).
  */
 class EcouteMusique : NotificationListenerService() {
     private val principal = Handler(Looper.getMainLooper())
@@ -34,7 +34,7 @@ class EcouteMusique : NotificationListenerService() {
 
     private val sessionsChangees = MediaSessionManager.OnActiveSessionsChangedListener { suivre(it) }
 
-    /** Un pas par minute : l'anti-rafale et l'effacement après 20 minutes sans lecture. */
+    /** One step per minute: anti-burst and clearing after 20 minutes without playback. */
     private val minute = object : Runnable {
         override fun run() {
             Musique.pas()
@@ -66,7 +66,7 @@ class EcouteMusique : NotificationListenerService() {
         Musique.lu(null)
     }
 
-    /** La session de Spotify parmi les sessions actives (une seule suivie). */
+    /** Spotify's session among the active sessions (only one tracked). */
     private fun suivre(sessions: List<MediaController>?) {
         val s = sessions?.firstOrNull { it.packageName == Musique.SPOTIFY }
         if (s?.sessionToken != controleur?.sessionToken) {

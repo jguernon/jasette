@@ -1,34 +1,34 @@
 #!/bin/bash
-# Jasette pour macOS — compile et empaquette, SUR LE MAC (lancé par
-# paquets/empaqueter-macos.sh depuis le PC Linux, ou à la main) :
+# Jasette for macOS — builds and packages, ON THE MAC (run by
+# paquets/empaqueter-macos.sh from the Linux PC, or by hand):
 #
-#   macos/construire.sh               Apple Silicon (arm64) seulement
-#   macos/construire.sh --universel   arm64 + x86_64 (binaires « universels », lipo)
-#   macos/construire.sh --sans-signal sans le pont Signal (libsignal est long à compiler)
+#   macos/construire.sh               Apple Silicon (arm64) only
+#   macos/construire.sh --universel   arm64 + x86_64 (« universal » binaries, lipo)
+#   macos/construire.sh --sans-signal without the Signal bridge (libsignal takes long to compile)
 #
-# Le dossier de travail est le parent de la copie des sources :
+# The working folder is the parent of the source copy:
 #   ~/Developer/jasette-macos/
-#     src/       les sources (rsync depuis le PC)
+#     src/       the sources (rsync from the PC)
 #     outils/    rustup + cargo (RUSTUP_HOME, CARGO_HOME), go, protoc, cmake
-#     cache/     modules et caches de Go, libsignal et sa compilation
-#     target/    compilation Rust (CARGO_TARGET_DIR)
-#     sortie/    Jasette.app, le .dmg, version-macos.json
+#     cache/     Go modules and caches, libsignal and its build
+#     target/    Rust build (CARGO_TARGET_DIR)
+#     sortie/    Jasette.app, the .dmg, version-macos.json
 #
-# Variables :
-#   JASETTE_BUILD_MACOS   le nombre de commits (build.rs ; donné par le PC)
-#   JASETTE_IDENTITE      une identité « Developer ID Application: … (ÉQUIPE) » du
-#                         trousseau : signature avec runtime renforcé + horodatage.
-#                         Sans elle : signature ad hoc (codesign -s -), pour essais.
-#   JASETTE_NOTARY        le nom d'un profil notarytool du trousseau (p. ex.
-#                         jasette-notary) : le .dmg est alors notarisé et agrafé.
+# Variables:
+#   JASETTE_BUILD_MACOS   the number of commits (build.rs; given by the PC)
+#   JASETTE_IDENTITE      a « Developer ID Application: … (TEAM) » identity from the
+#                         keychain: signing with hardened runtime + timestamp.
+#                         Without it: ad hoc signing (codesign -s -), for testing.
+#   JASETTE_NOTARY        the name of a notarytool profile in the keychain (e.g.
+#                         jasette-notary): the .dmg is then notarized and stapled.
 #
-# Préparer un Mac (une fois, sans sudo, sans Homebrew ; Xcode installé) :
+# Preparing a Mac (once, no sudo, no Homebrew; Xcode installed):
 #   D=~/Developer/jasette-macos; mkdir -p $D/outils && cd $D/outils
 #   curl -sSf https://sh.rustup.rs -o rustup-init.sh
 #   RUSTUP_HOME=$D/outils/rustup CARGO_HOME=$D/outils/cargo sh rustup-init.sh -y \
 #       --no-modify-path --profile minimal -t x86_64-apple-darwin
 #   curl -sSL https://go.dev/dl/go1.26.8.darwin-arm64.tar.gz | tar xz
-# protoc et cmake (pour libsignal) sont téléchargés par macos/libsignal.sh.
+# protoc and cmake (for libsignal) are downloaded by macos/libsignal.sh.
 set -euo pipefail
 umask 022
 
@@ -55,12 +55,12 @@ export PATH="$OUTILS/cargo/bin:$OUTILS/go/bin:$OUTILS/cmake/CMake.app/Contents/b
 export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 export MACOSX_DEPLOYMENT_TARGET=12.0
-# Ménager le Mac (24 Go, 8 cœurs ; il est déjà tombé sous deux compilations
-# à 8 tâches) : 4 tâches au plus, une compilation à la fois. JASETTE_JOBS pour changer.
+# Go easy on the Mac (24 GB, 8 cores; it already went down under two builds
+# with 8 jobs): 4 jobs at most, one build at a time. JASETTE_JOBS to change it.
 JOBS="${JASETTE_JOBS:-4}"
 export CARGO_BUILD_JOBS="$JOBS" GOMAXPROCS="$JOBS" CMAKE_BUILD_PARALLEL_LEVEL="$JOBS" NUM_JOBS="$JOBS"
 mkdir -p "$C/gotmp" "$SORTIE" "$CARGO_TARGET_DIR"
-# Spotlight n'indexe pas les dossiers de compilation.
+# Spotlight does not index the build folders.
 touch "$C/.metadata_never_index" "$CARGO_TARGET_DIR/.metadata_never_index" "$OUTILS/.metadata_never_index"
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$SRC/Cargo.toml" | head -1)"
@@ -68,7 +68,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$SRC/Cargo.toml" | head -1)"
 BUILD="${JASETTE_BUILD_MACOS:-0}"
 echo "== Jasette $VERSION ($BUILD) pour macOS"
 
-# Les architectures : Rust (cible), Go (GOARCH), clang (-arch).
+# The architectures: Rust (target), Go (GOARCH), clang (-arch).
 RUST_CIBLES=(aarch64-apple-darwin)
 GO_ARCHS=(arm64)
 [[ $UNIVERSEL == 1 ]] && RUST_CIBLES+=(x86_64-apple-darwin) && GO_ARCHS+=(amd64)
@@ -78,14 +78,14 @@ rm -rf "$TRAVAIL"
 mkdir -p "$TRAVAIL/bin"
 BIN="$TRAVAIL/bin"
 
-# Un binaire par architecture → un seul (lipo s'il y en a plusieurs).
+# One binary per architecture → a single one (lipo if there are several).
 fusionner() {
 	local sortie="$1"; shift
 	if [[ $# == 1 ]]; then cp "$1" "$sortie"; else lipo -create "$@" -output "$sortie"; fi
 	chmod 755 "$sortie"
 }
 
-# ---- 1. Le bureau (Rust + GPUI) ----
+# ---- 1. The desktop app (Rust + GPUI) ----
 morceaux=()
 for t in "${RUST_CIBLES[@]}"; do
 	echo "== jasette ($t)"
@@ -95,7 +95,7 @@ done
 fusionner "$BIN/jasette" "${morceaux[@]}"
 strip -x "$BIN/jasette" 2>/dev/null || true
 
-# ---- 2. Les ponts (Go pur) ----
+# ---- 2. The bridges (pure Go) ----
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
 	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin; do
@@ -110,7 +110,7 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 	rm -f "${morceaux[@]}"
 done
 
-# ---- 3. Signal : libsignal-ffi (Rust, statique) puis cgo ----
+# ---- 3. Signal: libsignal-ffi (Rust, static) then cgo ----
 if [[ $SIGNAL == 1 ]]; then
 	if bash "$ICI/libsignal.sh" "${RUST_CIBLES[@]}"; then
 		morceaux=()
@@ -129,7 +129,7 @@ if [[ $SIGNAL == 1 ]]; then
 	fi
 fi
 
-# ---- 4. Les fenêtres de connexion (Swift, WKWebView) ----
+# ---- 4. The login windows (Swift, WKWebView) ----
 morceaux=()
 for t in "${RUST_CIBLES[@]}"; do
 	case "$t" in aarch64-*) a=arm64 ;; *) a=x86_64 ;; esac
@@ -151,7 +151,7 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cp "$SRC/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 
-# L'icône : un .iconset depuis les PNG de assets/png, puis iconutil.
+# The icon: an .iconset from the PNGs in assets/png, then iconutil.
 ICONES="$TRAVAIL/jasette.iconset"
 mkdir -p "$ICONES"
 P="$SRC/assets/png"
@@ -167,8 +167,8 @@ cp "$P/jasette-512.png" "$ICONES/icon_512x512.png"
 sips -z 1024 1024 "$P/jasette-512.png" --out "$ICONES/icon_512x512@2x.png" >/dev/null
 iconutil -c icns "$ICONES" -o "$APP/Contents/Resources/jasette.icns"
 
-# ---- 6. La signature ----
-# Chaque exécutable d'abord, puis le paquet (pas de --deep pour la vraie signature).
+# ---- 6. Signing ----
+# Each executable first, then the bundle (no --deep for the real signature).
 if [[ -n "${JASETTE_IDENTITE:-}" ]]; then
 	echo "== signature : $JASETTE_IDENTITE"
 	SIGNE=(codesign --force --timestamp --options runtime --entitlements "$ICI/jasette.entitlements" -s "$JASETTE_IDENTITE")
@@ -184,7 +184,7 @@ done
 "${SIGNE[@]}" "$APP"
 codesign --verify --strict --verbose=1 "$APP"
 
-# ---- 7. Le .dmg (glisser Jasette dans Applications) ----
+# ---- 7. The .dmg (drag Jasette into Applications) ----
 ARCH_NOM="arm64"
 [[ $UNIVERSEL == 1 ]] && ARCH_NOM="universel"
 DMG="$SORTIE/jasette-$VERSION-macos.dmg"
@@ -205,13 +205,13 @@ if [[ -n "${JASETTE_NOTARY:-}" ]]; then
 	xcrun stapler staple "$DMG"
 	xcrun stapler validate "$DMG"
 fi
-# Garder aussi l'app hors du .dmg (essais sur ce Mac).
+# Also keep the app outside the .dmg (testing on this Mac).
 rm -rf "$SORTIE/Jasette.app"
 cp -R "$APP" "$SORTIE/"
 
-# ---- 8. version-macos.json (la mise à jour dans l'app, src/maj.rs) ----
-# Comme version-linux.json (paquets/empaqueter.sh) : le numéro vient du binaire
-# (« jasette 1.0.1 (123) 10123 »), le paquet est le .dmg (clé « dmg »).
+# ---- 8. version-macos.json (the in-app update, src/maj.rs) ----
+# Like version-linux.json (paquets/empaqueter.sh): the number comes from the binary
+# (« jasette 1.0.1 (123) 10123 »), the package is the .dmg (key « dmg »).
 LIGNE="$("$APP/Contents/MacOS/jasette" --version)"
 CODE="${LIGNE##* }"
 NOM="$(sed 's/^jasette //; s/ [0-9]*$//' <<<"$LIGNE")"

@@ -11,13 +11,13 @@ import (
 	"go.mau.fi/mautrix-signal/pkg/signalmeow"
 )
 
-// Signal coupe le nom d'un groupe à 32 caractères.
+// Signal truncates a group's name to 32 characters.
 const maxNomGroupeSignal = 32
 
-// createGroup : un groupe Signal (CreateGroup de signalmeow, comme
-// mautrix-signal) : moi administrateur, les membres connus par leur ACI, les
-// autres (PNI) invités. Sans nom choisi, ceux des membres. Le pont répond par
-// la conversation (open), ou une erreur create_group.
+// createGroup: a Signal group (signalmeow's CreateGroup, like
+// mautrix-signal): me as admin, members known by their ACI, the
+// others (PNI) invited. With no chosen name, the members' names. The bridge
+// replies with the conversation (open), or a create_group error.
 func (p *Pont) createGroup(cmd Cmd) {
 	membres, err := membresGroupe(cmd.Members)
 	if err != nil {
@@ -70,7 +70,7 @@ func (p *Pont) createGroup(cmd Cmd) {
 	}
 	gid := string(cree.GroupIdentifier)
 	if !p.refreshGroup(ctx, cli, gid, 0) {
-		// Relu plus tard ; d'ici là, ce que l'on sait déjà.
+		// Re-read later; until then, what we already know.
 		p.mu.Lock()
 		c := p.getOrMakeConv(gid)
 		c.Group, c.Name = true, cree.Title
@@ -92,8 +92,8 @@ func (p *Pont) createGroup(cmd Cmd) {
 	go p.avatars([]string{gid})
 }
 
-// sidMembre : l'identifiant Signal d'une personne, donné tel quel (résultat
-// de « search ») ou par son numéro. Jamais un groupe.
+// sidMembre: a person's Signal identifier, given as is (result
+// of « search ») or by their number. Never a group.
 func (p *Pont) sidMembre(ctx context.Context, cli *signalmeow.Client, m string) (libsignalgo.ServiceID, error) {
 	if isGroupID(m) {
 		return libsignalgo.ServiceID{}, errors.New("un groupe ne peut pas être membre d'un groupe")

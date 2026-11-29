@@ -1,7 +1,7 @@
 package main
 
-// La connexion : par code QR (le « remote auth » de Discord, comme
-// mautrix-discord) ou par jeton collé à la main.
+// Login: by QR code (Discord's "remote auth", like
+// mautrix-discord) or by a token pasted by hand.
 
 import (
 	"context"
@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// Au plus tant de codes QR de suite (chacun vit environ deux minutes).
+// At most this many QR codes in a row (each lives about two minutes).
 const maxQR = 3
 
-// cancelPairing arrête une connexion par QR en cours ; vrai s'il y en avait une.
+// cancelPairing stops a QR login in progress; true if there was one.
 func (p *Pont) cancelPairing() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -25,10 +25,10 @@ func (p *Pont) cancelPairing() bool {
 	return true
 }
 
-// pairQR : un code QR à scanner dans l'app Discord du téléphone
-// (Paramètres → Scanner le code QR). Le téléphone demande ensuite de
-// confirmer ; Discord rend alors le jeton de la nouvelle session, chiffré
-// pour nous seuls (clé RSA tirée pour l'occasion).
+// pairQR: a QR code to scan in the phone's Discord app
+// (Settings → Scan QR Code). The phone then asks to
+// confirm; Discord then returns the new session's token, encrypted
+// for us alone (RSA key generated for the occasion).
 func (p *Pont) pairQR() {
 	p.cancelPairing()
 	p.mu.Lock()
@@ -87,7 +87,7 @@ func (p *Pont) oneQR(ctx context.Context) (string, error) {
 	return user.Token, nil
 }
 
-// loginToken : le jeton collé à la main (Réglages > Comptes > Discord).
+// loginToken: the token pasted by hand (Settings > Accounts > Discord).
 func (p *Pont) loginToken(raw string) {
 	p.cancelPairing()
 	token, err := cleanToken(raw)
@@ -107,8 +107,8 @@ func (p *Pont) loginToken(raw string) {
 	p.finishLogin(p.ctx, token, "login")
 }
 
-// finishLogin ouvre la session avec le nouveau jeton ; READY dira paired,
-// account et ready (onReady). Sans READY après une minute : échec.
+// finishLogin opens the session with the new token; READY will report paired,
+// account and ready (onReady). No READY after one minute: failure.
 func (p *Pont) finishLogin(ctx context.Context, token, where string) {
 	emitState("connecting")
 	if err := p.connect(token, true); err != nil {

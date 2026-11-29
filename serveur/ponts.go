@@ -1,14 +1,14 @@
-// Les ponts : un processus enfant par service, relancé s'il meurt.
+// The bridges: one child process per service, restarted if it dies.
 //
-// Chaque ligne de sa sortie standard est un événement JSON, emballé en
-// {"svc":...,"ev":...} et envoyé à tous les clients branchés. On garde le
-// dernier état connu (hello, state, account, avatar_moi, qr, pair_code,
-// history_pin, et pour Telegram login_step et api) pour le rejouer aux clients qui arrivent, puis les listes de
-// conversations et les derniers messages (cache.go, PROTOCOLE.md §5.8).
+// Each line of its standard output is a JSON event, wrapped in
+// {"svc":...,"ev":...} and sent to all connected clients. We keep the
+// last known state (hello, state, account, avatar_moi, qr, pair_code,
+// history_pin, and for Telegram login_step and api) to replay it to arriving clients, then the
+// conversation lists and the latest messages (cache.go, PROTOCOLE.md §5.8).
 //
-// Les services google, messenger et instagram sont les services de base :
-// sans leur pont, le serveur le signale. Les services whatsapp, signal et x
-// (et telegram, bluesky, discord, reddit, linkedin) sont facultatifs : sans leur binaire, ils sont simplement omis.
+// The google, messenger and instagram services are the core services:
+// without their bridge, the server reports it. The whatsapp, signal and x services
+// (and telegram, bluesky, discord, reddit, linkedin) are optional: without their binary, they are simply omitted.
 package main
 
 import (
@@ -31,61 +31,61 @@ type Pont struct {
 	srv *Serveur
 
 	muEntree sync.Mutex
-	entree   io.WriteCloser // nil quand le pont est arrêté
+	entree   io.WriteCloser // nil when the bridge is stopped
 
-	// Sous srv.mu : le dernier événement de chaque sorte, déjà emballé.
+	// Under srv.mu: the last event of each kind, already wrapped.
 	dernier map[string][]byte
 
-	// Le cache des listes et des messages (cache.go), et le préchargement.
+	// The cache of lists and messages (cache.go), and the preloading.
 	cache         *Cache
-	pret          bool               // sous srv.mu : dernier état « ready »
-	demandes      map[string]demande // sous srv.mu : réponses `messages` attendues par un client
-	precharge     string             // sous srv.mu : la conversation en préchargement
+	pret          bool               // under srv.mu: last « ready » state
+	demandes      map[string]demande // under srv.mu: `messages` replies awaited by a client
+	precharge     string             // under srv.mu: the conversation being preloaded
 	prechargeFini chan struct{}
 	aPrecharger   chan struct{}
 
-	// Sous srv.mu : les réponses attendues par le serveur MCP (mcp.go).
+	// Under srv.mu: the replies awaited by the MCP server (mcp.go).
 	mcpAttentes []*attenteMCP
 
-	// Sous srv.mu : le dernier événement `presence` de chaque conversation
-	// (PROTOCOLE.md, §5.10), rejoué aux clients qui arrivent.
+	// Under srv.mu: the last `presence` event of each conversation
+	// (PROTOCOLE.md, §5.10), replayed to arriving clients.
 	presence map[string][]byte
-	// Sous srv.mu : le dernier `avatar` de chaque conversation (« c:<conv> »)
-	// et `sender_avatar` de chaque auteur (« s:<id> »), rejoués aux clients
-	// qui arrivent après : les ponts ne les annoncent qu'une fois par session.
+	// Under srv.mu: the last `avatar` of each conversation (« c:<conv> »)
+	// and `sender_avatar` of each author (« s:<id> »), replayed to clients
+	// arriving later: bridges announce them only once per session.
 	avatars map[string][]byte
 
-	// Sous srv.mu : les demandes `download` en cours, par média : les
-	// appareils (hachage du jeton) qui attendent la réponse `media` (envoi.go).
+	// Under srv.mu: the pending `download` requests, per media: the
+	// devices (token hash) waiting for the `media` reply (envoi.go).
 	telechargements map[string]map[string]time.Time
 
-	// Sous srv.mu : la dernière liste `notes` (notes des contacts, Instagram,
-	// PROTOCOLE.md §5.12), rejouée après la présence.
+	// Under srv.mu: the last `notes` list (contacts' notes, Instagram,
+	// PROTOCOLE.md §5.12), replayed after presence.
 	notes []byte
 
-	// Sous srv.mu : la dernière liste `stories` (stories des contacts,
-	// Instagram et Messenger, PROTOCOLE.md §5.15), rejouée après les notes.
+	// Under srv.mu: the last `stories` list (contacts' stories,
+	// Instagram and Messenger, PROTOCOLE.md §5.15), replayed after the notes.
 	stories []byte
 }
 
-// demande : des clients attendent la réponse `messages` d'une conversation.
+// demande: clients are waiting for the `messages` reply of a conversation.
 type demande struct {
 	n      int
 	depuis time.Time
 }
 
-// Ordre du rejeu : d'abord qui l'on est, ensuite où l'on en est.
-// « pair_code » : le code d'association à huit caractères de WhatsApp.
-// « login_step » : l'étape de la connexion de Telegram (code, mot de passe) ;
-// « api » : son application (api_id, api_hash) est-elle réglée.
-// « note_moi » : ma note actuelle sur ce service (« Quoi de neuf ? », §5.12).
+// Replay order: first who we are, then where we stand.
+// « pair_code »: WhatsApp's eight-character pairing code.
+// « login_step »: the Telegram login step (code, password);
+// « api »: whether its application (api_id, api_hash) is set.
+// « note_moi »: my current note on this service (« Quoi de neuf ? », §5.12).
 var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin"}
 
-// Tous les services connus, dans l'ordre où on les présente aux clients.
+// All known services, in the order they are presented to clients.
 var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin"}
 
-// Les services facultatifs : binaire, variable d'environnement qui peut le
-// désigner, et dossier de données (sous <données>) que le pont utilise.
+// Optional services: binary, environment variable that may
+// point to it, and data directory (under <data>) the bridge uses.
 var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
 	"whatsapp": {"jasette-wa", "JASETTE_WA", "whatsapp"},
 	"signal":   {"jasette-signal", "JASETTE_SIGNAL", "signal"},
@@ -97,12 +97,12 @@ var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
 	"linkedin": {"jasette-linkedin", "JASETTE_LINKEDIN", "linkedin"},
 }
 
-// errAbsent : le binaire d'un service facultatif n'est pas là ; ce n'est pas
-// une erreur, le service est omis.
+// errAbsent: an optional service's binary is not there; this is not
+// an error, the service is omitted.
 var errAbsent = errors.New("binaire absent")
 
-// trouverPont cherche le programme d'un service : variable d'environnement,
-// dossier --bin, à côté de jasette-serveur, puis le PATH.
+// trouverPont looks for a service's program: environment variable,
+// --bin directory, next to jasette-serveur, then the PATH.
 func trouverPont(nom, variable, binDir string) string {
 	if p := os.Getenv(variable); p != "" {
 		return p
@@ -125,7 +125,7 @@ func trouverPont(nom, variable, binDir string) string {
 	return ""
 }
 
-// nouveauPont prépare le pont d'un service, comme src/pont.rs le ferait.
+// nouveauPont prepares a service's bridge, as src/pont.rs would.
 func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 	p := &Pont{
 		svc: svc, srv: srv, dernier: map[string][]byte{}, demandes: map[string]demande{}, presence: map[string][]byte{}, avatars: map[string][]byte{},
@@ -138,7 +138,7 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 		p.bin = trouverPont("jasette-meta", "JASETTE_META", binDir)
 		p.env = append(p.env, "JASETTE_META_SERVICE=messenger")
 	case "instagram":
-		// Instagram a son propre pont s'il est là, sinon le pont Meta.
+		// Instagram has its own bridge if present, otherwise the Meta bridge.
 		if b := trouverPont("jasette-ig", "JASETTE_IG", binDir); b != "" {
 			p.bin = b
 		} else {
@@ -151,8 +151,8 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 		if p.bin == "" {
 			return nil, errAbsent
 		}
-		// Le pont crée lui-même <données>/<dossier> en 0700 ; on le prépare
-		// aussi ici, pour que les droits soient bons dès le départ.
+		// The bridge itself creates <data>/<dossier> as 0700; we also prepare
+		// it here, so the permissions are right from the start.
 		d := filepath.Join(dataDir(), f.dossier)
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, fmt.Errorf("dossier de données de %s : %w", svc, err)
@@ -168,8 +168,8 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 	return p, nil
 }
 
-// boucle lance le pont et le relance quand il meurt, avec une attente qui
-// double à chaque échec rapproché (1 s → 60 s).
+// boucle starts the bridge and restarts it when it dies, with a wait that
+// doubles on each quick failure (1 s → 60 s).
 func (p *Pont) boucle() {
 	attente := time.Second
 	for {
@@ -193,9 +193,9 @@ func (p *Pont) boucle() {
 func (p *Pont) executer() error {
 	cmd := exec.Command(p.bin)
 	cmd.Env = append(os.Environ(), p.env...)
-	// « Afficher qui est en ligne » (marque presence_en_ligne) : les ponts
-	// Messenger, Instagram, WhatsApp et Telegram le lisent au lancement, puis
-	// reçoivent la commande `presence` à chaque changement.
+	// « Afficher qui est en ligne » (show who's online, mark presence_en_ligne): the
+	// Messenger, Instagram, WhatsApp and Telegram bridges read it at startup, then
+	// receive the `presence` command on every change.
 	p.srv.mu.Lock()
 	presence := p.srv.marques.PresenceEnLigne
 	notes := p.srv.marques.NotesContacts
@@ -222,7 +222,7 @@ func (p *Pont) executer() error {
 	p.entree = entree
 	p.muEntree.Unlock()
 
-	// Les journaux du pont, préfixés du service.
+	// The bridge's logs, prefixed with the service.
 	go func() {
 		lu := bufio.NewScanner(erreurs)
 		lu.Buffer(make([]byte, 64<<10), 1<<20)
@@ -248,8 +248,8 @@ func (p *Pont) executer() error {
 	return cmd.Wait()
 }
 
-// recu traite un événement du pont : mise à jour de l'état gardé, puis envoi
-// à tous les clients.
+// recu handles a bridge event: update of the kept state, then sending
+// to all clients.
 func (p *Pont) recu(ligne []byte) {
 	ligne = trimEspaces(ligne)
 	if len(ligne) == 0 {
@@ -278,18 +278,18 @@ func (p *Pont) recu(ligne []byte) {
 	case "hello", "account", "avatar_moi", "qr", "api", "note_moi":
 		p.dernier[tete.Ev] = trame
 	case "login_step":
-		// Telegram : le code ou le mot de passe attendu remplace le QR.
+		// Telegram: the expected code or password replaces the QR.
 		p.dernier["login_step"] = trame
 		delete(p.dernier, "qr")
 	case "pair_code":
-		// WhatsApp : avec un code d'association, le pont cesse de montrer
-		// des QR ; l'ancien QR ne doit plus être rejoué.
+		// WhatsApp: with a pairing code, the bridge stops showing
+		// QRs; the old QR must no longer be replayed.
 		p.dernier["pair_code"] = trame
 		delete(p.dernier, "qr")
 	case "state":
 		p.dernier["state"] = trame
 		if tete.State == "ready" || tete.State == "unpaired" {
-			// Associé, ou association abandonnée : plus de code à montrer.
+			// Paired, or pairing abandoned: no more code to show.
 			delete(p.dernier, "qr")
 			delete(p.dernier, "pair_code")
 			delete(p.dernier, "login_step")
@@ -300,7 +300,7 @@ func (p *Pont) recu(ligne []byte) {
 			p.declencher()
 		}
 		if tete.State == "unpaired" {
-			// Plus de compte : ses listes et ses messages partent.
+			// No more account: its lists and messages go.
 			p.cache.vider()
 			p.avatars = map[string][]byte{}
 		}
@@ -315,15 +315,15 @@ func (p *Pont) recu(ligne []byte) {
 			delete(p.dernier, "history_pin")
 		}
 	case "message":
-		// Archives de Jasette : un message reçu ramène la conversation dans
-		// l'Inbox (les marques partent avant le message).
+		// Jasette archives: a received message brings the conversation back to
+		// the Inbox (the marks go out before the message).
 		srv.desarchiverSiRecu(p.svc, ligne)
 		p.cache.message(ligne)
 	case "conversations":
 		archive := tete.Folder == "archive"
 		p.cache.liste(ligne, archive)
 		if !archive {
-			// Le MCP attendait une liste fraîche ; les appareils la reçoivent aussi.
+			// The MCP was waiting for a fresh list; devices receive it too.
 			p.livrerMCP("conversations", "inbox", ligne)
 		}
 		if !archive && p.pret {
@@ -349,7 +349,7 @@ func (p *Pont) recu(ligne []byte) {
 		}
 	case "presence":
 		if !srv.marques.PresenceEnLigne {
-			// Réglage désactivé : rien ne passe (un pont d'avant la commande).
+			// Setting disabled: nothing passes (a bridge from before the command).
 			return
 		}
 		var pr struct {
@@ -364,15 +364,15 @@ func (p *Pont) recu(ligne []byte) {
 			p.presence[pr.Item.Conv] = trame
 		}
 	case "notes":
-		// Les notes des contacts : seulement si le réglage est activé (un pont
-		// d'avant la commande pourrait encore en envoyer).
+		// Contacts' notes: only if the setting is enabled (a bridge
+		// from before the command could still send some).
 		if !srv.marques.NotesContacts {
 			return
 		}
 		p.notes = trame
 	case "stories":
-		// Les stories des contacts : seulement si le réglage est activé (un
-		// pont d'avant la commande pourrait encore en envoyer).
+		// Contacts' stories: only if the setting is enabled (a
+		// bridge from before the command could still send some).
 		if !srv.marques.Stories || !lisStories(p.svc) {
 			return
 		}
@@ -387,23 +387,23 @@ func (p *Pont) recu(ligne []byte) {
 		p.cache.page(ligne)
 		if tete.Older {
 			if !p.prendreDemande(cleAncien(tete.Conv)) && p.livrerMCP("messages", cleMessages(tete.Conv, true), ligne) {
-				// Une page demandée par le MCP : à lui seul.
+				// A page requested by the MCP: for it alone.
 				return
 			}
 		} else if !p.prendreDemande(tete.Conv) {
 			if p.livrerMCP("messages", cleMessages(tete.Conv, false), ligne) {
-				// Ni la réponse du MCP ni celle du préchargement ne vont aux
-				// appareils : leur interface ne doit rien croire « ouvert ».
+				// Neither the MCP's reply nor the preload's go to the
+				// devices: their UI must not believe anything is « ouvert » (open).
 				return
 			}
 			if !p.pourUnClient(tete.Conv) {
-				// La réponse au préchargement ne va qu'au cache.
+				// The preload reply goes only to the cache.
 				return
 			}
 		}
 	case "media":
-		// Un fichier téléchargé : seulement aux appareils qui l'ont demandé
-		// (les autres l'auraient téléchargé aussi, pour rien).
+		// A downloaded file: only to the devices that requested it
+		// (the others would have downloaded it too, for nothing).
 		srv.noterOrigine(tete.Path, p.svc)
 		if p.routerMedia(tete.Media, trame) {
 			return
@@ -422,14 +422,14 @@ func (p *Pont) recu(ligne []byte) {
 		}
 		_ = json.Unmarshal(ligne, &s)
 		if s.TmpID != "" {
-			// Le MCP attend son envoi ; les appareils voient aussi `sent`.
+			// The MCP awaits its send; devices see `sent` too.
 			p.livrerMCP("sent", s.TmpID, ligne)
 		}
 	case "error":
 		if !p.demandesEnCours() {
 			switch tete.Where {
 			case "messages", "search_messages":
-				// L'erreur d'une demande du MCP : à lui seul.
+				// The error of an MCP request: for it alone.
 				sorte := map[string]string{"messages": "messages", "search_messages": "search"}[tete.Where]
 				var e struct {
 					Text string `json:"text"`
@@ -450,7 +450,7 @@ func (p *Pont) recu(ligne []byte) {
 				a.erreur = e.Text
 			}
 		}
-		// L'échec d'un préchargement non plus (la commande n'est pas d'un client).
+		// Nor a preload failure (the command is not from a client).
 		if tete.Where == "messages" && p.precharge != "" && !p.demandesEnCours() {
 			logf("[%s] préchargement : erreur du pont", p.svc)
 			p.finPrecharge()
@@ -460,8 +460,8 @@ func (p *Pont) recu(ligne []byte) {
 	srv.diffuserVerrouille(trame)
 }
 
-// signalerArret : le pont est mort ; les clients voient « reconnecting »
-// jusqu'à ce que le nouveau dise où il en est.
+// signalerArret: the bridge died; clients see « reconnecting »
+// until the new one says where it stands.
 func (p *Pont) signalerArret() {
 	trame := emballer(p.svc, []byte(`{"ev":"state","state":"reconnecting"}`))
 	p.srv.mu.Lock()
@@ -483,8 +483,8 @@ func (p *Pont) signalerArret() {
 	p.srv.diffuserVerrouille(trame)
 }
 
-// rejeu : à appeler sous srv.mu. L'état, puis les listes gardées
-// (boîte de réception, archives).
+// rejeu: call under srv.mu. The state, then the kept lists
+// (inbox, archives).
 func (p *Pont) rejeu() [][]byte {
 	var r [][]byte
 	for _, s := range sortesRejouees {
@@ -495,8 +495,8 @@ func (p *Pont) rejeu() [][]byte {
 	for _, l := range p.cache.listesRejeu() {
 		r = append(r, emballer(p.svc, l))
 	}
-	// Les avatars et la présence, après les listes (le client connaît alors
-	// les conversations).
+	// Avatars and presence, after the lists (the client then knows
+	// the conversations).
 	for _, t := range p.avatars {
 		r = append(r, t)
 	}
@@ -512,13 +512,13 @@ func (p *Pont) rejeu() [][]byte {
 	return r
 }
 
-// avatarsMax : au plus autant d'avatars gardés pour le rejeu, par pont.
+// avatarsMax: at most this many avatars kept for replay, per bridge.
 const avatarsMax = 5000
 
-// presenceMax : au plus autant de conversations suivies par pont.
+// presenceMax: at most this many conversations tracked per bridge.
 const presenceMax = 500
 
-// Les services dont le pont sait suivre la présence (PROTOCOLE.md, §5.10).
+// The services whose bridge can track presence (PROTOCOLE.md, §5.10).
 var servicesPresence = []string{"messenger", "instagram", "whatsapp", "telegram", "discord"}
 
 func envPresence(on bool) string {
@@ -528,9 +528,9 @@ func envPresence(on bool) string {
 	return "JASETTE_PRESENCE=0"
 }
 
-// presenceChangee : la marque presence_en_ligne vient de changer. Les ponts
-// reçoivent la commande `presence` (sans redémarrer) ; désactivée, la
-// présence gardée est oubliée. À appeler sous s.mu.
+// presenceChangee: the presence_en_ligne mark just changed. The bridges
+// receive the `presence` command (without restarting); when disabled, the
+// kept presence is forgotten. Call under s.mu.
 func (s *Serveur) presenceChangee(on bool) {
 	cmd, _ := json.Marshal(map[string]any{"cmd": "presence", "on": on})
 	for _, svc := range servicesPresence {

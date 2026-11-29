@@ -1,56 +1,56 @@
-# Jasette pour iPhone et iPad (version limitée, alpha)
+# Jasette for iPhone and iPad (limited version, alpha)
 
-Un **client du Serveur Jasette**, en SwiftUI (iOS 17+, `ca.jasette.ios`).
-iOS ne peut pas faire tourner les ponts (arrière-plan, sessions longues) :
-l'app parle seulement au serveur de l'utilisateur, comme Android ou le bureau
-en mode client. Protocole : `serveur/PROTOCOLE.md`.
+A **Jasette Server client**, in SwiftUI (iOS 17+, `ca.jasette.ios`).
+iOS cannot run the bridges (background, long sessions):
+the app only talks to the user's server, like Android or the desktop
+in client mode. Protocol: `serveur/PROTOCOLE.md`.
 
-> Version limitée (alpha) : client d'un Serveur Jasette, sans notifications
-> push ni connexion des services.
+> Limited version (alpha): client of a Jasette Server, without push
+> notifications or service login.
 
-## Ce que fait cette version
+## What this version does
 
-- **Jumelage** (§3) : adresse + code à 6 chiffres, puis le code de
-  vérification à comparer avant d'envoyer quoi que ce soit qui dépende du
-  code. Adresse, empreinte, jeton et nom vont dans le **Trousseau iOS**
+- **Pairing** (§3): address + 6-digit code, then the verification
+  code to compare before sending anything that depends on the
+  code. Address, fingerprint, token and name go into the **iOS Keychain**
   (`kSecAttrAccessibleAfterFirstUnlock`).
-- **Connexion** (§1, §4, §5) : TLS 1.3 épinglé sur l'empreinte (Network.framework),
-  `auth`, signes de vie, reconnexion progressive (1 → 30 s, 60 s après un refus),
-  seulement **au premier plan** (débranché en quittant l'app).
-- **Liste** de toutes les conversations des services du serveur (logo du service,
-  avatar, aperçu, non-lus, épinglées en tête), filtres par service et « Groupes »
-  (grands espaces, §5.13). Marques lues, jamais écrites : les **privées** ne
-  paraissent nulle part, les archives Jasette et `cacher_apres_jours` sont respectés.
-- **Conversation** : fil (cache du serveur puis réponse du pont, §5.8),
-  messages plus anciens, images (`download` puis `get`, §6.1, seulement à
-  l'écran), envoi de texte (seulement sur un geste). Ouvrir une conversation
-  non lue envoie `read`, comme les autres clients.
-- **Réglages** : serveur et état des services, langue (auto / français /
-  English), À propos, Déconnecter (oublie tout sur l'appareil ; le serveur
-  garde ses services).
-- Thème sombre d'Android (`ui/Theme.kt`, palette `sombre()`), icône tirée de
-  `assets/jasette.svg` (`outils/icone-ios.svg` : tuile pleine, iOS l'arrondit).
+- **Connection** (§1, §4, §5): TLS 1.3 pinned to the fingerprint (Network.framework),
+  `auth`, heartbeats, progressive reconnection (1 → 30 s, 60 s after a refusal),
+  only **in the foreground** (disconnected when leaving the app).
+- **List** of all conversations from the server's services (service logo,
+  avatar, preview, unread, pinned on top), filters by service and « Groupes »
+  (large spaces, §5.13). Marks are read, never written: **private** conversations
+  appear nowhere, Jasette archives and `cacher_apres_jours` are respected.
+- **Conversation**: thread (server cache then bridge response, §5.8),
+  older messages, images (`download` then `get`, §6.1, only when
+  on screen), sending text (only on a user gesture). Opening an unread
+  conversation sends `read`, like the other clients.
+- **Settings**: server and service status, language (auto / français /
+  English), About, Disconnect (forgets everything on the device; the server
+  keeps its services).
+- Android's dark theme (`ui/Theme.kt`, `sombre()` palette), icon taken from
+  `assets/jasette.svg` (`outils/icone-ios.svg`: full tile, iOS rounds it).
 
-Pas encore : notifications push, stories, vocaux, envoi de fichiers,
-réactions, recherche, connexion des services (elle se fait au bureau ou sur Android).
+Not yet: push notifications, stories, voice messages, sending files,
+reactions, search, service login (done on desktop or on Android).
 
-## Construire
+## Building
 
-Depuis le PC (le Mac : `ssh macminitc`, Xcode, dossier `~/Developer/jasette-ios/`) :
+From the PC (the Mac: `ssh macminitc`, Xcode, folder `~/Developer/jasette-ios/`):
 
 ```sh
-paquets/empaqueter-ios.sh              # .cache/paquets/jasette-<version>-ios.ipa (non signé)
-paquets/empaqueter-ios.sh simulateur   # Jasette.app (Debug) pour le simulateur
+paquets/empaqueter-ios.sh              # .cache/paquets/jasette-<version>-ios.ipa (unsigned)
+paquets/empaqueter-ios.sh simulateur   # Jasette.app (Debug) for the simulator
 ```
 
-Le script copie `ios/` sur le Mac, attend qu'aucune autre compilation ne
-tourne (`cargo`, `rustc`, `construire.sh`, `xcodebuild`), puis lance
-`construire-ios.sh` sous `caffeinate -i` (`xcodebuild -jobs 4`). Le projet
-Xcode est généré par **XcodeGen** depuis `project.yml` (pas dans git).
-Version : celle de `Cargo.toml` ; build : le nombre de commits ; affichée
+The script copies `ios/` to the Mac, waits until no other build is
+running (`cargo`, `rustc`, `construire.sh`, `xcodebuild`), then runs
+`construire-ios.sh` under `caffeinate -i` (`xcodebuild -jobs 4`). The Xcode
+project is generated by **XcodeGen** from `project.yml` (not in git).
+Version: the one from `Cargo.toml`; build: the number of commits; displayed as
 « 1.0.1 alpha (306) ».
 
-XcodeGen, sans sudo, une seule fois :
+XcodeGen, without sudo, once:
 
 ```sh
 ssh macminitc 'mkdir -p ~/Developer/jasette-ios/outils && cd ~/Developer/jasette-ios/outils &&
@@ -58,45 +58,45 @@ ssh macminitc 'mkdir -p ~/Developer/jasette-ios/outils && cd ~/Developer/jasette
   unzip -q xcodegen.zip && rm xcodegen.zip'
 ```
 
-L'`.ipa` est `Payload/Jasette.app` zippé, **non signé** : AltStore et
-SideStore le re-signent avec l'Apple ID de l'utilisateur.
+The `.ipa` is `Payload/Jasette.app` zipped, **unsigned**: AltStore and
+SideStore re-sign it with the user's Apple ID.
 
-## Installer (AltStore / SideStore)
+## Installing (AltStore / SideStore)
 
-1. Installer AltStore (altstore.io, avec AltServer sur un ordinateur) ou
-   SideStore (sidestore.io, sans ordinateur après la première fois).
-2. Envoyer `jasette-1.0.1-ios.ipa` sur l'iPhone (Fichiers, AirDrop…),
-   puis AltStore/SideStore → **Mes apps** → **+** → choisir l'`.ipa`.
-3. Ouvrir Jasette, entrer l'adresse du serveur (Tailscale p. ex.) et un code
-   de **Réglages > Serveur Jasette > Jumeler un appareil** sur une app déjà
-   jumelée (ou `jasette-serveur --jumeler`), comparer le code de vérification.
+1. Install AltStore (altstore.io, with AltServer on a computer) or
+   SideStore (sidestore.io, no computer after the first time).
+2. Send `jasette-1.0.1-ios.ipa` to the iPhone (Files, AirDrop…),
+   then AltStore/SideStore → **My Apps** → **+** → pick the `.ipa`.
+3. Open Jasette, enter the server address (Tailscale e.g.) and a code
+   from **Réglages > Serveur Jasette > Jumeler un appareil** on an already
+   paired app (or `jasette-serveur --jumeler`), compare the verification code.
 
-Limites d'Apple : avec un **Apple ID gratuit**, l'app expire après **7 jours**
-(AltStore/SideStore la renouvellent) et **3 apps** au plus ainsi installées ;
-avec un **compte développeur payant**, la signature dure **1 an**.
-iOS 16+ demande aussi d'activer le **Mode développeur** (Réglages >
-Confidentialité et sécurité).
+Apple's limits: with a **free Apple ID**, the app expires after **7 days**
+(AltStore/SideStore renew it) and **3 apps** at most installed this way;
+with a **paid developer account**, the signature lasts **1 year**.
+iOS 16+ also requires enabling **Developer Mode** (Settings >
+Privacy & Security).
 
-## Essayer sans compte réel
+## Trying it without a real account
 
-`essai/pont-factice` imite un pont (conversations, messages, avatars, une
-photo, écho des envois) : rien ne sort de la machine.
+`essai/pont-factice` imitates a bridge (conversations, messages, avatars, a
+photo, echo of sent messages): nothing leaves the machine.
 
 ```sh
-# Sur le PC : binaires macOS arm64 (GOCACHE dans .cache/)
+# On the PC: macOS arm64 binaries (GOCACHE in .cache/)
 (cd ios/essai/pont-factice && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o ../../../.cache/ios/essai/pont-factice .)
 (cd serveur && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o ../.cache/ios/essai/jasette-serveur .)
 rsync -a .cache/ios/essai/ macminitc:Developer/jasette-ios/essai/
-# Sur le Mac (~/Developer/jasette-ios/essai) :
+# On the Mac (~/Developer/jasette-ios/essai):
 export JASETTE_DATA=$PWD/donnees JASETTE_PONT=$PWD/pont-factice JASETTE_META=$PWD/pont-factice JASETTE_MCP_PORT=47901
 ./jasette-serveur --port 47900 --ecoute 127.0.0.1 --services google,messenger,instagram &
 ./jasette-serveur --jumeler
 ```
 
-Dans le simulateur, la version **Debug** accepte des arguments d'essai (jamais
-compilés dans l'`.ipa`) : `-essaiAdresse 127.0.0.1:47900 -essaiCode 123456`
-(jumelage sans geste), `-essaiArret verification`, `-essaiOuvrir m:201`,
-`-essaiTexte "…"`, `-essaiEcran reglages` ; et `-AppleLanguages "(fr)"`.
+In the simulator, the **Debug** build accepts test arguments (never
+compiled into the `.ipa`): `-essaiAdresse 127.0.0.1:47900 -essaiCode 123456`
+(pairing without a gesture), `-essaiArret verification`, `-essaiOuvrir m:201`,
+`-essaiTexte "…"`, `-essaiEcran reglages`; and `-AppleLanguages "(fr)"`.
 
 ```sh
 U=<udid> ; xcrun simctl boot $U ; xcrun simctl install $U ~/Developer/jasette-ios/derive/Build/Products/Debug-iphonesimulator/Jasette.app
@@ -104,22 +104,22 @@ xcrun simctl launch $U ca.jasette.ios -essaiAdresse 127.0.0.1:47900 -essaiCode 1
 xcrun simctl io $U screenshot ios-liste.png ; xcrun simctl shutdown $U
 ```
 
-## Plus tard : notifications push (APNs)
+## Later: push notifications (APNs)
 
-iOS ne laisse pas une app garder une connexion en arrière-plan : les
-notifications doivent venir d'**APNs**. L'option la plus simple, sans service
-tiers : le **serveur Jasette envoie lui-même** les notifications à APNs, avec
-la **clé APNs (.p8) de l'utilisateur** (compte développeur payant : Certificates,
+iOS does not let an app keep a connection in the background: the
+notifications must come from **APNs**. The simplest option, with no
+third-party service: the **Jasette server sends** the notifications to APNs **itself**, with
+the **user's APNs key (.p8)** (paid developer account: Certificates,
 IDs & Profiles > Keys > Apple Push Notifications service).
 
-- Côté app : l'entitlement `aps-environment`, `registerForRemoteNotifications`,
-  puis une trame (p. ex. `{"apns":{"jeton":"<device token>","env":"production"}}`)
-  qui donne au serveur le jeton de l'appareil, lié à son jeton Jasette.
-- Côté serveur : un JWT ES256 signé avec la clé `.p8` (Key ID, Team ID),
-  HTTP/2 vers `api.push.apple.com`, pour chaque message entrant d'une
-  conversation non privée et non `large` ; contenu minimal (nom + aperçu, ou
-  seulement « Nouveau message » si l'utilisateur le préfère), `mutable-content`
-  pour une extension qui pourrait déchiffrer un contenu chiffré de bout en bout.
-- Une app re-signée par AltStore/SideStore avec un Apple ID gratuit **ne peut
-  pas** recevoir de push : il faut le compte payant (et l'app signée avec
-  l'App ID qui porte la capacité Push), donc TestFlight, App Store ou ad hoc.
+- App side: the `aps-environment` entitlement, `registerForRemoteNotifications`,
+  then a frame (e.g. `{"apns":{"jeton":"<device token>","env":"production"}}`)
+  that gives the server the device token, tied to its Jasette token.
+- Server side: an ES256 JWT signed with the `.p8` key (Key ID, Team ID),
+  HTTP/2 to `api.push.apple.com`, for each incoming message of a
+  non-private, non-`large` conversation; minimal content (name + preview, or
+  just « Nouveau message » if the user prefers), `mutable-content`
+  for an extension that could decrypt end-to-end encrypted content.
+- An app re-signed by AltStore/SideStore with a free Apple ID **cannot**
+  receive push: it needs the paid account (and the app signed with
+  the App ID that carries the Push capability), so TestFlight, App Store or ad hoc.

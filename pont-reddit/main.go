@@ -1,49 +1,49 @@
-// Jasette — le pont Reddit (le chat de Reddit).
+// Jasette — the Reddit bridge (Reddit's chat).
 //
-// Le frère des ponts WhatsApp, Signal, Telegram, Bluesky et Discord : un
-// programme sans fenêtre que l'interface lance et à qui elle parle en JSON,
-// une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// Sibling of the WhatsApp, Signal, Telegram, Bluesky and Discord bridges: a
+// windowless program that the UI launches and talks to in JSON,
+// one line per message:
+//   - standard input: the UI's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur. Jamais de cookie ni de jeton.
+// Logs go to standard error. Never a cookie or a token.
 //
-// Le chat de Reddit est un serveur Matrix (https://matrix.redditspace.com,
-// identifiants « @t2_xxx:reddit.com », sans chiffrement de bout en bout).
-// Les anciens messages privés y sont fusionnés depuis août 2025. Le pont est
-// un client Matrix ordinaire (mautrix-go) : /sync pour le direct, /messages
-// pour l'historique, /media pour les images. Seule la connexion est propre à
-// Reddit (jeton.go) : les cookies de reddit.com, pris dans la fenêtre de
-// connexion où l'utilisateur s'est connecté lui-même, donnent un jeton de
-// chat (un JWT d'environ 24 h), renouvelé une heure avant son échéance.
+// Reddit's chat is a Matrix server (https://matrix.redditspace.com,
+// IDs « @t2_xxx:reddit.com », no end-to-end encryption).
+// The old private messages have been merged into it since August 2025. The bridge
+// is an ordinary Matrix client (mautrix-go): /sync for live events, /messages
+// for history, /media for images. Only the login is Reddit-specific
+// (jeton.go): the reddit.com cookies, taken from the login window where
+// the user signed in themselves, yield a chat token (a JWT of about
+// 24 h), renewed one hour before it expires.
 //
-// Prudence : Reddit n'offre pas d'API officielle pour le chat. Le pont se
-// présente comme le navigateur (User-Agent), espace ses requêtes, ne charge
-// qu'une page d'historique à l'ouverture d'un salon, ne marque lu et
-// n'envoie qu'à la demande de l'utilisateur, et n'annonce jamais « écrit… ».
+// Caution: Reddit offers no official chat API. The bridge presents itself
+// as the browser (User-Agent), spaces out its requests, loads only one
+// history page when a room is opened, marks read and sends only at the
+// user's request, and never announces « écrit… » (typing).
 //
-// Les événements et les commandes sont ceux des autres ponts. Propre à Reddit :
+// Events and commands are those of the other bridges. Reddit-specific:
 //
-//   - la connexion : {"cmd":"login","cookies":{"reddit_session":"…",
-//     "csrf_token":"…","token_v2":"…",…}} → paired, account, state ready ;
-//     ou error (where : login) et state unpaired.
-//   - les ids : celui du salon Matrix (« !abc:reddit.com ») ; un message :
-//     son id d'événement Matrix (« $… »).
-//   - les salons de communauté (chats de subreddit) sont des grands espaces
-//     de l'onglet Groupes (PROTOCOLE.md §5.13) : large, kind « subreddit »,
-//     parent « sr:<nom> », parent_name « r/<nom> ».
-//   - les demandes de message (invitations) : request:true dans la liste ;
-//     {"cmd":"accept","conv":…} les accepte, {"cmd":"ignore","conv":…} les
-//     refuse (on quitte le salon).
-//   - images seulement (JPEG, PNG, GIF, WebP ; 20 Mo, 100 Mo pour un GIF) ;
-//     pas de modification ; réactions dans la palette de Reddit seulement.
-//   - pas d'archives chez Reddit : Jasette les garde elle-même (marques).
+//   - login: {"cmd":"login","cookies":{"reddit_session":"…",
+//     "csrf_token":"…","token_v2":"…",…}} → paired, account, state ready;
+//     or error (where: login) and state unpaired.
+//   - ids: the Matrix room's (« !abc:reddit.com »); a message:
+//     its Matrix event id (« $… »).
+//   - community rooms (subreddit chats) are large spaces in the
+//     Groups tab (PROTOCOLE.md §5.13): large, kind « subreddit »,
+//     parent « sr:<name> », parent_name « r/<name> ».
+//   - message requests (invitations): request:true in the list;
+//     {"cmd":"accept","conv":…} accepts them, {"cmd":"ignore","conv":…}
+//     declines them (we leave the room).
+//   - images only (JPEG, PNG, GIF, WebP; 20 MB, 100 MB for a GIF);
+//     no editing; reactions from Reddit's palette only.
+//   - no archives at Reddit: Jasette keeps them itself (marks).
 //
-// Aucune commande ne marque un message comme lu, sauf « read ».
+// No command marks a message as read, except « read ».
 //
-// Tout l'état est gardé dans <données>/reddit/ (dossier 700, fichiers 600) :
-//   - session.json : les cookies de reddit.com, le jeton de chat, son
-//     échéance, l'identifiant Matrix et le jeton de reprise de /sync.
+// All state is kept in <data>/reddit/ (folder 700, files 600):
+//   - session.json: the reddit.com cookies, the chat token, its
+//     expiry, the Matrix ID and the /sync resume token.
 package main
 
 import (
@@ -64,14 +64,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes out to the UI (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -81,10 +81,10 @@ type Conversation struct {
 	Archived bool     `json:"archived"`
 	E2EE     bool     `json:"e2ee"`
 
-	// Une demande de message (invitation pas encore acceptée).
+	// A message request (invitation not yet accepted).
 	Request bool `json:"request,omitempty"`
 
-	// Salon de communauté (PROTOCOLE.md, §5.13) : grand espace de l'onglet Groupes.
+	// Community room (PROTOCOLE.md, §5.13): a large space in the Groups tab.
 	Large      bool   `json:"large,omitempty"`
 	Kind       string `json:"kind,omitempty"`
 	Parent     string `json:"parent,omitempty"`
@@ -96,39 +96,39 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message ("deleted"…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	Time   int64  `json:"time"` // millisecondes
+	Time   int64  `json:"time"` // milliseconds
 	Status string `json:"status"`
-	Kind   string `json:"kind"` // "reddit" ou "admin"
+	Kind   string `json:"kind"` // "reddit" or "admin"
 	TmpID  string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// Le message cité ; le texte cité est aussi en tête de « text ».
+	// The quoted message; the quoted text is also at the head of "text".
 	ReplyTo   string `json:"reply_to,omitempty"`
 	ReplyText string `json:"reply_text,omitempty"`
 
-	// Le message me mentionne, ou répond à un des miens (§5.13).
+	// The message mentions me, or replies to one of mine (§5.13).
 	MentionsMe bool `json:"mentions_me,omitempty"`
 	ReplyToMe  bool `json:"reply_to_me,omitempty"`
 
-	// L'id Matrix de l'auteur (groupes et salons) : sa photo arrive par
+	// The author's Matrix id (groups and rooms): their photo arrives via
 	// « sender_avatar ».
 	SenderID string `json:"sender_id,omitempty"`
 
-	// La racine du fil m.thread où il est (pour y répondre) ; pas envoyé.
+	// The root of the m.thread it is in (to reply there); not sent.
 	racine string
 }
 
 type Attachment struct {
-	MediaID string `json:"media_id"`      // l'adresse mxc:// de l'image
-	Key     []byte `json:"key,omitempty"` // inutilisé, jamais null (Reddit ne chiffre pas)
+	MediaID string `json:"media_id"`      // the image's mxc:// URL
+	Key     []byte `json:"key,omitempty"` // unused, never null (Reddit doesn't encrypt)
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -140,7 +140,7 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	Actor  string `json:"actor"` // l'id Matrix de la personne
+	Actor  string `json:"actor"` // the person's Matrix id
 }
 
 type Cmd struct {
@@ -190,7 +190,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -204,10 +204,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours Reddit.
+// The service this bridge serves: always Reddit.
 func serviceName() string { return "reddit" }
 
-// Tout ce qui est propre au service : <données>/reddit (700).
+// Everything specific to the service: <data>/reddit (700).
 func rdDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -215,7 +215,7 @@ func rdDir() string {
 	return d
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -243,14 +243,14 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « rd: » pour ne jamais
-// croiser les fichiers des autres ponts (même dossier de médias).
+// File name derived from an identifier. Prefixed « rd: » so it never
+// collides with the other bridges' files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("rd:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier (0600), puis le renomme : jamais de fichier à moitié écrit.
+// Writes a file in full (0600), then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
@@ -333,22 +333,22 @@ func main() {
 		case "edit":
 			emitErr("edit", fmt.Errorf("Reddit ne permet pas de modifier un message"))
 		case "typing":
-			// Jasette n'annonce jamais « écrit… » à notre nom (prudence).
+			// Jasette never announces « écrit… » (typing) on our behalf (caution).
 		case "presence":
-			// Reddit ne publie pas de présence : rien à suivre.
+			// Reddit publishes no presence: nothing to track.
 		case "note_set", "note_clear":
 			emit("note_result", map[string]any{"op": cmd.Cmd, "ok": false, "error": "Reddit n'a pas de note ni de statut"})
 		case "archive", "delete":
 			emitErr(cmd.Cmd, fmt.Errorf("Reddit : pas d'archives ni de suppression de conversation (celles de Jasette s'en chargent)"))
 		case "history_pin":
-			// Propre aux fils chiffrés de Messenger : rien à faire ici.
+			// Specific to Messenger's encrypted threads: nothing to do here.
 		case "unpair", "logout":
 			go p.unpair()
 		default:
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// "quit" or the UI is gone: we shut down cleanly.
 	p.shutdown()
 }
 

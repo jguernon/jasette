@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// La mosaïque d'un groupe sans image : pas moi, pas de doublon, ceux qui ont
-// une photo d'abord, quatre au plus.
+// The mosaic of a group without an image: not me, no duplicates, those with
+// a photo first, four at most.
 func TestChoisirMosaique(t *testing.T) {
 	photos := map[string]string{"c": "/c.jpg", "d": "/d.jpg", "f": "/f.jpg"}
 	moi := func(j string) bool { return j == "moi" }

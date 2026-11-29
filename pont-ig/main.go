@@ -1,26 +1,26 @@
-// Jasette — le pont Instagram.
+// Jasette — the Instagram bridge.
 //
-// Le frère du pont Messenger (../pont-meta) : un programme sans fenêtre que
-// l'interface lance et à qui elle parle en JSON, une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// A sibling of the Messenger bridge (../pont-meta): a windowless program that
+// the interface launches and talks to in JSON, one line per message:
+//   - standard input: the interface's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Instagram a quitté le canal « lightspeed » de messagix pour ses messages
-// privés. Ce pont utilise instameow, la nouvelle bibliothèque de mautrix-meta
-// (celle du pont officiel igconnector) : la page instagram.com/direct, des
-// requêtes GraphQL pour les fils et les messages, et le socket « iris » pour
-// les nouveautés en direct (les « deltas »).
+// Instagram left messagix's « lightspeed » channel for its direct
+// messages. This bridge uses instameow, mautrix-meta's new library
+// (the one of the official igconnector bridge): the instagram.com/direct page,
+// GraphQL requests for threads and messages, and the « iris » socket for
+// live news (the « deltas »).
 //
-// Les événements et les commandes sont exactement ceux du pont Messenger :
-// l'interface utilise le même code pour les deux.
+// Events and commands are exactly those of the Messenger bridge:
+// the interface uses the same code for both.
 //
-// Tout l'état est gardé dans <données>/instagram/ (dossier 700, fichiers 600) :
-//   - session.json  : les cookies et l'identité du compte ;
-//   - instagram.db  : SQLite (pur Go) avec l'état d'instameow (pour se
-//     reconnecter vite), la position dans le flux de deltas, et le cache des
-//     fils, contacts et messages.
+// All state is kept in <data>/instagram/ (folder 700, files 600):
+//   - session.json : the cookies and the account's identity;
+//   - instagram.db : SQLite (pure Go) with instameow's state (to
+//     reconnect fast), the position in the delta stream, and the cache of
+//     threads, contacts and messages.
 package main
 
 import (
@@ -41,14 +41,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que le pont Messenger) ----
+// ---- What goes to the interface (same formats as the Messenger bridge) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -56,7 +56,7 @@ type Conversation struct {
 	Members  []string `json:"members"`
 	ReadOnly bool     `json:"read_only"`
 	Archived bool     `json:"archived"`
-	// Gardé pour le même format que Messenger : jamais vrai sur Instagram.
+	// Kept for the same format as Messenger: never true on Instagram.
 	E2EE bool `json:"e2ee"`
 }
 
@@ -64,30 +64,30 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message (« deleted »…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	// L'id de l'auteur (groupes, sans préfixe) : sa photo arrive par
-	// « sender_avatar » (auteurs.go). Pas dans le cache (msgRow.SenderID).
+	// The author's id (groups, no prefix): their photo arrives via
+	// « sender_avatar » (auteurs.go). Not in the cache (msgRow.SenderID).
 	Auteur string `json:"sender_id,omitempty"`
-	Time   int64  `json:"time"` // millisecondes
+	Time   int64  `json:"time"` // milliseconds
 	Status string `json:"status"`
-	Kind   string `json:"kind"` // "instagram" ou "admin"
+	Kind   string `json:"kind"` // "instagram" or "admin"
 	TmpID  string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// L'aperçu du lien, tel qu'Instagram l'envoie (apercu.go).
+	// The link preview, as Instagram sends it (apercu.go).
 	LinkPreview *LinkPreview `json:"link_preview,omitempty"`
 }
 
 type Attachment struct {
 	MediaID string `json:"media_id"`
-	Key     []byte `json:"key"` // en base64 dans le JSON : de quoi retrouver le fichier (voir media.go)
+	Key     []byte `json:"key"` // base64 in the JSON: what is needed to find the file again (see media.go)
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -107,28 +107,28 @@ type Cmd struct {
 	Conv     string            `json:"conv"`
 	Text     string            `json:"text"`
 	Count    int64             `json:"count"`
-	Limit    int64             `json:"limit"` // search_messages : nombre de résultats au plus
+	Limit    int64             `json:"limit"` // search_messages: maximum number of results
 	Before   string            `json:"before"`
 	BeforeT  int64             `json:"before_time"`
 	Msg      string            `json:"msg"`
 	TmpID    string            `json:"tmp_id"`
 	Cookies  map[string]string `json:"cookies"`
-	Platform string            `json:"platform"` // toujours « instagram » ici
+	Platform string            `json:"platform"` // always « instagram » here
 	MediaID  string            `json:"media_id"`
 	Path     string            `json:"path"`
 	Number   string            `json:"number"`
 	Folder   string            `json:"folder"`
 	Key      []byte            `json:"key"`
 	Mime     string            `json:"mime"`
-	// create_group : les identifiants (FBID de messagerie) des membres.
+	// create_group: the members' identifiers (messaging FBIDs).
 	Members []string `json:"members"`
-	// react : le message visé et l'emoji (vide = retirer ma réaction).
+	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
-	// presence : le réglage « Afficher qui est en ligne » (presence.go).
+	// presence: the "Show who's online" setting (presence.go).
 	On bool `json:"on"`
-	// note_set : l'audience (0 abonnés mutuels, 1 amis proches), la source
-	// (« main » ou « musique ») et l'id de la demande (notes.go).
+	// note_set: the audience (0 mutual followers, 1 close friends), the source
+	// (« main » or « musique ») and the request id (notes.go).
 	Audience int    `json:"audience"`
 	Source   string `json:"source"`
 	Req      string `json:"req"`
@@ -158,7 +158,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -172,10 +172,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours Instagram.
+// The service served by this bridge: always Instagram.
 func serviceName() string { return "instagram" }
 
-// Tout ce qui est propre au service : <données>/instagram (700).
+// Everything specific to the service: <data>/instagram (700).
 func igDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -183,7 +183,7 @@ func igDir() string {
 	return d
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -217,17 +217,17 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « ig: » pour ne jamais
-// croiser les fichiers du pont Messenger (même dossier de médias).
+// File name derived from an identifier. Prefixed « ig: » so it never
+// collides with the Messenger bridge's files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("ig:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier, puis le renomme : jamais de fichier à moitié écrit.
+// Writes a whole file, then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	// Un nom temporaire unique : deux téléchargements du même fichier peuvent se croiser.
+	// A unique temporary name: two downloads of the same file may overlap.
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -256,7 +256,7 @@ func main() {
 		level = zerolog.DebugLevel
 	}
 	log = zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr, NoColor: true}).Level(level).With().Timestamp().Str("pont", "ig").Logger()
-	// Certaines parties d'instameow journalisent avec le journal par défaut.
+	// Some parts of instameow log with the default logger.
 	zerolog.DefaultContextLogger = &log
 
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
@@ -320,8 +320,8 @@ func main() {
 		case "search_messages":
 			go p.searchMessages(cmd.Text, int(cmd.Limit))
 		case "history_pin":
-			// Propre aux fils chiffrés de Messenger : rien à faire ici (et
-			// surtout pas de réponse, l'interface la prendrait pour Messenger).
+			// Specific to Messenger's encrypted threads: nothing to do here (and
+			// above all no reply, the interface would take it for Messenger).
 		case "presence":
 			p.setPresence(cmd.On)
 		case "note_set":
@@ -340,6 +340,6 @@ func main() {
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// « quit » or the interface is gone: we shut down cleanly.
 	p.shutdown()
 }

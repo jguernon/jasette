@@ -26,9 +26,9 @@ require (
 	golang.org/x/text v0.40.0 // indirect
 )
 
-// La version de discordgo modifiée par mautrix-discord (client web, remote auth),
-// la même que mautrix-discord v0.7.7.
+// The discordgo version modified by mautrix-discord (web client, remote auth),
+// the same as mautrix-discord v0.7.7.
 replace github.com/bwmarrin/discordgo => github.com/beeper/discordgo v0.0.0-20260808090638-8051e14a4471
 
-// Comme mautrix-discord : req avec l'empreinte TLS de Chrome à jour.
+// Like mautrix-discord: req with an up-to-date Chrome TLS fingerprint.
 replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20260808092221-1540c0bf3d1a

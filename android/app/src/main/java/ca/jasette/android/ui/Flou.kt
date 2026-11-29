@@ -66,47 +66,47 @@ import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.collectLatest
 
-// ---- Le flou et le verre (Haze) : barres flottantes, fondus des bords, bouton + en verre liquide ----
+// ---- Blur and glass (Haze): floating bars, edge fades, liquid glass + button ----
 //
-// Un seul HazeState pour toute l'app ([LocalFlou]). Les sources sont repérées par leur clé :
-//  - FOND : le fond de la fenêtre (aplat et halos du verre), sous tout le reste ;
-//  - LISTE : les rangées de la liste des conversations ;
-//  - FIL : les messages de la conversation ouverte.
-// Chaque effet ne prend que les sources de sa zone (le fond plus la sienne) : en deux volets,
-// la barre de la liste n'échantillonne jamais le fil, et inversement.
-// Les sources ne dessinent que leur contenu (fond transparent) ; les voiles des écrans (P.ecran,
-// P.fil) restent dessinés à part, et la teinte des barres les remplace dans le flou.
-// En EGA : ni flou, ni fondu, ni verre (barres opaques, coupures nettes, bouton carré).
+// A single HazeState for the whole app ([LocalFlou]). Sources are identified by their key:
+//  - FOND: the window background (flat fill and glass halos), under everything else;
+//  - LISTE: the rows of the conversation list;
+//  - FIL: the messages of the open conversation.
+// Each effect only takes the sources of its area (the background plus its own): with two panes,
+// the list's bar never samples the thread, and vice versa.
+// Sources only draw their content (transparent background); the screens' veils (P.ecran,
+// P.fil) are still drawn separately, and the bars' tint replaces them in the blur.
+// In EGA: no blur, no fade, no glass (opaque bars, sharp cuts, square button).
 
-/** L'état du flou de l'app, fourni par [App]. */
+/** The app's blur state, provided by [App]. */
 val LocalFlou = staticCompositionLocalOf<HazeState?> { null }
 
 const val FLOU_FOND = "fond"
 const val FLOU_LISTE = "liste"
 const val FLOU_FIL = "fil"
-/** Le fond du Mood d'une conversation (Mood.kt), sous ses messages. */
+/** The background of a conversation's Mood (Mood.kt), under its messages. */
 const val FLOU_MOOD = "mood"
 
-/** Ce que voient les effets de la liste : le fond (avec, en deux volets, le Mood du fil ouvert) et les rangées (gardés comme objets : comparés par identité). */
+/** What the list's effects see: the background (with, in two panes, the open thread's Mood) and the rows (kept as objects: compared by identity). */
 val SELECTION_LISTE: HazeSourceSelection = HazeSourceSelection.Behind.where { it.key == FLOU_FOND || it.key == FLOU_MOOD || it.key == FLOU_LISTE }
-/** Ce que voient les effets du fil : le fond et les messages. */
+/** What the thread's effects see: the background and the messages. */
 val SELECTION_FIL: HazeSourceSelection = HazeSourceSelection.Behind.where { it.key == FLOU_FOND || it.key == FLOU_MOOD || it.key == FLOU_FIL }
 
-/** Une source du flou (fond, liste ou fil) ; sans état fourni, rien. */
+/** A blur source (background, list or thread); without a provided state, nothing. */
 fun Modifier.sourceFlou(etat: HazeState?, cle: String, z: Float = 1f): Modifier =
     if (etat == null) this else hazeSource(etat, zIndex = z, key = cle)
 
 /**
- * Le voile d'une barre flottante : la couleur des menus du thème, à peine teintée
- * d'accent. [opacite] : celle posée sur le flou ; le repli sans flou est plus opaque.
+ * A floating bar's veil: the theme's menu color, barely tinted
+ * with accent. [opacite]: the one laid over the blur; the no-blur fallback is more opaque.
  */
 private fun voileBarre(opacite: Float): Color =
     lerp(P.menu, P.accent, if (P.clair) 0.07f else 0.05f).copy(alpha = opacite)
 
 /**
- * Le style des barres : flou de 24 dp, peu de grain, le voile du thème par-dessus.
- * Sous Android 12 (API 31), Haze ne floute pas : un fond semi-opaque à la place
- * (fallbackColorEffect). Lu au dessin : changer de thème ne recompose rien.
+ * The bars' style: 24 dp blur, little grain, the theme's veil on top.
+ * Below Android 12 (API 31), Haze doesn't blur: a semi-opaque background instead
+ * (fallbackColorEffect). Read at draw time: changing theme recomposes nothing.
  */
 private val STYLE_BARRE = HazeBlurStyle {
     blurRadius(24.dp)
@@ -116,15 +116,15 @@ private val STYLE_BARRE = HazeBlurStyle {
 }
 
 /**
- * Une barre flottante floutée (barre du bas, en-tête et saisie du fil) : le flou des
- * sources de [selection] derrière elle. En EGA, Live, Sirène ou sans état : [opaque] (l'aplat du thème).
+ * A blurred floating bar (bottom bar, thread header and input): the blur of the
+ * [selection] sources behind it. In EGA, Live, Sirène or without state: [opaque] (the theme's flat fill).
  */
 @Composable
 fun Modifier.barreFloutee(selection: HazeSourceSelection, opaque: Color, voile: Color? = null): Modifier {
     val etat = LocalFlou.current
     if (P.plein || etat == null) return if (voile != null) background(voile.copy(alpha = 0.94f)) else if (opaque.alpha > 0f) background(opaque) else this
     if (voile == null) return hazeBlur(HazeInput.Sources(etat, selection), STYLE_BARRE)
-    // Le voile d'un Mood : la couleur du haut de son fond, pour que l'en-tête s'y fonde.
+    // A Mood's veil: the top color of its background, so the header blends into it.
     val style = remember(voile) {
         HazeBlurStyle {
             blurRadius(24.dp)
@@ -137,9 +137,9 @@ fun Modifier.barreFloutee(selection: HazeSourceSelection, opaque: Color, voile: 
 }
 
 /**
- * Une valeur de 0 à 1 qui suit [condition] avec une courte animation, sans jamais
- * recomposer l'appelant : [condition] est lue dans un snapshotFlow, et la valeur
- * ne doit être lue qu'au dessin.
+ * A value from 0 to 1 that follows [condition] with a short animation, without ever
+ * recomposing the caller: [condition] is read in a snapshotFlow, and the value
+ * must only be read at draw time.
  */
 @Composable
 fun rememberApparition(dureeMs: Int = 180, condition: () -> Boolean): State<Float> {
@@ -151,19 +151,19 @@ fun rememberApparition(dureeMs: Int = 180, condition: () -> Boolean): State<Floa
     return a.asState()
 }
 
-// ---- L'ombre sous la barre du haut des écrans qui défilent ----
+// ---- The shadow under the top bar of scrolling screens ----
 //
-// Une seule règle pour tous les écrans (boîte de réception, Favoris, Archives, vues
-// par service, Réglages, Nouveau message, formulaires de connexion) : l'ombre (le
-// fondu du haut de [fonduBords]) n'apparaît qu'une fois la liste défilée, et
-// disparaît dès qu'on revient tout en haut, à 0 px, en 150 ms. À poser avant le
-// défilement (`verticalScroll`) ou sur la LazyColumn : elle suit la fenêtre visible.
-// En EGA et Sirène, comme tous les fondus : rien (coupure nette).
+// A single rule for all screens (inbox, Favorites, Archives, per-service
+// views, Settings, New message, login forms): the shadow (the
+// top fade of [fonduBords]) only appears once the list is scrolled, and
+// disappears as soon as you return to the very top, at 0 px, in 150 ms. To be placed before the
+// scroll (`verticalScroll`) or on the LazyColumn: it follows the visible window.
+// In EGA and Sirène, like all fades: nothing (sharp cut).
 
 private const val DUREE_OMBRE_HAUT = 150
 private val HAUTEUR_OMBRE_HAUT = 28.dp
 
-/** L'ombre du haut d'une LazyColumn : seulement hors du haut (premier élément, 0 px). */
+/** A LazyColumn's top shadow: only away from the top (first item, 0 px). */
 @Composable
 fun Modifier.ombreHaut(etat: LazyListState): Modifier {
     val visible = rememberApparition(DUREE_OMBRE_HAUT) {
@@ -172,12 +172,12 @@ fun Modifier.ombreHaut(etat: LazyListState): Modifier {
     return fonduBords(HAUTEUR_OMBRE_HAUT, hautVisible = visible)
 }
 
-/** `verticalScroll` avec l'ombre du haut : le défilement vertical des écrans à barre du haut. */
+/** `verticalScroll` with the top shadow: the vertical scroll of screens with a top bar. */
 @Composable
 fun Modifier.defilementAvecOmbre(etat: ScrollState = rememberScrollState()): Modifier =
     ombreHaut(etat).verticalScroll(etat)
 
-/** L'ombre du haut d'une colonne `verticalScroll(etat)` : seulement hors du haut (0 px). */
+/** The top shadow of a `verticalScroll(etat)` column: only away from the top (0 px). */
 @Composable
 fun Modifier.ombreHaut(etat: ScrollState): Modifier {
     val visible = rememberApparition(DUREE_OMBRE_HAUT) { etat.value != 0 }
@@ -185,14 +185,14 @@ fun Modifier.ombreHaut(etat: ScrollState): Modifier {
 }
 
 /**
- * Le fondu des bords d'une liste qui défile : un masque de transparence (DstIn) sur
- * le contenu, rendu hors écran, donc juste aussi sur le fond Verre en dégradé.
+ * The edge fade of a scrolling list: a transparency mask (DstIn) on
+ * the content, rendered off-screen, so also correct over the gradient Glass background.
  *
- * En haut : transparent jusqu'à [hautDebut] (px, sous un en-tête flottant), puis le
- * contenu revient sur [hauteur]. En bas, pareil depuis [basDebut] (px depuis le bas).
- * [hautVisible] et [basVisible] (0 à 1) dosent chaque fondu ; à 0 partout, le calque
- * hors écran est rendu au système. Tout est lu au dessin : aucune recomposition.
- * En EGA et Sirène : rien (coupure nette).
+ * At the top: transparent down to [hautDebut] (px, under a floating header), then the
+ * content comes back over [hauteur]. At the bottom, the same from [basDebut] (px from the bottom).
+ * [hautVisible] and [basVisible] (0 to 1) dose each fade; at 0 everywhere, the
+ * off-screen layer is given back to the system. Everything is read at draw time: no recomposition.
+ * In EGA and Sirène: nothing (sharp cut).
  */
 fun Modifier.fonduBords(
     hauteur: Dp,
@@ -237,8 +237,8 @@ fun Modifier.fonduBords(
 }
 
 /**
- * Une partie des marges d'un Scaffold, lue seulement à la mesure : la barre qui
- * change de hauteur (clavier, recherche) ne recompose pas l'écran.
+ * Part of a Scaffold's padding, read only at measure time: the bar that
+ * changes height (keyboard, search) doesn't recompose the screen.
  */
 class MargesPartielles(
     private val m: PaddingValues,
@@ -247,7 +247,7 @@ class MargesPartielles(
     private val plusHaut: Dp = 0.dp,
     private val plusBas: Dp = 0.dp,
     private val plusCotes: Dp = 0.dp,
-    /** Les marges des côtés du Scaffold (encoches) : une seule fois, au modificateur ou au contenu. */
+    /** The Scaffold's side padding (cutouts): only once, on the modifier or the content. */
     private val cotes: Boolean = true,
 ) : PaddingValues {
     override fun calculateTopPadding() = (if (haut) m.calculateTopPadding() else 0.dp) + plusHaut
@@ -259,13 +259,13 @@ class MargesPartielles(
 }
 
 /**
- * Le verre liquide du bouton + : flou et réfraction de ce qui est derrière
- * (RuntimeShader, API 33+), reflet spéculaire et ombre de bord de haze-glass, une
- * pointe d'accent. Lu au dessin (thème compris).
+ * The + button's liquid glass: blur and refraction of what is behind
+ * (RuntimeShader, API 33+), specular highlight and edge shadow from haze-glass, a
+ * touch of accent. Read at draw time (theme included).
  */
 private val STYLE_PASTILLE = GlassStyle.regular.then {
-    // La forme et la couleur d'avant (carré arrondi plein d'accent), avec juste
-    // un peu de verre : l'accent reste presque opaque.
+    // The previous shape and color (rounded square filled with accent), with just
+    // a bit of glass: the accent stays nearly opaque.
     shape(RoundedCornerShape(16.dp))
     tint(P.accentPlein.copy(alpha = 0.84f))
     specularIntensity(0.28f)
@@ -273,16 +273,16 @@ private val STYLE_PASTILLE = GlassStyle.regular.then {
 }
 
 /**
- * Le bouton flottant « Nouveau message » : une pastille de verre liquide.
- *  - API 33+ : haze-glass complet (flou, réfraction, reflet) ;
- *  - API 31-32 : haze-glass choisit lui-même son rendu simplifié (verre flouté, sans réfraction) ;
- *  - sous l'API 31 : un verre givré dessiné (voile opaque à 88 %), sans flou.
- * Par-dessus, dans tous les cas : le reflet du bord supérieur et un liseré clair.
- * Une petite échelle à l'appui (lue au dessin). En EGA : le bouton carré d'origine.
+ * The « Nouveau message » floating button: a liquid glass chip.
+ *  - API 33+: full haze-glass (blur, refraction, highlight);
+ *  - API 31-32: haze-glass picks its own simplified rendering (blurred glass, no refraction);
+ *  - below API 31: a drawn frosted glass (88% opaque veil), no blur.
+ * On top, in every case: the top edge highlight and a light border.
+ * A small scale on press (read at draw time). In EGA: the original square button.
  */
 @Composable
 fun BoutonNouveau(onClick: () -> Unit) {
-    // Live et Sirène : leur bouton à eux (bleu brillant, vert en relief), voir Retro.kt.
+    // Live and Sirène: their own button (shiny blue, embossed green), see Retro.kt.
     if (P.retro) return BoutonNouveauRetro(onClick)
     if (P.ega) {
         FloatingActionButton(onClick = onClick, containerColor = P.accentPlein, contentColor = P.surAccent, shape = RectangleShape) {
@@ -322,20 +322,20 @@ fun BoutonNouveau(onClick: () -> Unit) {
             .clip(formeBouton)
             .drawWithCache {
                 val trait = 1.dp.toPx()
-                // Le liseré : clair en haut, presque éteint au milieu, un peu de retour en bas.
+                // The border: light at the top, nearly off in the middle, a bit of return at the bottom.
                 val lisere = Brush.verticalGradient(
                     0f to Color.White.copy(alpha = 0.35f),
                     0.5f to Color.White.copy(alpha = 0.05f),
                     1f to Color.White.copy(alpha = 0.12f),
                 )
-                // Le reflet : un croissant brillant sur le bord supérieur.
+                // The highlight: a shiny crescent on the top edge.
                 val reflet = Brush.verticalGradient(
                     listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
                     startY = 0f, endY = size.height * 0.45f,
                 )
                 onDrawWithContent {
-                    // Le reflet suit la forme du bouton : une bande en haut, découpée
-                    // par le carré arrondi (clip), qui s'efface vers le milieu.
+                    // The highlight follows the button's shape: a band at the top, clipped
+                    // by the rounded square (clip), fading toward the middle.
                     drawRect(reflet, size = Size(size.width, size.height * 0.45f))
                     val r = 16.dp.toPx() - trait / 2f
                     drawRoundRect(

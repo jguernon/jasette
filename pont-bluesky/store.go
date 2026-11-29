@@ -1,7 +1,7 @@
 package main
 
-// La base SQLite (bluesky.db) : le cache des messages vus (pour la
-// recherche « search_messages » et les réactions) et quelques valeurs.
+// The SQLite database (bluesky.db): the cache of seen messages (for
+// search « search_messages » and reactions) and a few values.
 
 import (
 	"database/sql"
@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure Go SQLite (driver « sqlite »)
 )
 
 func dbPath() string { return filepath.Join(bsDir(), "bluesky.db") }

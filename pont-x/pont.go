@@ -1,12 +1,12 @@
 package main
 
-// Le cœur du pont : la connexion à X, la boîte de réception XChat, le socket
-// en direct, l'ancienne API REST (demandes de messages), et les commandes de
-// l'interface (liste, messages, envoi, lu, nouvelle conversation, recherche).
+// The bridge's core: the connection to X, the XChat inbox, the live
+// socket, the old REST API (message requests), and the UI's commands
+// (list, messages, send, read, new conversation, search).
 //
-// Les identifiants des fils sont ceux de XChat : « a:b » pour un 1-à-1 (les
-// deux identifiants triés), « g123 » pour un groupe. L'API REST les écrit
-// « a-b » et « 123 » : restID() et fromREST() font la conversion.
+// Thread ids are XChat's: « a:b » for a 1-to-1 (the
+// two ids sorted), « g123 » for a group. The REST API writes them
+// « a-b » and « 123 »: restID() and fromREST() convert.
 
 import (
 	"cmp"
@@ -43,17 +43,17 @@ type Pont struct {
 	connCancel context.CancelFunc
 	loggingIn  bool
 	ready      bool
-	// Premier import de la boîte (rien en cache) : pas d'annonce « message »
-	// pour chacun des vieux messages.
+	// First inbox import (nothing cached): no « message » announcement
+	// for each of the old messages.
 	silent bool
-	// Le plus grand numéro de séquence XChat traité (reprise après coupure).
+	// The highest XChat sequence number processed (resume after disconnect).
 	maxSeq string
 
 	convs    map[string]*convState
 	contacts map[string]*contact
-	// Fils ouverts dans l'interface : le plus vieux message montré (ms).
+	// Threads open in the UI: the oldest message shown (ms).
 	loaded map[string]int64
-	// Envois en cours : identifiant client (UUID) -> tmp_id de l'interface.
+	// Sends in progress: client id (UUID) -> the UI's tmp_id.
 	pending map[string]string
 	typing  map[string]*time.Timer
 
@@ -89,7 +89,7 @@ func (p *Pont) myID() string {
 	return p.me
 }
 
-// Au démarrage : la session gardée, s'il y en a une.
+// At startup: the saved session, if there is one.
 func (p *Pont) start() {
 	s := loadSession()
 	if s == nil {
@@ -126,7 +126,7 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// Se connecte avec une session (cookies + clés), puis reste connecté.
+// Connects with a session (cookies + keys), then stays connected.
 func (p *Pont) connect(s *Session) {
 	p.disconnect()
 	ctx, cancel := context.WithCancel(p.ctx)
@@ -141,7 +141,7 @@ func (p *Pont) connect(s *Session) {
 	cli := twittermeow.NewClient(xcookies.NewCookiesFromString(s.Cookies), p.ks, log.With().Str("c", "twittermeow").Logger())
 	cli.SetCurrentUserID(s.UserID)
 
-	// La page des messages de x.com : elle valide les cookies et prépare les jetons.
+	// x.com's messages page: it validates the cookies and prepares the tokens.
 	delay := 2 * time.Second
 	for {
 		prof, err := cli.LoadMessagesPage(ctx)
@@ -178,7 +178,7 @@ func (p *Pont) connect(s *Session) {
 
 	cli.SetXChatEventHandler(func(ctx context.Context, evt types.TwitterEvent) bool {
 		p.onEvent(ctx, evt, false)
-		// Rendre faux couperait le socket : on garde toujours la connexion.
+		// Returning false would cut the socket: we always keep the connection.
 		return true
 	})
 	cli.SetConversationDataCallback(func(ctx context.Context, convID string, item *response.XChatInboxItem) {
@@ -199,8 +199,8 @@ func (p *Pont) connect(s *Session) {
 	p.silent = seq == "" && len(p.convs) == 0
 	p.mu.Unlock()
 
-	// L'import de la boîte XChat (complet la première fois, ensuite seulement
-	// ce qui a changé depuis le dernier numéro de séquence).
+	// The XChat inbox import (full the first time, then only
+	// what changed since the last sequence number).
 	delay = 2 * time.Second
 	for {
 		err := p.syncInbox(ctx, cli)
@@ -231,8 +231,8 @@ func (p *Pont) connect(s *Session) {
 	emitState("ready")
 	p.emitList()
 
-	// Le socket XChat : à chaque (re)connexion, on rattrape d'abord ce qui a
-	// été manqué, puis les nouvelles arrivent en direct.
+	// The XChat socket: on each (re)connection, first catch up on what was
+	// missed, then updates arrive live.
 	cli.SetXChatConnectHandler(func(ctx context.Context, drain twittermeow.XChatLiveDrain) error {
 		if err := p.syncInbox(ctx, cli); err != nil {
 			log.Warn().Err(err).Msg("rattrapage XChat")
@@ -264,7 +264,7 @@ func (p *Pont) connect(s *Session) {
 		}
 	}()
 
-	// Les demandes de messages (et vieux groupes) : l'ancienne API REST.
+	// Message requests (and old groups): the old REST API.
 	go func() {
 		if err := p.syncRequests(ctx, cli); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("demandes de messages")
@@ -275,8 +275,8 @@ func (p *Pont) connect(s *Session) {
 	}()
 }
 
-// Les cookies ne marchent plus : on les oublie (les clés restent, mais une
-// reconnexion redemande le code d'accès).
+// The cookies no longer work: forget them (the keys stay, but a
+// reconnection asks for the passcode again).
 func (p *Pont) dropCookies() {
 	p.disconnect()
 	p.mu.Lock()
@@ -301,7 +301,7 @@ func (p *Pont) disconnect() {
 	}
 }
 
-// ---- La boîte de réception XChat ----
+// ---- The XChat inbox ----
 
 func (p *Pont) noteSeq(seq string) {
 	if seq == "" {
@@ -317,7 +317,7 @@ func (p *Pont) noteSeq(seq string) {
 	p.saveKV("max_seq", seq)
 }
 
-// Le curseur de la page suivante (nil : c'était la dernière).
+// The next page's cursor (nil: that was the last one).
 func nextInboxCursor(page *response.XChatInboxPage) *payload.XChatCursor {
 	if c := page.MessageEventsCursor; c != nil {
 		if c.PullFinished || c.MaxLocalSequenceID == "" {
@@ -331,11 +331,11 @@ func nextInboxCursor(page *response.XChatInboxPage) *payload.XChatCursor {
 	return &payload.XChatCursor{CursorId: page.InboxCursor.CursorID, GraphSnapshotId: page.InboxCursor.GraphSnapshotID}
 }
 
-// Importe la boîte XChat depuis le dernier numéro de séquence connu.
+// Imports the XChat inbox since the last known sequence number.
 func (p *Pont) syncInbox(ctx context.Context, cli *twittermeow.Client) error {
 	proc := cli.GetXChatProcessor()
-	// Les pages mêlent plusieurs fils, pas en ordre de séquence : on ne garde
-	// le nouveau numéro qu'à la fin, une fois tout importé.
+	// Pages mix several threads, not in sequence order: we keep
+	// the new number only at the end, once everything is imported.
 	proc.SetSequenceIDCallback(nil)
 	defer proc.SetSequenceIDCallback(p.noteSeq)
 
@@ -378,10 +378,10 @@ func (p *Pont) syncInbox(ctx context.Context, cli *twittermeow.Client) error {
 func (p *Pont) processInboxPage(ctx context.Context, cli *twittermeow.Client, page *response.XChatInboxPage) error {
 	proc := cli.GetXChatProcessor()
 	if page.MessageEventsCursor != nil {
-		// Page incrémentale : seulement des événements.
+		// Incremental page: events only.
 		return proc.ProcessEncodedMessageEvents(ctx, page.EncodedMessageEvents)
 	}
-	// Les personnes sans fiche dans la page : demandées d'un coup.
+	// People with no profile in the page: requested all at once.
 	var missing []string
 	p.mu.Lock()
 	for i := range page.Items {
@@ -412,7 +412,7 @@ func (p *Pont) processInboxPage(ctx context.Context, cli *twittermeow.Client, pa
 			log.Warn().Err(err).Str("fil", conv).Msg("clés du fil")
 		}
 		p.upsertItem(ctx, item)
-		// Un temps nul ferait ignorer les messages : « depuis le début ».
+		// A zero time would make messages ignored: « from the beginning ».
 		if err := proc.ProcessMessageAndReadEvents(ctx, item, time.UnixMilli(1), ""); err != nil {
 			if errors.Is(err, twittermeow.ErrXChatFailurePersistence) {
 				return err
@@ -423,7 +423,7 @@ func (p *Pont) processInboxPage(ctx context.Context, cli *twittermeow.Client, pa
 	return nil
 }
 
-// Les fiches de personnes, par paquets.
+// People's profiles, in batches.
 func (p *Pont) fetchUsers(ctx context.Context, cli *twittermeow.Client, ids []string) {
 	for len(ids) > 0 {
 		n := min(len(ids), 50)
@@ -476,7 +476,7 @@ func (p *Pont) upsertUser(id, name, username, avatar string) {
 	p.saveContact(id, c)
 }
 
-// Le fil (créé au besoin). À appeler avec p.mu.
+// The thread (created if needed). Call with p.mu held.
 func (p *Pont) getOrMakeConv(id string) *convState {
 	c := p.convs[id]
 	if c == nil {
@@ -495,7 +495,7 @@ func (p *Pont) conv(id string) *convState {
 	return p.convs[id]
 }
 
-// Le fil vit dans XChat (on en a une clé ou un jeton).
+// The thread lives in XChat (we have a key or a token for it).
 func (p *Pont) markXChat(id string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -505,7 +505,7 @@ func (p *Pont) markXChat(id string) {
 	}
 }
 
-// Les infos d'un fil de la boîte XChat : membres, nom et image du groupe.
+// A thread's info from the XChat inbox: members, group name and image.
 func (p *Pont) upsertItem(ctx context.Context, item *response.XChatInboxItem) {
 	d := &item.ConversationDetail
 	id := d.ConversationID
@@ -554,7 +554,7 @@ func (p *Pont) upsertItem(ctx context.Context, item *response.XChatInboxItem) {
 	p.saveConv(id, c)
 }
 
-// Les noms de groupe XChat sont chiffrés avec la clé du fil (« version:base64 »).
+// XChat group names are encrypted with the thread key (« version:base64 »).
 func (p *Pont) decryptGroupName(ctx context.Context, conv, enc string) string {
 	if enc == "" {
 		return ""
@@ -586,7 +586,7 @@ func (p *Pont) decryptGroupName(ctx context.Context, conv, enc string) string {
 	return string(pt)
 }
 
-// ---- L'ancienne API REST : demandes de messages, vieux groupes ----
+// ---- The old REST API: message requests, old groups ----
 
 // « a:b » -> « a-b », « g123 » -> « 123 ».
 func restID(conv string) string {
@@ -626,7 +626,7 @@ func (p *Pont) syncRequests(ctx context.Context, cli *twittermeow.Client) error 
 	return nil
 }
 
-// Les fils et personnes d'une réponse REST ; avec « msgs », ses messages aussi.
+// The threads and people of a REST response; with « msgs », its messages too.
 func (p *Pont) processRESTInbox(inbox *response.TwitterInboxData, msgs bool) {
 	for id, u := range inbox.Users {
 		if u != nil {
@@ -641,7 +641,7 @@ func (p *Pont) processRESTInbox(inbox *response.TwitterInboxData, msgs bool) {
 		id := fromREST(cmp.Or(rc.ConversationID, rid))
 		p.mu.Lock()
 		c := p.convs[id]
-		// Un fil XChat connu : XChat fait foi (pas de doublons).
+		// A known XChat thread: XChat is authoritative (no duplicates).
 		if c != nil && c.XChat {
 			skip[id] = true
 			p.mu.Unlock()
@@ -680,7 +680,7 @@ func (p *Pont) processRESTInbox(inbox *response.TwitterInboxData, msgs bool) {
 	for _, e := range inbox.Entries {
 		evt := e.ParseWithErrorLog(&log)
 		if m, ok := evt.(*types.Message); ok {
-			// Au démarrage : rangés sans annonce (ce ne sont pas des nouveautés).
+			// At startup: stored without announcement (they aren't new).
 			conv := fromREST(m.ConversationID)
 			if skip[conv] {
 				continue
@@ -695,7 +695,7 @@ func (p *Pont) processRESTInbox(inbox *response.TwitterInboxData, msgs bool) {
 	}
 }
 
-// Les nouvelles de l'API REST (interrogée toutes les quelques secondes).
+// Updates from the REST API (polled every few seconds).
 func (p *Pont) onPolling(evt types.TwitterEvent, inbox *response.TwitterInboxData) bool {
 	if inbox != nil {
 		p.processRESTInbox(inbox, false)
@@ -722,7 +722,7 @@ func (p *Pont) onPolling(evt types.TwitterEvent, inbox *response.TwitterInboxDat
 	return true
 }
 
-// ---- La liste des fils ----
+// ---- The thread list ----
 
 func (p *Pont) contactName(id string) string {
 	c := p.contacts[id]
@@ -738,7 +738,7 @@ func (p *Pont) contactName(id string) string {
 	return ""
 }
 
-// L'autre personne d'un 1-à-1. À appeler avec p.mu.
+// The other person in a 1-to-1. Call with p.mu held.
 func (p *Pont) otherOf(c *convState) string {
 	for _, m := range c.Members {
 		if m != p.me {
@@ -753,7 +753,7 @@ func (p *Pont) otherOf(c *convState) string {
 	return ""
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) convOut(id string, c *convState) Conversation {
 	name := c.Name
 	var members []string
@@ -811,7 +811,7 @@ func (p *Pont) markDirty() {
 	p.mu.Unlock()
 }
 
-// Renvoie la liste à l'interface quand elle a changé (au plus toutes les 2 s).
+// Sends the list back to the interface when it changed (at most every 2 s).
 func (p *Pont) listLoop() {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
@@ -852,7 +852,7 @@ func (p *Pont) listConversations(n int, archive bool) {
 	p.sendList(n, archive, true)
 }
 
-// X n'a pas de dossier d'archives : la liste « archive » est toujours vide.
+// X has no archive folder: the « archive » list is always empty.
 func (p *Pont) sendList(n int, archive, avatars bool) {
 	items := []Conversation{}
 	if !archive {
@@ -887,7 +887,7 @@ func (p *Pont) sendList(n int, archive, avatars bool) {
 	}
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
 func (p *Pont) messages(cmd Cmd) {
 	count := int(cmd.Count)
@@ -901,7 +901,7 @@ func (p *Pont) messages(cmd Cmd) {
 		emit("messages", map[string]any{"conv": conv, "items": []Message{}, "older": cmd.Before != "", "more": false})
 		return
 	}
-	// Première ouverture du fil depuis le démarrage : la page la plus récente.
+	// First time the thread is opened since startup: the most recent page.
 	p.mu.Lock()
 	_, dejaVu := p.loaded[conv]
 	p.mu.Unlock()
@@ -916,7 +916,7 @@ func (p *Pont) messages(cmd Cmd) {
 	noMore := c.NoMore
 	p.mu.Unlock()
 	if len(rows) < count && !noMore && p.client() != nil {
-		// Le plus vieux message connu du serveur : l'historique part de là.
+		// The oldest message known to the server: history starts from there.
 		anchor := ""
 		if o := p.oldestServerMsg(conv); o != nil {
 			anchor = o.ID
@@ -954,7 +954,7 @@ func (p *Pont) messages(cmd Cmd) {
 	emit("messages", map[string]any{"conv": conv, "items": items, "older": cmd.Before != "", "more": more})
 }
 
-// À appeler avec p.mu : le format de l'interface, avec les noms à jour.
+// Call with p.mu held: the interface format, with up-to-date names.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
 	if r.SenderID != "" && !m.FromMe {
@@ -971,8 +971,8 @@ func (p *Pont) msgOut(r *msgRow) Message {
 	return m
 }
 
-// Une page d'historique avant le message « before » (vide : la plus récente).
-// Rend le repère pour la page suivante.
+// A page of history before message « before » (empty: the most recent).
+// Returns the marker for the next page.
 func (p *Pont) fetchPage(conv, before string) (string, error) {
 	cli := p.client()
 	if cli == nil {
@@ -1011,7 +1011,7 @@ func (p *Pont) fetchXChatPage(ctx context.Context, cli *twittermeow.Client, conv
 		return "", err
 	}
 	page := resp.Data.GetConversationPage
-	// D'abord les clés manquantes, pour pouvoir tout déchiffrer.
+	// First the missing keys, so everything can be decrypted.
 	for _, enc := range page.MissingConversationKeyChangeEvents {
 		if evt, err := twittermeow.DecodeMessageEvent(enc); err == nil && evt.Detail != nil && evt.Detail.ConversationKeyChangeEvent != nil {
 			if err := p.storeKeyChange(ctx, cli, conv, evt); err != nil {
@@ -1068,7 +1068,7 @@ func ptrVal[T any](v *T) T {
 	return *v
 }
 
-// Une clé de fil venue de l'historique : déchiffrée avec la clé secrète du compte.
+// A thread key from the history: decrypted with the account's secret key.
 func (p *Pont) storeKeyChange(ctx context.Context, cli *twittermeow.Client, conv string, evt *payload.MessageEvent) error {
 	ck := evt.Detail.ConversationKeyChangeEvent
 	version := ptrVal(ck.ConversationKeyVersion)
@@ -1103,7 +1103,7 @@ func (p *Pont) storeKeyChange(ctx context.Context, cli *twittermeow.Client, conv
 	return p.ks.PutConversationKey(ctx, &crypto.ConversationKey{ConversationID: cmp.Or(ptrVal(evt.ConversationId), conv), KeyVersion: version, Key: key, CreatedAt: created})
 }
 
-// Un message de l'historique XChat, déchiffré.
+// A message from the XChat history, decrypted.
 func (p *Pont) decodeHistoryMessage(ctx context.Context, conv string, evt *payload.MessageEvent) *msgRow {
 	mce := evt.Detail.MessageCreateEvent
 	keyVersion := ptrVal(mce.ConversationKeyVersion)
@@ -1151,7 +1151,7 @@ func (p *Pont) decodeHistoryMessage(ctx context.Context, conv string, evt *paylo
 	return p.xRow(conv, msg)
 }
 
-// L'historique d'un fil qui n'existe que dans l'API REST.
+// The history of a thread that exists only in the REST API.
 func (p *Pont) fetchRESTPage(ctx context.Context, cli *twittermeow.Client, conv, before string) (string, error) {
 	q := payload.DMRequestQuery{}.Default()
 	q.Count = 50
@@ -1202,7 +1202,7 @@ func (p *Pont) fetchRESTPage(ctx context.Context, cli *twittermeow.Client, conv,
 	return next, nil
 }
 
-// ---- L'envoi ----
+// ---- Sending ----
 
 func (p *Pont) echoSent(conv, id, tmp, text string, ts int64, atts []Attachment) {
 	r := p.getMsg(id)
@@ -1210,7 +1210,7 @@ func (p *Pont) echoSent(conv, id, tmp, text string, ts int64, atts []Attachment)
 		r = &msgRow{Message: Message{ID: id, Conv: conv, Text: text, FromMe: true, Time: ts, Kind: "x", Attachments: atts}, SenderID: p.myID()}
 		r.Media = mediaSummary(atts)
 	} else if len(atts) > 0 {
-		// La copie locale de la pièce jointe envoyée reste la bonne.
+		// The local copy of the sent attachment remains the right one.
 		r.Attachments, r.Media = atts, mediaSummary(atts)
 	}
 	r.TmpID = tmp
@@ -1234,7 +1234,7 @@ func (p *Pont) send(cmd Cmd) {
 	p.sendCommon(cmd, text, "", "")
 }
 
-// La façon d'envoyer dans un fil (comme selectMessageSendMode du pont officiel).
+// How to send in a thread (like the official bridge's selectMessageSendMode).
 type sendMode int
 
 const (
@@ -1315,7 +1315,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		if err == nil {
 			sentID, err = sentSequence(resp)
 		} else if errors.Is(err, crypto.ErrKeyNotFound) && path == "" {
-			// Pas de clé finalement : l'ancienne API, comme le pont officiel.
+			// No key after all: the old API, like the official bridge.
 			mode = sendREST
 			err = nil
 		}
@@ -1334,7 +1334,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	p.echoSent(cmd.Conv, sentID, tmp, text, time.Now().UnixMilli(), atts)
 }
 
-// Le numéro de séquence (l'identifiant) du message envoyé par XChat.
+// The sequence number (the id) of the message sent via XChat.
 func sentSequence(resp *response.SendMessageMutationResponse) (string, error) {
 	if resp == nil || resp.Data.XChatSendCreateMessageEvent.EncodedMessageEvent == "" {
 		if resp != nil && len(resp.Errors) > 0 {
@@ -1373,7 +1373,7 @@ func (p *Pont) sendREST(ctx context.Context, cli *twittermeow.Client, conv, msgI
 	return "", nil
 }
 
-// ---- Lu, saisie, nouvelle conversation, recherche ----
+// ---- Read, typing, new conversation, search ----
 
 func (p *Pont) markRead(cmd Cmd) {
 	c := p.conv(cmd.Conv)
@@ -1408,7 +1408,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// Nouvelle conversation : un identifiant X (chiffres), sinon une recherche.
+// New conversation: an X id (digits), otherwise a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmp.Or(strings.TrimSpace(cmd.Number), cmd.Text))
 	if q == "" {
@@ -1443,7 +1443,7 @@ func (p *Pont) newChat(cmd Cmd) {
 		p.upsertUser(cmp.Or(u.IDStr, id), u.Name, u.ScreenName, cmp.Or(u.ProfileImageURLHTTPS, u.ProfileImageURL))
 	}
 	conv := methods.CreateConversationID([]string{me, q})
-	// Les clés du fil, s'il existe déjà dans XChat.
+	// The thread's keys, if it already exists in XChat.
 	if resp, err := cli.GetConversationData(ctx, payload.NewInboxPageConversationDataQueryVariables(conv, true)); err == nil {
 		if item, err := resp.Item(conv); err == nil {
 			if err := cli.GetXChatProcessor().ProcessKeyChangeEvents(ctx, &item); err != nil {
@@ -1467,7 +1467,7 @@ func (p *Pont) newChat(cmd Cmd) {
 	go p.avatars([]string{conv})
 }
 
-// Recherche de personnes : « search{items:[{id,name,avatar}]} ».
+// People search: "search{items:[{id,name,avatar}]}".
 func (p *Pont) search(q string) {
 	cli := p.client()
 	if cli == nil || q == "" {
@@ -1513,9 +1513,9 @@ func (p *Pont) search(q string) {
 	emit("search", map[string]any{"query": q, "items": items})
 }
 
-// ---- Fin ----
+// ---- End ----
 
-// Oublie le compte : cache, clés des fils et état.
+// Forget the account: cache, thread keys and state.
 func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}
@@ -1547,7 +1547,7 @@ func (p *Pont) shutdown() {
 	s, cli := p.sess, p.cli
 	p.mu.Unlock()
 	if s != nil && cli != nil && s.Cookies != "" {
-		// Les cookies rafraîchis par X pendant la session.
+		// Cookies refreshed by X during the session.
 		s.Cookies = cli.GetCookieString()
 		saveSession(s)
 	}

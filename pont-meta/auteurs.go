@@ -1,14 +1,14 @@
 package main
 
-// La photo des auteurs dans les groupes (PROTOCOLE.md §5.13), comme le pont
-// Discord : chaque message d'un autre dans un groupe porte « sender_id »,
-// et {"ev":"sender_avatar","service":…,"id":<sender_id>,"path":…} donne sa
-// photo. Paresseux : seulement pour les messages réellement chargés ou
-// reçus, une fois par personne et par session (le serveur rejoue ensuite
-// l'événement aux clients qui arrivent), au plus auteursParMinute
-// téléchargements par minute. Les photos viennent du même cache que celles
-// des fils à deux (« contact:<id> ») : déjà sur le disque, elles partent
-// sans réseau.
+// Author photos in groups (PROTOCOLE.md §5.13), like the Discord
+// bridge: each message from someone else in a group carries « sender_id »,
+// and {"ev":"sender_avatar","service":…,"id":<sender_id>,"path":…} gives their
+// photo. Lazy: only for messages actually loaded or
+// received, once per person and per session (the server then replays
+// the event to clients that arrive), at most auteursParMinute
+// downloads per minute. The photos come from the same cache as those
+// of one-on-one threads (« contact:<id> »): already on disk, they go out
+// without network.
 
 import (
 	"os"
@@ -18,8 +18,8 @@ import (
 
 const auteursParMinute = 20
 
-// noteAuteur : pose sender_id sur un message d'un autre dans un groupe et
-// demande sa photo la première fois. À appeler avec p.mu.
+// noteAuteur: sets sender_id on a message from someone else in a group and
+// requests their photo the first time. Call with p.mu held.
 func (p *Pont) noteAuteur(r *msgRow, m *Message) {
 	if m.FromMe || r.SenderID == 0 || r.SenderID == p.me {
 		return
@@ -34,17 +34,17 @@ func (p *Pont) noteAuteur(r *msgRow, m *Message) {
 	}
 	ct := p.contacts[r.SenderID]
 	if ct == nil || ct.Avatar == "" {
-		return // pas d'adresse (encore) : on réessaiera au prochain message
+		return // no address (yet): we will retry on the next message
 	}
 	p.auteurs[r.SenderID] = true
 	select {
 	case p.fileAuteurs <- r.SenderID:
 	default:
-		delete(p.auteurs, r.SenderID) // file pleine : plus tard
+		delete(p.auteurs, r.SenderID) // queue full: later
 	}
 }
 
-// Une photo de contact déjà sur le disque, quel que soit son âge.
+// A contact photo already on disk, whatever its age.
 func avatarSurDisque(id string) string {
 	matches, _ := filepath.Glob(filepath.Join(mediaDir(), "avatars", hashName(id)+".*"))
 	for _, m := range matches {
@@ -55,8 +55,8 @@ func avatarSurDisque(id string) string {
 	return ""
 }
 
-// boucleAuteurs : une demande à la fois ; une photo sur le disque part tout
-// de suite, un téléchargement attend son tour (auteursParMinute).
+// boucleAuteurs: one request at a time; a photo on disk goes out
+// right away, a download waits its turn (auteursParMinute).
 func (p *Pont) boucleAuteurs() {
 	var dernier time.Time
 	ecart := time.Minute / auteursParMinute
@@ -91,7 +91,7 @@ func (p *Pont) boucleAuteurs() {
 			}
 		}
 		if path == "" {
-			continue // gardé comme demandé : pas de nouvel essai dans cette session
+			continue // kept as requested: no retry in this session
 		}
 		emit("sender_avatar", map[string]any{"service": serviceName(), "id": idStr(id), "path": path})
 	}

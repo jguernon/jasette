@@ -1,20 +1,20 @@
 package main
 
-// Les serveurs Discord (guildes) : leurs salons texte et d'annonces, pour
-// l'onglet Groupes (PROTOCOLE.md, §5.13).
+// Discord servers (guilds): their text and announcement channels, for
+// the Groups tab (PROTOCOLE.md, §5.13).
 //
-// Prudence : rien ici ne parle au réseau. Les serveurs, leurs salons, mes
-// rôles et les compteurs de non-lus et de mentions viennent de READY (et
-// des événements qui suivent) ; aucune requête REST de plus, aucun
-// abonnement « lazy guild » (op 14). Un salon n'a d'historique que si
-// l'utilisateur l'ouvre (commande « messages », une page de 50 au plus).
-// Les messages que la passerelle pousse d'elle-même pour ces salons sont
-// acceptés ; Discord ne les pousse pas tous pour les très gros serveurs
-// (il faudrait l'op 14, qu'on n'envoie pas) : ceux-là se mettent à jour
-// à l'ouverture du salon.
+// Caution: nothing here talks to the network. Servers, their channels, my
+// roles and the unread and mention counters come from READY (and
+// the events that follow); no extra REST request, no
+// "lazy guild" subscription (op 14). A channel only has history if
+// the user opens it ("messages" command, one page of 50 at most).
+// Messages the gateway pushes on its own for these channels are
+// accepted; Discord doesn't push them all for very large servers
+// (that would need op 14, which we don't send): those update
+// when the channel is opened.
 //
-// Les ids : un salon de serveur est « g<guilde>:<salon> » (l'interface y
-// ajoute « d: ») ; un message privé garde l'id nu de son salon.
+// Ids: a server channel is "g<guild>:<channel>" (the UI
+// adds "d:"); a private message keeps its channel's bare id.
 
 import (
 	"sort"
@@ -23,8 +23,8 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// Au plus tant de salons de serveurs dans la liste (en plus des messages
-// privés), et tant par serveur.
+// At most this many server channels in the list (on top of direct
+// messages), and this many per server.
 const (
 	maxSalons           = 2000
 	maxSalonsParServeur = 150
@@ -37,15 +37,15 @@ type guildState struct {
 	ownerID string
 	roles   []*discordgo.Role
 	myRoles []string
-	member  bool // mes rôles sont connus (merged_members ou événement)
+	member  bool // my roles are known (merged_members or event)
 	cats    map[string]*discordgo.Channel
-	chans   map[string]*discordgo.Channel // tous les salons texte et d'annonces, visibles ou non
+	chans   map[string]*discordgo.Channel // all text and announcement channels, visible or not
 }
 
-// guildConvID : l'id de conversation d'un salon de serveur.
+// guildConvID: the conversation id of a server channel.
 func guildConvID(guild, channel string) string { return "g" + guild + ":" + channel }
 
-// splitConv : la guilde (vide pour un message privé) et le salon nu.
+// splitConv: the guild (empty for a direct message) and the bare channel.
 func splitConv(conv string) (guild, channel string) {
 	if strings.HasPrefix(conv, "g") {
 		if g, c, ok := strings.Cut(conv[1:], ":"); ok {
@@ -55,14 +55,14 @@ func splitConv(conv string) (guild, channel string) {
 	return "", conv
 }
 
-// rawChannel : le salon nu, pour les requêtes à Discord.
+// rawChannel: the bare channel, for requests to Discord.
 func rawChannel(conv string) string {
 	_, c := splitConv(conv)
 	return c
 }
 
-// convFor : la conversation d'un salon nu (événements de la passerelle qui
-// n'ont pas l'id de la guilde). À appeler avec p.mu.
+// convFor: the conversation of a bare channel (gateway events that lack
+// the guild id). Call with p.mu held.
 func (p *Pont) convFor(channel string) string {
 	if conv, ok := p.guildChan[channel]; ok {
 		return conv
@@ -70,7 +70,7 @@ func (p *Pont) convFor(channel string) string {
 	return channel
 }
 
-// guildProps : avec client_state_v2, le nom et le propriétaire sont dans
+// guildProps: with client_state_v2, the name and owner are in
 // « properties ».
 func guildProps(g *discordgo.Guild) (name, owner string) {
 	name, owner = g.Name, g.OwnerID
@@ -81,8 +81,8 @@ func guildProps(g *discordgo.Guild) (name, owner string) {
 	return
 }
 
-// channelPerms : mes permissions dans ce salon (règles de Discord :
-// @everyone, mes rôles, puis les exceptions du salon).
+// channelPerms: my permissions in this channel (Discord's rules:
+// @everyone, my roles, then the channel's overwrites).
 func channelPerms(g *guildState, ch *discordgo.Channel, me string) int64 {
 	if me != "" && me == g.ownerID {
 		return discordgo.PermissionAll
@@ -132,8 +132,8 @@ func textLike(t discordgo.ChannelType) bool {
 	return t == discordgo.ChannelTypeGuildText || t == discordgo.ChannelTypeGuildNews
 }
 
-// addGuild : un serveur de READY ou de GUILD_CREATE. « member » : mes
-// rôles, s'ils sont connus. À appeler avec p.mu.
+// addGuild: a server from READY or GUILD_CREATE. « member »: my
+// roles, if known. Call with p.mu held.
 func (p *Pont) addGuild(g *discordgo.Guild, member *discordgo.Member) {
 	if g == nil || g.ID == "" || g.Unavailable {
 		return
@@ -173,8 +173,8 @@ func (p *Pont) addGuild(g *discordgo.Guild, member *discordgo.Member) {
 	p.refreshGuild(gs)
 }
 
-// noteGuildChannel : garde un salon (catégorie, texte ou annonces). À
-// appeler avec p.mu.
+// noteGuildChannel: keeps a channel (category, text or announcements).
+// Call with p.mu held.
 func (p *Pont) noteGuildChannel(gs *guildState, ch *discordgo.Channel) {
 	if ch == nil {
 		return
@@ -188,8 +188,8 @@ func (p *Pont) noteGuildChannel(gs *guildState, ch *discordgo.Channel) {
 	}
 }
 
-// refreshGuild : met p.chans d'accord avec les salons que je peux voir.
-// À appeler avec p.mu.
+// refreshGuild: brings p.chans in line with the channels I can see.
+// Call with p.mu held.
 func (p *Pont) refreshGuild(gs *guildState) {
 	me := p.meID()
 	visible := map[string]bool{}
@@ -200,7 +200,7 @@ func (p *Pont) refreshGuild(gs *guildState) {
 		}
 		ids = append(ids, id)
 	}
-	// Au plus maxSalonsParServeur : les plus récents.
+	// At most maxSalonsParServeur: the most recent ones.
 	sort.Slice(ids, func(i, j int) bool {
 		return compareIDs(gs.chans[ids[i]].LastMessageID, gs.chans[ids[j]].LastMessageID) > 0
 	})
@@ -214,8 +214,8 @@ func (p *Pont) refreshGuild(gs *guildState) {
 		c := p.chans[conv]
 		if c == nil {
 			c = &chanState{guild: gs.id}
-			// Sans état de lecture connu : lu (sinon chaque salon jamais
-			// ouvert paraîtrait non lu).
+			// No known read state: read (otherwise every channel never
+			// opened would look unread).
 			c.readID = ch.LastMessageID
 			p.chans[conv] = c
 		}
@@ -237,8 +237,8 @@ func (p *Pont) refreshGuild(gs *guildState) {
 	}
 }
 
-// removeGuild : un serveur quitté (ou devenu indisponible). Rend les
-// conversations retirées. À appeler avec p.mu.
+// removeGuild: a server left (or gone unavailable). Returns the
+// removed conversations. Call with p.mu held.
 func (p *Pont) removeGuild(id string) []string {
 	delete(p.guilds, id)
 	var gone []string
@@ -254,7 +254,7 @@ func (p *Pont) removeGuild(id string) []string {
 	return gone
 }
 
-// guildFields : les champs §5.13 d'un salon de serveur. À appeler avec p.mu.
+// guildFields: the §5.13 fields of a server channel. Call with p.mu held.
 func (p *Pont) guildFields(out *Conversation, c *chanState) {
 	gs := p.guilds[c.guild]
 	out.Group, out.Large, out.Kind = true, true, "server"
@@ -271,8 +271,8 @@ func (p *Pont) guildFields(out *Conversation, c *chanState) {
 	}
 }
 
-// mentionsMe : le message me mentionne (@moi, @everyone, @here ou un de
-// mes rôles). À appeler avec p.mu.
+// mentionsMe: the message mentions me (@me, @everyone, @here or one of
+// my roles). Call with p.mu held.
 func (p *Pont) mentionsMe(dm *discordgo.Message) bool {
 	me := p.meID()
 	if dm.Author != nil && dm.Author.ID == me {
@@ -298,7 +298,7 @@ func (p *Pont) mentionsMe(dm *discordgo.Message) bool {
 	return false
 }
 
-// replyToMe : le message répond à un des miens. À appeler avec p.mu.
+// replyToMe: the message replies to one of mine. Call with p.mu held.
 func (p *Pont) replyToMe(dm *discordgo.Message, conv string) bool {
 	me := p.meID()
 	if dm.Author != nil && dm.Author.ID == me {
@@ -315,8 +315,8 @@ func (p *Pont) replyToMe(dm *discordgo.Message, conv string) bool {
 	return false
 }
 
-// Les événements des serveurs : rejoints, quittés, modifiés ; salons créés,
-// modifiés, supprimés ; mes rôles changés.
+// Server events: joined, left, updated; channels created,
+// updated, deleted; my roles changed.
 func (p *Pont) onGuildCreate(g *discordgo.Guild) {
 	p.mu.Lock()
 	before := p.guildConvs(g.ID)
@@ -325,7 +325,7 @@ func (p *Pont) onGuildCreate(g *discordgo.Guild) {
 	p.mu.Unlock()
 	p.announceGuildDiff(before, after)
 	if p.isReady() {
-		go p.fetchGuildIcons() // nouvelle icône, ou serveur rejoint
+		go p.fetchGuildIcons() // new icon, or server joined
 	}
 }
 
@@ -363,7 +363,7 @@ func (p *Pont) onGuildChannel(ch *discordgo.Channel, deleted bool) {
 	p.mu.Unlock()
 	only := guildConvID(gs.id, ch.ID)
 	if ch.Type == discordgo.ChannelTypeGuildCategory {
-		// Le nom ou la position d'une catégorie : tous ses salons changent.
+		// A category's name or position: all its channels change.
 		only = ""
 	}
 	p.announceGuildDiffOnly(before, after, only)
@@ -387,7 +387,7 @@ func (p *Pont) onMyRoles(m *discordgo.Member) {
 	p.announceGuildDiff(before, after)
 }
 
-// myMember : mes rôles dans un serveur, s'ils sont dans l'événement.
+// myMember: my roles in a server, if they are in the event.
 func (p *Pont) myMember(g *discordgo.Guild) *discordgo.Member {
 	me := p.meID()
 	for _, m := range g.Members {
@@ -398,8 +398,8 @@ func (p *Pont) myMember(g *discordgo.Guild) *discordgo.Member {
 	return nil
 }
 
-// guildConvs : les conversations d'un serveur (vrai = déjà connue). À
-// appeler avec p.mu.
+// guildConvs: a server's conversations (true = already known).
+// Call with p.mu held.
 func (p *Pont) guildConvs(guild string) map[string]bool {
 	out := map[string]bool{}
 	prefix := "g" + guild + ":"
@@ -415,8 +415,8 @@ func (p *Pont) announceGuildDiff(before, after map[string]bool) {
 	p.announceGuildDiffOnly(before, after, "")
 }
 
-// announceGuildDiffOnly : les conversations retirées, les nouvelles, et
-// « only » (toutes celles du serveur si vide).
+// announceGuildDiffOnly: the removed conversations, the new ones, and
+// « only » (all of the server's if empty).
 func (p *Pont) announceGuildDiffOnly(before, after map[string]bool, only string) {
 	for conv := range before {
 		if !after[conv] {

@@ -126,14 +126,14 @@ import ca.jasette.android.Service
 import ca.jasette.android.statut
 
 /**
- * Le fil d'une conversation : bulles, images, réactions, et la barre d'envoi.
- * [volet] : affiché à droite de la liste (deux volets) ; pas de flèche retour alors.
- * [retiree] : la conversation vient d'être archivée ou supprimée par le menu.
- * [reglages] : ouvre Réglages → Comptes (conversation d'un service pas connecté).
+ * A conversation's thread: bubbles, images, reactions, and the send bar.
+ * [volet]: shown to the right of the list (two panes); no back arrow then.
+ * [retiree]: the conversation was just archived or deleted from the menu.
+ * [reglages]: opens Settings → Accounts (conversation of a service not connected).
  *
- * Une conversation marquée mais pas chargée (son service est coupé ou se
- * connecte) s'ouvre aussi : son en-tête vient du cache des marques, et le fil
- * montre les messages déjà reçus s'il y en a, sinon [FilHorsLigne].
+ * A conversation that is marked but not loaded (its service is off or
+ * connecting) opens too: its header comes from the marks cache, and the thread
+ * shows the messages already received if any, otherwise [FilHorsLigne].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,23 +146,23 @@ fun Fil(
     reglages: () -> Unit = {},
 ) {
     val conv = Depot.conv(id)
-    // Ce que montre l'en-tête : la conversation, ou sa fiche gardée si elle est marquée.
+    // What the header shows: the conversation, or its kept card if it is marked.
     val entete = conv ?: if (estMarquee(id)) convMarquee(id) else null
     val absente = absence(id)
     val liste = Depot.messages[id].orEmpty()
     var plein by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
-    // La barre de réactions : le message et sa bulle, dessinée par-dessus le fil
-    // (pas de Popup : sa position dérivait sur le Fold).
+    // The reactions bar: the message and its bubble, drawn on top of the thread
+    // (no Popup: its position drifted on the Fold).
     var reaction by remember { mutableStateOf<Pair<ca.jasette.android.Msg, androidx.compose.ui.layout.LayoutCoordinates>?>(null) }
     var grilleMsg by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
     var conteneur by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val pressePapiers = LocalClipboardManager.current
     var galerie by remember { mutableStateOf(false) }
-    // La fiche de la personne (FichePersonne.kt) : conversation à deux seulement.
+    // The person's card (FichePersonne.kt): one-to-one conversations only.
     var fiche by remember { mutableStateOf(false) }
     val aFiche = conv != null && !conv.group && !conv.large
-    // La recherche dans les messages chargés : la requête et le message courant.
+    // Search in the loaded messages: the query and the current message.
     var recherche by remember { mutableStateOf(false) }
     var requete by remember { mutableStateOf("") }
     var courant by remember { mutableStateOf<String?>(null) }
@@ -170,7 +170,7 @@ fun Fil(
     val etat = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // Médias ou Rechercher choisis dans le menu de la liste.
+    // Media or Search chosen from the list menu.
     val demande = DemandeFil.action
     LaunchedEffect(demande) {
         if (demande != null && demande.first == id) {
@@ -179,7 +179,7 @@ fun Fil(
         }
     }
 
-    // Les résultats, du plus récent au plus ancien.
+    // The results, from most recent to oldest.
     val q = plier(requete.trim())
     val resultats = if (!recherche || q.isEmpty()) emptyList()
         else liste.filter {
@@ -190,7 +190,7 @@ fun Fil(
         val i = liste.indexOfFirst { it.id == mid }
         if (i >= 0) scope.launch { etat.animateScrollToItem(liste.size - 1 - i) }
     }
-    // Plus d'historique est arrivé : on passe au résultat plus ancien suivant.
+    // More history arrived: move on to the next older result.
     LaunchedEffect(resultats.size, liste.size) {
         if (attendPlus && Depot.chargement != id) {
             val k = resultats.indexOf(courant)
@@ -204,7 +204,7 @@ fun Fil(
             }
         }
     }
-    // Une nouvelle requête : le résultat le plus récent.
+    // A new query: the most recent result.
     LaunchedEffect(q) {
         attendPlus = false
         courant = null
@@ -215,7 +215,7 @@ fun Fil(
         if (k + 1 < resultats.size) {
             allerA(resultats[k + 1])
         } else if (Depot.plusAnciens[id] == true && q.isNotEmpty()) {
-            // Au-delà des messages chargés : on charge plus d'historique.
+            // Beyond the loaded messages: load more history.
             attendPlus = true
             Depot.plusVieux(id)
         }
@@ -225,13 +225,13 @@ fun Fil(
         if (k > 0) allerA(resultats[k - 1])
     }
 
-    // Ouvrir : charge les messages, marque lu, retire la notification.
+    // Open: load the messages, mark read, remove the notification.
     DisposableEffect(id) {
         Depot.ouvrir(id)
         NotificationManagerCompat.from(activite).cancel(PontService.idNotification(id))
         onDispose { if (Depot.ouverte == id) Depot.ouverte = null }
     }
-    // Ouverte avant que son service soit prêt : les messages sont demandés dès qu'il l'est.
+    // Opened before its service was ready: messages are requested as soon as it is.
     val pret = Depot.pret(Service.de(id))
     var etaitPret by remember { mutableStateOf(pret) }
     LaunchedEffect(pret) {
@@ -239,36 +239,36 @@ fun Fil(
         etaitPret = pret
     }
 
-    // Le Mood de la conversation (Mood.kt) : son fond sous tout le fil, source du flou
-    // de l'en-tête ; ses couleurs de bulles par LocalMood. Jamais en EGA.
+    // The conversation's Mood (Mood.kt): its background under the whole thread, source of
+    // the header blur; its bubble colors via LocalMood. Never in EGA.
     val mood = moodDeConv(id)
     val flou = LocalFlou.current
     Box(Modifier.fillMaxSize()) {
-    // En deux volets, App le pose sous la liste et le fil à la fois (pas ici).
+    // With two panes, App sets it under both the list and the thread (not here).
     if (mood != null && !volet) Box(Modifier.matchParentSize().fondMood(mood, P.clair).sourceFlou(flou, FLOU_MOOD, z = 0.5f))
     CompositionLocalProvider(LocalMood provides mood) {
     Scaffold(
-        // En deux volets, le fond du volet est déjà posé (pas de double voile au verre).
-        // Avec un Mood, son fond est dessiné dessous.
+        // With two panes, the pane background is already set (no double glass veil).
+        // With a Mood, its background is drawn underneath.
         containerColor = if (volet || mood != null) Color.Transparent else P.fil,
-        // L'en-tête flotte par-dessus les messages, avec le flou de ce qui passe derrière
-        // (opaque en EGA) ; les messages défilent dessous (contentPadding du haut).
+        // The header floats over the messages, blurring what passes behind it
+        // (opaque in EGA); the messages scroll underneath (top contentPadding).
         topBar = { Column(Modifier.barreFloutee(SELECTION_FIL, opaque = P.barre, voile = if (P.retro) null else mood?.haut(P.clair))) {
             BarreHaut(
                 navigationIcon = {
                     if (!volet) IconButton(onClick = retour) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour")) }
                 },
                 title = {
-                    // Toucher le nom ou l'avatar ouvre la fiche de la personne ; un groupe ne change pas.
+                    // Tapping the name or avatar opens the person's card; a group doesn't change.
                     Row(
                         Modifier.let { if (aFiche) it.clickable { fiche = true } else it },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Le cercle d'une story se montre ; toucher garde la fiche (le bouton « Voir la story » y est).
+                        // A story's ring shows; tapping keeps the card (the « Voir la story » button is there).
                         if (entete != null) Avatar(entete, 36.dp, grise = absente.grise(), presence = true, fondPoint = if (P.ega) P.barre else P.fil, story = true)
                         Spacer(Modifier.width(10.dp))
-                        // Le nom et le service, serrés et centrés sur l'avatar : la barre donne
-                        // au titre l'interligne de titleLarge (28 sp), qui les poussait vers le haut.
+                        // The name and service, tight and centered on the avatar: the bar gives
+                        // the title titleLarge's line height (28 sp), which pushed them up.
                         Column(verticalArrangement = Arrangement.Center) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -276,10 +276,10 @@ fun Fil(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                // En sourdine (Sourdine.kt) : la cloche barrée.
+                                // Muted (Sourdine.kt): the crossed-out bell.
                                 IconeSourdine(id, 15.dp, P.sousTitreBarre, Modifier.padding(start = 6.dp))
                             }
-                            // « Actif il y a 12 min » d'abord (Presence.kt).
+                            // « Actif il y a 12 min » first (Presence.kt).
                             val activite = if (Depot.ecritDe(id) != null) t("écrit…")
                                 else conv?.let { Depot.presenceDe(it) }?.let { texteActivite(it, System.currentTimeMillis()) }
                             Text(
@@ -293,7 +293,7 @@ fun Fil(
                 },
                 actions = {
                     if (conv != null) BoutonsAppel(activite, conv)
-                    // Le menu aussi sur une conversation absente : retirer du Head ou des favoris.
+                    // The menu also on an absent conversation: remove from the Head or favorites.
                     if (entete != null) {
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, t("Plus")) }
@@ -328,10 +328,10 @@ fun Fil(
                 )
             }
         } },
-        // La saisie flotte sur les messages, comme au bureau : pas de bande, seulement
-        // un dégradé vers le fond du fil sous les pastilles (les bulles s'estompent
-        // au-dessus par le masque du fil). En EGA, l'aplat du fil ; en Live et Sirène,
-        // leur panneau du bas (dégradé bleu pâle, gris en relief).
+        // The input floats over the messages, as on desktop: no band, only
+        // a gradient to the thread background under the chips (the bubbles fade
+        // above through the thread mask). In EGA, the thread's flat fill; in Live and Sirène,
+        // their bottom panel (pale blue gradient, embossed gray).
         bottomBar = {
             Box(
                 if (P.ega) Modifier.background(P.fil)
@@ -344,23 +344,23 @@ fun Fil(
                 ),
             ) {
                 Column {
-                    // Une demande de message (Reddit, LinkedIn) : l'accepter (l'expéditeur le voit)
-                    // ou l'ignorer. Répondre l'accepte aussi.
+                    // A message request (Reddit, LinkedIn): accept it (the sender sees it)
+                    // or ignore it. Replying also accepts it.
                     if (conv?.request == true) DemandeMessage(id)
                     Saisie(id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true)
                 }
             }
         },
     ) { marges ->
-        // Le plus récent en bas : la liste est inversée.
+        // Most recent at the bottom: the list is reversed.
         val inverse = liste.asReversed()
-        // Les émojis seuls arrivés en direct font un pop (EmojiSeul.kt) ; pas ceux déjà là.
+        // Emoji-only messages arriving live pop (EmojiSeul.kt); not those already there.
         val pops = remember(id) { PopsEmoji() }
         pops.observer(liste)
         LaunchedEffect(liste.lastOrNull()?.id) { if (liste.isNotEmpty()) etat.animateScrollToItem(0) }
-        // La bulle « … » s'insère sous le dernier message : la liste garde sa place sur lui
-        // et la bulle resterait cachée sous la saisie. Si l'on était en bas (à 80 dp près),
-        // on descend doucement jusqu'à elle ; remonté dans l'historique, on ne bouge pas.
+        // The "…" bubble is inserted below the last message: the list keeps its place on it
+        // and the bubble would stay hidden under the input. If we were at the bottom (within 80 dp),
+        // scroll gently down to it; scrolled up in history, don't move.
         val ecritIci = Depot.ecritDe(id) != null
         val seuilBas = with(LocalDensity.current) { 80.dp.roundToPx() }
         LaunchedEffect(ecritIci) {
@@ -370,30 +370,30 @@ fun Fil(
                 etat.animateScrollToItem(0)
             }
         }
-        // Les aperçus des liens (PROTOCOLE.md, §5.9) : ils arrivent quand ils sont prêts.
+        // Link previews (PROTOCOLE.md, §5.9): they arrive when they are ready.
         LaunchedEffect(liste, ca.jasette.android.Apercus.actifs) {
             ca.jasette.android.Apercus.demander(liste, Depot.connexionServeur())
         }
-        // Les messages prennent tout l'écran et défilent sous l'en-tête et la saisie : leurs
-        // hauteurs deviennent un contentPadding, lu à la mesure (le clavier qui s'ouvre ne
-        // recompose pas le fil).
+        // The messages take the whole screen and scroll under the header and the input: their
+        // heights become a contentPadding, read at measure time (the keyboard opening doesn't
+        // recompose the thread).
         val margesFil = remember(marges) {
             MargesPartielles(marges, haut = true, bas = true, plusHaut = 8.dp, plusBas = 8.dp, plusCotes = 10.dp)
         }
-        // Les fondus sous l'en-tête et au-dessus de la saisie : seulement s'il y a des messages
-        // de ce côté (liste inversée : « en avant », ce sont les plus anciens, en haut).
+        // The fades under the header and above the input: only if there are messages
+        // on that side (reversed list: "forward" means the oldest, at the top).
         val fonduHaut = rememberApparition { etat.canScrollForward }
         val fonduBas = rememberApparition { etat.canScrollBackward }
         val densite = LocalDensity.current
         Box(Modifier.fillMaxSize()) {
         if (conv == null && liste.isEmpty() && absente.horsLigne()) {
-            // Pas chargée, aucun message reçu : le service n'est pas là.
+            // Not loaded, no message received: the service isn't there.
             Box(Modifier.fillMaxSize().padding(marges)) { FilHorsLigne(Service.de(id), absente, reglages) }
         } else
         LazyColumn(
             Modifier.fillMaxSize()
-                // Le masque avant la source : le flou des barres voit les bulles intactes, l'écran
-                // les voit s'estomper au bord de l'en-tête et de la saisie. Une seule source pour le fil.
+                // The mask before the source: the bars' blur sees the bubbles intact, the screen
+                // sees them fade at the edge of the header and input. A single source for the thread.
                 .fonduBords(
                     28.dp, hautVisible = fonduHaut, basVisible = fonduBas,
                     hautDebut = { with(densite) { marges.calculateTopPadding().toPx() } },
@@ -404,11 +404,11 @@ fun Fil(
             reverseLayout = true,
             contentPadding = margesFil,
         ) {
-            // Quelqu'un écrit : la bulle aux trois points, tout en bas (Ecrit.kt).
+            // Someone is typing: the three-dot bubble, at the very bottom (Ecrit.kt).
             Depot.ecritDe(id)?.let { e -> item(key = "ecrit") { BulleEcrit(e, groupe = conv?.group == true) } }
             items(inverse.size, key = { inverse[it].id }) { i ->
                 val m = inverse[i]
-                val avant = inverse.getOrNull(i + 1) // le message précédent dans le temps
+                val avant = inverse.getOrNull(i + 1) // the previous message in time
                 val apres = inverse.getOrNull(i - 1)
                 Column {
                     if (avant == null || jourDe(avant.time) != jourDe(m.time)) Jour(m.time)
@@ -432,7 +432,7 @@ fun Fil(
                 }
             }
         }
-        // La barre de réactions se place dans la zone visible, entre l'en-tête et la saisie.
+        // The reactions bar is placed in the visible area, between the header and the input.
         Box(Modifier.fillMaxSize().padding(marges).onGloballyPositioned { conteneur = it }) {
         reaction?.let { (m, bulle) ->
             val base = conteneur
@@ -440,7 +440,7 @@ fun Fil(
                 reaction = null
                 return@let
             }
-            // Un voile transparent : toucher ailleurs ferme la barre.
+            // A transparent veil: tapping elsewhere closes the bar.
             Box(
                 Modifier.fillMaxSize().clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -516,7 +516,7 @@ fun Fil(
     }
 }
 
-/** Téléphone et caméra : appel direct (Google) ou la conversation dans l'app officielle (Meta). */
+/** Phone and camera: direct call (Google) or the conversation in the official app (Meta). */
 @Composable
 private fun BoutonsAppel(activite: Activity, conv: ca.jasette.android.Conv) {
     when (conv.service) {
@@ -529,7 +529,7 @@ private fun BoutonsAppel(activite: Activity, conv: ca.jasette.android.Conv) {
             IconButton(onClick = { Appels.ouvrirMeta(activite, conv) }) { Icon(Icones.camera, "${t("Appel vidéo dans")} $nom") }
             IconButton(onClick = { Appels.ouvrirMeta(activite, conv) }) { Icon(Icons.Filled.Phone, "${t("Appel dans")} $nom") }
         }
-        // WhatsApp, Signal et X : pas d'appel depuis Jasette.
+        // WhatsApp, Signal and X: no calls from Jasette.
         else -> {}
     }
 }
@@ -539,14 +539,14 @@ private fun Jour(ms: Long) {
     Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
         Text(
             jour(ms), color = P.jourTexte, fontSize = 12.sp,
-            // Sirène : une bulle d'aide jaune de Windows 2000, liseré gris.
+            // Sirène: a yellow Windows 2000 help bubble, gray border.
             modifier = (if (P.sirene) Modifier.background(P.jourFond).border(1.dp, P.bordCarte) else Modifier.carte(50.dp, P.jourFond, if (P.ega) Color.Transparent else P.bordCarte))
                 .padding(horizontal = 12.dp, vertical = 3.dp),
         )
     }
 }
 
-/** Le style des deux lignes du titre du fil : sans marge de police, centré dans sa ligne. */
+/** The style of the thread title's two lines: no font padding, centered in its line. */
 private val TITRE_SERRE = TextStyle(
     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
@@ -555,10 +555,10 @@ private val TITRE_SERRE = TextStyle(
     ),
 )
 
-/** Les réactions rapides de la barre (appui long sur une bulle). */
+/** The quick reactions of the bar (long press on a bubble). */
 private val RAPIDES = listOf("❤️", "😂", "😮", "😢", "😡", "👍")
 
-/** La grille du « + » : des emojis courants. */
+/** The "+" grid: common emojis. */
 private val EMOJIS = (
     "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 " +
         "😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 " +
@@ -568,7 +568,7 @@ private val EMOJIS = (
     ).split(" ").filter { it.isNotBlank() }
 
 
-/** La taille de la photo de l'auteur d'un message (groupes et espaces). */
+/** The size of a message author's photo (groups and spaces). */
 private val PHOTO_AUTEUR = 28.dp
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -585,10 +585,10 @@ private fun Message(
     pop: Long? = null,
     agrandir: (String) -> Unit,
 ) {
-    // « Afficher l'heure de chaque message » : l'heure (et la date) sur chaque bulle.
+    // « Afficher l'heure de chaque message »: the time (and date) on each bubble.
     val details = Marques.heureChaqueMessage
     val quand = if (details && jourDe(m.time) != java.time.LocalDate.now()) "${jour(m.time)} · ${heure(m.time)}" else heure(m.time)
-    // Live et Sirène : pas de bulles, tout à gauche sous l'en-tête de la suite (Retro.kt).
+    // Live and Sirène: no bubbles, all to the left under the run's header (Retro.kt).
     val ligne = P.retro
     val alignement = if (m.fromMe && !ligne) Alignment.End else Alignment.Start
     val c = coche(m)
@@ -596,7 +596,7 @@ private fun Message(
     val haptique = LocalHapticFeedback.current
     var qui by remember { mutableStateOf(false) }
     var bulle by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    // L'appui long : la barre des réactions (pas sur un envoi pas encore confirmé).
+    // Long press: the reactions bar (not on a send not yet confirmed).
     val appuiLong = {
         if (!m.local) {
             haptique.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -605,8 +605,8 @@ private fun Message(
     }
     val reessayer = { Depot.reessayer(m.conv, m.tmpId) }
     val aReactions = m.reactions.isNotEmpty()
-    // Dans un groupe ou un espace, en bulles : la photo de l'auteur (§5.13) à gauche
-    // de la première bulle d'une suite, une place vide alignée pour les suivantes.
+    // In a group or a space, in bubbles: the author's photo (§5.13) to the left
+    // of a run's first bubble, an aligned empty slot for the following ones.
     val photoAuteur = groupe && !m.fromMe && !ligne
     Row(Modifier.fillMaxWidth().padding(top = if (premier) 8.dp else 2.dp, bottom = if (aReactions) 20.dp else 0.dp)) {
     if (photoAuteur) {
@@ -637,7 +637,7 @@ private fun Message(
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
-        // Le corps (pièces et bulle), avec la pastille des réactions à cheval sur son bord inférieur.
+        // The body (attachments and bubble), with the reactions chip straddling its bottom edge.
         Box(if (ligne) Modifier.padding(start = retraitLigne) else Modifier) {
             Column(
                 Modifier.onGloballyPositioned { bulle = it },
@@ -652,16 +652,16 @@ private fun Message(
                     }
                 }
                 if (m.attachments.isEmpty() && m.media.isNotEmpty()) PieceAutre(ca.jasette.android.traduirePont(m.media), null, appuiLong)
-                // Une carte avec titre et image dit déjà où mène le lien : l'adresse
-                // sort du texte (et la bulle disparaît s'il ne restait qu'elle).
+                // A card with a title and image already says where the link goes: the address
+                // leaves the text (and the bubble disappears if only it remained).
                 val apercuLien = ca.jasette.android.Apercus.de(m)
-                // Un texte d'un pont (« 🚫 Message retiré »…), dans la langue de l'interface.
+                // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
                 val texteMontre = ca.jasette.android.traduirePont(m.text, m.kind == "admin")
                 val texteSansLien = apercuLien
                     ?.takeIf { (a, img) -> a.title.isNotEmpty() && img != null && java.io.File(img).isFile }
                     ?.let { (a, _) -> ca.jasette.android.Liens.sansLien(texteMontre, a.url) }
                     ?: texteMontre
-                // Un seul émoji : deux fois plus gros, sans bulle (et un pop s'il vient d'arriver).
+                // A single emoji: twice as big, no bubble (and a pop if it just arrived).
                 val seul = apercuLien == null && ca.jasette.android.emojiSeul(texteSansLien)
                 if (seul) {
                     val taille = 15f * ca.jasette.android.Marques.tailleMessages * ECHELLE_EMOJI_SEUL
@@ -674,7 +674,7 @@ private fun Message(
                         Text(texteSansLien.trim(), fontSize = taille.sp, lineHeight = (taille * 1.2f).sp)
                     }
                 } else if (texteSansLien.isNotEmpty() && ligne) {
-                    // Sans bulle : le texte seul, la coche au bout de ma dernière ligne.
+                    // No bubble: the text alone, the check mark at the end of my last line.
                     val contexte = LocalContext.current
                     Row(
                         Modifier.let { if (courant) it.border(2.dp, P.trouve) else it }
@@ -702,8 +702,8 @@ private fun Message(
                     } else {
                         formeBulle(rayon, rayon, rayon, if (dernier) 4.dp else rayon)
                     }
-                    // Envoyée : le dégradé d'accent (bleu EGA) ; reçue : la surface et son liseré.
-                    // Avec un Mood : ses couleurs à lui.
+                    // Sent: the accent gradient (EGA blue); received: the surface and its border.
+                    // With a Mood: its own colors.
                     val mood = LocalMood.current
                     Column(
                         Modifier.widthIn(max = 300.dp).clip(forme)
@@ -740,8 +740,8 @@ private fun Message(
                     }
                     apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong) }
                 } else {
-                    // Il ne restait que l'adresse (un partage Instagram, par exemple) :
-                    // la carte seule, sans bulle vide.
+                    // Only the address remained (an Instagram share, for example):
+                    // the card alone, no empty bubble.
                     apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong) }
                 }
             }
@@ -753,8 +753,8 @@ private fun Message(
                 ) { qui = true }
             }
         }
-        // Un code de vérification reçu (Codes.kt) : « 📋 482913 », sous la bulle,
-        // avant l'heure (comme au bureau).
+        // A received verification code (Codes.kt): "📋 482913", under the bubble,
+        // before the time (as on desktop).
         val aCode = !m.fromMe && remember(m.text) { ca.jasette.android.codeVerification(m.text) } != null
         if (aCode) {
             BoutonCode(
@@ -762,11 +762,11 @@ private fun Message(
                 Modifier.padding(start = if (ligne) retraitLigne else 4.dp, top = if (aReactions) 16.dp else 0.dp),
             )
         }
-        // Sous la bulle, comme au bureau : l'heure et la coche à la fin d'une
-        // suite de messages, ou partout avec « Afficher l'heure de chaque message »
-        // (toujours sous les pièces seules de mes messages).
+        // Under the bubble, as on desktop: the time and check mark at the end of a
+        // run of messages, or everywhere with « Afficher l'heure de chaque message »
+        // (always under my messages' standalone attachments).
         if (ligne) {
-            // Sans bulle, l'heure est dans l'en-tête : la coche seule sous une pièce envoyée sans texte.
+            // No bubble, the time is in the header: the check mark alone under an attachment sent without text.
             if (m.fromMe && (m.text.isEmpty() || ca.jasette.android.emojiSeul(m.text)) && (dernier || details || echec)) {
                 Row(Modifier.padding(start = retraitLigne, top = if (aReactions) 16.dp else 0.dp)) { IconeCoche(c, surBulle = false) }
             }
@@ -795,9 +795,9 @@ private fun Message(
 }
 
 /**
- * Le bouton d'un code de vérification reçu (Codes.kt, comme src/codes.rs au
- * bureau) : l'icône de copie et le code ; un toucher copie le code seul (sans
- * tirets) et dit « Copié » un instant.
+ * The button of a received verification code (Codes.kt, like src/codes.rs on
+ * desktop): the copy icon and the code; a tap copies the code alone (without
+ * dashes) and says « Copié » for a moment.
  */
 @Composable
 private fun BoutonCode(m: Msg, modifier: Modifier = Modifier) {
@@ -830,8 +830,8 @@ private fun BoutonCode(m: Msg, modifier: Modifier = Modifier) {
 }
 
 /**
- * La coche d'un de mes messages : ⏱ envoi, ✓ envoyé, ✓✓ gris distribué,
- * ✓✓ accent lu, ⚠ rouge échec (on touche la bulle pour réessayer).
+ * The check mark of one of my messages: ⏱ sending, ✓ sent, gray ✓✓ delivered,
+ * accent ✓✓ read, red ⚠ failed (tap the bubble to retry).
  */
 @Composable
 private fun IconeCoche(c: Coche, surBulle: Boolean) {
@@ -848,7 +848,7 @@ private fun IconeCoche(c: Coche, surBulle: Boolean) {
     Icon(icone, nom, tint = couleur, modifier = Modifier.size(14.dp))
 }
 
-/** La barre flottante des réactions, au-dessus de la bulle. */
+/** The floating reactions bar, above the bubble. */
 @Composable
 private fun BarreReactions(m: Msg, choisir: (String) -> Unit, plus: () -> Unit, copier: (() -> Unit)?, copierLien: (() -> Unit)? = null) {
     val mienne = m.reactions.firstOrNull { it.fromMe }?.emoji
@@ -882,7 +882,7 @@ private fun BarreReactions(m: Msg, choisir: (String) -> Unit, plus: () -> Unit, 
     }
 }
 
-/** Le « + » des réactions (et « Autre… » de l'emoji rapide) : une grille simple d'emojis. */
+/** The reactions "+" (and the quick emoji's « Autre… »): a simple emoji grid. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GrilleEmojis(fermer: () -> Unit, choisir: (String) -> Unit) {
@@ -902,7 +902,7 @@ internal fun GrilleEmojis(fermer: () -> Unit, choisir: (String) -> Unit) {
     }
 }
 
-/** Toucher la pastille : qui a réagi avec quoi. */
+/** Tapping the chip: who reacted with what. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuiAReagi(m: Msg, fermer: () -> Unit) {
@@ -933,8 +933,8 @@ private fun QuiAReagi(m: Msg, fermer: () -> Unit) {
 }
 
 /**
- * La pastille des réactions, embarquée sur le bas de la bulle : emojis groupés
- * avec leur compte, les miennes légèrement accentuées.
+ * The reactions chip, riding on the bottom of the bubble: emojis grouped
+ * with their count, mine slightly accented.
  */
 @Composable
 private fun Reactions(m: Msg, modifier: Modifier, toucher: () -> Unit) {
@@ -964,22 +964,22 @@ private fun Reactions(m: Msg, modifier: Modifier, toucher: () -> Unit) {
     }
 }
 
-/** Une image (ou la vignette d'une vidéo en cours d'envoi, avec ▶). */
+/** An image (or the thumbnail of a video being sent, with ▶). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir: (String) -> Unit) {
     val vignette = Depot.vignettes[p.mediaId]
     val chemin = if (p.estImage) Depot.medias[p.mediaId] else vignette
-    // À l'écran (la liste ne compose que ce qui est visible, ou presque) : on la demande.
+    // On screen (the list only composes what is visible, or nearly): request it.
     if (p.estImage && chemin == null) LaunchedEffect(p.mediaId) { Depot.telecharger(p) }
     val ratio = if (p.w > 0 && p.h > 0) (p.w.toFloat() / p.h).coerceIn(0.5f, 2.5f) else 1.3f
     val cadre = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.7f).aspectRatio(ratio)
         .let {
             when {
-                // Live : la photo dans un cadre blanc de 3 dp, avec une ombre bleutée.
+                // Live: the photo in a 3 dp white frame, with a bluish shadow.
                 P.live -> it.shadow(4.dp, forme(6.dp), ambientColor = couleur(0x143c78), spotColor = couleur(0x143c78))
                     .clip(forme(6.dp)).background(Color.White).padding(3.dp).clip(forme(4.dp)).background(P.surface)
-                // Sirène : un simple trait sombre.
+                // Sirène: a simple dark line.
                 P.sirene -> it.background(P.surface).border(1.dp, couleur(0x404040))
                 else -> it.carte(16.dp)
             }
@@ -1005,7 +1005,7 @@ private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir
                 modifier = Modifier.size(44.dp).clip(formeRonde).background(Color(0x88000000)).padding(6.dp),
             )
         }
-        // Envoi en cours : un voile et une roue (la progression n'est pas connue).
+        // Sending: a veil and a spinner (progress is not known).
         if (envoi && chemin != null) {
             Box(Modifier.matchParentSize().clip(forme(16.dp)).background(Color(0x66000000)), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(30.dp), color = Color.White, strokeWidth = 3.dp)
@@ -1015,11 +1015,11 @@ private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir
 }
 
 /**
- * Une pièce qui n'est pas une image (PDF, document…), envoyée ou reçue : un
- * appui la télécharge au besoin puis l'ouvre avec l'app du système
- * ([Depot.ouvrirPiece]). Pendant le téléchargement, une petite roue ; après un
- * échec, « Indisponible · réessayer ». Sans [piece] (le service n'a donné que
- * le nom), rien à ouvrir.
+ * An attachment that is not an image (PDF, document…), sent or received: a
+ * tap downloads it if needed then opens it with the system app
+ * ([Depot.ouvrirPiece]). While downloading, a small spinner; after a
+ * failure, « Indisponible · réessayer ». Without [piece] (the service only gave
+ * the name), nothing to open.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1049,11 +1049,11 @@ private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}) {
 }
 
 /**
- * La barre d'envoi : le bouton (+) des pièces jointes, le champ arrondi et le
- * bouton d'envoi. Les pièces choisies s'affichent en vignettes au-dessus, avec
- * un ✕ pour retirer chacune, jusqu'à l'envoi.
+ * The send bar: the (+) attachments button, the rounded field and the
+ * send button. Chosen attachments show as thumbnails above, with
+ * a ✕ to remove each, until sent.
  */
-/** « Demande de message · Accepter · Ignorer » au-dessus du champ (commandes `accept` et `ignore`). */
+/** « Demande de message · Accepter · Ignorer » above the field (`accept` and `ignore` commands). */
 @Composable
 private fun DemandeMessage(conv: String) {
     Row(
@@ -1087,7 +1087,7 @@ private fun Saisie(conv: String, actif: Boolean) {
     val video = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
         capture?.let { if (ok) ajouter(listOf(it)) }
     }
-    // Ouvert par le glissement « Répondre » : le curseur dans le champ, le clavier ouvert.
+    // Opened by the « Répondre » swipe: cursor in the field, keyboard open.
     val focusSaisie = remember { androidx.compose.ui.focus.FocusRequester() }
     val clavier = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val clavierPour = ca.jasette.android.Gestes.clavierPour
@@ -1114,9 +1114,9 @@ private fun Saisie(conv: String, actif: Boolean) {
                 }
             }
         }
-        // Les IconButton de Material se gonflent à 48 dp (zone tactile minimale) :
-        // ici, le +, la pastille et le bouton de droite font tous HAUT_SAISIE
-        // (44 dp, déjà une bonne cible), alignés sur la même ligne.
+        // Material IconButtons inflate to 48 dp (minimum touch target):
+        // here, the +, the chip and the right button are all HAUT_SAISIE
+        // (44 dp, already a good target), aligned on the same line.
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified,
         ) {
@@ -1125,10 +1125,10 @@ private fun Saisie(conv: String, actif: Boolean) {
             verticalAlignment = Alignment.Bottom,
         ) {
             Box {
-                // Comme au bureau : le + dans un rond plein.
+                // As on desktop: the + in a filled circle.
                 IconButton(
                     onClick = {
-                        // SMS du téléphone : l'envoi de MMS n'est pas fait.
+                        // Phone SMS: MMS sending is not done.
                         if (ca.jasette.android.Depot.estSms(conv)) {
                             erreurEnvoi = t("Envoi de photos : pas encore en mode SMS")
                         } else {
@@ -1185,12 +1185,12 @@ private fun Saisie(conv: String, actif: Boolean) {
                 }
             }
             Spacer(Modifier.width(8.dp))
-            // Comme au bureau : une pastille avec le logo du service et
+            // As on desktop: a chip with the service logo and
             // « Message à <nom> sur <service> ».
             val service = ca.jasette.android.Service.de(conv)
             val nomConv = Depot.conv(conv)?.let { nomAffiche(it) }?.ifEmpty { null } ?: t("ce contact")
-            // Hauteur minimale : exactement celle du + (et du bouton de droite), texte
-            // centré ; sur plusieurs lignes, la pastille grandit comme avant.
+            // Minimum height: exactly that of the + (and the right button), text
+            // centered; on several lines, the chip grows as before.
             Row(
                 Modifier.weight(1f).champRond()
                     .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -1207,7 +1207,7 @@ private fun Saisie(conv: String, actif: Boolean) {
                     }
                     BasicTextField(
                         texte, { texte = it },
-                        // Une majuscule au début des phrases, comme les autres messageries.
+                        // A capital letter at the start of sentences, like other messaging apps.
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                         enabled = actif,
                         textStyle = TextStyle(color = P.texteFort, fontSize = 16.sp, fontFamily = P.police),
@@ -1218,8 +1218,8 @@ private fun Saisie(conv: String, actif: Boolean) {
                 }
             }
             val peut = actif && (texte.isNotBlank() || pieces.isNotEmpty())
-            // L'emoji rapide de la conversation (Mood.kt), s'il y en a un : son
-            // bouton prend la place de l'envoi tant que le champ est vide.
+            // The conversation's quick emoji (Mood.kt), if any: its
+            // button takes the send button's place while the field is empty.
             val rapide = Marques.emojiRapide(conv)
             val envoi: @Composable () -> Unit = { IconButton(
                 onClick = {
@@ -1241,12 +1241,12 @@ private fun Saisie(conv: String, actif: Boolean) {
                 Icon(Icons.AutoMirrored.Filled.Send, t("Envoyer"), tint = if (peut) P.surAccent else P.textePale)
             } }
             if (rapide == null) {
-                // Le bouton d'envoi n'apparaît que lorsqu'il y a quelque chose à envoyer.
+                // The send button only appears when there is something to send.
                 if (peut) Spacer(Modifier.width(8.dp))
                 if (peut) envoi()
             } else {
                 Spacer(Modifier.width(8.dp))
-                // Un fondu court quand l'emoji et l'envoi se relaient.
+                // A short fade when the emoji and send buttons swap.
                 androidx.compose.animation.Crossfade(
                     peut, label = "emoji-rapide",
                     animationSpec = if (P.sec) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(160),
@@ -1259,12 +1259,12 @@ private fun Saisie(conv: String, actif: Boolean) {
     }
 }
 
-/** La hauteur de la barre d'envoi : le +, la pastille (au moins) et le bouton de droite. */
+/** The send bar's height: the +, the chip (at least) and the right button. */
 private val HAUT_SAISIE = 44.dp
 
 /**
- * Le bouton rond de l'emoji rapide : un appui l'envoie seul, comme un message
- * texte (même chemin, mêmes coches). Il s'enfonce un peu sous le doigt.
+ * The round quick-emoji button: a tap sends it alone, like a text
+ * message (same path, same check marks). It sinks a little under the finger.
  */
 @Composable
 private fun BoutonEmojiRapide(emoji: String, actif: Boolean, envoyer: () -> Unit) {
@@ -1292,9 +1292,9 @@ private fun BoutonEmojiRapide(emoji: String, actif: Boolean, envoyer: () -> Unit
 }
 
 /**
- * Un emoji vraiment centré dans son rond : sans le rembourrage de la police
- * et avec une hauteur de ligne égale à la taille, coupée en haut et en bas
- * (sinon il tombe un peu bas).
+ * An emoji truly centered in its circle: without the font padding
+ * and with a line height equal to the size, trimmed top and bottom
+ * (otherwise it sits a little low).
  */
 @Composable
 internal fun EmojiCentre(emoji: String, taille: Float, modifier: Modifier = Modifier) {
@@ -1313,7 +1313,7 @@ internal fun EmojiCentre(emoji: String, taille: Float, modifier: Modifier = Modi
     )
 }
 
-/** La vignette d'une pièce choisie, avant l'envoi, avec son ✕. */
+/** The thumbnail of a chosen attachment, before sending, with its ✕. */
 @Composable
 private fun VignetteAEnvoyer(u: Uri, retirer: () -> Unit) {
     val ctx = LocalContext.current
@@ -1346,12 +1346,12 @@ private fun VignetteAEnvoyer(u: Uri, retirer: () -> Unit) {
 
 
 /**
- * Le texte avec les passages qui correspondent à [q] (déjà « plié ») surlignés,
- * plus fort dans le message [courant].
+ * The text with the passages matching [q] (already "folded") highlighted,
+ * stronger in the [courant] message.
  */
 private fun surligner(texte: String, q: String, courant: Boolean): AnnotatedString {
     if (q.isEmpty()) return AnnotatedString(texte)
-    // Le texte plié, caractère par caractère, avec l'indice d'origine de chacun.
+    // The folded text, character by character, with each one's original index.
     val plie = StringBuilder()
     val origine = ArrayList<Int>()
     texte.forEachIndexed { i, ch ->
@@ -1373,7 +1373,7 @@ private fun surligner(texte: String, q: String, courant: Boolean): AnnotatedStri
     }
 }
 
-/** Les adresses du texte, soulignées et cliquables (le surlignage de la recherche reste). */
+/** The text's addresses, underlined and clickable (the search highlight stays). */
 private fun avecLiens(texte: AnnotatedString, surAccent: Boolean, surMood: Color? = null, ouvrir: (String) -> Unit): AnnotatedString {
     val liens = ca.jasette.android.Liens.trouver(texte.text)
     if (liens.isEmpty()) return texte
@@ -1391,7 +1391,7 @@ private fun avecLiens(texte: AnnotatedString, surAccent: Boolean, surMood: Color
     }
 }
 
-/** Ouvre une adresse dans le navigateur par défaut. */
+/** Opens an address in the default browser. */
 private fun ouvrirLien(ctx: android.content.Context, u: String) {
     try {
         ctx.startActivity(
@@ -1403,9 +1403,9 @@ private fun ouvrirLien(ctx: android.content.Context, u: String) {
 }
 
 /**
- * La carte d'aperçu d'un lien, sous la bulle : l'image (16:9), le titre en
- * gras (2 lignes), la description (2 lignes) et le domaine. Un toucher ouvre
- * le lien ; l'appui long garde le menu du message.
+ * A link's preview card, under the bubble: the image (16:9), the title in
+ * bold (2 lines), the description (2 lines) and the domain. A tap opens
+ * the link; a long press keeps the message menu.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1416,7 +1416,7 @@ private fun CarteApercu(a: ca.jasette.android.LienApercu, image: String?, appuiL
             .combinedClickable(onClick = { ouvrirLien(contexte, a.url) }, onLongClick = appuiLong),
     ) {
         if (image != null && java.io.File(image).isFile) {
-            // Coupée aux coins du haut de la carte (sinon l'image déborde des coins arrondis).
+            // Clipped to the card's top corners (otherwise the image overflows the rounded corners).
             ImageFichier(
                 image,
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f)
@@ -1438,7 +1438,7 @@ private fun CarteApercu(a: ca.jasette.android.LienApercu, image: String?, appuiL
     }
 }
 
-/** Le champ de recherche en haut du fil : compteur « 2 / 7 », précédent et suivant. */
+/** The search field at the top of the thread: « 2 / 7 » counter, previous and next. */
 @Composable
 private fun BarreRecherche(
     texte: String,
@@ -1453,7 +1453,7 @@ private fun BarreRecherche(
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(
-        // Sans fond : elle est dans l'en-tête flottant, flouté (opaque en EGA).
+        // No background: it is in the floating, blurred header (opaque in EGA).
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1488,8 +1488,8 @@ private fun BarreRecherche(
 }
 
 /**
- * Les médias du fil (« Médias » du menu) : une grille des images des messages
- * chargés, puis les autres fichiers. Toucher une image l'ouvre en grand.
+ * The thread's media (« Médias » in the menu): a grid of the images of the loaded
+ * messages, then the other files. Tapping an image opens it full size.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1523,7 +1523,7 @@ private fun Galerie(liste: List<Msg>, fermer: () -> Unit, agrandir: (String) -> 
             ) {
                 items(images, key = { it.mediaId }) { p ->
                     val chemin = Depot.medias[p.mediaId]
-                    // Seulement les vignettes à l'écran (la grille est paresseuse).
+                    // Only on-screen thumbnails (the grid is lazy).
                     if (chemin == null) LaunchedEffect(p.mediaId) { Depot.telecharger(p) }
                     val cadre = Modifier.aspectRatio(1f).carte(6.dp)
                     if (chemin != null) {

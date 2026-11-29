@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         Depot.demarrer(this)
         if (Build.VERSION.SDK_INT >= 33) demandeNotifs.launch(Manifest.permission.POST_NOTIFICATIONS)
         lireIntent(intent)
-        // version.json du site, au plus toutes les 6 heures (jamais en debug).
+        // The site's version.json, at most every 6 hours (never in debug).
         MiseAJour.auDemarrage(this)
         setContent { JasetteTheme { App(this) } }
     }
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Depot.visible = false
-        // L'app passe en arrière-plan : le cache des conversations est écrit sans attendre.
+        // The app goes to the background: the conversation cache is written right away.
         CacheConvs.ecrireMaintenant()
         super.onStop()
     }

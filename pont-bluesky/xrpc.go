@@ -1,8 +1,8 @@
 package main
 
-// Les appels XRPC (HTTPS + JSON) au serveur personnel (PDS) du compte, la
-// session (jetons accessJwt / refreshJwt, renouvelés au besoin) et la
-// connexion.
+// XRPC calls (HTTPS + JSON) to the account's personal data server (PDS), the
+// session (accessJwt / refreshJwt tokens, renewed as needed) and
+// login.
 
 import (
 	"bytes"
@@ -20,13 +20,13 @@ import (
 	"time"
 )
 
-// Le service de messagerie de Bluesky, derrière le PDS.
+// Bluesky's chat service, behind the PDS.
 const chatProxy = "did:web:api.bsky.chat#bsky_chat"
 
-// Le serveur d'entrée de Bluesky (comptes bsky.social, connexion par courriel).
+// Bluesky's entryway server (bsky.social accounts, login by email).
 const entryway = "https://bsky.social"
 
-// L'annuaire public (résoudre un nom d'utilisateur sans être connecté).
+// The public directory (resolve a username without being logged in).
 const publicAPI = "https://public.api.bsky.app"
 
 var httpc = &http.Client{Timeout: 45 * time.Second}
@@ -58,7 +58,7 @@ func saveSession(s *session) error {
 	return writeWhole(sessionPath(), b)
 }
 
-// xrpcErr : une erreur rendue par le serveur ({"error":…, "message":…}).
+// xrpcErr: an error returned by the server ({"error":…, "message":…}).
 type xrpcErr struct {
 	Status  int
 	Name    string `json:"error"`
@@ -88,9 +88,9 @@ func isXErr(err error, names ...string) bool {
 	return false
 }
 
-// rawCall : un appel XRPC sans gestion de session. body nil = GET.
-// sansCorps : un POST sans corps du tout (refreshSession, deleteSession). Le
-// PDS refuse « {} » sur ces procédures : « A request body was provided when
+// rawCall: an XRPC call without session handling. body nil = GET.
+// sansCorps: a POST with no body at all (refreshSession, deleteSession). The
+// PDS refuses « {} » on these procedures: « A request body was provided when
 // none was expected » (400 InvalidRequest).
 type sansCorps struct{}
 
@@ -149,13 +149,13 @@ func rawCall(ctx context.Context, host, nsid string, params url.Values, body any
 	return nil
 }
 
-// ---- La session en cours ----
+// ---- The current session ----
 
 type auth struct {
 	mu   sync.Mutex
 	sess *session
-	// Appelé quand la session est perdue pour de bon (jeton de
-	// renouvellement refusé).
+	// Called when the session is lost for good (refresh
+	// token refused).
 	lost func()
 }
 
@@ -175,7 +175,7 @@ func (a *auth) set(s *session) {
 	a.mu.Unlock()
 }
 
-// refresh : de nouveaux jetons (com.atproto.server.refreshSession).
+// refresh: new tokens (com.atproto.server.refreshSession).
 func (a *auth) refresh(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -194,12 +194,12 @@ func (a *auth) refresh(ctx context.Context) error {
 		if errors.As(err, &x) && (x.Status == 400 || x.Status == 401) {
 			log.Warn().Int("statut", x.Status).Str("erreur", x.Name).Str("message", x.Message).Msg("renouvellement de session refusé")
 			if x.Name != "ExpiredToken" && x.Name != "InvalidToken" && x.Name != "AuthenticationRequired" && x.Name != "AccountTakedown" {
-				// Refus d'un autre genre (requête rejetée, panne passagère du
-				// PDS) : on garde la session et on réessaiera.
+				// Another kind of refusal (request rejected, transient PDS
+				// outage): we keep the session and will retry.
 				return err
 			}
-			// Jeton expiré ou révoqué (mot de passe d'app supprimé) : il faut
-			// se reconnecter.
+			// Token expired or revoked (app password deleted): must
+			// log in again.
 			a.sess = nil
 			_ = os.Remove(sessionPath())
 			if a.lost != nil {
@@ -224,8 +224,8 @@ var (
 	errSessionLost  = errors.New("la session Bluesky a expiré : reconnectez-vous")
 )
 
-// call : un appel XRPC avec la session ; renouvelle les jetons s'ils ont
-// expiré, puis réessaie une fois.
+// call: an XRPC call with the session; renews the tokens if they have
+// expired, then retries once.
 func (a *auth) call(ctx context.Context, nsid string, params url.Values, body any, proxy string, out any) error {
 	s := a.get()
 	if s == nil {
@@ -249,7 +249,7 @@ func (a *auth) chat(ctx context.Context, nsid string, params url.Values, body an
 	return a.call(ctx, nsid, params, body, chatProxy, out)
 }
 
-// Le mot de passe d'app n'a pas l'accès aux messages privés.
+// The app password has no access to direct messages.
 func isScopeErr(err error) bool {
 	var x *xrpcErr
 	if !errors.As(err, &x) {
@@ -261,9 +261,9 @@ func isScopeErr(err error) bool {
 
 var errScope = errors.New("ce mot de passe d'app n'a pas accès aux messages privés. Créez-en un autre dans Bluesky (Réglages > Confidentialité et sécurité > Mots de passe d'app) en cochant « Autoriser l'accès à vos messages privés »")
 
-// ---- La connexion ----
+// ---- Login ----
 
-// pdsOf : le PDS d'un compte, d'après son document DID.
+// pdsOf: an account's PDS, from its DID document.
 func pdsOf(ctx context.Context, did string) (string, error) {
 	var u string
 	switch {
@@ -314,7 +314,7 @@ func (d didDoc) pds() string {
 	return ""
 }
 
-// resolveHandle : le DID d'un nom d'utilisateur (nom.bsky.social).
+// resolveHandle: the DID of a username (name.bsky.social).
 func resolveHandle(ctx context.Context, handle string) (string, error) {
 	var r struct {
 		DID string `json:"did"`
@@ -326,9 +326,9 @@ func resolveHandle(ctx context.Context, handle string) (string, error) {
 	return r.DID, nil
 }
 
-// createSession : la connexion avec un mot de passe d'app. Le PDS du compte
-// est trouvé d'après le nom d'utilisateur ; pour un courriel, c'est celui
-// de bsky.social (qui renvoie vers le bon PDS dans son document DID).
+// createSession: login with an app password. The account's PDS
+// is found from the username; for an email, it is the one
+// of bsky.social (which points to the right PDS in its DID document).
 func createSession(ctx context.Context, ident, password string) (*session, error) {
 	ident = strings.TrimPrefix(strings.TrimSpace(ident), "@")
 	host := entryway

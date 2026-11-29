@@ -1,16 +1,16 @@
-//! Ce qui est propre à Windows (compilé seulement pour Windows, voir main.rs).
+//! What is specific to Windows (compiled only for Windows, see main.rs).
 //!
-//! Le reste de Jasette lit les dossiers de la norme XDG (XDG_DATA_HOME,
-//! XDG_CONFIG_HOME, HOME), comme ses ponts Go : `preparer` les fait pointer,
-//! au tout début du programme, vers les dossiers standards de Windows. Les
-//! ponts, lancés ensuite, en héritent. Ainsi :
-//!   données (réglages, sessions des ponts, médias) : %LOCALAPPDATA%\jasette
+//! The rest of Jasette reads the XDG standard folders (XDG_DATA_HOME,
+//! XDG_CONFIG_HOME, HOME), like its Go bridges: `preparer` points them,
+//! at the very start of the program, to the standard Windows folders. The
+//! bridges, launched afterwards, inherit them. So:
+//!   data (settings, bridge sessions, media)        : %LOCALAPPDATA%\jasette
 //!   configuration                                  : %APPDATA%
 //!
-//! Le reste : ouvrir une adresse ou un fichier (ShellExecuteW), les
-//! notifications (une « toast » par PowerShell), le démarrage avec Windows
-//! (clé Run du registre), le nom de la machine, et la fenêtre de connexion
-//! (jasette-connexion.exe, WebView2) à la place des scripts Python GTK.
+//! The rest: opening an address or a file (ShellExecuteW),
+//! notifications (a “toast” via PowerShell), starting with Windows
+//! (registry Run key), the machine name, and the login window
+//! (jasette-connexion.exe, WebView2) instead of the Python GTK scripts.
 
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::OsStrExt;
@@ -18,18 +18,18 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// Pas de fenêtre de console pour un programme lancé (les ponts sont des
-/// programmes « console » ; Jasette, elle, n'en a pas).
+/// No console window for a launched program (the bridges are
+/// “console” programs; Jasette itself has none).
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// L'identifiant d'app (AppUserModelID) : celui du processus, du raccourci
-/// du menu Démarrer posé par l'installateur (paquets/windows/jasette.iss) et
-/// de la clé HKCU\Software\Classes\AppUserModelId\<AUMID> (nom et icône des
-/// notifications, aussi pour la version zip, sans raccourci).
+/// The app identifier (AppUserModelID): that of the process, of the
+/// Start menu shortcut installed by the installer (paquets/windows/jasette.iss) and
+/// of the key HKCU\Software\Classes\AppUserModelId\<AUMID> (notification name and
+/// icon, also for the zip version, without a shortcut).
 pub const AUMID: &str = "JonathanGuernon.Jasette";
 
-/// L'AUMID est-il inscrit dans le registre ? (sinon, les notifications passent
-/// par celui de PowerShell, toujours connu de Windows)
+/// Is the AUMID registered in the registry? (otherwise, notifications go
+/// through PowerShell's, always known to Windows)
 static AUMID_INSCRIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn large(s: &OsStr) -> Vec<u16> {
@@ -40,12 +40,12 @@ fn var(nom: &str) -> Option<OsString> {
     std::env::var_os(nom).filter(|v| !v.is_empty())
 }
 
-/// À appeler au tout début de main(), avant tout fil : les dossiers, le
-/// journal (version sans console) et l'identifiant d'app.
+/// To call at the very start of main(), before any thread: the folders, the
+/// log (console-less version) and the app identifier.
 pub fn preparer() {
     let local = var("LOCALAPPDATA").or_else(|| var("USERPROFILE").map(|h| PathBuf::from(h).join("AppData\\Local").into()));
     let itinerant = var("APPDATA").or_else(|| var("USERPROFILE").map(|h| PathBuf::from(h).join("AppData\\Roaming").into()));
-    // SAFETY : appelé en premier dans main(), quand aucun autre fil ne tourne.
+    // SAFETY: called first in main(), when no other thread is running.
     unsafe {
         if var("XDG_DATA_HOME").is_none()
             && let Some(l) = &local
@@ -70,15 +70,15 @@ pub fn preparer() {
         let id = large(OsStr::new(AUMID));
         let _ = windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr());
     }
-    // La version publiée n'a pas de console : ses journaux (et ceux des ponts,
-    // qui héritent de la sortie d'erreur) vont dans %LOCALAPPDATA%\jasette\jasette.log.
+    // The released version has no console: its logs (and the bridges',
+    // which inherit standard error) go to %LOCALAPPDATA%\jasette\jasette.log.
     if !cfg!(debug_assertions) || var("JASETTE_JOURNAL").is_some() {
         journal();
     }
     std::thread::spawn(inscrire_aumid);
 }
 
-/// Inscrit l'AUMID (nom « Jasette » et icône) pour les notifications.
+/// Registers the AUMID (name « Jasette » and icon) for notifications.
 fn inscrire_aumid() {
     let Some(base) = var("XDG_DATA_HOME") else { return };
     let dossier = PathBuf::from(base).join("jasette");
@@ -109,31 +109,31 @@ fn journal() {
         return;
     }
     let f = dossier.join("jasette.log");
-    // Au-delà de 4 Mo, l'ancien journal devient jasette.log.1.
+    // Beyond 4 MB, the old log becomes jasette.log.1.
     if std::fs::metadata(&f).is_ok_and(|m| m.len() > 4 << 20) {
         let _ = std::fs::rename(&f, dossier.join("jasette.log.1"));
     }
     let Ok(fichier) = std::fs::OpenOptions::new().create(true).append(true).open(&f) else { return };
     let h = fichier.into_raw_handle();
-    // SAFETY : un handle de fichier valide, gardé ouvert jusqu'à la fin.
+    // SAFETY: a valid file handle, kept open until the end.
     unsafe {
         windows_sys::Win32::System::Console::SetStdHandle(windows_sys::Win32::System::Console::STD_ERROR_HANDLE, h as _);
     }
     eprintln!("---- jasette {} ({})", env!("JASETTE_NOM"), chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
 }
 
-/// Une commande sans fenêtre de console.
+/// A command without a console window.
 pub fn commande(programme: impl AsRef<OsStr>) -> Command {
     let mut c = Command::new(programme);
     c.creation_flags(CREATE_NO_WINDOW);
     c
 }
 
-/// Ouvre une adresse (https:, tel:, mailto:) ou un fichier avec l'application par défaut.
+/// Opens an address (https:, tel:, mailto:) or a file with the default application.
 pub fn ouvrir(cible: &OsStr) {
     let op = large(OsStr::new("open"));
     let f = large(cible);
-    // SAFETY : chaînes terminées par un zéro, gardées vivantes pendant l'appel.
+    // SAFETY: zero-terminated strings, kept alive during the call.
     unsafe {
         windows_sys::Win32::UI::Shell::ShellExecuteW(
             std::ptr::null_mut(),
@@ -146,12 +146,12 @@ pub fn ouvrir(cible: &OsStr) {
     }
 }
 
-/// L'AppUserModelID de PowerShell : toujours connu de Windows (version portable).
+/// PowerShell's AppUserModelID: always known to Windows (portable version).
 const AUMID_POWERSHELL: &str = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
 
-/// Une notification (« toast ») de Windows, par PowerShell (aucune dépendance).
-/// Le titre et le texte passent par l'environnement, jamais dans le script.
-/// Bloque le temps de l'afficher : à appeler depuis un fil à part.
+/// A Windows notification (“toast”), via PowerShell (no dependency).
+/// The title and text go through the environment, never into the script.
+/// Blocks while it is displayed: call from a separate thread.
 pub fn notifier(titre: &str, corps: &str, image: Option<&str>) {
     const SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
@@ -183,7 +183,7 @@ $x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>' + $t + '</te
 
 const CLE_RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
-/// Jasette s'ouvre-t-elle avec Windows ? (la valeur « Jasette » de la clé Run)
+/// Does Jasette start with Windows? (the « Jasette » value of the Run key)
 pub fn demarrage_auto() -> bool {
     commande("reg.exe")
         .args(["query", CLE_RUN, "/v", "Jasette"])
@@ -213,10 +213,10 @@ pub fn nom_machine() -> String {
     std::env::var("COMPUTERNAME").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Jasette".into())
 }
 
-/// La fenêtre de connexion de Windows : jasette-connexion.exe (WebView2), à
-/// côté de l'exécutable. Elle prend les mêmes arguments que les scripts
-/// Python (le nom du script, puis l'option) et répond de la même façon : une
-/// ligne JSON {"cookies": …} sur sa sortie standard.
+/// The Windows login window: jasette-connexion.exe (WebView2), next to
+/// the executable. It takes the same arguments as the Python
+/// scripts (the script name, then the option) and answers the same way: a
+/// JSON line {"cookies": …} on its standard output.
 pub fn fenetre_connexion() -> Option<PathBuf> {
     if let Some(p) = var("JASETTE_CONNEXION_EXE") {
         return Some(PathBuf::from(p));
@@ -225,7 +225,7 @@ pub fn fenetre_connexion() -> Option<PathBuf> {
     Some(exe.parent()?.join("jasette-connexion.exe")).filter(|p| p.is_file())
 }
 
-/// Les textes qui changent sous Windows (le reste passe par `t` comme d'habitude).
+/// The texts that change on Windows (the rest goes through `t` as usual).
 pub fn traduire(fr: &str, anglais: bool) -> Option<&'static str> {
     Some(match (fr, anglais) {
         ("archive .tar.gz", false) => "archive .zip",

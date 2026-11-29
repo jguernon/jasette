@@ -1,20 +1,20 @@
 package main
 
-// La connexion par code QR (« remote auth » de Discord), reprise du paquet
-// remoteauth de mautrix-discord (AGPL, © Tulir Asokan et ses contributeurs) :
-// même protocole, mêmes en-têtes, mais sans ses verrous imbriqués (le délai
-// d'expiration y bloquait le client) et avec le WebSocket de discordgo
+// QR code login (Discord's "remote auth"), adapted from mautrix-discord's
+// remoteauth package (AGPL, © Tulir Asokan and contributors):
+// same protocol, same headers, but without its nested locks (the expiry
+// timeout blocked the client there) and with discordgo's WebSocket
 // (coder/websocket).
 //
-// Le déroulement :
-//   1. hello (délai, intervalle des battements) → init (notre clé publique RSA) ;
-//   2. nonce_proof (un nonce chiffré pour nous) → la preuve (SHA-256 du nonce) ;
-//   3. pending_remote_init (une empreinte) → le code QR
-//      https://discordapp.com/ra/<empreinte>, scanné par l'app du téléphone ;
-//   4. pending_ticket (l'utilisateur, chiffré) : scanné, en attente de
-//      confirmation sur le téléphone ;
-//   5. pending_login (un ticket) → POST /users/@me/remote-auth/login → le
-//      jeton, chiffré pour nous ; ou cancel (refusé sur le téléphone).
+// The flow:
+//   1. hello (timeout, heartbeat interval) → init (our RSA public key);
+//   2. nonce_proof (a nonce encrypted for us) → the proof (SHA-256 of the nonce);
+//   3. pending_remote_init (a fingerprint) → the QR code
+//      https://discordapp.com/ra/<fingerprint>, scanned by the phone app;
+//   4. pending_ticket (the user, encrypted): scanned, waiting for
+//      confirmation on the phone;
+//   5. pending_login (a ticket) → POST /users/@me/remote-auth/login → the
+//      token, encrypted for us; or cancel (refused on the phone).
 
 import (
 	"context"
@@ -38,15 +38,15 @@ const remoteAuthURL = "wss://remote-auth-gateway.discord.gg/?v=2"
 
 var errQRCancelled = errors.New("connexion refusée sur le téléphone")
 
-// qrUser : ce que le téléphone a envoyé après le scan.
+// qrUser: what the phone sent after the scan.
 type qrUser struct {
 	ID       string
 	Username string
 	Token    string
 }
 
-// remoteAuth suit une connexion par QR jusqu'au jeton. onQR est appelé avec
-// l'adresse à montrer en code QR ; onScanned quand le téléphone l'a lue.
+// remoteAuth follows a QR login up to the token. onQR is called with
+// the URL to show as a QR code; onScanned when the phone has read it.
 func remoteAuth(ctx context.Context, onQR func(string), onScanned func(qrUser)) (qrUser, error) {
 	var user qrUser
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -56,7 +56,7 @@ func remoteAuth(ctx context.Context, onQR func(string), onScanned func(qrUser)) 
 	h := http.Header{}
 	for k, v := range discordgo.DroidWSHeaders {
 		if k == "Accept-Encoding" {
-			continue // le WebSocket s'en occupe
+			continue // the WebSocket takes care of it
 		}
 		h.Set(k, v)
 	}
@@ -187,7 +187,7 @@ func remoteAuth(ctx context.Context, onQR func(string), onScanned func(qrUser)) 
 	}
 }
 
-// heartbeat : les battements du protocole ; deux sans réponse, on abandonne.
+// heartbeat: the protocol's heartbeats; two unanswered, we give up.
 func heartbeat(ctx context.Context, annule context.CancelFunc, send func(any) error, every time.Duration, acks chan struct{}) {
 	t := time.NewTicker(every)
 	defer t.Stop()

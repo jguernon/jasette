@@ -1,9 +1,9 @@
-// La sourdine par conversation (marque `sourdine`, PROTOCOLE.md §5.5) :
-// {id de conversation : échéance en ms depuis l'epoch, 0 = jusqu'à ce que
-// l'utilisateur la réactive}. Elle ne coupe que les notifications système
-// des clients (aucune bulle, aucun son de notification, aucune vibration) ;
-// le serveur lui-même n'envoie aucune notification : il ne fait que la
-// garder, l'élaguer et la partager.
+// Per-conversation mute (mark `sourdine`, PROTOCOLE.md §5.5):
+// {conversation id: expiry in ms since the epoch, 0 = until the
+// user unmutes}. It only silences the clients' system notifications
+// (no banner, no notification sound, no vibration);
+// the server itself sends no notification: it only
+// keeps, prunes and shares it.
 package main
 
 import (
@@ -13,13 +13,13 @@ import (
 	"unicode/utf8"
 )
 
-// sourdineMax : au plus tant de conversations en sourdine (les échéances
-// les plus lointaines restent, « jusqu'à réactivation » d'abord).
+// sourdineMax: at most this many muted conversations (the furthest
+// expiries remain, « jusqu'à réactivation » (until unmuted) first).
 const sourdineMax = 5000
 
-// nettoyerSourdine : ids propres, échéances positives ou nulles, rien
-// d'échu (élagué à chaque écriture, au chargement et à chaque envoi),
-// borné. Jamais nul.
+// nettoyerSourdine: clean ids, positive or zero expiries, nothing
+// expired (pruned on every write, on load and on every send),
+// bounded. Never nil.
 func nettoyerSourdine(m map[string]int64) map[string]int64 {
 	return nettoyerSourdineA(m, time.Now().UnixMilli())
 }
@@ -37,7 +37,7 @@ func nettoyerSourdineA(m map[string]int64, maintenant int64) map[string]int64 {
 		for id := range r {
 			ids = append(ids, id)
 		}
-		// « Jusqu'à réactivation » (0) d'abord, puis les plus lointaines.
+		// « Jusqu'à réactivation » (0) first, then the furthest.
 		cle := func(t int64) int64 {
 			if t == 0 {
 				return 1<<63 - 1
@@ -58,8 +58,8 @@ func nettoyerSourdineA(m map[string]int64, maintenant int64) map[string]int64 {
 	return r
 }
 
-// unirSourdine : les entrées de `dabord` gagnent, `ensuite` ajoute les ids
-// qui manquent (comme les moods). Sert seulement pour un client en retard.
+// unirSourdine: the entries of `dabord` win, `ensuite` adds the missing
+// ids (like moods). Only used for a lagging client.
 func unirSourdine(dabord, ensuite map[string]int64) map[string]int64 {
 	r := make(map[string]int64, len(dabord)+len(ensuite))
 	for id, t := range ensuite {
@@ -83,7 +83,7 @@ func egalesSourdine(a, b map[string]int64) bool {
 	return true
 }
 
-// lireSourdine : absent, null ou mal formé : rien (false).
+// lireSourdine: absent, null or malformed: nothing (false).
 func lireSourdine(brute json.RawMessage) (map[string]int64, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false
@@ -95,7 +95,7 @@ func lireSourdine(brute json.RawMessage) (map[string]int64, bool) {
 	return nettoyerSourdine(m), true
 }
 
-// enSourdine : la conversation `id` est-elle en sourdine à `maintenant` (ms) ?
+// enSourdine: is conversation `id` muted at `maintenant` (ms)?
 func enSourdine(m map[string]int64, id string, maintenant int64) bool {
 	t, ok := m[id]
 	return ok && (t == 0 || t > maintenant)

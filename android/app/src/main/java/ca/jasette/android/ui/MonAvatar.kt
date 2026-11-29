@@ -57,17 +57,17 @@ import androidx.compose.ui.graphics.toArgb
 import ca.jasette.android.premierEmoji
 import kotlinx.coroutines.delay
 
-/** La photo de mon avatar selon le choix (comme `menu_avatar_vue` du bureau), ou null. */
+/** My avatar's photo according to the choice (like the desktop's `menu_avatar_vue`), or null. */
 private fun photoMoi(): String? = when (Marques.avatarSource) {
     "google" -> Depot.avatarsMoi[Service.GOOGLE]
     "messenger" -> Depot.avatarsMoi[Service.MESSENGER]
     "instagram" -> Depot.avatarsMoi[Service.INSTAGRAM]
     "fichier" -> Marques.avatarFichier?.takeIf { File(it).isFile }
-    // WhatsApp, Signal, X (choisis par défaut quand leur photo arrive la première).
+    // WhatsApp, Signal, X (chosen by default when their photo arrives first).
     else -> Service.deCle(Marques.avatarSource)?.let { Depot.avatarsMoi[it] }
 }
 
-/** Mon initiale : d'après le nom d'un compte connecté. */
+/** My initial: from a connected account's name. */
 private fun initialeMoi(): String? =
     (listOf(Service.MESSENGER, Service.INSTAGRAM, Service.GOOGLE) + Service.entries.filter { it.serveurSeulement })
         .firstNotNullOfOrNull { Depot.noms[it] }
@@ -99,13 +99,13 @@ fun AvatarMoi(taille: Dp, source: String = Marques.avatarSource) {
 }
 
 /**
- * Mon avatar avec, si j'ai une note « Quoi de neuf ? » active, une petite
- * bulle de pensée en haut à droite, comme les Notes d'Instagram : le premier
- * émoji de la note, ou « ! ». Ronde, carrée en EGA, Live et Sirène.
+ * My avatar with, if I have an active « Quoi de neuf ? » note, a small
+ * thought bubble at the top right, like Instagram Notes: the first
+ * emoji of the note, or "!". Round, square in EGA, Live and Sirène.
  */
 @Composable
 fun AvatarMoiAvecNote(taille: Dp) {
-    // L'heure avance seule : la note échue s'en va sans nouvel événement.
+    // Time moves on its own: the expired note goes away without a new event.
     var maintenant by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val note = Notes.actuelle(maintenant)
     LaunchedEffect(note?.text, note?.expires) {
@@ -121,12 +121,12 @@ fun AvatarMoiAvecNote(taille: Dp) {
             val forme = if (P.carre || P.retro) RectangleShape else CircleShape
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).size(20.dp)
-                    // Le liseré de la couleur du fond ; en EGA, un trait plein gris clair.
+                    // The border in the background color; in EGA, a solid light gray line.
                     .background(if (P.ega) P.textePale else P.fond, forme)
                     .padding(1.5.dp)
-                    // Un fond plat de la couleur d'accent : les émojis pâles comme
-                    // foncés y restent lisibles. Accent noir → gris foncé, blanc →
-                    // gris pâle ; en EGA, le gris foncé de la palette.
+                    // A flat background in the accent color: pale emojis as well as
+                    // dark ones stay readable there. Black accent → dark gray, white →
+                    // pale gray; in EGA, the palette's dark gray.
                     .background(fondPastilleNote(), forme),
                 contentAlignment = Alignment.Center,
             ) {
@@ -140,8 +140,8 @@ fun AvatarMoiAvecNote(taille: Dp) {
     }
 }
 
-/** Le fond de la pastille d'émoji de ma note : l'accent du thème, sauf un accent
- *  presque noir (gris foncé) ou presque blanc (gris pâle). */
+/** The background of my note's emoji badge: the theme's accent, except an accent
+ *  nearly black (dark gray) or nearly white (pale gray). */
 private fun fondPastilleNote(): Color {
     if (P.ega) return Color(0xFF555555)
     val hsl = FloatArray(3)
@@ -153,7 +153,7 @@ private fun fondPastilleNote(): Color {
     }
 }
 
-/** Mon avatar, qui ouvre le menu des choix d'avatar. */
+/** My avatar, which opens the avatar choices menu. */
 @Composable
 fun BoutonAvatarMoi(taille: Dp) {
     var menu by remember { mutableStateOf(false) }
@@ -162,10 +162,10 @@ fun BoutonAvatarMoi(taille: Dp) {
 }
 
 /**
- * L'écran « Moi » (le menu de l'avatar) : en premier plan, la bulle « Quoi de
- * neuf ? » (QuoiDeNeuf.kt) ; dessous, « Publier sur : Tout ▸ » et « Changer
- * d'avatar ▸ », repliés : Google, Facebook, Instagram, une image du
- * téléphone, ou l'initiale.
+ * The « Moi » screen (the avatar menu): in the foreground, the « Quoi de
+ * neuf ? » bubble (QuoiDeNeuf.kt); below, « Publier sur : Tout ▸ » and « Changer
+ * d'avatar ▸ », collapsed: Google, Facebook, Instagram, an image from the
+ * phone, or the initial.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,7 +174,7 @@ fun MenuAvatar(fermer: () -> Unit) {
     val actuel = Marques.avatarSource.ifEmpty { "initiale" }
     val choisirImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            // Copiée dans les fichiers privés : l'image reste même si l'originale disparaît.
+            // Copied into the private files: the image stays even if the original disappears.
             val dest = File(ctx.filesDir, "avatar-${System.currentTimeMillis()}.img")
             runCatching {
                 ctx.contentResolver.openInputStream(uri)?.use { e -> dest.outputStream().use { e.copyTo(it) } }

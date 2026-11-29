@@ -9,17 +9,17 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Le cache local des conversations marquées (Head, favoris, épingles) : de
- * quoi les montrer quand leur service est déconnecté, pas encore prêt, ou
- * retiré par le serveur (absent de `auth ok`). Sans lui, ces marques
- * restaient dans [Marques] mais disparaissaient de l'écran.
+ * The local cache of marked conversations (Head, favorites, pins): enough
+ * to show them when their service is disconnected, not ready yet, or
+ * removed by the server (absent from `auth ok`). Without it, these marks
+ * stayed in [Marques] but disappeared from the screen.
  *
- * Pour chaque id marqué : le nom, le service (déduit de l'id), la photo
- * (copiée dans les fichiers privés de l'app : l'originale, celle d'un pont
- * ou du cache d'un serveur, peut être effacée), la date et l'aperçu.
- * Mis à jour chaque fois que la conversation arrive de son service ([noter]),
- * gardé dans des préférences privées avec commit(). Un id qui n'est plus
- * marqué en sort ([synchroniser]). Tout se passe sur le fil principal.
+ * For each marked id: the name, the service (deduced from the id), the photo
+ * (copied into the app's private files: the original, a bridge's
+ * or from a server's cache, may be erased), the date and the preview.
+ * Updated every time the conversation arrives from its service ([noter]),
+ * kept in private preferences with commit(). An id that is no longer
+ * marked leaves it ([synchroniser]). Everything happens on the main thread.
  */
 object CacheMarques {
     private const val PREFS = "cache_marques"
@@ -27,7 +27,7 @@ object CacheMarques {
     private var prefs: SharedPreferences? = null
     private var dossier: File? = null
 
-    /** Ce qu'on garde d'une conversation marquée. */
+    /** What we keep of a marked conversation. */
     data class Fiche(
         val id: String,
         val nom: String,
@@ -37,16 +37,16 @@ object CacheMarques {
         val groupe: Boolean,
         val couleur: String,
         val numero: String,
-        /** La copie privée de la photo, ou "". */
+        /** The private copy of the photo, or "". */
         val avatar: String,
-        /** Le chemin d'origine de la photo copiée (pour ne la recopier que si elle change). */
+        /** The original path of the copied photo (to copy it again only if it changes). */
         val avatarSource: String,
     ) {
         fun json(): JSONObject = JSONObject().put("id", id).put("nom", nom).put("apercu", apercu)
             .put("de_moi", deMoi).put("temps", temps).put("groupe", groupe).put("couleur", couleur)
             .put("numero", numero).put("avatar", avatar).put("avatar_source", avatarSource)
 
-        /** Une conversation à montrer à la place de la vraie (lecture seule, jamais non lue). */
+        /** A conversation to show in place of the real one (read-only, never unread). */
         fun conv() = Conv(
             id = id, name = nom, preview = apercu, fromMe = deMoi, time = temps, unread = false,
             group = groupe, rcs = false, color = couleur, members = emptyList(), readOnly = false,
@@ -63,7 +63,7 @@ object CacheMarques {
         }
     }
 
-    /** id → fiche, un état Compose : l'écran suit les changements. */
+    /** id → card, Compose state: the screen follows the changes. */
     val fiches = mutableStateMapOf<String, Fiche>()
 
     fun charger(ctx: Context) {
@@ -84,7 +84,7 @@ object CacheMarques {
         synchroniser()
     }
 
-    /** commit() : écrit tout de suite (comme les marques elles-mêmes). */
+    /** commit(): writes immediately (like the marks themselves). */
     private fun garder() {
         val o = JSONObject()
         for ((k, f) in fiches) o.put(k, f.json())
@@ -93,19 +93,19 @@ object CacheMarques {
 
     private fun marque(id: String) = id in Marques.head || id in Marques.favoris || id in Marques.epingles
 
-    /** Tous les ids marqués, sans doublon. */
+    /** All marked ids, without duplicates. */
     fun marques(): List<String> = (Marques.head + Marques.favoris + Marques.epingles).distinct()
 
-    /** La conversation de remplacement d'un id marqué, ou null s'il n'a jamais été vu. */
+    /** The stand-in conversation for a marked id, or null if it was never seen. */
     fun conv(id: String): Conv? = fiches[id]?.conv()
 
-    /** La photo gardée d'un id, si sa copie existe encore. */
+    /** An id's kept photo, if its copy still exists. */
     fun avatar(id: String): String? = fiches[id]?.avatar?.takeIf { it.isNotEmpty() && File(it).isFile }
 
     /**
-     * Les marques ont changé (ici ou par le serveur) : les ids qui ne sont plus
-     * marqués sortent du cache (et leur photo est effacée) ; ceux qui viennent
-     * de l'être et dont la conversation est chargée y entrent.
+     * The marks changed (here or by the server): ids that are no longer
+     * marked leave the cache (and their photo is erased); those that just
+     * became marked and whose conversation is loaded enter it.
      */
     fun synchroniser() {
         var change = false
@@ -122,21 +122,21 @@ object CacheMarques {
         if (change) garder()
     }
 
-    /** Des conversations viennent d'arriver (ou de changer) : celles qui sont marquées sont notées. */
+    /** Conversations just arrived (or changed): the marked ones are recorded. */
     fun noter(convs: Collection<Conv>) {
         var change = false
         for (c in convs) if (marque(c.id) && maj(c)) change = true
         if (change) garder()
     }
 
-    /** La photo d'une conversation vient d'arriver. */
+    /** A conversation's photo just arrived. */
     fun noterAvatar(id: String) {
         if (!marque(id)) return
         val c = Depot.conv(id) ?: return
         if (maj(c)) garder()
     }
 
-    /** Met la fiche de [c] à jour ; vrai si elle a changé. */
+    /** Updates [c]'s card; true if it changed. */
     private fun maj(c: Conv): Boolean {
         val avant = fiches[c.id]
         var avatar = avant?.avatar.orEmpty()
@@ -150,7 +150,7 @@ object CacheMarques {
         }
         val f = Fiche(
             id = c.id,
-            // Un nom vide (conversation pas encore nommée) ne remplace pas un nom connu.
+            // An empty name (conversation not named yet) doesn't replace a known name.
             nom = c.name.ifEmpty { c.members.joinToString(", ") }.ifEmpty { avant?.nom.orEmpty() },
             apercu = c.preview, deMoi = c.fromMe,
             temps = if (c.time > 0) c.time else avant?.temps ?: 0L,
@@ -162,7 +162,7 @@ object CacheMarques {
         return true
     }
 
-    /** Copie la photo [chemin] dans les fichiers privés ; le chemin de la copie, ou null. */
+    /** Copies photo [chemin] into the private files; the copy's path, or null. */
     private fun copier(id: String, chemin: String): String? {
         val d = dossier ?: return null
         return try {
@@ -176,7 +176,7 @@ object CacheMarques {
                 tmp.copyTo(dest, overwrite = true)
                 tmp.delete()
             }
-            // Le décodeur d'images garde ses images par chemin : la nouvelle photo doit être relue.
+            // The image decoder keeps its images by path: the new photo must be reread.
             ca.jasette.android.ui.oublierImage(dest.path)
             dest.path
         } catch (e: Exception) {

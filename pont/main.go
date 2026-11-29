@@ -1,15 +1,15 @@
-// Jasette — le pont Google Messages.
+// Jasette — the Google Messages bridge.
 //
-// Un petit programme sans fenêtre que l'interface (Rust/GPUI) lance et à qui
-// elle parle en JSON, une ligne par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// A small windowless program that the UI (Rust/GPUI) launches and
+// talks to in JSON, one line per message:
+//   - standard input: the UI's commands ({"cmd": ...});
+//   - standard output: replies and updates ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Il utilise libgm, la bibliothèque de mautrix-gmessages : le même canal que
-// messages.google.com/web, associé au téléphone par un code QR. La session est
-// gardée dans ~/.local/share/jasette/session.json (permissions 600).
+// It uses libgm, the mautrix-gmessages library: the same channel as
+// messages.google.com/web, paired with the phone by a QR code. The session is
+// kept in ~/.local/share/jasette/session.json (permissions 600).
 package main
 
 import (
@@ -38,14 +38,14 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 )
 
-// ---- Ce qui part vers l'interface ----
+// ---- What goes to the UI ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -53,29 +53,29 @@ type Conversation struct {
 	Members  []string `json:"members"`
 	ReadOnly bool     `json:"read_only"`
 	Archived bool     `json:"archived"`
-	Number   string   `json:"number,omitempty"` // le numéro de l'autre (conversation à deux), pour appeler
+	Number   string   `json:"number,omitempty"` // the other person's number (two-person conversation), for calling
 }
 
 type Message struct {
 	ID     string `json:"id"`
 	Conv   string `json:"conv"`
 	Text   string `json:"text"`
-	Media  string `json:"media,omitempty"` // nom ou type d'une pièce jointe
+	Media  string `json:"media,omitempty"` // name or type of an attachment
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	Time   int64  `json:"time"` // millisecondes
+	Time   int64  `json:"time"` // milliseconds
 	Status string `json:"status"`
-	Kind   string `json:"kind"` // "sms", "mms" ou "rcs"
+	Kind   string `json:"kind"` // "sms", "mms" or "rcs"
 	TmpID  string `json:"tmp_id,omitempty"`
-	// Les pièces jointes : l'interface demande à les télécharger (commande « download »).
+	// Attachments: the UI asks to download them (« download » command).
 	Attachments []Attachment `json:"attachments,omitempty"`
-	// Les réactions (une par personne), voir reaction.go.
+	// Reactions (one per person), see reaction.go.
 	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 type Attachment struct {
 	MediaID string `json:"media_id"`
-	Key     []byte `json:"key"` // en base64 dans le JSON
+	Key     []byte `json:"key"` // base64 in the JSON
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -88,8 +88,8 @@ type Cmd struct {
 	Conv    string            `json:"conv"`
 	Text    string            `json:"text"`
 	Count   int64             `json:"count"`
-	Before  string            `json:"before"`      // id du plus vieux message déjà affiché
-	BeforeT int64             `json:"before_time"` // et son heure (millisecondes)
+	Before  string            `json:"before"`      // id of the oldest message already shown
+	BeforeT int64             `json:"before_time"` // and its time (milliseconds)
 	Msg     string            `json:"msg"`
 	TmpID   string            `json:"tmp_id"`
 	Cookies map[string]string `json:"cookies"`
@@ -100,10 +100,10 @@ type Cmd struct {
 	Key     []byte            `json:"key"`
 	Mime    string            `json:"mime"`
 	Archive bool              `json:"archived"`
-	// create_group : les numéros des membres et le nom (facultatif, RCS seulement).
+	// create_group: the members' numbers and the name (optional, RCS only).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
-	// react : le message visé et l'emoji (vide = retirer ma réaction).
+	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
 }
@@ -128,7 +128,7 @@ func emitErr(where string, err error) {
 	emit("error", map[string]any{"where": where, "text": err.Error()})
 }
 
-// ---- La session ----
+// ---- The session ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -142,7 +142,7 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -179,10 +179,10 @@ func hashName(id string) string {
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier, puis le renomme : jamais de fichier à moitié écrit.
+// Writes a whole file, then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	// Un nom temporaire unique : deux téléchargements du même fichier peuvent se croiser.
+	// A unique temporary name: two downloads of the same file may overlap.
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -204,7 +204,7 @@ func writeWhole(path string, data []byte) error {
 	return err
 }
 
-// Une pièce jointe, téléchargée et déchiffrée une seule fois.
+// An attachment, downloaded and decrypted only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -240,7 +240,7 @@ func (p *Pont) download(cmd Cmd) {
 	emit("media", map[string]any{"media_id": cmd.MediaID, "path": path})
 }
 
-// Les avatars des contacts (et l'image des groupes), gardés une journée.
+// Contact avatars (and group images), kept for a day.
 func (p *Pont) avatars(convs []*gmproto.Conversation) {
 	cli := p.client()
 	if cli == nil {
@@ -256,11 +256,11 @@ func (p *Pont) avatars(convs []*gmproto.Conversation) {
 		}
 		return "", false
 	}
-	// Une conversation à deux : l'autre participant.
+	// A two-person conversation: the other participant.
 	parPart := map[string][]string{}
 	var aDemander []string
-	// Un groupe sans photo : les photos de ses (jusqu'à 4) premiers membres,
-	// que l'interface assemble en mosaïque.
+	// A group with no photo: the photos of its first (up to 4) members,
+	// which the UI assembles into a mosaic.
 	type membre struct{ pid, nom, couleur string }
 	groupes := map[string][]membre{}
 	chemins := map[string]string{}
@@ -312,7 +312,7 @@ func (p *Pont) avatars(convs []*gmproto.Conversation) {
 			if part.GetIsMe() || pid == "" {
 				continue
 			}
-			// Les numéros courts (banques, pubs) n'ont pas de photo.
+			// Short codes (banks, ads) have no photo.
 			if n := strings.TrimLeft(part.GetID().GetNumber(), "+"); n != "" && len(n) < 8 {
 				continue
 			}
@@ -327,7 +327,7 @@ func (p *Pont) avatars(convs []*gmproto.Conversation) {
 			break
 		}
 	}
-	// Ma propre photo, telle que Google Messages la connaît (la fiche « moi » du téléphone).
+	// My own photo, as Google Messages knows it (the phone's « me » card).
 	moi := ""
 	for _, c := range convs {
 		for _, part := range c.GetParticipants() {
@@ -354,7 +354,7 @@ func (p *Pont) avatars(convs []*gmproto.Conversation) {
 		resp, err := cli.GetParticipantThumbnail(ctx, lot...)
 		annule()
 		if err != nil {
-			// Un lot raté ne doit pas priver les suivants (ni les mosaïques des groupes).
+			// A failed batch must not deprive the next ones (nor the group mosaics).
 			log.Warn().Err(err).Int("lot", i/10).Msg("avatars")
 			continue
 		}
@@ -416,15 +416,15 @@ func saveSession(ad *libgm.AuthData) {
 	}
 }
 
-// ---- Le pont ----
+// ---- The bridge ----
 
 type Pont struct {
 	mu            sync.Mutex
 	cli           *libgm.Client
 	ctx           context.Context
 	convs         map[string]*gmproto.Conversation
-	msgs          map[string]*gmproto.Message  // les messages vus (pour « react »)
-	names         map[string]map[string]string // conv -> participant -> nom
+	msgs          map[string]*gmproto.Message  // messages seen (for « react »)
+	names         map[string]map[string]string // conv -> participant -> name
 	pairing       bool
 	chargeEnCours bool
 }
@@ -443,7 +443,7 @@ func (p *Pont) client() *libgm.Client {
 	return p.cli
 }
 
-// Démarre avec la session gardée, sinon dit à l'interface qu'il faut associer.
+// Starts with the saved session, otherwise tells the UI pairing is needed.
 func (p *Pont) start() {
 	ad := loadSession()
 	if ad == nil {
@@ -468,9 +468,9 @@ func (p *Pont) start() {
 	go p.pret()
 }
 
-// libgm n'envoie aucun signal « prêt » : une fois connecté, on l'annonce
-// nous-mêmes et on charge les conversations (en réessayant, le téléphone
-// peut mettre quelques secondes à répondre après une association).
+// libgm sends no « ready » signal: once connected, we announce it
+// ourselves and load the conversations (retrying, as the phone
+// may take a few seconds to answer after pairing).
 func (p *Pont) pret() {
 	p.mu.Lock()
 	if p.chargeEnCours {
@@ -495,7 +495,7 @@ func (p *Pont) pret() {
 	}
 }
 
-// Association : un code QR à scanner dans Google Messages > Associer un appareil.
+// Pairing: a QR code to scan in Google Messages > Device pairing.
 func (p *Pont) pair() {
 	p.mu.Lock()
 	if p.pairing {
@@ -526,13 +526,13 @@ func (p *Pont) pair() {
 		return
 	}
 	emit("qr", map[string]any{"data": qr})
-	// Un code QR dure 30 s : on le renouvelle, 6 fois au plus.
+	// A QR code lasts 30 s: we renew it, at most 6 times.
 	for i := 0; i < 6; i++ {
 		deadline := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
 			time.Sleep(500 * time.Millisecond)
 			if cli.AuthData.Mobile != nil {
-				return // associé : onEvent(PairSuccessful) s'occupe de la suite
+				return // paired: onEvent(PairSuccessful) takes care of the rest
 			}
 		}
 		qr, err = cli.RefreshPhoneRelay()
@@ -546,8 +546,8 @@ func (p *Pont) pair() {
 	emitErr("pair", errors.New("le code QR n'a pas été scanné à temps"))
 }
 
-// Association par compte Google : avec les cookies de la fenêtre de connexion,
-// le téléphone montre des emojis ; on touche celui que Jasette affiche.
+// Pairing via Google account: with the login window's cookies,
+// the phone shows emojis; you tap the one Jasette displays.
 func (p *Pont) pairGoogle(cookies map[string]string) {
 	p.mu.Lock()
 	if p.pairing {
@@ -608,7 +608,7 @@ func (p *Pont) onEvent(raw any) {
 		if cli := p.client(); cli != nil {
 			saveSession(cli.AuthData)
 		}
-		// libgm se reconnecte seul après l'association ; on charge ensuite.
+		// libgm reconnects on its own after pairing; then we load.
 		go func() {
 			time.Sleep(3 * time.Second)
 			p.pret()
@@ -714,8 +714,8 @@ func (p *Pont) msgOut(m *gmproto.Message) Message {
 	p.keepMsg(m)
 	p.mu.Unlock()
 
-	// Comme mautrix : les statuts 1 à 99 sont des envois, 100 à 199 des
-	// réceptions. Sinon, le participant qui est « moi » dans la conversation.
+	// Like mautrix: statuses 1 to 99 are outgoing, 100 to 199
+	// incoming. Otherwise, the participant who is « me » in the conversation.
 	var fromMe bool
 	switch st := int(m.GetMessageStatus().GetStatus()); {
 	case st >= 1 && st < 100:
@@ -769,8 +769,8 @@ func (p *Pont) msgOut(m *gmproto.Message) Message {
 	if m.Subject != nil && m.GetSubject() != "" {
 		text = m.GetSubject() + "\n" + text
 	}
-	// Mon envoi renvoyé par Google avec seulement le nom du fichier : la pièce
-	// gardée au moment de l'envoi (voir envoyes.go).
+	// My send echoed by Google with only the file name: the attachment
+	// kept at send time (see envoyes.go).
 	if fromMe && len(attachments) == 0 && media != "" {
 		if p, ok := pieceEnvoyee(media, m.GetTmpID()); ok {
 			attachments = append(attachments, p)
@@ -800,7 +800,7 @@ func (p *Pont) msgOut(m *gmproto.Message) Message {
 	}
 }
 
-// Les conversations archivées.
+// Archived conversations.
 func (p *Pont) listArchive(count int64) {
 	cli := p.client()
 	if cli == nil {
@@ -943,7 +943,7 @@ func (p *Pont) send(cmd Cmd) {
 	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": ok, "status": resp.GetStatus().String()})
 }
 
-// Envoie un fichier (photo, vidéo, message vocal…) dans une conversation.
+// Sends a file (photo, video, voice message…) to a conversation.
 func (p *Pont) sendMedia(cmd Cmd) {
 	cli := p.client()
 	if cli == nil {
@@ -999,7 +999,7 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": resp.GetStatus() == gmproto.SendMessageResponse_SUCCESS})
 }
 
-// La conversation connue, sinon demandée au téléphone.
+// The known conversation, otherwise requested from the phone.
 func (p *Pont) conversation(id string) *gmproto.Conversation {
 	p.mu.Lock()
 	conv := p.convs[id]
@@ -1020,7 +1020,7 @@ func (p *Pont) conversation(id string) *gmproto.Conversation {
 	return conv
 }
 
-// Nouvelle conversation (ou celle qui existe déjà) avec un numéro.
+// New conversation (or the existing one) with a number.
 func (p *Pont) newChat(cmd Cmd) {
 	cli := p.client()
 	if cli == nil || strings.TrimSpace(cmd.Number) == "" {
@@ -1056,7 +1056,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// archive range une conversation dans les archives (ou l'en sort).
+// archive moves a conversation into the archives (or out of them).
 func (p *Pont) archive(cmd Cmd) {
 	cli := p.client()
 	if cli == nil || cmd.Conv == "" {
@@ -1082,7 +1082,7 @@ func (p *Pont) archive(cmd Cmd) {
 	}
 }
 
-// deleteConv supprime une conversation (sur le téléphone aussi).
+// deleteConv deletes a conversation (on the phone too).
 func (p *Pont) deleteConv(cmd Cmd) {
 	cli := p.client()
 	if cli == nil || cmd.Conv == "" {
@@ -1176,7 +1176,7 @@ func main() {
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// L'interface est partie : on ferme proprement.
+	// The UI has gone away: shut down cleanly.
 	if cli := p.client(); cli != nil {
 		cli.Disconnect()
 	}

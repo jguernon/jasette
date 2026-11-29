@@ -8,8 +8,8 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// La vignette d'affichage : proxy media.discordapp.net, WebP, 1024 px de
-// large au plus, signature de l'adresse gardée.
+// The display thumbnail: proxy media.discordapp.net, WebP, 1024 px
+// wide at most, URL signature kept.
 func TestVignetteURL(t *testing.T) {
 	brute := "https://cdn.discordapp.com/attachments/50/900/vitrine.png?ex=6b09d48e&is=6b0882fe&hm=abc123&"
 	v := vignetteURL(mediaKey{URL: brute, W: 4096, H: 2048, Size: 9 << 20}, "image/png")
@@ -27,21 +27,21 @@ func TestVignetteURL(t *testing.T) {
 	if !trustedCDN(v) {
 		t.Fatal("la vignette n'est pas sur un hôte de confiance")
 	}
-	// Très haute : la hauteur est bornée aussi.
+	// Very tall: the height is bounded too.
 	q = mustQuery(t, vignetteURL(mediaKey{URL: brute, W: 1000, H: 8000, Size: 4 << 20}, "image/jpeg"))
 	if q.Get("height") != "2048" || q.Get("width") != "256" {
 		t.Fatalf("haute : %v", q)
 	}
-	// Petite et légère : l'original suffit.
+	// Small and light: the original is enough.
 	if v := vignetteURL(mediaKey{URL: brute, W: 640, H: 480, Size: 80 << 10}, "image/jpeg"); v != "" {
 		t.Fatalf("petite image : %q", v)
 	}
-	// Petite mais lourde (PNG) : vignette, à sa taille.
+	// Small but heavy (PNG): thumbnail, at its size.
 	q = mustQuery(t, vignetteURL(mediaKey{URL: brute, W: 800, H: 600, Size: 2 << 20}, "image/png"))
 	if q.Get("width") != "800" || q.Get("height") != "600" {
 		t.Fatalf("petite lourde : %v", q)
 	}
-	// Pas de vignette : GIF animé, vidéo, dimensions inconnues, autre hôte.
+	// No thumbnail: animated GIF, video, unknown dimensions, other host.
 	for _, c := range []struct {
 		k    mediaKey
 		mime string
@@ -67,7 +67,7 @@ func mustQuery(t *testing.T, v string) url.Values {
 	return u.Query()
 }
 
-// La vignette ne se confond pas avec l'original (« <hash>.* »).
+// The thumbnail is not mixed up with the original ("<hash>.*").
 func TestNomVignette(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeWhole(nomVignette(dir, "dc:1"), []byte("RIFF")); err != nil {
@@ -84,7 +84,7 @@ func TestNomVignette(t *testing.T) {
 	}
 }
 
-// La clé d'une pièce jointe porte ses dimensions et sa taille.
+// An attachment's key carries its dimensions and size.
 func TestCleDimensions(t *testing.T) {
 	m := convertMessage(testMessageImage(), fakeResolver{})
 	if len(m.Attachments) != 1 || !strings.Contains(string(m.Attachments[0].Key), `"w":640`) || !strings.Contains(string(m.Attachments[0].Key), `"s":1234`) {

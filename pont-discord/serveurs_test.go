@@ -1,6 +1,6 @@
 package main
 
-// Les serveurs Discord, sans réseau : READY inventé, puis des événements.
+// Discord servers, without network: a made-up READY, then events.
 
 import (
 	"context"
@@ -108,7 +108,7 @@ func TestGuildEvents(t *testing.T) {
 		t.Fatalf("salon d'annonces : %v", a)
 	}
 
-	// Un message qui me mentionne, puis une réponse à un de mes messages.
+	// A message that mentions me, then a reply to one of my messages.
 	salon := "1100000000000000020"
 	p.handle(genEvent{evt: &discordgo.MessageCreate{Message: &discordgo.Message{
 		ID: "1300000000000000001", ChannelID: salon, GuildID: "5", Content: "<@1> regarde", Author: emma,
@@ -139,20 +139,20 @@ func TestGuildEvents(t *testing.T) {
 		t.Fatalf("@everyone : %v", m)
 	}
 
-	// Lu ailleurs : plus de non-lu ni de mention.
+	// Read elsewhere: no more unread or mentions.
 	p.handle(genEvent{evt: &discordgo.MessageAck{ChannelID: salon, MessageID: "1300000000000000003"}})
 	if c := find(lire(), "conversation")["item"].(map[string]any); c["unread"] != false || c["mentions"] != nil {
 		t.Fatalf("salon lu : %v", c)
 	}
 
-	// Un salon caché, ou d'un serveur inconnu : rien.
+	// A hidden channel, or one from an unknown server: nothing.
 	p.handle(genEvent{evt: &discordgo.MessageCreate{Message: &discordgo.Message{ID: "1300000000000000004", ChannelID: "1100000000000000023", GuildID: "5", Content: "x", Author: emma}}})
 	p.handle(genEvent{evt: &discordgo.MessageCreate{Message: &discordgo.Message{ID: "1300000000000000005", ChannelID: "42", GuildID: "6", Content: "x", Author: emma}}})
 	if evs := lire(); len(evs) != 0 {
 		t.Fatalf("salons invisibles : %v", evs)
 	}
 
-	// Un salon renommé, un salon retiré, puis le serveur quitté.
+	// A channel renamed, a channel removed, then the server left.
 	p.handle(genEvent{evt: &discordgo.ChannelUpdate{Channel: &discordgo.Channel{ID: salon, GuildID: "5", Type: discordgo.ChannelTypeGuildText, Name: "accueil", ParentID: "10"}}})
 	if c := find(lire(), "conversation")["item"].(map[string]any); c["name"] != "accueil" || c["id"] != "g5:"+salon {
 		t.Fatalf("renommé : %v", c)

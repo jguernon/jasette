@@ -10,13 +10,13 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Ouvre une pièce jointe (PDF, document, archive…) avec l'app du système :
- * un Intent ACTION_VIEW sur une URI du FileProvider de Jasette
- * (res/xml/fichiers.xml), avec la permission de lecture accordée à cette URI
- * seulement.
+ * Opens an attachment (PDF, document, archive…) with the system app:
+ * an ACTION_VIEW Intent on a URI from Jasette's FileProvider
+ * (res/xml/fichiers.xml), with read permission granted to that URI
+ * only.
  */
 object Fichiers {
-    /** Vrai si l'Intent est parti ; sinon un message dit pourquoi. */
+    /** True if the Intent went out; otherwise a message says why. */
     fun ouvrir(ctx: Context, chemin: String, mime: String, nom: String): Boolean {
         val f = File(chemin)
         if (!f.isFile) {
@@ -26,7 +26,7 @@ object Fichiers {
         val uri = try {
             FileProvider.getUriForFile(ctx, ctx.packageName + ".fichiers", f)
         } catch (_: IllegalArgumentException) {
-            // Hors des dossiers partagés : ne devrait pas arriver.
+            // Outside the shared folders: shouldn't happen.
             Toast.makeText(ctx, t("Impossible d'ouvrir ce fichier"), Toast.LENGTH_LONG).show()
             return false
         }
@@ -48,7 +48,7 @@ object Fichiers {
         }
     }
 
-    /** Le type MIME du service, sinon celui de l'extension du nom. */
+    /** The service's MIME type, otherwise the one from the name's extension. */
     private fun typeDe(mime: String, nom: String): String {
         if (mime.isNotEmpty() && mime != "application/octet-stream") return mime
         val ext = nom.substringAfterLast('.', "").lowercase()

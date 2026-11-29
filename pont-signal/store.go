@@ -1,10 +1,10 @@
 package main
 
-// La base SQLite (signal.db) : l'état de signalmeow (ses propres tables
-// « signalmeow_* », gérées par sa bibliothèque) et le cache local de Jasette
-// (tables « jasette_* ») : fils, contacts et messages. L'interface lit dans
-// ce cache ; Signal le complète en direct (les messages arrivent tous par le
-// socket, il n'y a pas d'historique à demander au serveur).
+// The SQLite database (signal.db): signalmeow's state (its own tables
+// « signalmeow_* », managed by its library) and Jasette's local cache
+// (« jasette_* » tables): threads, contacts and messages. The UI reads from
+// this cache; Signal fills it live (messages all arrive through the
+// socket, there is no history to request from the server).
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 
 	"go.mau.fi/util/dbutil"
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure-Go SQLite (« sqlite » driver)
 
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/store"
 )
@@ -32,15 +32,15 @@ CREATE TABLE IF NOT EXISTS jasette_kv (k TEXT PRIMARY KEY, v BLOB NOT NULL);
 
 func (p *Pont) openStore() error {
 	path := dbPath()
-	// Créés d'avance en 600 : SQLite garde ensuite ces droits.
+	// Created beforehand as 600: SQLite then keeps these permissions.
 	for _, f := range []string{path, path + "-wal", path + "-shm"} {
 		if fh, err := os.OpenFile(f, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 			_ = fh.Close()
 		}
 		_ = os.Chmod(f, 0o600)
 	}
-	// _txlock=immediate : les transactions de signalmeow prennent le verrou
-	// d'écriture dès le début (pas d'impasse entre deux connexions).
+	// _txlock=immediate: signalmeow's transactions take the write lock
+	// right from the start (no deadlock between two connections).
 	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(15000)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_txlock=immediate")
 	if err != nil {
 		return err
@@ -65,24 +65,24 @@ func (p *Pont) openStore() error {
 	return nil
 }
 
-// ---- Le cache en mémoire (fils et contacts), écrit aussi dans la base ----
+// ---- The in-memory cache (threads and contacts), also written to the database ----
 
 type convState struct {
 	Group bool `json:"group,omitempty"`
-	// Groupes : le nom, l'image (chemin chiffré sur le CDN de Signal), la
-	// révision connue, les membres (ACI).
+	// Groups: the name, the image (encrypted path on Signal's CDN), the
+	// known revision, the members (ACI).
 	Name     string   `json:"name,omitempty"`
 	Avatar   string   `json:"avatar,omitempty"`
 	Revision uint32   `json:"revision,omitempty"`
 	Members  []string `json:"members,omitempty"`
-	// Le groupe est terminé, ou je n'en fais plus partie.
+	// The group has ended, or I'm no longer part of it.
 	ReadOnly     bool  `json:"read_only,omitempty"`
 	LastActivity int64 `json:"last_activity,omitempty"`
 	ReadWM       int64 `json:"read_wm,omitempty"`
-	// Jusqu'où les accusés de lecture sont partis (ou ont été lus ailleurs).
+	// How far read receipts have gone out (or been read elsewhere).
 	ReceiptWM int64 `json:"receipt_wm,omitempty"`
 	Hidden    bool  `json:"hidden,omitempty"`
-	// Le dernier message connu (pour l'aperçu).
+	// The last known message (for the preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
 	LastTime   int64  `json:"last_time,omitempty"`
@@ -91,8 +91,8 @@ type convState struct {
 type contact struct {
 	Name   string `json:"name,omitempty"`
 	Number string `json:"number,omitempty"`
-	// La photo de profil (chemin chiffré sur le CDN de Signal), ou l'empreinte
-	// de la photo du carnet d'adresses du téléphone.
+	// The profile photo (encrypted path on Signal's CDN), or the digest
+	// of the photo from the phone's address book.
 	Avatar     string `json:"avatar,omitempty"`
 	AvatarHash string `json:"avatar_hash,omitempty"`
 }
@@ -162,14 +162,14 @@ func (p *Pont) loadKV(k string, into any) bool {
 	return json.Unmarshal(raw, into) == nil
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Ce qui est gardé pour un message : le format de l'interface, plus de quoi
-// recalculer l'expéditeur.
+// What is stored for a message: the UI's format, plus what's needed to
+// recompute the sender.
 type msgRow struct {
 	Message
 	SenderID string   `json:"sender_id,omitempty"`
-	Readers  []string `json:"readers,omitempty"` // groupes : ACI de ceux qui ont lu (mes messages)
+	Readers  []string `json:"readers,omitempty"` // groups: ACI of those who have read (my messages)
 }
 
 func (p *Pont) putMsg(r *msgRow) {
@@ -207,7 +207,7 @@ func scanRows(rows *sql.Rows) []*msgRow {
 	return res
 }
 
-// Les messages d'un fil, du plus vieux au plus récent, avant « before » (ms) si non nul.
+// A thread's messages, oldest to newest, before « before » (ms) if non-zero.
 func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) []*msgRow {
 	var rows *sql.Rows
 	var err error
@@ -221,14 +221,14 @@ func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) 
 		return nil
 	}
 	res := scanRows(rows)
-	// Du plus vieux au plus récent.
+	// Oldest to newest.
 	for i, j := 0, len(res)-1; i < j; i, j = i+1, j-1 {
 		res[i], res[j] = res[j], res[i]
 	}
 	return res
 }
 
-// Les messages reçus d'un fil depuis « after » (ms), pour les accusés de lecture.
+// A thread's received messages since « after » (ms), for read receipts.
 func (p *Pont) incomingSince(conv string, after int64) []*msgRow {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE conv=$1 AND time>$2 ORDER BY time ASC LIMIT 500", conv, after)
 	if err != nil {
@@ -243,7 +243,7 @@ func (p *Pont) incomingSince(conv string, after int64) []*msgRow {
 	return res
 }
 
-// Déplace les messages d'un fil vers un autre (un numéro devenu un compte connu).
+// Moves a thread's messages to another (a number that became a known account).
 func (p *Pont) moveMsgs(from, to string) {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE conv=$1", from)
 	if err != nil {
@@ -265,7 +265,7 @@ func (p *Pont) wipeStore() error {
 	return errors.Join(errs...)
 }
 
-// Les groupes dont signalmeow connaît la clé (synchro du stockage, messages reçus).
+// Groups whose key signalmeow knows (storage sync, received messages).
 func (p *Pont) knownGroups(aci string) []string {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT group_identifier FROM signalmeow_groups WHERE account_id=$1", aci)
 	if err != nil {

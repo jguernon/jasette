@@ -1,24 +1,24 @@
-// « En train d'écrire » : l'événement `typing` des ponts (serveur/PROTOCOLE.md,
-// §5.11). Une bulle reçue aux trois points qui rebondissent en bas du fil,
-// « écrit… » dans la liste et dans l'en-tête. Couvert par le réglage
-// « Afficher qui est en ligne et qui écrit » (marque `presence_en_ligne`).
-// Jasette n'envoie jamais son propre « en train d'écrire ».
+// « En train d'écrire » (typing): the bridges' `typing` event (serveur/PROTOCOLE.md,
+// §5.11). A received bubble with three bouncing dots at the bottom of the thread,
+// « écrit… » in the list and in the header. Covered by the setting
+// « Afficher qui est en ligne et qui écrit » (`presence_en_ligne` mark).
+// Jasette never sends its own typing indicator.
 use super::*;
 use gpui::{Animation, AnimationExt};
 
-/// Sans nouvelle depuis 6 s, la bulle s'en va (au cas où `on:false` ne vient jamais).
+/// With no news for 6 s, the bubble goes away (in case `on:false` never comes).
 pub(crate) const ECRIT_DUREE: Duration = Duration::from_secs(6);
 
-/// Quelqu'un écrit dans une conversation.
+/// Someone is typing in a conversation.
 #[derive(Clone, Debug)]
 pub(crate) struct Ecrit {
-    /// Le nom de la personne (groupes), s'il est connu.
+    /// The person's name (groups), if known.
     pub nom: String,
     pub depuis: Instant,
 }
 
 impl Jasette {
-    /// Une ligne `typing` d'un pont (ids déjà préfixés).
+    /// A `typing` line from a bridge (ids already prefixed).
     pub(crate) fn ecrit_recu(&mut self, v: &Value) {
         if !self.reglages.presence_en_ligne {
             return;
@@ -31,8 +31,8 @@ impl Jasette {
             let nouveau = !self.ecrits.contains_key(conv);
             self.ecrits.insert(conv.to_string(), Ecrit { nom, depuis: Instant::now() });
             if nouveau && self.choisie.as_deref() == Some(conv) && self.fil_pres_du_bas() {
-                // La bulle apparaît en bas du fil : on la montre si l'on y est
-                // déjà (à 80 px près) ; remonté dans l'historique, on ne bouge pas.
+                // The bubble appears at the bottom of the thread: we show it if we're
+                // already there (within 80 px); scrolled up in history, we don't move.
                 self.descendre_doux = true;
             }
             if nouveau {
@@ -43,14 +43,14 @@ impl Jasette {
         }
     }
 
-    /// Un message reçu de cette conversation : la bulle s'en va.
+    /// A message received in this conversation: the bubble goes away.
     pub(crate) fn ecrit_fini(&mut self, conv: &str) {
         if self.ecrits.remove(conv).is_some() {
             self.ecrit_parti(conv);
         }
     }
 
-    /// Les bulles sans nouvelle depuis 6 s s'en vont ; vrai si l'écran change.
+    /// Bubbles with no news for 6 s go away; true if the screen changes.
     pub(crate) fn ecrits_perimes(&mut self) -> bool {
         let perimes: Vec<String> =
             self.ecrits.iter().filter(|(_, e)| e.depuis.elapsed() >= ECRIT_DUREE).map(|(k, _)| k.clone()).collect();
@@ -60,7 +60,7 @@ impl Jasette {
         !perimes.is_empty()
     }
 
-    /// Quelqu'un écrit-il dans cette conversation (et le réglage le montre-t-il) ?
+    /// Is someone typing in this conversation (and does the setting show it)?
     pub(crate) fn ecrit(&self, conv: &str) -> Option<&Ecrit> {
         if !self.reglages.presence_en_ligne {
             return None;
@@ -68,8 +68,8 @@ impl Jasette {
         self.ecrits.get(conv)
     }
 
-    /// La bulle « … » en bas du fil : la couleur des bulles reçues (`fond`,
-    /// Mood compris) ; dans un groupe, le petit avatar de qui écrit.
+    /// The « … » bubble at the bottom of the thread: the received-bubble color (`fond`,
+    /// Mood included); in a group, the small avatar of whoever is typing.
     pub(crate) fn bulle_ecrit(&self, conv: &Conv, fond: Hsla) -> Option<Div> {
         let e = self.ecrit(&conv.id)?;
         let carre = th().ega || retro::retro();
@@ -78,7 +78,7 @@ impl Jasette {
                 ("ecrit-point", i),
                 Animation::new(Duration::from_millis(1200)).repeat(),
                 move |d, t| {
-                    // Chaque point bondit à son tour, puis se repose.
+                    // Each dot bounces in turn, then rests.
                     let phase = (t - i as f32 * 0.16).rem_euclid(1.);
                     let saut = if phase < 0.4 { (phase / 0.4 * std::f32::consts::PI).sin() } else { 0. };
                     d.mt(px(-5. * saut)).mb(px(5. * saut)).opacity(0.45 + 0.55 * saut)
@@ -102,7 +102,7 @@ impl Jasette {
             .child(point(1))
             .child(point(2));
         let avatar_qui = (conv.group && !e.nom.is_empty()).then(|| {
-            // La photo du membre s'il est dans la mosaïque du groupe, sinon ses initiales.
+            // The member's photo if they're in the group's mosaic, otherwise their initials.
             let membre = self.mosaiques.get(&conv.id).and_then(|l| l.iter().find(|(n, _, _)| *n == e.nom));
             let (couleur, photo) = membre.map(|(_, c, p)| (c.as_str(), p.as_ref())).unwrap_or(("", None));
             avatar(&e.nom, couleur, false, photo, 24.)
@@ -120,10 +120,10 @@ impl Jasette {
     }
 }
 
-/// « écrit… » dans la liste : en couleur d'accent, avec trois petits points animés.
+/// « écrit… » in the list: in the accent color, with three small animated dots.
 pub(crate) fn apercu_ecrit(taille: f32) -> Div {
     let carre = th().ega || retro::retro();
-    // Les points sur la ligne de base du texte, comme un « … ».
+    // The dots on the text baseline, like a « … ».
     let mut points = div().flex().flex_row().items_end().gap(px(2.)).pb(px((taille * 0.3).round()));
     for i in 0..3usize {
         points = points.child(
@@ -146,7 +146,7 @@ pub(crate) fn apercu_ecrit(taille: f32) -> Div {
         .text_size(px(taille))
         .text_color(th().accent)
         .font_weight(FontWeight::SEMIBOLD)
-        // Sans « … » : les points animés le remplacent.
+        // Without « … »: the animated dots replace it.
         .child(t("écrit"))
         .child(points)
 }

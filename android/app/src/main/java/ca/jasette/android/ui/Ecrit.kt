@@ -36,8 +36,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Le saut d'un des trois points (0 au repos, 1 en haut) : chacun bondit à son
- * tour, puis se repose, en boucle (1,2 s).
+ * The bounce of one of the three dots (0 at rest, 1 at the top): each jumps in
+ * turn, then rests, in a loop (1.2 s).
  */
 @Composable
 private fun sautPoint(i: Int): Float {
@@ -50,9 +50,9 @@ private fun sautPoint(i: Int): Float {
 }
 
 /**
- * « En train d'écrire » en bas du fil : une bulle reçue (couleur des bulles
- * reçues du thème, ou du Mood) aux trois points qui rebondissent ; carrés en
- * EGA, Live et Sirène. Dans un groupe, les initiales de qui écrit, si on le sait.
+ * "Typing" at the bottom of the thread: a received bubble (the theme's received
+ * bubble color, or the Mood's) with three bouncing dots; square in
+ * EGA, Live and Sirène. In a group, the initials of who is typing, if known.
  */
 @Composable
 fun BulleEcrit(e: Ecrit, groupe: Boolean) {
@@ -88,7 +88,7 @@ fun BulleEcrit(e: Ecrit, groupe: Boolean) {
     }
 }
 
-/** « écrit… » à la place de l'aperçu dans la liste, avec trois petits points animés. */
+/** « écrit… » in place of the preview in the list, with three small animated dots. */
 @Composable
 fun ApercuEcrit(taille: TextUnit, couleur: Color, modifier: Modifier = Modifier) {
     val carre = P.ega || P.retro

@@ -90,14 +90,14 @@ import ca.jasette.android.t
 import ca.jasette.android.texteActivite
 
 /*
- * La fiche de la personne (comme src/personne.rs du bureau) : toucher le nom
- * ou l'avatar dans l'en-tête d'une conversation à deux l'ouvre. Grand avatar,
- * sa pensée (note « Quoi de neuf ? »), les autres services où elle est ;
- * toucher une ligne ouvre cette conversation (« changer de service »).
- * Correspondance locale : Personnes.kt.
+ * The person's card (like the desktop's src/personne.rs): tapping the name
+ * or avatar in a one-to-one conversation's header opens it. Large avatar,
+ * their thought (« Quoi de neuf ? » note), the other services they're on;
+ * tapping a line opens that conversation ("switch service").
+ * Local matching: Personnes.kt.
  */
 
-/** Les conversations à deux connues (pas les grands espaces) ; les privées seulement avec une privée. */
+/** Known one-to-one conversations (not large spaces); private ones only with a private one. */
 private fun candidats(ancre: String): List<Candidat> {
     val prive = Marques.estPrivee(ancre)
     return (Depot.convs + Depot.archives).asSequence()
@@ -107,21 +107,21 @@ private fun candidats(ancre: String): List<Candidat> {
         .toList()
 }
 
-/** (nom, numéro E.164) des contacts du téléphone. */
+/** (name, E.164 number) of the phone's contacts. */
 private fun contactsTel(): List<Pair<String, String>> =
     Contacts.liste.flatMap { c -> c.numeros.mapNotNull { n -> (n.e164?.let { e164(it) } ?: e164(n.brut))?.let { c.nom to it } } }
 
 fun groupePersonne(ancre: String): Groupe =
     regrouper(ancre, candidats(ancre), Marques.personnes, Marques.personnesRefus, contactsTel())
 
-/** L'entrée `contacts_perso` de la fiche (l'une de ses conversations), et sa clé. */
+/** The card's `contacts_perso` entry (one of its conversations), and its key. */
 private fun persoFiche(ids: List<String>) = ids.firstNotNullOfOrNull { ContactsPerso.de(Marques.contactsPerso, Marques.personnes, it) }
 
-/** Le nom de la personne : celui choisi à la main, sinon celui de la conversation principale, sinon celui de l'ancre. */
+/** The person's name: the one chosen by hand, otherwise the main conversation's, otherwise the anchor's. */
 private fun nomPersonne(g: Groupe): String =
     persoFiche(g.ids)?.second?.nom?.takeIf { it.isNotEmpty() } ?: nomServicePersonne(g)
 
-/** Le nom de la personne selon les services (sans le nom choisi à la main). */
+/** The person's name according to the services (without the hand-chosen name). */
 private fun nomServicePersonne(g: Groupe): String {
     val ids = g.ids
     val principal = Marques.personnes.firstOrNull { it.principal.isNotEmpty() && it.convs.any { c -> c in ids } }
@@ -129,7 +129,7 @@ private fun nomServicePersonne(g: Groupe): String {
     return Depot.conv(principal ?: ids.firstOrNull() ?: "")?.name?.takeIf { it.isNotEmpty() } ?: t("Sans nom")
 }
 
-/** La conversation dont la photo est la meilleure : un contact du téléphone (grande photo), sinon un avatar du service. */
+/** The conversation with the best photo: a phone contact (large photo), otherwise a service avatar. */
 private fun meilleurePhoto(g: Groupe): Conv? {
     val convs = g.ids.mapNotNull { Depot.conv(it) }
     return convs.firstOrNull { Contacts.photoPour(it, grande = true) != null }
@@ -159,7 +159,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // La pensée, en bulle au-dessus de la tête.
+            // The thought, in a bubble above the head.
             val note = if (lierOuvert) null else g.ids.firstNotNullOfOrNull { id -> Notes.deContact(id)?.let { id to it } }
             if (note != null) Pensee(Service.de(note.first), note.second.text, note.second.time)
             val photo = meilleurePhoto(g)
@@ -167,7 +167,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
             val taille: Dp = if (lierOuvert) 72.dp else 140.dp
             if (photo != null) {
                 Box(Modifier.size(taille)) {
-                    // Le cercle d'une story de la personne (§5.15) ; le toucher l'ouvre (le crayon garde le sien).
+                    // The ring of the person's story (§5.15); tapping opens it (the pencil keeps its own).
                     Avatar(photo.copy(name = nom), taille, badge = false, story = true, ouvrirStory = !lierOuvert, storyIds = g.ids)
                     if (!lierOuvert) Crayon(taille, Modifier.align(Alignment.BottomEnd)) { edition = true }
                     if (enLigne) {
@@ -184,7 +184,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                 }
             }
             Text(nom, color = P.texteFort, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-            // En sourdine (Sourdine.kt) : la cloche barrée et jusqu'à quand.
+            // Muted (Sourdine.kt): the crossed-out bell and until when.
             val fin = if (lierOuvert) null else ca.jasette.android.echeanceSourdine(Marques.sourdine, g.ids)
             if (fin != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +193,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                     Text(ca.jasette.android.libelleSourdine(fin), color = P.textePale, fontSize = 13.sp)
                 }
             }
-            // « Voir la story » (§5.15) : ouvre la story hors de Jasette ; son cercle s'efface partout.
+            // « Voir la story » (§5.15): opens the story outside Jasette; its ring disappears everywhere.
             val story = if (lierOuvert) null else ca.jasette.android.Stories.premiere(g.ids)
             if (story != null) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -201,7 +201,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                     if (story.service == "instagram") t("Voir la story Instagram") else t("Voir la story Facebook"), true,
                 ) { ca.jasette.android.Stories.ouvrir(ctx, story) }
             }
-            // Les noms sur les autres services, s'ils diffèrent.
+            // The names on the other services, if they differ.
             val vus = mutableListOf(mots(nom))
             for (id in g.ids) {
                 val c = Depot.conv(id) ?: continue
@@ -239,8 +239,8 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                             fermer()
                             if (id != ancre) Depot.aOuvrir = id
                         }, story = true) {
-                            // Toute ligne qui n'est pas déjà la principale : même avec un nom
-                            // pareil, la photo peut différer.
+                            // Any line that isn't already the main one: even with the same
+                            // name, the photo may differ.
                             val estPrincipale = Marques.personnes.any { it.principal == id && id in it.convs }
                             if (!seule && !estPrincipale) {
                                 PetitBouton(t("Utiliser ce nom et cette photo"), false) {
@@ -289,7 +289,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                         Spacer(Modifier.width(10.dp))
                         Text(t("Lier une autre conversation…"), color = P.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
-                    // La sourdine de la personne : toutes ses conversations liées (Sourdine.kt).
+                    // The person's mute: all their linked conversations (Sourdine.kt).
                     val enSourdine = g.ids.any { Marques.enSourdine(it) }
                     Row(
                         Modifier.fillMaxWidth().clip(forme(14.dp))
@@ -309,7 +309,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
     if (sourdine) FenetreSourdine(groupeIds(), nom) { sourdine = false }
 }
 
-/** Le crayon : un petit badge rond (carré en EGA et rétro) sur le bas du grand avatar. */
+/** The pencil: a small round badge (square in EGA and retro) at the bottom of the large avatar. */
 @Composable
 private fun Crayon(taille: Dp, modifier: Modifier, toucher: () -> Unit) {
     val d = taille * 0.25f
@@ -323,11 +323,11 @@ private fun Crayon(taille: Dp, modifier: Modifier, toucher: () -> Unit) {
 }
 
 /**
- * La fenêtre du crayon : l'aperçu, « Changer la photo » (sélecteur de photos
- * du système), le champ Nom et, pour une personne qui a un numéro, la case
- * « Enregistrer aussi dans les Contacts Google » (cochée si la permission y
- * est déjà). Enregistrer : la marque `contacts_perso` (photo téléversée au
- * serveur en mode client), puis, après confirmation, le carnet du téléphone.
+ * The pencil window: the preview, « Changer la photo » (the system photo
+ * picker), the Name field and, for a person with a number, the
+ * « Enregistrer aussi dans les Contacts Google » box (checked if the permission is
+ * already granted). Save: the `contacts_perso` mark (photo uploaded to the
+ * server in client mode), then, after confirmation, the phone's address book.
  */
 @Composable
 private fun EditionPersonne(ancre: String, fermer: () -> Unit) {
@@ -353,7 +353,7 @@ private fun EditionPersonne(ancre: String, fermer: () -> Unit) {
         }
     }
 
-    /** La marque, puis (si [cible]) le carnet du téléphone. */
+    /** The mark, then (if [cible]) the phone's address book. */
     fun enregistrer(cible: CibleContact?) {
         occupe = true
         val personnes = ContactsPerso.relierFiche(Marques.personnes, ids, Personnes.nouvelId())
@@ -386,7 +386,7 @@ private fun EditionPersonne(ancre: String, fermer: () -> Unit) {
         }
     }
 
-    /** La permission est là : le contact visé, puis la confirmation. */
+    /** The permission is there: the target contact, then the confirmation. */
     fun preparerGoogle() {
         occupe = true
         portee.launch {
@@ -540,7 +540,7 @@ private fun Titre(texte: String) {
     Text(texte, color = P.textePale, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
 }
 
-/** La bulle de pensée : le texte en grand, le service et le temps restant, deux petits ronds vers la tête. */
+/** The thought bubble: the text large, the service and the time left, two small circles toward the head. */
 @Composable
 private fun Pensee(svc: Service, texte: String, temps: Long) {
     val reste = if (temps > 0) temps + 24 * 3600_000L - System.currentTimeMillis() else 0L
@@ -569,8 +569,8 @@ private fun PetitBouton(texte: String, plein: Boolean, toucher: () -> Unit) {
 }
 
 /**
- * Une conversation de la fiche : avatar et badge du service, nom, dernier
- * message ou présence, date, non-lu ; [boutons] sous le détail.
+ * A card conversation: avatar and service badge, name, last
+ * message or presence, date, unread; [boutons] under the detail.
  */
 @Composable
 private fun LigneConv(c: Conv, active: Boolean, detail: String?, toucher: (() -> Unit)?, story: Boolean = false, boutons: @Composable () -> Unit = {}) {
@@ -581,7 +581,7 @@ private fun LigneConv(c: Conv, active: Boolean, detail: String?, toucher: (() ->
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Le cercle d'une story de cette conversation-ci (§5.15) : le toucher l'ouvre ; le reste de la ligne garde son geste.
+        // The ring of this conversation's story (§5.15): tapping opens it; the rest of the line keeps its gesture.
         Avatar(c, 44.dp, presence = true, fondPoint = if (active) P.choisi else P.menu, propre = true, story = story, ouvrirStory = story)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -620,7 +620,7 @@ private fun LigneConv(c: Conv, active: Boolean, detail: String?, toucher: (() ->
     }
 }
 
-/** « Lier une autre conversation… » : recherche, puces par service, conversations à deux pas déjà sur la fiche. */
+/** « Lier une autre conversation… »: search, service chips, one-to-one conversations not already on the card. */
 @Composable
 private fun ChoixLier(groupe: List<String>, retour: () -> Unit, choisir: (String) -> Unit) {
     var texte by remember { mutableStateOf("") }

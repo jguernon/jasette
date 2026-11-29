@@ -1,13 +1,13 @@
 package main
 
-// « Quoi de neuf ? » sur Discord (PROTOCOLE.md, §5.12) : le statut
-// personnalisé (custom_status des réglages du compte, 128 caractères), sans
-// échéance. Le pont garde l'ancien statut avant la première note (GET
-// /users/@me/settings) et le remet à l'effacement. Une requête PATCH par
-// publication, après l'espacement habituel du pont (p.rest).
+// "What's new?" on Discord (PROTOCOLE.md, §5.12): the custom
+// status (custom_status in the account settings, 128 characters), with no
+// expiry. The bridge keeps the old status before the first note (GET
+// /users/@me/settings) and restores it on clearing. One PATCH request per
+// post, after the bridge's usual spacing (p.rest).
 //
-// Le statut se change dans les réglages et non par la passerelle : le pont
-// reste « invisible » (aucune présence envoyée).
+// The status is changed in the settings and not via the gateway: the bridge
+// stays "invisible" (no presence sent).
 
 import (
 	"context"
@@ -23,7 +23,7 @@ func (p *Pont) estPret() bool {
 	return p.ready && p.sess != nil && p.me != nil
 }
 
-// statutPerso : le custom_status des réglages, tel quel (JSON, "null" : aucun).
+// statutPerso: the settings' custom_status, as is (JSON, "null": none).
 func analyserStatutPerso(corps []byte) (string, error) {
 	var r struct {
 		Custom json.RawMessage `json:"custom_status"`
@@ -37,8 +37,8 @@ func analyserStatutPerso(corps []byte) (string, error) {
 	return string(r.Custom), nil
 }
 
-// corpsStatut : le PATCH des réglages pour un texte (vide : ancien statut,
-// brut, ou rien).
+// corpsStatut: the settings PATCH for a text (empty: old status,
+// raw, or nothing).
 func corpsStatut(texte string) map[string]any {
 	return map[string]any{"custom_status": map[string]any{"text": texte, "expires_at": nil}}
 }

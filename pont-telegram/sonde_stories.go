@@ -12,13 +12,13 @@ import (
 	"github.com/gotd/td/tg"
 )
 
-// Sonde « stories actives » (étude de faisabilité) : désactivée par défaut.
+// « Active stories » probe (feasibility study): disabled by default.
 //
-// Active seulement si JASETTE_STORIES_SONDE=1 ou si le fichier
-// <dossier du pont>/stories-sonde existe. Elle écrit, en 0600, dans
-// <dossier du pont>/stories-sonde.log, une ligne JSON par observation :
-// qui a une story active (ids, nom, heures), jamais le média ni le texte.
-// Elle ne marque rien comme vu.
+// Active only if JASETTE_STORIES_SONDE=1 or if the file
+// <bridge folder>/stories-sonde exists. It writes, with mode 0600, to
+// <bridge folder>/stories-sonde.log, one JSON line per observation:
+// who has an active story (ids, name, times), never the media or the text.
+// It marks nothing as seen.
 
 func sondeStoriesActive() bool {
 	if os.Getenv("JASETTE_STORIES_SONDE") == "1" {
@@ -47,9 +47,9 @@ func sondeStoriesNoter(sorte string, v any) {
 
 var sondeStoriesUneFois sync.Once
 
-// sondeStoriesTelegram : une seule fois par processus, une minute après
-// « ready », stories.getAllStories (liste active, puis liste cachée) : en
-// lecture seule (rien n'est marqué vu ; jamais stories.readStories).
+// sondeStoriesTelegram: only once per process, one minute after
+// « ready », stories.getAllStories (active list, then hidden list):
+// read-only (nothing is marked seen; never stories.readStories).
 func (p *Pont) sondeStoriesTelegram(ctx context.Context) {
 	if !sondeStoriesActive() {
 		return

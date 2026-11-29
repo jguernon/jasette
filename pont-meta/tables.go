@@ -1,7 +1,7 @@
 package main
 
-// Les tables « lightspeed » que Meta pousse (page, socket, réponses) :
-// fils, contacts, participants, messages, pièces jointes, réactions, lectures.
+// The « lightspeed » tables Meta pushes (page, socket, responses):
+// threads, contacts, participants, messages, attachments, reactions, reads.
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
 
-// Les autocollants « pouce » de Messenger, montrés comme l'emoji.
+// Messenger's « thumbs up » stickers, shown as the emoji.
 var thumbsUp = map[int64]bool{369239263222822: true, 369239343222814: true, 369239383222810: true}
 
 func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
@@ -37,7 +37,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		}
 	}
 
-	// Fils remplacés par un fil chiffré.
+	// Threads replaced by an encrypted thread.
 	mapsChanged := false
 	for _, m := range tbl.LSUpdateThreadAuthorityAndMappingWithOTIDFromJID {
 		if m.ThreadKey != 0 && m.ThreadJID != 0 && m.ThreadKey != m.ThreadJID {
@@ -76,7 +76,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		p.saveKV("open_threads", p.openThread)
 	}
 
-	// Fils.
+	// Threads.
 	now := time.Now().UnixMilli()
 	for _, th := range tbl.LSDeleteThenInsertThread {
 		key := p.canon(th.ThreadKey)
@@ -84,8 +84,8 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		c := p.getOrMakeConv(key, th.ThreadType)
 		p.recus.noter(true, th.ThreadKey, th.ThreadType, th.LastActivityTimestampMs, !connu, th.LastActivityTimestampMs > c.LastActivity, now)
 		if ancienFilOuvert(th.ThreadKey, key, th.LastActivityTimestampMs, c) {
-			// Le fil ouvert d'avant, remplacé par ce fil chiffré : il ne
-			// lui prend ni son nom, ni son aperçu, ni son dossier.
+			// The previous open thread, replaced by this encrypted thread: it
+			// takes neither its name, nor its preview, nor its folder.
 			c.ReadWM = max(c.ReadWM, th.LastReadWatermarkTimestampMs)
 			touched[idStr(key)] = true
 			continue
@@ -130,10 +130,10 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		if th.FolderName != "" {
 			c.Folder = dossierNormal(th.FolderName)
 		}
-		// Pas de ParentThreadKey ici : Meta a ajouté une colonne avant elle
-		// (vers l'index 11..35), messagix lit à sa place ThemeFbid. Les
-		// champs 0 à 10 (date, aperçu, nom, image, clé, type, dossier)
-		// sont, eux, à leur place. Le parent vient de LSDeleteThenInsertThread.
+		// No ParentThreadKey here: Meta added a column before it
+		// (around index 11..35), messagix reads ThemeFbid in its place. Fields
+		// 0 to 10 (date, preview, name, image, key, type, folder)
+		// are in place, though. The parent comes from LSDeleteThenInsertThread.
 		c.LastActivity = max(c.LastActivity, th.LastActivityTimestampMs)
 		c.ReadWM = max(c.ReadWM, th.LastReadWatermarkTimestampMs)
 		c.Hidden = false
@@ -178,7 +178,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 	}
 	for _, d := range tbl.LSDeleteThread {
 		if c := p.convs[idStr(p.canon(d.ThreadKey))]; c != nil {
-			// Supprimée ailleurs (ou par « delete ») : l'interface la retire.
+			// Deleted elsewhere (or by « delete »): the interface removes it.
 			if !c.Hidden {
 				emit("deleted", map[string]any{"conv": idStr(p.canon(d.ThreadKey))})
 			}
@@ -212,7 +212,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		}
 	}
 
-	// Lectures : les miennes (fil lu) et celles des autres (mes messages lus).
+	// Reads: mine (thread read) and others' (my messages read).
 	for _, r := range tbl.LSMarkThreadRead {
 		if c := p.convs[idStr(p.canon(r.ThreadKey))]; c != nil {
 			c.ReadWM = max(c.ReadWM, r.LastReadWatermarkTimestampMs)
@@ -236,7 +236,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		}
 	}
 
-	// Plages de messages : y en a-t-il de plus vieux ?
+	// Message ranges: are there older ones?
 	for _, rng := range tbl.LSInsertNewMessageRange {
 		if c := p.convs[idStr(p.canon(rng.ThreadKey))]; c != nil {
 			more := rng.HasMoreBefore
@@ -295,7 +295,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 		p.emitMsg(r, true)
 	}
 
-	// Modifications de messages déjà connus.
+	// Edits to already-known messages.
 	for _, e := range tbl.LSEditMessage {
 		if r := p.getMsg(e.MessageID); r != nil {
 			r.Text = e.Text
@@ -343,7 +343,7 @@ func (p *Pont) handleTable(tbl *table.LSTable, initial bool) {
 	}
 }
 
-// À appeler avec p.mu.
+// Call with p.mu held.
 func (p *Pont) upsertContact(id int64, name, first, avatar string) {
 	if id == 0 {
 		return
@@ -404,7 +404,7 @@ func setReaction(l []Reaction, actor int64, emoji string, fromMe bool) []Reactio
 	return out
 }
 
-// Un message d'une table, au format de l'interface.
+// A message from a table, in the UI format.
 func (p *Pont) fbRow(wm *table.WrappedMessage) *msgRow {
 	if wm == nil || wm.LSInsertMessage == nil || wm.MessageId == "" {
 		return nil
@@ -491,8 +491,8 @@ func (p *Pont) fbRow(wm *table.WrappedMessage) *msgRow {
 		add(s.AttachmentFbid, url, mime, "autocollant", 0, s.PreviewWidth, s.PreviewHeight, table.AttachmentTypeSticker)
 	}
 	for _, x := range wm.XMAAttachments {
-		// Un lien partagé : son aperçu (titre, description, vignette) va dans
-		// link_preview, et le texte ne garde que l'adresse (apercu.go).
+		// A shared link: its preview (title, description, thumbnail) goes into
+		// link_preview, and the text keeps only the address (apercu.go).
 		if lp := apercuXMA(x.TitleText, x.SubtitleText, x.ActionUrl, x.CTA); lp != nil && r.LinkPreview == nil {
 			if !contientLien(r.Text) {
 				r.Text = joindre(r.Text, lp.URL)
@@ -563,8 +563,8 @@ func (p *Pont) fbRow(wm *table.WrappedMessage) *msgRow {
 	return r
 }
 
-// Vrai si mon identifiant est parmi les mentions d'un message (MentionIds :
-// des identifiants séparés par des virgules).
+// True if my id is among a message's mentions (MentionIds:
+// comma-separated ids).
 func mentionneMoi(ids string, me int64) bool {
 	if ids == "" || me == 0 {
 		return false
@@ -585,7 +585,7 @@ func mediaSummary(atts []Attachment) string {
 	return firstOf(atts[0].Name, atts[0].Mime, "pièce jointe")
 }
 
-// La première chaîne non vide.
+// The first non-empty string.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -595,7 +595,7 @@ func firstOf(s ...string) string {
 	return ""
 }
 
-// Range un message. Vrai s'il est nouveau ou changé (à montrer en direct).
+// Stores a message. True if it is new or changed (to show live).
 func (p *Pont) storeRow(r *msgRow, isInsert bool) bool {
 	old := p.getMsg(r.ID)
 	if old != nil {
@@ -627,7 +627,7 @@ func (p *Pont) storeRow(r *msgRow, isInsert bool) bool {
 		return false
 	}
 	if old == nil {
-		// Une nouveauté si elle est récente ou si le fil est ouvert dans l'interface.
+		// New activity if it's recent or if the thread is open in the UI.
 		p.mu.Lock()
 		_, loaded := p.loaded[r.Conv]
 		fetching := p.fetching[r.Conv]
@@ -640,7 +640,7 @@ func (p *Pont) storeRow(r *msgRow, isInsert bool) bool {
 	return old.Text != r.Text || len(old.Attachments) != len(r.Attachments) || old.TmpID != r.TmpID || !sameReactions(old.Reactions, r.Reactions)
 }
 
-// Garde le dernier message d'un fil pour l'aperçu.
+// Keeps a thread's last message for the preview.
 func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -667,9 +667,9 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	p.saveConv(conv, c)
 }
 
-// Annonce un message à l'interface. Une mise à jour (nouveau=false) n'est
-// envoyée que si l'interface a déjà ce message affiché, pour ne pas faire
-// sonner une notification pour un vieux message.
+// Announces a message to the interface. An update (nouveau=false) is only
+// sent if the interface already shows this message, so as not to
+// ring a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]
@@ -682,7 +682,7 @@ func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	emit("message", map[string]any{"item": out})
 }
 
-// Les accusés : mes messages jusqu'à « ts » passent à lus / distribués.
+// Receipts: my messages up to « ts » become read / delivered.
 func (p *Pont) markMineRead(conv string, ts int64, status string) {
 	for _, r := range p.myRecentMsgs(conv, ts, 30) {
 		if r.Status == status || r.Status == "OUTGOING_READ" {

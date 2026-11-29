@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Jasette — la fenêtre de connexion Messenger (Meta).
+"""Jasette — the Messenger (Meta) login window.
 
-Ouvre messenger.com (ou facebook.com si Meta y renvoie). Une fois connecté,
-quand la page arrive sur la boîte de réception, elle écrit sur sa sortie
-standard une seule ligne JSON :
+Opens messenger.com (or facebook.com if Meta redirects there). Once logged in,
+when the page reaches the inbox, it writes a single JSON line on its standard
+output:
 
     {"cookies": {"c_user": "...", "xs": "...", "datr": "...", ...},
      "platform": "messenger" | "facebook"}
 
-puis se ferme. Jasette la passe au pont jasette-meta :
+then closes. Jasette passes it to the jasette-meta bridge:
     {"cmd":"login","cookies":<cookies>,"platform":<platform>}
 
-Code de sortie : 0 si les cookies ont été écrits, 1 si la fenêtre a été
-fermée avant (rien n'est écrit sur la sortie standard).
+Exit code: 0 if the cookies were written, 1 if the window was
+closed before (nothing is written on standard output).
 
-Les données de navigation restent dans ~/.local/share/jasette/connexion-meta
-(Meta se souvient de toi la fois suivante). Rien d'autre n'est lu.
+The browsing data stays in ~/.local/share/jasette/connexion-meta
+(Meta remembers you next time). Nothing else is read.
 """
 import json
 import os
@@ -33,7 +33,7 @@ DEBUT = {
     "facebook": "https://www.facebook.com/messages/",
     "instagram": "https://www.instagram.com/direct/inbox/",
 }
-# Les pages où l'on est connecté (mêmes motifs que mautrix-meta).
+# The pages where we are logged in (same patterns as mautrix-meta).
 ARRIVEE = {
     "messenger": re.compile(r"^https://www\.messenger\.com/(?:e2ee/)?(?:t/[0-9]+/?)?(?:\?.*)?$"),
     "facebook": re.compile(r"^https://www\.facebook\.com/(?:messages/(?:e2ee/)?(?:t/[0-9]+/?)?)?(?:\?.*)?$"),
@@ -50,7 +50,7 @@ REQUIS_PAR = {
     "facebook": {"c_user", "xs", "datr"},
     "instagram": {"sessionid", "csrftoken", "ds_user_id"},
 }
-# Le pont parle à Meta comme Chrome : la fenêtre se présente de la même façon.
+# The bridge talks to Meta as Chrome: the window presents itself the same way.
 AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
          "Chrome/141.0.0.0 Safari/537.36")
 
@@ -87,13 +87,13 @@ class Connexion(Gtk.ApplicationWindow):
         reglages.set_user_agent(AGENT)
         reglages.set_enable_developer_extras(False)
         self.vue.connect("load-changed", self.charge)
-        # Messenger est une appli d'une seule page : l'adresse change sans
-        # nouveau chargement. On vérifie aussi quand l'adresse change.
+        # Messenger is a single-page app: the URL changes without a
+        # new load. We also check when the URL changes.
         self.vue.connect("notify::uri", lambda v, _p: self.verifier())
         self.set_child(self.vue)
         self.connect("close-request", self.fermee)
-        # La page de connexion a la même adresse que la boîte de réception :
-        # on revérifie les cookies toutes les 2 secondes.
+        # The login page has the same URL as the inbox:
+        # we recheck the cookies every 2 seconds.
         GLib.timeout_add_seconds(2, self.minuterie)
         self.vue.load_uri(DEBUT[plateforme])
 
@@ -116,15 +116,15 @@ class Connexion(Gtk.ApplicationWindow):
     def verifier(self):
         if self.fini or self.lecture:
             return
-        # Connecté = les cookies c_user et xs existent, quelle que soit la page
-        # affichée (Messenger change souvent ses adresses).
+        # Logged in = the c_user and xs cookies exist, whatever page is
+        # shown (Messenger often changes its URLs).
         uri = self.vue.get_uri() or ""
         plat = plateforme_de(uri)
         if plat is None:
             return
-        # facebook.com : d'anciens cookies (session fermée) peuvent rester dans
-        # le pot ; on n'accepte que la page des messages entièrement chargée
-        # (pas login.php ni une redirection en cours).
+        # facebook.com: old cookies (closed session) can stay in
+        # the jar; we only accept the fully loaded messages page
+        # (not login.php nor a redirect in progress).
         if plat == "facebook" and (self.vue.is_loading() or not ARRIVEE["facebook"].match(uri)):
             return
         self.lire_cookies(plat)
@@ -155,7 +155,7 @@ class Connexion(Gtk.ApplicationWindow):
 
     def terminer(self, trouves, plat):
         if not REQUIS_PAR[plat].issubset(trouves):
-            # Page d'accueil pas encore connectée : la minuterie revérifie.
+            # Home page not logged in yet: the timer checks again.
             return
         self.fini = True
         print(json.dumps({"cookies": trouves, "platform": plat}), flush=True)

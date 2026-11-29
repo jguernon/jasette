@@ -13,13 +13,13 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
-// Sonde « stories actives » (étude de faisabilité) : désactivée par défaut.
+// « Active stories » probe (feasibility study): disabled by default.
 //
-// Active seulement si JASETTE_STORIES_SONDE=1 ou si le fichier
-// <dossier du pont>/stories-sonde existe. Elle écrit, en 0600, dans
-// <dossier du pont>/stories-sonde.log, une ligne JSON par observation :
-// qui a une story active (ids, nom, heures), jamais le média ni le texte.
-// Elle ne marque rien comme vu.
+// Active only if JASETTE_STORIES_SONDE=1 or if the file
+// <bridge folder>/stories-sonde exists. It writes, with mode 0600, to
+// <bridge folder>/stories-sonde.log, one JSON line per observation:
+// who has an active story (ids, name, times), never the media or the text.
+// It marks nothing as seen.
 
 func sondeStoriesActive() bool {
 	if os.Getenv("JASETTE_STORIES_SONDE") == "1" {
@@ -46,8 +46,8 @@ func sondeStoriesNoter(sorte string, v any) {
 	_, _ = f.Write(append(b, '\n'))
 }
 
-// sondeStatut : un statut reçu en direct (status@broadcast) : expéditeur,
-// id, heure et sorte seulement. Aucun accusé de lecture n'est envoyé.
+// sondeStatut: a status received live (status@broadcast): sender,
+// id, time and kind only. No read receipt is sent.
 func (p *Pont) sondeStatut(cli *whatsmeow.Client, evt *events.Message) {
 	exp := p.canon(cli, evt.Info.Sender)
 	p.mu.Lock()
@@ -64,7 +64,7 @@ func (p *Pont) sondeStatut(cli *whatsmeow.Client, evt *events.Message) {
 	})
 }
 
-// sondeStatutsHistorique : les statuts de l'historique (statusV3Messages).
+// sondeStatutsHistorique: statuses from history (statusV3Messages).
 func (p *Pont) sondeStatutsHistorique(cli *whatsmeow.Client, l []*waWeb.WebMessageInfo) {
 	rows := []map[string]any{}
 	for _, m := range l {

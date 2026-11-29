@@ -1,14 +1,14 @@
-// Les marques : le Head, les favoris, les épinglées, les archives, les
-// privées, les moods, les emojis rapides, les corrections du regroupement
-// automatique (groupes_auto), les personnes et les contacts perso (fiche de la
-// personne, personnes.go), la sourdine par conversation (sourdine.go), le spam (spam.go), l'ordre des services et les réglages garder_archives et
-// cacher_apres_jours de Jasette, partagés entre tous les appareils de l'utilisateur (voir
+// Marks: the Head, favorites, pinned, archived, private
+// conversations, moods, quick emojis, corrections to the automatic
+// grouping (groupes_auto), people and custom contacts (the person's
+// profile, personnes.go), per-conversation mute (sourdine.go), spam (spam.go), the service order and Jasette's garder_archives and
+// cacher_apres_jours settings, shared across all the user's devices (see
 // PROTOCOLE.md, §5.5).
 //
-// Le serveur en garde la copie de référence dans <données>/serveur/marques.json
-// (0600, écrit par renommage, avec une copie marques.json.bak de la version
-// précédente). Chaque changement accepté incrémente `version` et est diffusé
-// à tous les clients ; le rejeu en envoie l'état juste après {"auth":"ok"}.
+// The server keeps the reference copy in <data>/serveur/marques.json
+// (0600, written by rename, with a marques.json.bak copy of the previous
+// version). Each accepted change increments `version` and is broadcast
+// to all clients; the replay sends its state right after {"auth":"ok"}.
 package main
 
 import (
@@ -22,119 +22,119 @@ import (
 )
 
 const (
-	marquesParListe = 5000 // ids au plus par liste
-	tailleIdMax     = 512  // octets au plus par id
-	tailleMoodMax   = 64   // octets au plus par nom de mood
-	tailleEmojiMax  = 32   // octets au plus par emoji rapide (un graphème)
+	marquesParListe = 5000 // max ids per list
+	tailleIdMax     = 512  // max bytes per id
+	tailleMoodMax   = 64   // max bytes per mood name
+	tailleEmojiMax  = 32   // max bytes per quick emoji (one grapheme)
 )
 
-// Marques : cinq listes ordonnées d'ids de conversations (préfixés « m: »
-// pour Messenger, « i: » pour Instagram, « w: », « s: », « x: », « t: »,
-// « b: », « d: », « r: », « l: » pour WhatsApp, Signal, X, Telegram, Bluesky, Discord,
-// Reddit et LinkedIn,
-// sans préfixe pour Google).
-// Version 0 : le serveur n'a encore rien reçu.
+// Marques: five ordered lists of conversation ids (prefixed « m: »
+// for Messenger, « i: » for Instagram, « w: », « s: », « x: », « t: »,
+// « b: », « d: », « r: », « l: » for WhatsApp, Signal, X, Telegram, Bluesky, Discord,
+// Reddit and LinkedIn,
+// no prefix for Google).
+// Version 0: the server hasn't received anything yet.
 //
-// Archives : l'archivage propre à Jasette, pour les services qui ne savent
-// pas archiver (Messenger, Instagram, Signal, X). Un nouveau message reçu
-// dans une de ces conversations l'en retire (desarchiverSiRecu), sauf si
-// GarderArchives est vrai.
+// Archives: Jasette's own archiving, for services that can't
+// archive (Messenger, Instagram, Signal, X). A new message received
+// in one of these conversations removes it from there (desarchiverSiRecu),
+// unless GarderArchives is true.
 type Marques struct {
 	Head     []string `json:"head"`
 	Favoris  []string `json:"favoris"`
 	Epingles []string `json:"epingles"`
 	Archives []string `json:"archives"`
-	// Privees : les conversations de la Liste privée (PROTOCOLE.md, §5.5) :
-	// cachées partout ailleurs que dans la vue Privées des clients, et
-	// exclues du MCP. Le code qui ouvre cette vue reste sur chaque appareil.
+	// Privees: the conversations of the private list (PROTOCOLE.md, §5.5):
+	// hidden everywhere except in the clients' Private view, and
+	// excluded from the MCP. The code that opens this view stays on each device.
 	Privees []string `json:"privees"`
-	// Moods : le « Mood » choisi pour une conversation (couleurs des bulles et
-	// fond du fil), {id: nom}. Le serveur ne connaît pas les noms : il les
-	// garde tels quels ; un client ignore un nom qu'il ne connaît pas.
+	// Moods: the « Mood » chosen for a conversation (bubble colors and
+	// thread background), {id: name}. The server doesn't know the names: it
+	// keeps them as is; a client ignores a name it doesn't know.
 	Moods map[string]string `json:"moods"`
-	// Emojis : l'« emoji rapide » d'une conversation, {id: emoji}, envoyé
-	// d'un appui par le bouton à droite de la saisie. Absent : aucun.
+	// Emojis: a conversation's « emoji rapide » (quick emoji), {id: emoji}, sent
+	// with one tap by the button right of the input. Absent: none.
 	Emojis map[string]string `json:"emojis"`
-	// GroupesAuto : la correction à la main du regroupement automatique de
-	// la boîte (« Ce n'est pas une promo », « Classer… »), {id:
-	// "codes"|"promos"|"rdv"|"argent"|"avis"|"aucun"}. Elle gagne toujours sur la détection,
-	// faite par chaque client. Absent (ancien fichier) : vide.
+	// GroupesAuto: the manual correction of the inbox's automatic grouping
+	// (« Ce n'est pas une promo », « Classer… »), {id:
+	// "codes"|"promos"|"rdv"|"argent"|"avis"|"aucun"}. It always wins over detection,
+	// done by each client. Absent (old file): empty.
 	GroupesAuto map[string]string `json:"groupes_auto"`
-	// GarderArchives : « Garder les conversations archivées hors de la boîte
-	// de réception ». Vrai : un message reçu ne désarchive plus. Absent (ancien
-	// fichier) : faux.
+	// GarderArchives: « Garder les conversations archivées hors de la boîte
+	// de réception » (keep archived conversations out of the inbox). True: a received message no longer unarchives. Absent (old
+	// file): false.
 	GarderArchives bool `json:"garder_archives"`
-	// CacherApresJours : « Cacher les conversations plus anciennes de la boîte
-	// de réception », en jours (0 : tout afficher). Seuls les clients filtrent
-	// (à l'affichage) ; le serveur ne fait que le garder et le partager.
-	// Absent (ancien fichier) : 0.
+	// CacherApresJours: « Cacher les conversations plus anciennes de la boîte
+	// de réception » (hide older inbox conversations), in days (0: show all). Only clients filter
+	// (when displaying); the server only keeps and shares it.
+	// Absent (old file): 0.
 	CacherApresJours int `json:"cacher_apres_jours"`
-	// PresenceEnLigne : « Afficher qui est en ligne » (point vert, « Actif il
-	// y a 12 min »). Vrai par défaut, et pour un ancien fichier sans ce champ.
-	// Le serveur le transmet aux ponts (presence.go).
+	// PresenceEnLigne: « Afficher qui est en ligne » (green dot, « Actif il
+	// y a 12 min »). True by default, and for an old file without this field.
+	// The server passes it on to the bridges (presence.go).
 	PresenceEnLigne bool `json:"presence_en_ligne"`
-	// SonsConversation : le jeu de sons des conversations, "bulle" (défaut),
-	// "bois", "verre" ou "aucun" (jeuSons). Seuls les clients jouent.
+	// SonsConversation: the conversation sound set, "bulle" (default),
+	// "bois", "verre" or "aucun" (jeuSons). Only clients play them.
 	SonsConversation string `json:"sons_conversation"`
-	// NotesContacts : « Afficher les notes de mes contacts » (bulles du Head,
-	// PROTOCOLE.md §5.12). Vrai par défaut, et pour un ancien fichier. Le
-	// serveur le transmet au pont Instagram (notes.go).
+	// NotesContacts: « Afficher les notes de mes contacts » (Head bubbles,
+	// PROTOCOLE.md §5.12). True by default, and for an old file. The
+	// server passes it on to the Instagram bridge (notes.go).
 	NotesContacts bool `json:"notes_contacts"`
-	// Stories : « Afficher les stories Facebook et Instagram » (cercle autour
-	// des avatars, PROTOCOLE.md §5.15). Faux par défaut. Le serveur le
-	// transmet aux ponts Instagram et Messenger (stories.go).
+	// Stories: « Afficher les stories Facebook et Instagram » (ring around
+	// avatars, PROTOCOLE.md §5.15). False by default. The server passes it
+	// on to the Instagram and Messenger bridges (stories.go).
 	Stories bool `json:"stories"`
-	// StoriesOuvertes : {id de conversation : heure (ms) de la story la plus
-	// récente ouverte depuis Jasette}. Le cercle de ce contact reste caché
-	// jusqu'à une story plus récente. Purgé après 48 h. Absent : vide.
+	// StoriesOuvertes: {conversation id: time (ms) of the most recent story
+	// opened from Jasette}. That contact's ring stays hidden until a
+	// newer story. Purged after 48 h. Absent: empty.
 	StoriesOuvertes map[string]int64 `json:"stories_ouvertes"`
-	// Sourdine : {id de conversation : échéance (ms), 0 = jusqu'à
-	// réactivation} (sourdine.go). Coupe seulement les notifications système
-	// des clients. Élaguée quand l'échéance est passée. Absent : vide.
+	// Sourdine: {conversation id: deadline (ms), 0 = until
+	// unmuted} (sourdine.go). Only silences the clients' system
+	// notifications. Pruned once the deadline has passed. Absent: empty.
 	Sourdine map[string]int64 `json:"sourdine"`
-	// Spam : {id de conversation : heure (ms) du marquage} (spam.go). La
-	// conversation quitte la boîte des clients et ne notifie plus. Absent :
-	// vide.
+	// Spam: {conversation id: time (ms) it was marked} (spam.go). The
+	// conversation leaves the clients' inbox and no longer notifies. Absent:
+	// empty.
 	Spam map[string]int64 `json:"spam"`
-	// NotesMusique : l'appareil qui publie « ce que j'écoute » ("" : personne).
+	// NotesMusique: the device that publishes « ce que j'écoute » (what I'm listening to; "": nobody).
 	NotesMusique string `json:"notes_musique"`
-	// NotesMusiqueFormat : ce que dit la note musicale, "artiste" (défaut),
-	// "genre" ou "titre" (formatMusique).
+	// NotesMusiqueFormat: what the music note says, "artiste" (default),
+	// "genre" or "titre" (formatMusique).
 	NotesMusiqueFormat string `json:"notes_musique_format"`
-	// NotesServices : où « Quoi de neuf ? » publie, ["tout"] ou une liste.
+	// NotesServices: where « Quoi de neuf ? » publishes, ["tout"] or a list.
 	NotesServices []string `json:"notes_services"`
-	// OrdreServices : l'ordre des services choisi dans « Dans la boîte de
-	// réception » (leurs clés : "google", "messenger"…), partagé comme
-	// l'ordre des favoris. Vide : l'ordre par défaut de chaque client. Le
-	// serveur ne connaît pas les noms : un client ignore une clé inconnue et
-	// met à la fin un service absent. Absent (ancien fichier) : vide.
+	// OrdreServices: the service order chosen in « Dans la boîte de
+	// réception » (their keys: "google", "messenger"…), shared like
+	// the favorites order. Empty: each client's default order. The
+	// server doesn't know the names: a client ignores an unknown key and
+	// puts a missing service at the end. Absent (old file): empty.
 	OrdreServices []string `json:"ordre_services"`
-	// Personnes : les conversations reliées à la main (fiche de la personne,
-	// personnes.go). PersonnesRefus : les paires « Pas la même personne ».
-	// Absents (ancien fichier) : vides.
+	// Personnes: conversations linked by hand (the person's profile,
+	// personnes.go). PersonnesRefus: the « Pas la même personne » pairs.
+	// Absent (old file): empty.
 	Personnes      []Personne `json:"personnes"`
 	PersonnesRefus [][]string `json:"personnes_refus"`
-	// ContactsPerso : le nom et la photo choisis à la main dans la fiche
-	// (contacts_perso.go), {id: {nom, photo, google}}. Absent : vide.
+	// ContactsPerso: the name and photo chosen by hand in the profile
+	// (contacts_perso.go), {id: {nom, photo, google}}. Absent: empty.
 	ContactsPerso map[string]ContactPerso `json:"contacts_perso"`
 	Version       int64                   `json:"version"`
-	// Propre au serveur, jamais envoyé aux clients : depuis quand (ms, horloge
-	// du serveur) chaque id est dans Archives. Seul un message reçu après
-	// cette heure ramène la conversation dans l'Inbox (une réaction ou une
-	// mise à jour d'un vieux message, non).
+	// Server-only, never sent to clients: since when (ms, server
+	// clock) each id has been in Archives. Only a message received after
+	// that time brings the conversation back to the Inbox (a reaction or an
+	// update to an old message does not).
 	ArchivesDepuis map[string]int64 `json:"archives_depuis,omitempty"`
 }
 
 func marquesPath() string { return filepath.Join(serveurDir(), "marques.json") }
 
-// listes rend les cinq listes, dans l'ordre (pour les boucles).
+// listes returns the five lists, in order (for loops).
 func (m *Marques) listes() []*[]string {
 	return []*[]string{&m.Head, &m.Favoris, &m.Epingles, &m.Archives, &m.Privees}
 }
 
-// normaliser : jamais de liste nulle (elle s'écrirait `null`), ids propres,
-// une heure d'archivage pour chaque archive (maintenant, si elle manque) et
-// aucune pour un id qui n'y est plus.
+// normaliser: never a nil list (it would be written `null`), clean ids,
+// an archive time for each archive (now, if missing) and
+// none for an id no longer there.
 func (m *Marques) normaliser() {
 	for _, l := range m.listes() {
 		*l = nettoyerIds(*l)
@@ -184,11 +184,11 @@ func (m *Marques) memesListes(n *Marques) bool {
 		egalesSourdine(m.Sourdine, n.Sourdine) && egalesSpam(m.Spam, n.Spam)
 }
 
-// cacherApresJoursMax : au-delà de dix ans, autant tout afficher.
+// cacherApresJoursMax: beyond ten years, might as well show everything.
 const cacherApresJoursMax = 3650
 
-// bornerJours : cacher_apres_jours entre 0 (tout afficher) et
-// cacherApresJoursMax ; négatif ou démesuré : 0.
+// bornerJours: cacher_apres_jours between 0 (show all) and
+// cacherApresJoursMax; negative or oversized: 0.
 func bornerJours(j int) int {
 	if j < 0 || j > cacherApresJoursMax {
 		return 0
@@ -196,18 +196,18 @@ func bornerJours(j int) int {
 	return j
 }
 
-// nettoyerMoods : jamais nul, sans id ni nom vide ou démesuré, borné.
+// nettoyerMoods: never nil, no empty or oversized id or name, bounded.
 func nettoyerMoods(m map[string]string) map[string]string {
 	return nettoyerObjet(m, tailleMoodMax)
 }
 
-// nettoyerEmojis : de même, un emoji de 32 octets au plus.
+// nettoyerEmojis: likewise, an emoji of at most 32 bytes.
 func nettoyerEmojis(m map[string]string) map[string]string {
 	return nettoyerObjet(m, tailleEmojiMax)
 }
 
-// nettoyerObjet : {id: valeur}, jamais nul, sans id ni valeur vide ou
-// démesurée (valeur de `max` octets au plus), borné.
+// nettoyerObjet: {id: value}, never nil, no empty or oversized id or value
+// (values of at most `max` bytes), bounded.
 func nettoyerObjet(m map[string]string, max int) map[string]string {
 	r := make(map[string]string, len(m))
 	for id, nom := range m {
@@ -235,19 +235,19 @@ func egalesMoods(a, b map[string]string) bool {
 	return true
 }
 
-// unirMoods : les moods de `dabord`, puis ceux de `ensuite` pour les ids
-// qu'il n'a pas.
+// unirMoods: the moods of `dabord`, then those of `ensuite` for the ids
+// it lacks.
 func unirMoods(dabord, ensuite map[string]string) map[string]string {
 	return nettoyerMoods(unirObjets(dabord, ensuite))
 }
 
-// unirEmojis : de même pour les emojis rapides.
+// unirEmojis: same, for the quick emojis.
 func unirEmojis(dabord, ensuite map[string]string) map[string]string {
 	return nettoyerEmojis(unirObjets(dabord, ensuite))
 }
 
-// nettoyerGroupesAuto : comme les emojis, mais seules les valeurs connues
-// restent.
+// nettoyerGroupesAuto: like the emojis, but only known values
+// remain.
 func nettoyerGroupesAuto(m map[string]string) map[string]string {
 	r := nettoyerObjet(m, 16)
 	for id, g := range r {
@@ -266,7 +266,7 @@ func groupeAutoConnu(g string) bool {
 	return false
 }
 
-// unirGroupesAuto : de même pour les corrections du regroupement automatique.
+// unirGroupesAuto: same, for the automatic grouping corrections.
 func unirGroupesAuto(dabord, ensuite map[string]string) map[string]string {
 	return nettoyerGroupesAuto(unirObjets(dabord, ensuite))
 }
@@ -282,7 +282,7 @@ func unirObjets(dabord, ensuite map[string]string) map[string]string {
 	return r
 }
 
-// nettoyerIds : sans doublon, sans id vide ni démesuré, borné.
+// nettoyerIds: no duplicates, no empty or oversized ids, bounded.
 func nettoyerIds(l []string) []string {
 	r := make([]string, 0, len(l))
 	vus := map[string]bool{}
@@ -311,7 +311,7 @@ func egales(a, b []string) bool {
 	return true
 }
 
-// unir : `d'abord` dans son ordre, puis les ids de `ensuite` qui n'y sont pas.
+// unir: `d'abord` in its order, then the ids of `ensuite` not already in it.
 func unir(dabord, ensuite []string) []string {
 	r := append([]string{}, dabord...)
 	vus := map[string]bool{}
@@ -327,9 +327,9 @@ func unir(dabord, ensuite []string) []string {
 	return nettoyerIds(r)
 }
 
-// lireMarquesFichier lit un fichier de marques ; erreur s'il est illisible.
+// lireMarquesFichier reads a marks file; error if it is unreadable.
 func lireMarquesFichier(chemin string) (Marques, error) {
-	// Les réglages vrais par défaut : un fichier d'avant eux ne les a pas.
+	// Settings that default to true: a file from before them lacks them.
 	m := Marques{PresenceEnLigne: true, NotesContacts: true}
 	data, err := os.ReadFile(chemin)
 	if err != nil {
@@ -345,8 +345,8 @@ func lireMarquesFichier(chemin string) (Marques, error) {
 	return m, nil
 }
 
-// chargerMarques : marques.json, sinon sa copie .bak. Un fichier illisible
-// n'est jamais écrasé : il est mis de côté (marques.json.illisible-<date>).
+// chargerMarques: marques.json, else its .bak copy. An unreadable file is
+// never overwritten: it is set aside (marques.json.illisible-<date>).
 func chargerMarques() Marques {
 	chemin := marquesPath()
 	m, err := lireMarquesFichier(chemin)
@@ -369,9 +369,9 @@ func chargerMarques() Marques {
 	return m
 }
 
-// garderMarques écrit marques.json de façon atomique (fichier temporaire
-// synchronisé, puis renommage), après avoir copié l'ancien, s'il est lisible,
-// dans marques.json.bak.
+// garderMarques writes marques.json atomically (synced temporary file,
+// then rename), after copying the old one, if readable,
+// to marques.json.bak.
 func garderMarques(m Marques) error {
 	chemin := marquesPath()
 	data, err := json.MarshalIndent(m, "", "  ")
@@ -386,8 +386,8 @@ func garderMarques(m Marques) error {
 	return ecrireAtomique(chemin, append(data, '\n'))
 }
 
-// ecrireAtomique : 0600, fichier temporaire synchronisé sur le disque, puis
-// renommage (jamais un fichier à moitié écrit, même après une coupure).
+// ecrireAtomique: 0600, temporary file synced to disk, then
+// rename (never a half-written file, even after a power cut).
 func ecrireAtomique(chemin string, data []byte) error {
 	tmp := chemin + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
@@ -416,8 +416,8 @@ func ecrireAtomique(chemin string, data []byte) error {
 	return nil
 }
 
-// trameMarques : {"marques":{…}}, avec l'id de la requête et le refus pour
-// le seul client qui l'a envoyée.
+// trameMarques: {"marques":{…}}, with the request id and the refusal for
+// the one client that sent it.
 func trameMarques(m Marques, id json.RawMessage, refus string) []byte {
 	corps := map[string]any{
 		"head": m.Head, "favoris": m.Favoris, "epingles": m.Epingles, "archives": m.Archives,
@@ -441,16 +441,16 @@ func trameMarques(m Marques, id json.RawMessage, refus string) []byte {
 	return t
 }
 
-// recevoirMarques traite une trame {"marques":{…}} d'un client.
+// recevoirMarques handles a {"marques":{…}} frame from a client.
 //
-//   - version égale à celle du serveur : les listes sont prises telles
-//     quelles (une liste vide l'est exprès) ;
-//   - version différente (client en retard) : si elle viderait une liste
-//     que le serveur a, refus, et le client reçoit les marques du serveur ;
-//     sinon les listes du client, dans son ordre, plus les ids du serveur
-//     qu'il n'a pas (personne ne perd rien).
+//   - version equal to the server's: the lists are taken as they
+//     are (an empty list is empty on purpose);
+//   - different version (lagging client): if it would empty a list
+//     the server has, refusal, and the client receives the server's marks;
+//     otherwise the client's lists, in its order, plus the server's ids
+//     it lacks (nobody loses anything).
 //
-// Un changement accepté est gardé, puis diffusé à tous avec version+1.
+// An accepted change is saved, then broadcast to all with version+1.
 func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 	var d struct {
 		Head     *[]string          `json:"head"`
@@ -489,51 +489,51 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur := s.marques
-	// Une copie : chaque champ que la trame porte est remplacé ci-dessous,
-	// jamais modifié sur place.
+	// A copy: each field the frame carries is replaced below,
+	// never modified in place.
 	nouv := cur
-	// Une liste absente de la trame ne change pas (un ancien client, qui ne
-	// connaît pas `archives` ou `privees`, ne les vide donc jamais).
+	// A list absent from the frame does not change (an old client, which does
+	// not know `archives` or `privees`, therefore never empties them).
 	for i, l := range []*[]string{d.Head, d.Favoris, d.Epingles, d.Archives, d.Privees} {
 		if l != nil {
 			*nouv.listes()[i] = nettoyerIds(*l)
 		}
 	}
-	// De même pour `moods` (un client d'avant les moods ne les efface pas).
+	// Same for `moods` (a client from before moods does not erase them).
 	if d.Moods != nil {
 		nouv.Moods = nettoyerMoods(*d.Moods)
 	}
-	// Et pour `emojis` (un client d'avant les emojis rapides ne les efface pas).
+	// And for `emojis` (a client from before quick emojis does not erase them).
 	if d.Emojis != nil {
 		nouv.Emojis = nettoyerEmojis(*d.Emojis)
 	}
-	// Et pour `groupes_auto` : absent, null ou mal formé, rien ne change (un
-	// client d'avant le regroupement automatique ne l'efface pas).
+	// And for `groupes_auto`: absent, null or malformed, nothing changes (a
+	// client from before automatic grouping does not erase it).
 	if g, ok := lireGroupesAuto(d.Groupes); ok {
 		nouv.GroupesAuto = g
 	}
-	// Et pour `garder_archives` : absent, le réglage ne change pas (un client
-	// d'avant ce réglage ne le remet jamais à faux). Présent, il est pris tel
-	// quel, même d'un client en retard (un simple oui/non : rien à unir).
+	// And for `garder_archives`: absent, the setting does not change (a client
+	// from before this setting never resets it to false). Present, it is taken as
+	// is, even from a lagging client (a simple yes/no: nothing to merge).
 	if d.Garder != nil {
 		nouv.GarderArchives = *d.Garder
 	}
-	// De même pour `cacher_apres_jours` (un nombre de jours, borné).
+	// Same for `cacher_apres_jours` (a number of days, bounded).
 	if d.Cacher != nil {
 		nouv.CacherApresJours = bornerJours(*d.Cacher)
 	}
-	// Et pour `presence_en_ligne` : absent, rien ne change (un client d'avant
-	// ce réglage ne le désactive jamais).
+	// And for `presence_en_ligne`: absent, nothing changes (a client from before
+	// this setting never disables it).
 	if d.Presence != nil {
 		nouv.PresenceEnLigne = *d.Presence
 	}
-	// Et pour `sons_conversation` : absent (ou null), rien ne change ; un
-	// booléen (premiers clients) : vrai "bulle", faux "aucun".
+	// And for `sons_conversation`: absent (or null), nothing changes; a
+	// boolean (early clients): true "bulle", false "aucun".
 	if j, ok := lireJeuSons(d.Sons); ok {
 		nouv.SonsConversation = j
 	}
-	// Les réglages de « Quoi de neuf ? » : absents, rien ne change ; présents,
-	// pris tels quels (des réglages : rien à unir).
+	// The « Quoi de neuf ? » (What's new?) settings: absent, nothing changes;
+	// present, taken as is (settings: nothing to merge).
 	if d.NotesC != nil {
 		nouv.NotesContacts = *d.NotesC
 	}
@@ -546,46 +546,46 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 	if d.NotesS != nil {
 		nouv.NotesServices = *d.NotesS
 	}
-	// L'ordre des services : absent, null ou mal formé, rien ne change (un
-	// client d'avant ce réglage ne l'efface pas) ; présent, c'est l'ordre
-	// complet, sans union (un réglage). Vide d'un client en retard : ignoré
-	// (il n'a sans doute jamais reçu celui du serveur).
+	// The service order: absent, null or malformed, nothing changes (a
+	// client from before this setting does not erase it); present, it is the full
+	// order, no merge (a setting). Empty from a lagging client: ignored
+	// (it has probably never received the server's).
 	if l, ok := lireOrdreServices(d.Ordre); ok && (len(l) > 0 || d.Version == cur.Version) {
 		nouv.OrdreServices = l
 	}
-	// Les personnes et leurs refus : absents (ou null), rien ne change (un
-	// client d'avant la fiche de la personne ne les efface pas) ; présents,
-	// c'est la liste complète.
+	// People and their refusals: absent (or null), nothing changes (a
+	// client from before the person card does not erase them); present,
+	// it is the full list.
 	if l, ok := lirePersonnes(d.Pers); ok {
 		nouv.Personnes = l
 	}
 	if l, ok := lireRefus(d.PersR); ok {
 		nouv.PersonnesRefus = l
 	}
-	// Et les contacts perso : absents (ou null), rien ne change ; présents,
-	// c'est l'objet complet (une clé absente : « Rétablir »).
+	// And custom contacts: absent (or null), nothing changes; present,
+	// it is the full object (a missing key: « Rétablir », restore).
 	if m, ok := lireContactsPerso(d.Perso); ok {
 		nouv.ContactsPerso = m
 	}
-	// Les stories : absent, rien ne change. Les stories ouvertes s'unissent
-	// toujours (l'heure la plus récente gagne) : rien n'est jamais retiré par
-	// un client, seulement par la purge.
+	// Stories: absent, nothing changes. Opened stories are always merged
+	// (the most recent time wins): nothing is ever removed by
+	// a client, only by the purge.
 	if d.Stories != nil {
 		nouv.Stories = *d.Stories
 	}
 	if m, ok := lireStoriesOuvertes(d.StoriesO); ok {
 		nouv.StoriesOuvertes = unirStoriesOuvertes(m, cur.StoriesOuvertes)
 	}
-	// La sourdine : absente, null ou mal formée, rien ne change (un client
-	// d'avant la sourdine ne l'efface pas) ; présente, c'est l'objet complet
-	// (une clé absente : « Réactiver les notifications »).
+	// Mute: absent, null or malformed, nothing changes (a client
+	// from before mute does not erase it); present, it is the full object
+	// (a missing key: « Réactiver les notifications », unmute).
 	sourdineRecue := false
 	if m, ok := lireSourdine(d.Sourdine); ok {
 		nouv.Sourdine = m
 		sourdineRecue = true
 	}
-	// Le spam : même règle (absent, rien ne change ; présent, l'objet complet,
-	// une clé absente : « Ce n'est pas du spam »).
+	// Spam: same rule (absent, nothing changes; present, the full object,
+	// a missing key: « Ce n'est pas du spam », not spam).
 	spamRecu := false
 	if m, ok := lireSpam(d.Spam); ok {
 		nouv.Spam = m
@@ -644,8 +644,8 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 		nouv.Moods = unirMoods(nouv.Moods, cur.Moods)
 		nouv.Emojis = unirEmojis(nouv.Emojis, cur.Emojis)
 		nouv.GroupesAuto = unirGroupesAuto(nouv.GroupesAuto, cur.GroupesAuto)
-		// La sourdine d'un client en retard s'unit sans refus (les siennes
-		// gagnent) : une sourdine échue a pu disparaître des deux côtés.
+		// A lagging client's mute is merged without refusal (its own entries
+		// win): an expired mute may have vanished on both sides.
 		if sourdineRecue {
 			nouv.Sourdine = unirSourdine(nouv.Sourdine, cur.Sourdine)
 		}
@@ -655,7 +655,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 	}
 	nouv.normaliser()
 	if nouv.memesListes(&cur) {
-		// Rien ne change : le client reçoit seulement l'état courant.
+		// Nothing changes: the client only receives the current state.
 		repondre(cur, "")
 		return
 	}
@@ -696,18 +696,18 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 	repondre(nouv, "")
 }
 
-// Le préfixe des ids d'un service, tels que les clients les voient.
+// The id prefix of a service, as clients see them.
 var prefixeService = map[string]string{
 	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:",
 }
 
-// desarchiverSiRecu : un événement `message` d'un pont. Un message reçu (pas
-// envoyé par moi) plus récent que l'archivage d'une conversation de
-// `archives` l'en retire : nouvelles marques, gardées puis diffusées à tous,
-// avant l'événement lui-même. Idempotent : une conversation qui n'est plus
-// dans `archives` ne change rien. Avec `garder_archives`, rien ne sort des
-// archives (les non-lus et les notifications des clients, eux, suivent leur
-// cours). À appeler sous s.mu.
+// desarchiverSiRecu: a `message` event from a bridge. A received message (not
+// sent by me) newer than the archiving of a conversation in
+// `archives` removes it from there: new marks, saved then broadcast to all,
+// before the event itself. Idempotent: a conversation no longer
+// in `archives` changes nothing. With `garder_archives`, nothing leaves the
+// archives (clients' unread counts and notifications go their own
+// way). Call under s.mu.
 func (s *Serveur) desarchiverSiRecu(svc string, ligne []byte) {
 	if len(s.marques.Archives) == 0 || s.marques.GarderArchives {
 		return
@@ -732,7 +732,7 @@ func (s *Serveur) desarchiverSiRecu(svc string, ligne []byte) {
 		return
 	}
 	cur := s.marques
-	// Tout sauf `archives`, refaite ci-dessous.
+	// Everything but `archives`, rebuilt below.
 	nouv := cur
 	nouv.Archives = nil
 	for _, a := range cur.Archives {
@@ -751,7 +751,7 @@ func (s *Serveur) desarchiverSiRecu(svc string, ligne []byte) {
 	s.diffuserVerrouille(trameMarques(nouv, nil, ""))
 }
 
-// jeuSons : un jeu de sons connu, sinon "bulle" (le défaut).
+// jeuSons: a known sound set, else "bulle" (the default).
 func jeuSons(j string) string {
 	switch j {
 	case "bulle", "bois", "verre", "aucun":
@@ -760,9 +760,9 @@ func jeuSons(j string) string {
 	return "bulle"
 }
 
-// lireJeuSons : la valeur de `sons_conversation` d'une trame. Faux si elle
-// est absente ou nulle (rien ne change) ; un booléen (premiers clients) :
-// vrai "bulle", faux "aucun" ; une chaîne inconnue : "bulle".
+// lireJeuSons: the value of `sons_conversation` in a frame. False if it
+// is absent or null (nothing changes); a boolean (early clients):
+// true "bulle", false "aucun"; an unknown string: "bulle".
 func lireJeuSons(brute json.RawMessage) (string, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return "", false
@@ -782,12 +782,12 @@ func lireJeuSons(brute json.RawMessage) (string, bool) {
 }
 
 const (
-	tailleAppareilMax = 128 // octets au plus pour notes_musique
-	servicesNotesMax  = 32  // noms au plus dans notes_services
-	tailleServiceMax  = 32  // octets au plus par nom de service
+	tailleAppareilMax = 128 // max bytes for notes_musique
+	servicesNotesMax  = 32  // max names in notes_services
+	tailleServiceMax  = 32  // max bytes per service name
 )
 
-// bornerAppareil : le nom de l'appareil de notes_musique, valide et borné.
+// bornerAppareil: the device name for notes_musique, valid and bounded.
 func bornerAppareil(a string) string {
 	if !utf8.ValidString(a) {
 		return ""
@@ -799,8 +799,8 @@ func bornerAppareil(a string) string {
 	return a
 }
 
-// nettoyerServicesNotes : ["tout"] (le défaut), ou une liste propre de noms
-// de services. Vide, ou contenant « tout » : ["tout"].
+// nettoyerServicesNotes: ["tout"] (the default), or a clean list of service
+// names. Empty, or containing « tout » (all): ["tout"].
 func nettoyerServicesNotes(l []string) []string {
 	r := make([]string, 0, len(l))
 	vus := map[string]bool{}
@@ -823,7 +823,7 @@ func nettoyerServicesNotes(l []string) []string {
 	return r
 }
 
-// formatMusique : un format de note musicale connu, sinon "artiste".
+// formatMusique: a known music note format, else "artiste".
 func formatMusique(f string) string {
 	switch f {
 	case "artiste", "genre", "titre":
@@ -832,8 +832,8 @@ func formatMusique(f string) string {
 	return "artiste"
 }
 
-// nettoyerOrdreServices : l'ordre des services, sans doublon ni nom vide,
-// invalide ou démesuré (32 noms de 32 octets au plus) ; jamais nul.
+// nettoyerOrdreServices: the service order, with no duplicate or empty,
+// invalid or oversized name (32 names of at most 32 bytes); never nil.
 func nettoyerOrdreServices(l []string) []string {
 	r := make([]string, 0, len(l))
 	vus := map[string]bool{}
@@ -850,9 +850,9 @@ func nettoyerOrdreServices(l []string) []string {
 	return r
 }
 
-// lireOrdreServices : la valeur de `ordre_services` d'une trame, nettoyée.
-// Faux si elle est absente, nulle ou n'est pas une liste de chaînes (rien ne
-// change, le reste de la trame compte).
+// lireOrdreServices: the value of `ordre_services` in a frame, cleaned.
+// False if it is absent, null or not a list of strings (nothing
+// changes, the rest of the frame counts).
 func lireOrdreServices(brute json.RawMessage) ([]string, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false
@@ -864,9 +864,9 @@ func lireOrdreServices(brute json.RawMessage) ([]string, bool) {
 	return nettoyerOrdreServices(l), true
 }
 
-// lireGroupesAuto : la valeur de `groupes_auto` d'une trame, nettoyée. Faux
-// si elle est absente, nulle ou n'est pas un objet de chaînes (rien ne
-// change, le reste de la trame compte).
+// lireGroupesAuto: the value of `groupes_auto` in a frame, cleaned. False
+// if it is absent, null or not an object of strings (nothing
+// changes, the rest of the frame counts).
 func lireGroupesAuto(brute json.RawMessage) (map[string]string, bool) {
 	if len(brute) == 0 || string(brute) == "null" {
 		return nil, false

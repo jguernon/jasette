@@ -1,58 +1,58 @@
-//! Le spam par conversation : « Marquer comme spam » (menu « … » de la
-//! conversation ouverte et clic droit dans la liste, juste sous « Classer… »)
-//! range la conversation dans le dossier Spam et la met en sourdine sans fin.
-//! Elle quitte la boîte de réception, les groupes automatiques, le Head, les
-//! favoris, les épinglées, les archives et la recherche ; ses nouveaux
-//! messages n'y reviennent pas, ne notifient jamais et ne comptent pas dans
-//! les non-lus (boîte, icône).
+//! Per-conversation spam: « Marquer comme spam » (the open conversation's « … »
+//! menu and right-click in the list, just under « Classer… »)
+//! files the conversation in the Spam folder and mutes it with no end.
+//! It leaves the inbox, automatic groups, the Head,
+//! favorites, pinned, archives and search; its new
+//! messages don't bring it back, never notify and don't count toward
+//! unread (inbox, icon).
 //!
-//! Gardé dans les réglages (`spam` : id → heure du marquage en ms) et partagé
-//! par le serveur Jasette s'il y en a un (marque `spam`, serveur/PROTOCOLE.md
-//! §5.5). « Ce n'est pas du spam » retire la marque et la sourdine sans fin
-//! posée avec elle.
+//! Kept in the settings (`spam`: id → time of marking in ms) and shared
+//! by the Jasette server if there is one (mark `spam`, serveur/PROTOCOLE.md
+//! §5.5). « Ce n'est pas du spam » removes the mark and the endless mute
+//! set along with it.
 //!
-//! Le dossier Spam est dans Réglages > Spam : la liste des conversations
-//! marquées (« Ce n'est pas du spam », « Supprimer » là où le service sait
-//! supprimer une conversation, « Tout vider ») ; un clic sur l'une l'ouvre
-//! dans la vue Spam de la liste. Une conversation supprimée garde sa marque :
-//! si l'expéditeur réécrit, la conversation revient directement dans Spam.
+//! The Spam folder is in Settings > Spam: the list of marked
+//! conversations (« Ce n'est pas du spam », « Supprimer » where the service can
+//! delete a conversation, « Tout vider »); clicking one opens it
+//! in the list's Spam view. A deleted conversation keeps its mark:
+//! if the sender writes again, the conversation goes straight back to Spam.
 //!
-//! Pour une conversation Google Messages à deux (SMS/RCS), la fenêtre de
-//! confirmation offre aussi « Marquer comme spam et envoyer STOP » : le texte
-//! exact `STOP` part par la commande `send` ordinaire, seulement sur ce clic.
+//! For a one-on-one Google Messages conversation (SMS/RCS), the
+//! confirmation dialog also offers « Marquer comme spam et envoyer STOP »: the exact
+//! text `STOP` goes out via the ordinary `send` command, only on that click.
 
 use super::*;
 use std::collections::BTreeMap;
 
-/// Le texte envoyé pour se désinscrire des envois massifs par SMS.
+/// The text sent to unsubscribe from bulk SMS.
 pub(crate) const TEXTE_STOP: &str = "STOP";
 
-/// « Envoyer STOP » n'est offert que pour une conversation Google Messages
-/// (SMS/RCS) à deux.
+/// « Envoyer STOP » is only offered for a one-on-one Google Messages
+/// (SMS/RCS) conversation.
 pub(crate) fn stop_offert(id: &str, groupe: bool, grand: bool) -> bool {
     service_de(id) == Service::GoogleMessages && !groupe && !grand
 }
 
-/// La conversation `id` est-elle marquée comme spam ?
+/// Is conversation `id` marked as spam?
 pub(crate) fn marquee(spam: &BTreeMap<String, i64>, id: &str) -> bool {
     spam.contains_key(id)
 }
 
-/// Une notification système est-elle permise pour un nouveau message de
-/// `id` ? Jamais pour le spam (même si sa sourdine a été levée), ni pour une
-/// conversation en sourdine (src/sourdine.rs).
+/// Is a system notification allowed for a new message from
+/// `id`? Never for spam (even if its mute was lifted), nor for a
+/// muted conversation (src/sourdine.rs).
 pub(crate) fn notification_permise(spam: &BTreeMap<String, i64>, sourdine: &BTreeMap<String, i64>, id: &str, maintenant: i64) -> bool {
     !marquee(spam, id) && !sourdine::active(sourdine, id, maintenant)
 }
 
-/// Les conversations du dossier Spam qu'on peut supprimer (le service sait
-/// le faire) et celles qui restent.
+/// The Spam folder's conversations that can be deleted (the service can
+/// do it) and those that remain.
 pub(crate) fn a_vider(ids: &[String]) -> (Vec<String>, Vec<String>) {
     ids.iter().cloned().partition(|id| service_de(id).supprimable())
 }
 
-/// La fenêtre « Marquer comme spam » : la conversation, son nom, et si
-/// « envoyer STOP » est offert.
+/// The « Marquer comme spam » dialog: the conversation, its name, and whether
+/// « envoyer STOP » is offered.
 #[derive(Clone)]
 pub(crate) struct ModaleSpam {
     pub id: String,
@@ -60,25 +60,25 @@ pub(crate) struct ModaleSpam {
     pub stop: bool,
 }
 
-/// L'état du spam à l'écran : la fenêtre de confirmation et les
-/// confirmations du dossier Spam (une suppression, « Tout vider »).
+/// The on-screen spam state: the confirmation dialog and the
+/// Spam folder's confirmations (a deletion, « Tout vider »).
 #[derive(Default)]
 pub(crate) struct EtatSpam {
     pub modale: Option<ModaleSpam>,
-    /// « Supprimer » cliqué une fois sur cette conversation du dossier.
+    /// « Supprimer » clicked once on this folder conversation.
     pub confirmer: Option<String>,
-    /// « Tout vider » cliqué une fois.
+    /// « Tout vider » clicked once.
     pub vider: bool,
 }
 
 impl Jasette {
-    /// La conversation `id` est marquée comme spam.
+    /// Conversation `id` is marked as spam.
     pub(crate) fn en_spam(&self, id: &str) -> bool {
         marquee(&self.reglages.spam, id)
     }
 
-    /// Le dossier Spam : chargées, archivées ou en cache (pas les privées),
-    /// les plus récemment marquées d'abord.
+    /// The Spam folder: loaded, archived or cached (not private ones),
+    /// most recently marked first.
     pub(crate) fn liste_spam(&self) -> Vec<&Conv> {
         let mut vues = HashSet::new();
         let mut l: Vec<&Conv> = self
@@ -93,9 +93,9 @@ impl Jasette {
         l
     }
 
-    /// Marque `id` comme spam : sourdine sans fin, hors du Head, des favoris
-    /// et des épinglées ; `stop` : envoie aussi « STOP » (Google à deux
-    /// seulement, sur clic explicite).
+    /// Marks `id` as spam: endless mute, out of the Head, favorites
+    /// and pinned; `stop`: also sends « STOP » (one-on-one Google
+    /// only, on explicit click).
     pub(crate) fn marquer_spam(&mut self, id: &str, stop: bool) {
         let conv = self.conv(id).map(|c| (c.group, c.large));
         if stop
@@ -121,8 +121,8 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// « Ce n'est pas du spam » : la marque s'en va, et la sourdine sans fin
-    /// posée avec elle.
+    /// « Ce n'est pas du spam »: the mark goes away, and the endless mute
+    /// set along with it.
     pub(crate) fn pas_spam(&mut self, id: &str) {
         let r = &mut self.reglages;
         if r.spam.remove(id).is_none() {
@@ -134,8 +134,8 @@ impl Jasette {
         self.marques_changees();
     }
 
-    /// L'entrée de menu : « Ce n'est pas du spam » pour une conversation
-    /// marquée, sinon « Marquer comme spam » (qui ouvre la confirmation).
+    /// The menu entry: « Ce n'est pas du spam » for a marked
+    /// conversation, otherwise « Marquer comme spam » (which opens the confirmation).
     pub(crate) fn entree_spam(&self, id: &str) -> (&'static str, &'static str) {
         if self.en_spam(id) {
             ("shield-check", t("Ce n'est pas du spam"))
@@ -144,7 +144,7 @@ impl Jasette {
         }
     }
 
-    /// Le geste de l'entrée de menu (voir `entree_spam`).
+    /// The menu entry's action (see `entree_spam`).
     pub(crate) fn basculer_spam(&mut self, id: String) {
         if self.en_spam(&id) {
             self.pas_spam(&id);
@@ -156,7 +156,7 @@ impl Jasette {
         self.spam.modale = Some(ModaleSpam { id, nom, stop });
     }
 
-    /// Ouvre une conversation du dossier Spam dans la vue Spam de la liste.
+    /// Opens a Spam folder conversation in the list's Spam view.
     pub(crate) fn ouvrir_spam(&mut self, id: String) {
         self.section = None;
         self.galerie = None;
@@ -166,10 +166,10 @@ impl Jasette {
         self.choisir(id);
     }
 
-    /// « Tout vider » : supprime les conversations du dossier dont le service
-    /// sait le faire (la même commande que « Supprimer la conversation ») ;
-    /// les autres restent. Les marques restent : si l'expéditeur réécrit,
-    /// la conversation revient droit dans Spam.
+    /// « Tout vider »: deletes the folder's conversations whose service
+    /// can do it (the same command as « Supprimer la conversation »);
+    /// the others remain. Marks remain: if the sender writes again,
+    /// the conversation goes straight back to Spam.
     pub(crate) fn vider_spam(&mut self) {
         let ids: Vec<String> = self.liste_spam().iter().map(|c| c.id.clone()).collect();
         let (oui, _) = a_vider(&ids);
@@ -180,9 +180,9 @@ impl Jasette {
         self.spam.confirmer = None;
     }
 
-    /// La fenêtre « Marquer comme spam » : « Marquer comme spam », pour un
-    /// SMS « Marquer comme spam et envoyer STOP », et « Annuler ». Échap ou
-    /// un clic dehors : fermée sans rien changer.
+    /// The « Marquer comme spam » dialog: « Marquer comme spam », for an
+    /// SMS « Marquer comme spam et envoyer STOP », and « Annuler ». Esc or
+    /// a click outside: closed without changing anything.
     pub(crate) fn modale_spam_vue(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let m = self.spam.modale.clone()?;
         let rangee = |cle: &'static str, ic: &'static str, titre: &'static str, detail: Option<&'static str>, couleur: Hsla| {
@@ -295,9 +295,9 @@ impl Jasette {
         )
     }
 
-    /// Réglages > Spam : le dossier. Chaque conversation (avatar, nom, aperçu,
-    /// date du marquage) s'ouvre d'un clic ; « Ce n'est pas du spam »,
-    /// « Supprimer » (deux clics, là où le service le permet) ; « Tout vider ».
+    /// Settings > Spam: the folder. Each conversation (avatar, name, preview,
+    /// marking date) opens with a click; « Ce n'est pas du spam »,
+    /// « Supprimer » (two clicks, where the service allows it); « Tout vider ».
     pub(crate) fn reglages_spam(&self, cx: &mut Context<Self>) -> AnyElement {
         let l = self.liste_spam();
         let ids: Vec<String> = l.iter().map(|c| c.id.clone()).collect();
@@ -310,7 +310,7 @@ impl Jasette {
                 ))))
                 .into_any_element();
         }
-        // « Tout vider » : deux clics, avec le nombre.
+        // « Tout vider »: two clicks, with the count.
         let texte_vider = if self.spam.vider {
             if anglais() {
                 format!("Delete {} conversation(s)?", oui.len())
@@ -471,7 +471,7 @@ impl Jasette {
 mod essais {
     use super::*;
 
-    /// « Envoyer STOP » : seulement une conversation Google à deux.
+    /// « Envoyer STOP »: only a one-on-one Google conversation.
     #[test]
     fn stop_seulement_google_a_deux() {
         assert!(stop_offert("15145551234", false, false));
@@ -482,7 +482,7 @@ mod essais {
         assert!(!stop_offert("d:9", false, true));
     }
 
-    /// « Tout vider » : seulement les services qui savent supprimer.
+    /// « Tout vider »: only services that can delete.
     #[test]
     fn vider_selon_service() {
         let ids: Vec<String> = ["123", "m:1", "i:2", "w:3", "t:4"].iter().map(|s| s.to_string()).collect();
@@ -498,8 +498,8 @@ mod essais {
         assert!(!marquee(&s, "m:2"));
     }
 
-    /// Le filtre de notification : le spam ne notifie jamais, même pour un
-    /// nouveau message et même sans sourdine ; le reste suit la sourdine.
+    /// The notification filter: spam never notifies, even for a
+    /// new message and even without mute; the rest follows the mute.
     #[test]
     fn spam_jamais_notifie() {
         let maint = 1_000_000;
@@ -507,10 +507,10 @@ mod essais {
         let avec_sourdine = BTreeMap::from([("15145550000".to_string(), 0)]);
         let vide = BTreeMap::new();
         assert!(!notification_permise(&spam, &avec_sourdine, "15145550000", maint));
-        // Sourdine levée ailleurs (ou échue) : toujours rien.
+        // Mute lifted elsewhere (or expired): still nothing.
         assert!(!notification_permise(&spam, &vide, "15145550000", maint));
         assert!(!notification_permise(&spam, &vide, "15145550000", i64::MAX));
-        // Les autres conversations notifient comme avant.
+        // Other conversations notify as before.
         assert!(notification_permise(&spam, &vide, "m:1", maint));
         let sourdine = BTreeMap::from([("m:1".to_string(), maint + 1)]);
         assert!(!notification_permise(&vide, &sourdine, "m:1", maint));

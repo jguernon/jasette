@@ -44,21 +44,21 @@ import ca.jasette.android.Depot
 import ca.jasette.android.Service
 
 /**
- * La fenêtre de connexion : la même page que les scripts Python du bureau
- * (connexion/jasette-connexion.py et jasette-connexion-meta.py), les mêmes
- * cookies requis, lus par CookieManager, puis envoyés au pont
- * (« google » pour Google, « login » pour Meta).
+ * The login window: the same page as the desktop's Python scripts
+ * (connexion/jasette-connexion.py and jasette-connexion-meta.py), the same
+ * required cookies, read by CookieManager, then sent to the bridge
+ * ("google" for Google, "login" for Meta).
  *
- * Les cookies de la WebView restent dans le stockage privé de l'app : le
- * service se souvient du compte la fois suivante.
+ * The WebView's cookies stay in the app's private storage: the
+ * service remembers the account next time.
  */
 private object Pages {
-    // Google : le même chemin que messages.google.com.
+    // Google: the same path as messages.google.com.
     const val GOOGLE = "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config"
     val GOOGLE_VOULUS = setOf("SID", "HSID", "SSID", "APISID", "SAPISID", "OSID", "__Secure-1PSIDTS")
     val GOOGLE_REQUIS = setOf("SID", "HSID", "SSID", "APISID", "SAPISID", "OSID")
     val GOOGLE_DOMAINES = listOf("https://messages.google.com/", "https://www.google.com/", "https://accounts.google.com/")
-    // Google refuse parfois les navigateurs « intégrés » : on se présente comme Firefox.
+    // Google sometimes refuses "embedded" browsers: we present ourselves as Firefox.
     const val AGENT_GOOGLE = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
     val META_DEBUT = mapOf(
@@ -80,15 +80,15 @@ private object Pages {
         "facebook" to setOf("c_user", "xs", "datr"),
         "instagram" to setOf("sessionid", "csrftoken", "ds_user_id"),
     )
-    // Le pont parle à Meta comme Chrome (de bureau : messenger.com refuse les mobiles).
+    // The bridge talks to Meta as Chrome (desktop: messenger.com refuses mobiles).
     const val AGENT_META = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/141.0.0.0 Safari/537.36"
 
-    // X : la même page et les mêmes cookies que connexion/jasette-connexion-x.py.
+    // X: the same page and the same cookies as connexion/jasette-connexion-x.py.
     const val X_DEBUT = "https://x.com/i/flow/login"
     val X_DOMAINES = listOf("https://x.com/", "https://twitter.com/", "https://api.x.com/")
     val X_REQUIS = setOf("auth_token", "ct0")
-    // twid donne l'identifiant du compte ; les autres font ressembler le pont au navigateur.
+    // twid gives the account id; the others make the bridge look like the browser.
     val X_VOULUS = X_REQUIS + setOf(
         "twid", "kdt", "att", "guest_id", "guest_id_ads", "guest_id_marketing",
         "personalization_id", "lang", "dnt", "d_prefs", "__cf_bm", "gt",
@@ -99,15 +99,15 @@ private object Pages {
         "https://www.twitter.com/", "https://mobile.x.com/", "https://mobile.twitter.com/",
     ).any { url.startsWith(it) }
 
-    // Reddit : la même page et les mêmes cookies que connexion/jasette-connexion-reddit.py.
-    // Une fois connecté, la page du chat, pour que Reddit y pose ses cookies de chat.
+    // Reddit: the same page and the same cookies as connexion/jasette-connexion-reddit.py.
+    // Once logged in, the chat page, so that Reddit sets its chat cookies there.
     const val REDDIT_DEBUT = "https://www.reddit.com/login/"
     const val REDDIT_CHAT = "https://www.reddit.com/chat/"
     val REDDIT_DOMAINES = listOf("https://www.reddit.com/", "https://reddit.com/", "https://chat.reddit.com/")
     val REDDIT_REQUIS = setOf("reddit_session")
     val REDDIT_VOULUS = REDDIT_REQUIS + setOf("csrf_token", "token_v2", "loid", "session_tracker", "edgebucket", "rdt", "csv")
 
-    // LinkedIn : la même page et les mêmes cookies que connexion/jasette-connexion-linkedin.py.
+    // LinkedIn: the same page and the same cookies as connexion/jasette-connexion-linkedin.py.
     const val LINKEDIN_DEBUT = "https://www.linkedin.com/login"
     val LINKEDIN_DOMAINES = listOf("https://www.linkedin.com/", "https://linkedin.com/")
     val LINKEDIN_REQUIS = setOf("li_at", "JSESSIONID")
@@ -115,7 +115,7 @@ private object Pages {
         "bcookie", "bscookie", "lidc", "li_mc", "liap", "li_rm", "lang", "li_theme", "li_theme_set",
         "timezone", "li_sugr", "UserMatchHistory", "AnalyticsSyncHistory", "lms_ads", "lms_analytics", "fptctx2", "__cf_bm",
     )
-    // Les pages où la connexion n'est pas finie.
+    // The pages where login isn't finished.
     private val LINKEDIN_EN_COURS = listOf("/login", "/checkpoint", "/uas/", "/authwall", "/signup")
 
     fun linkedinConnecte(url: String): Boolean {
@@ -140,7 +140,7 @@ private object Pages {
     }
 }
 
-/** Les cookies voulus pour ces adresses (le premier trouvé l'emporte, comme sur le bureau). */
+/** The cookies wanted for these addresses (the first found wins, as on desktop). */
 private fun lireCookies(domaines: List<String>, voulus: Set<String>): Map<String, String> {
     val cm = CookieManager.getInstance()
     val trouves = LinkedHashMap<String, String>()
@@ -160,7 +160,7 @@ private fun lireCookies(domaines: List<String>, voulus: Set<String>): Map<String
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
-    // X : une fois les cookies lus, la fenêtre web laisse la place au code X Chat.
+    // X: once the cookies are read, the web window gives way to the X Chat code.
     var cookiesX by remember { mutableStateOf<Map<String, String>?>(null) }
     val c = cookiesX
     if (c != null) {
@@ -170,26 +170,26 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
     val principal = remember { Handler(Looper.getMainLooper()) }
     val etat = remember { object { var fini = false; var vue: WebView? = null; var chatOuvert = false; var chatCharge = false } }
 
-    // Vérifie les cookies : sur Google, une fois arrivé sur messages.google.com ;
-    // sur Meta, dès que les cookies requis existent (la page de connexion a la
-    // même adresse que la boîte de réception).
+    // Checks the cookies: on Google, once on messages.google.com;
+    // on Meta, as soon as the required cookies exist (the login page has the
+    // same address as the inbox).
     fun verifier() {
         if (etat.fini) return
         val url = etat.vue?.url ?: return
         if (service == Service.LINKEDIN) {
-            // Connecté : li_at et JSESSIONID, hors des pages de connexion et de vérification.
+            // Logged in: li_at and JSESSIONID, outside the login and verification pages.
             if (!Pages.linkedinConnecte(url)) return
             val c = lireCookies(Pages.LINKEDIN_DOMAINES, Pages.LINKEDIN_VOULUS)
             if (!c.keys.containsAll(Pages.LINKEDIN_REQUIS)) return
             etat.fini = true
-            // L'agent de cette WebView : le pont le reprend (pas un cookie).
+            // This WebView's user agent: the bridge reuses it (not a cookie).
             Depot.connecterMeta(Service.LINKEDIN, c + ("jasette_user_agent" to Pages.AGENT_META), "linkedin")
             fini()
         } else if (service == Service.REDDIT) {
             if (!Pages.estReddit(url)) return
             val c = lireCookies(Pages.REDDIT_DOMAINES, Pages.REDDIT_VOULUS)
             if (!c.keys.containsAll(Pages.REDDIT_REQUIS)) return
-            // Connecté : d'abord la page du chat (cookies csrf_token et token_v2 à jour).
+            // Logged in: first the chat page (csrf_token and token_v2 cookies up to date).
             if (!etat.chatOuvert) {
                 etat.chatOuvert = true
                 if (!url.startsWith(Pages.REDDIT_CHAT)) {
@@ -205,7 +205,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         } else if (service == Service.X) {
             if (!Pages.estX(url)) return
             val c = lireCookies(Pages.X_DOMAINES, Pages.X_VOULUS)
-            // Connecté (pas seulement visiteur) : auth_token et ct0, et plus sur la page de connexion.
+            // Logged in (not just a visitor): auth_token and ct0, and no longer on the login page.
             if (c.keys.containsAll(Pages.X_REQUIS) && !url.contains("/i/flow/login")) {
                 etat.fini = true
                 principal.post { cookiesX = c }
@@ -230,7 +230,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         }
     }
 
-    // Minuterie : on revérifie toutes les 2 secondes.
+    // Timer: recheck every 2 seconds.
     DisposableEffect(Unit) {
         val tic = object : Runnable {
             override fun run() {
@@ -253,7 +253,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         Service.X -> t("Connexion à X")
         Service.REDDIT -> t("Connexion à Reddit")
         Service.LINKEDIN -> t("Connexion à LinkedIn")
-        // WhatsApp et Signal s'associent par code (Association.kt) : jamais ici.
+        // WhatsApp and Signal pair by code (Association.kt): never here.
         else -> service.court
     }
     Scaffold(
@@ -276,7 +276,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
                     settings.userAgentString = if (service == Service.GOOGLE) Pages.AGENT_GOOGLE else Pages.AGENT_META
-                    // Sans l'en-tête X-Requested-With, la page ne sait pas qu'elle est dans une WebView.
+                    // Without the X-Requested-With header, the page doesn't know it is in a WebView.
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
                         WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
                     }
@@ -306,9 +306,9 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
 }
 
 /**
- * X, deuxième étape : le code d'accès X Chat (4 chiffres), envoyé avec les
- * cookies dans un seul `login`. Un seul essai : X verrouille X Chat après
- * quelques codes faux, donc rien n'est renvoyé tout seul.
+ * X, second step: the X Chat access code (4 digits), sent with the
+ * cookies in a single `login`. A single try: X locks X Chat after
+ * a few wrong codes, so nothing is resent automatically.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

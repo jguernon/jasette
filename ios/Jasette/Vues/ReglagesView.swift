@@ -1,5 +1,5 @@
-// Jasette iOS — les réglages minimaux : le serveur, ses services, la langue,
-// « À propos » et « Déconnecter ».
+// Jasette iOS — the minimal settings: the server, its services, the language,
+// « À propos » (About) and « Déconnecter » (Disconnect).
 
 import SwiftUI
 

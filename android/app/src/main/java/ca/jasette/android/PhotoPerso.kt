@@ -11,10 +11,10 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * « Changer la photo » (crayon de la fiche) : l'image choisie dans le
- * sélecteur de photos du système, redressée (EXIF), recadrée en carré au
- * centre et réduite à 512 px au plus, en JPEG, dans les fichiers privés de
- * l'app (<files>/contacts/<sha>.jpg). Hors du fil principal.
+ * « Changer la photo » (the card's pencil): the image chosen in the
+ * system photo picker, rotated upright (EXIF), cropped to a centered
+ * square and scaled to 512 px at most, as JPEG, in the app's private
+ * files (<files>/contacts/<sha>.jpg). Off the main thread.
  */
 fun recadrerPhotoPerso(ctx: Context, uri: Uri): File {
     val cr = ctx.contentResolver

@@ -19,7 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Les notifications de message pour Android Auto (NotifAuto.kt) : actions sémantiques, RemoteInput, sans interface. */
+/** Message notifications for Android Auto (NotifAuto.kt): semantic actions, RemoteInput, no UI. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class NotifAutoTest {
@@ -31,7 +31,7 @@ class NotifAutoTest {
         large = large, announce = announce,
     )
 
-    /** Construit une notification comme PontService.notifier. */
+    /** Builds a notification like PontService.notifier. */
     private fun notification(c: Conv?, id: String): android.app.Notification {
         PontService.canaux(ctx)
         val moi = Person.Builder().setName("Moi").build()
@@ -59,15 +59,15 @@ class NotifAutoTest {
         val saisies = rep.remoteInputs
         assertNotNull(saisies)
         assertEquals(NotifAuto.CLE_REPONSE, saisies!!.single().resultKey)
-        // Marquer comme lu : invisible, sans interface.
+        // Mark as read: invisible, no UI.
         assertTrue(actions(n).none { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
         val lu = invisibles(n).single { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ }
         assertFalse(lu.showsUserInterface)
-        // Jamais une activité : un broadcast vers AutoRecepteur.
+        // Never an activity: a broadcast to AutoRecepteur.
         assertTrue(shadowOf(rep.actionIntent).isBroadcastIntent)
         assertTrue(shadowOf(lu.actionIntent).isBroadcastIntent)
         assertEquals(AutoRecepteur::class.java.name, shadowOf(rep.actionIntent).savedIntent.component?.className)
-        // MessagingStyle avec la personne.
+        // MessagingStyle with the person.
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!
         assertEquals("Alice", style.messages.last().person?.name)
     }
@@ -83,11 +83,11 @@ class NotifAutoTest {
 
     @Test
     fun lectureSeuleEtGrandsEspaces() {
-        // Lecture seule : pas de Répondre, mais Marquer comme lu.
+        // Read-only: no Reply, but Mark as read.
         val ro = notification(conv("t:1", readOnly = true), "t:1")
         assertTrue(actions(ro).none { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
         assertEquals(1, invisibles(ro).size)
-        // Un grand espace (Canaux, §5.13) : rien pour la voiture.
+        // A large space (Channels, §5.13): nothing for the car.
         val grand = notification(conv("d:1", large = true), "d:1")
         assertTrue(actions(grand).isEmpty())
         assertTrue(invisibles(grand).isEmpty())
@@ -104,9 +104,9 @@ class NotifAutoTest {
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(apres)!!
         val dernier = style.messages.last()
         assertEquals("J'arrive", dernier.text.toString())
-        // Personne nulle : c'est moi.
+        // Null person: it's me.
         assertNull(dernier.person)
-        // Un deuxième message reçu s'ajoute à la notification affichée.
+        // A second received message is added to the displayed notification.
         val n2 = notification(conv(id), id)
         assertEquals(3, NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n2)!!.messages.size)
     }

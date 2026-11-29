@@ -1,34 +1,34 @@
 package main
 
-// Le flux de présence de Meta (« Actif maintenant », « Actif il y a 12 min »),
-// commun à Messenger et à Instagram. Ce fichier est copié tel quel dans
-// pont-meta et pont-ig : le modifier partout à la fois.
+// Meta's presence stream (« Actif maintenant », « Actif il y a 12 min »),
+// shared by Messenger and Instagram. This file is copied verbatim into
+// pont-meta and pont-ig: change it everywhere at once.
 //
-// C'est la voie qu'emploient aujourd'hui les sites facebook.com et
-// instagram.com (modules PresenceUnifiedClient, observés en novembre 2026) :
-// un flux « PresenceUnifiedJSON » sur le socket DGW « streamcontroller » de la
-// passerelle (wss://gateway.facebook.com ou gateway.instagram.com), à côté du
-// socket principal que messagix ou instameow ouvrent déjà.
+// It's the path the facebook.com and instagram.com sites use today
+// (PresenceUnifiedClient modules, observed in November 2026):
+// a "PresenceUnifiedJSON" stream on the gateway's DGW "streamcontroller"
+// socket (wss://gateway.facebook.com or gateway.instagram.com), next to the
+// main socket that messagix or instameow already open.
 //
-//   - Ouverture du flux : {"x-dgw-app-XRSS-method":"PresenceUnifiedJSON",…},
-//     puis une trame de données (Thrift RequestStreamBody) :
+//   - Opening the stream: {"x-dgw-app-XRSS-method":"PresenceUnifiedJSON",…},
+//     then a data frame (Thrift RequestStreamBody):
 //     {"appFamily":1|3,"pollingMode":1,"appId":"…","publishEncoding":2}.
-//     Le site y ajoute « presenceReportingRequest » pour annoncer sa propre
-//     disponibilité ; le pont ne le fait pas : il écoute sans se montrer actif.
-//   - Le serveur publie ensuite (StreamResponse > ResponseData) :
-//     {"publishType":1 (tout l'état) | 2 (des changements),
-//     "presenceUpdates":[{"userId":"<id de messagerie>","presenceStatus":2|0|null,
-//     "lastActiveTimeSeconds":<s>|null}]}. userId « 0 » : à ignorer.
-//   - Pour des personnes hors de sa liste d'amis, le site demande leur
-//     présence par un amendement {"payload":{"additionalContacts":
-//     {"additionalContacts":["<id>",…]}}}, répété toutes les 2,5 minutes.
-//     Le pont fait de même pour ses conversations individuelles récentes.
+//     The site adds "presenceReportingRequest" to announce its own
+//     availability; the bridge doesn't: it listens without appearing active.
+//   - The server then publishes (StreamResponse > ResponseData):
+//     {"publishType":1 (full state) | 2 (changes),
+//     "presenceUpdates":[{"userId":"<messaging id>","presenceStatus":2|0|null,
+//     "lastActiveTimeSeconds":<s>|null}]}. userId "0": ignore.
+//   - For people outside its friends list, the site requests their
+//     presence through an amendment {"payload":{"additionalContacts":
+//     {"additionalContacts":["<id>",…]}}}, repeated every 2.5 minutes.
+//     The bridge does the same for its recent one-to-one conversations.
 //
-// Prudence : une seule connexion à la fois ; après une coupure, nouvel essai
-// avec une attente qui double (5 s, 10 s… 5 min) ; après cinq échecs de suite
-// (flux refusé, jamais démarré, ou fermé en moins d'une minute), pause de
-// 30 minutes. Session refusée (401) : le flux s'arrête jusqu'à la prochaine
-// connexion du pont. Rien ne tourne si le réglage est désactivé.
+// Caution: only one connection at a time; after a drop, retry with a
+// doubling wait (5 s, 10 s… 5 min); after five failures in a row
+// (stream refused, never started, or closed in under a minute), pause for
+// 30 minutes. Session refused (401): the stream stops until the bridge's next
+// connection. Nothing runs if the setting is off.
 
 import (
 	"bytes"
@@ -49,24 +49,24 @@ import (
 )
 
 const (
-	fluxRafraichir = 150 * time.Second // le site redemande ses contacts toutes les 2,5 min
-	fluxDemarrage  = 30 * time.Second  // délai pour que le serveur démarre le flux
-	fluxStable     = time.Minute       // en deçà, une coupure compte comme un échec
+	fluxRafraichir = 150 * time.Second // the site re-requests its contacts every 2.5 min
+	fluxDemarrage  = 30 * time.Second  // time allowed for the server to start the stream
+	fluxStable     = time.Minute       // below this, a drop counts as a failure
 	fluxEchecsMax  = 5
 	fluxPause      = 30 * time.Minute
 	fluxAttenteMax = 5 * time.Minute
-	fluxPasPret    = 30 * time.Second // le pont n'est pas encore connecté
-	fluxContacts   = 100              // au plus autant d'ids par amendement
+	fluxPasPret    = 30 * time.Second // the bridge is not connected yet
+	fluxContacts   = 100              // at most this many ids per amendment
 )
 
-// Une ligne de presenceUpdates.
+// One presenceUpdates entry.
 type majPresence struct {
 	ID       int64
 	Actif    bool
-	Derniere int64 // ms ; 0 = inconnue
+	Derniere int64 // ms; 0 = unknown
 }
 
-// idSouple : un id donné en texte ou en nombre.
+// idSouple: an id given as text or as a number.
 type idSouple string
 
 func (i *idSouple) UnmarshalJSON(b []byte) error {
@@ -90,7 +90,7 @@ func (i *idSouple) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// parsePresence lit une publication du flux. complet : tout l'état (publishType 1).
+// parsePresence reads a stream publication. complet: full state (publishType 1).
 func parsePresence(b []byte) (maj []majPresence, complet bool, err error) {
 	var pub struct {
 		PublishType     int `json:"publishType"`
@@ -119,7 +119,7 @@ func parsePresence(b []byte) (maj []majPresence, complet bool, err error) {
 	return maj, pub.PublishType == 1, nil
 }
 
-// Les paramètres d'ouverture du flux, et le corps de la première trame.
+// The stream's opening parameters, and the body of the first frame.
 func fluxOuverture(referer string, appFamily int, appID string) (params, corps []byte) {
 	params, _ = json.Marshal(map[string]string{
 		"x-dgw-app-XRSS-method":       "PresenceUnifiedJSON",
@@ -133,7 +133,7 @@ func fluxOuverture(referer string, appFamily int, appID string) (params, corps [
 	return params, corps
 }
 
-// L'amendement qui demande la présence de ces personnes.
+// The amendment that requests these people's presence.
 func fluxAmendement(ids []int64) []byte {
 	l := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -145,37 +145,37 @@ func fluxAmendement(ids []int64) []byte {
 	return b
 }
 
-// fluxConfig : de quoi ouvrir le socket, tiré de l'état du client connecté.
+// fluxConfig: what's needed to open the socket, taken from the connected client's state.
 type fluxConfig struct {
 	WSURL, Origin, Referer string
 	AppID, UserID          string
 	DeviceID               string
-	Facebook               bool // authentification « 1:0 » (Facebook) ou « 6:0 » (Instagram)
+	Facebook               bool // authentication "1:0" (Facebook) or "6:0" (Instagram)
 	AppFamily              int  // 1 Facebook, 3 Instagram
 	Cookies                func() string
 	Dial                   websocket.DialOptions
 }
 
 type fluxPresence struct {
-	nom string // « Messenger », « Instagram »
-	// config : nil, nil tant que le pont n'est pas prêt.
+	nom string // "Messenger", "Instagram"
+	// config: nil, nil while the bridge isn't ready.
 	config func() (*fluxConfig, error)
-	// contacts : les personnes des conversations individuelles récentes.
+	// contacts: the people in recent one-to-one conversations.
 	contacts func() []int64
-	// recu : applique une publication ; rend combien d'ids ont une conversation.
+	// recu: applies a publication; returns how many ids have a conversation.
 	recu func(maj []majPresence, complet bool) int
 
 	mu      sync.Mutex
 	annule  context.CancelFunc
 	tourne  bool
-	premier bool // première présence déjà notée au journal
+	premier bool // first presence already logged
 
-	// Compteurs pour le journal (au plus une ligne par heure).
+	// Counters for the log (at most one line per hour).
 	nPub, nIDs, nRattaches atomic.Int64
 	depuis                 time.Time
 }
 
-// demarrer lance le flux s'il ne tourne pas déjà.
+// demarrer starts the stream if it isn't already running.
 func (f *fluxPresence) demarrer(parent context.Context) {
 	if f == nil {
 		return
@@ -192,7 +192,7 @@ func (f *fluxPresence) demarrer(parent context.Context) {
 	}
 	go func() {
 		f.boucle(ctx)
-		// Arrêté de lui-même (session refusée) : un prochain demarrer relance.
+		// Stopped on its own (session refused): a later demarrer restarts it.
 		f.mu.Lock()
 		if ctx.Err() == nil {
 			f.annule, f.tourne = nil, false
@@ -202,7 +202,7 @@ func (f *fluxPresence) demarrer(parent context.Context) {
 	}()
 }
 
-// arreter ferme le flux (réglage désactivé, pont déconnecté).
+// arreter closes the stream (setting off, bridge disconnected).
 func (f *fluxPresence) arreter() {
 	if f == nil {
 		return
@@ -270,7 +270,7 @@ func (f *fluxPresence) boucle(ctx context.Context) {
 	}
 }
 
-// session : une connexion du socket ; rend si le flux a démarré.
+// session: one socket connection; returns whether the stream started.
 func (f *fluxPresence) session(ctx context.Context, cfg *fluxConfig) (bool, error) {
 	sctx, fin := context.WithCancel(ctx)
 	defer fin()
@@ -323,7 +323,7 @@ func (f *fluxPresence) session(ctx context.Context, cfg *fluxConfig) (bool, erro
 	return demarre.Load(), err
 }
 
-// amendements : dès le démarrage, puis toutes les 2,5 min, les contacts voulus.
+// amendements: at startup, then every 2.5 min, the wanted contacts.
 func (f *fluxPresence) amendements(ctx context.Context, stream *dgw.PersistentStream, demarre <-chan struct{}, fatal func(error)) {
 	select {
 	case <-ctx.Done():
@@ -360,7 +360,7 @@ func (f *fluxPresence) amendements(ctx context.Context, stream *dgw.PersistentSt
 	}
 }
 
-// trame : une trame du serveur sur le flux.
+// trame: one server frame on the stream.
 func (f *fluxPresence) trame(b []byte, fatal func(error), demarre func()) {
 	var p requeststream.Payload
 	if err := thrift.Unmarshal(b, &p); err != nil {

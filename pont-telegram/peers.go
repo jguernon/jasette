@@ -1,8 +1,8 @@
 package main
 
-// Les personnes, groupes et canaux : leur clé dans Jasette (« u123 »,
-// « g123 » pour un groupe simple, « c123 » pour un canal ou un supergroupe),
-// leur nom, et l'access_hash sans lequel Telegram refuse de les adresser.
+// People, groups and channels: their key in Jasette (« u123 »,
+// « g123 » for a basic group, « c123 » for a channel or supergroup),
+// their name, and the access_hash without which Telegram refuses to address them.
 
 import (
 	"cmp"
@@ -18,7 +18,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 func keyOf(kind byte, id int64) string { return string(kind) + strconv.FormatInt(id, 10) }
 
-// La clé d'un pair de Telegram.
+// The key of a Telegram peer.
 func peerKey(pc tg.PeerClass) string {
 	switch v := pc.(type) {
 	case *tg.PeerUser:
@@ -31,7 +31,7 @@ func peerKey(pc tg.PeerClass) string {
 	return ""
 }
 
-// Découpe une clé : sa sorte et son numéro.
+// Splits a key: its kind and its number.
 func splitKey(k string) (byte, int64, bool) {
 	if len(k) < 2 {
 		return 0, 0, false
@@ -43,7 +43,7 @@ func splitKey(k string) (byte, int64, bool) {
 	return k[0], id, true
 }
 
-// L'identifiant d'un message dans Jasette : « <fil>/<numéro> ».
+// A message's identifier in Jasette: « <thread>/<number> ».
 func msgKey(conv string, num int) string { return conv + "/" + itoa(num) }
 
 func parseMsgKey(id string) (string, int, bool) {
@@ -69,7 +69,7 @@ func userName(u *tg.User) string {
 	return n
 }
 
-// À appeler avec p.mu : garde une personne (ses noms, sa photo, son hash).
+// Call with p.mu held: stores a person (their names, photo, hash).
 func (p *Pont) noteUser(u *tg.User) {
 	if u == nil {
 		return
@@ -81,7 +81,7 @@ func (p *Pont) noteUser(u *tg.User) {
 		p.peers[k] = c
 	}
 	old := *c
-	// Une version « min » n'a pas un hash utilisable : on garde l'ancien.
+	// A « min » version has no usable hash: keep the old one.
 	if !u.Min || c.Hash == 0 {
 		if u.AccessHash != 0 {
 			c.Hash = u.AccessHash
@@ -183,7 +183,7 @@ func (p *Pont) noteChat(ch tg.ChatClass) {
 	}
 }
 
-// Garde tout ce qu'une réponse de Telegram fait connaître.
+// Stores everything a Telegram response reveals.
 func (p *Pont) noteEntities(users []tg.UserClass, chats []tg.ChatClass) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -211,7 +211,7 @@ func (p *Pont) noteEnt(e tg.Entities) {
 	}
 }
 
-// À appeler avec p.mu.
+// Call with p.mu.
 func (p *Pont) peerName(k string) string {
 	if c := p.peers[k]; c != nil {
 		return c.Name
@@ -219,7 +219,7 @@ func (p *Pont) peerName(k string) string {
 	return ""
 }
 
-// Le pair d'une clé, pour les appels à Telegram.
+// The peer for a key, for calls to Telegram.
 func (p *Pont) inputPeer(k string) (tg.InputPeerClass, error) {
 	kind, id, ok := splitKey(k)
 	if !ok {

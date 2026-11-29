@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// La présence du flux arrive sur la conversation individuelle de la personne
-// (id du fil, sans préfixe : l'interface ajoute « i: »).
+// Stream presence lands on the person's one-to-one conversation
+// (thread id, no prefix: the interface adds "i:").
 func TestApplyPresence(t *testing.T) {
 	var buf bytes.Buffer
 	outMu.Lock()
@@ -46,12 +46,12 @@ func TestApplyPresence(t *testing.T) {
 	if dec.More() {
 		t.Error("un seul événement attendu")
 	}
-	// Même état : rien de nouveau.
+	// Same state: nothing new.
 	p.applyPresence([]majPresence{{ID: 500, Actif: true}}, false)
 	if buf.Len() != 0 {
 		t.Errorf("répétition émise : %s", buf.String())
 	}
-	// Tout l'état sans la personne : hors ligne.
+	// Full state without the person: offline.
 	p.applyPresence([]majPresence{{ID: 600, Derniere: 42}}, true)
 	n := 0
 	for dec = json.NewDecoder(&buf); dec.More(); n++ {

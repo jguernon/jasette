@@ -1,22 +1,22 @@
-// La présence en ligne des contacts (serveur/PROTOCOLE.md, §5.10) : le point
-// vert sur l'avatar (liste, Head, en-tête de la conversation) et « Actif il y
-// a 12 min » sous le nom. Réglage « Afficher qui est en ligne » (marque
-// `presence_en_ligne`, vrai par défaut).
+// Contacts' online presence (serveur/PROTOCOLE.md, §5.10): the green
+// dot on the avatar (list, Head, conversation header) and « Actif il y
+// a 12 min » under the name. Setting « Afficher qui est en ligne » (mark
+// `presence_en_ligne`, true by default).
 use super::*;
 
-/// Ce que le pont a dit d'une conversation individuelle.
+/// What the bridge said about a one-on-one conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Presence {
     pub online: bool,
-    /// Dernière activité connue (ms) ; 0 = inconnue.
+    /// Last known activity (ms); 0 = unknown.
     pub last_active: i64,
 }
 
-/// Au-delà, « Actif il y a… » ne dit plus rien.
+/// Beyond this, « Actif il y a… » says nothing anymore.
 const ACTIVITE_MAX_MS: i64 = 24 * 3600 * 1000;
 
-/// « Actif maintenant », « Actif il y a 12 min », « Actif il y a 3 h », ou
-/// rien (inconnue, ou plus de 24 h).
+/// « Actif maintenant », « Actif il y a 12 min », « Actif il y a 3 h », or
+/// nothing (unknown, or more than 24 h).
 pub(crate) fn texte_activite(p: Presence, maintenant: i64) -> Option<String> {
     if p.online {
         return Some(t("Actif maintenant").to_string());
@@ -37,9 +37,9 @@ pub(crate) fn texte_activite(p: Presence, maintenant: i64) -> Option<String> {
     })
 }
 
-/// Le point vert, en bas à gauche d'un avatar de `taille` px (à l'opposé du
-/// badge du service), cerclé de la couleur du fond `fond`. Carré dans les
-/// thèmes aux avatars pixelisés ou carrés (EGA, Live, Sirène).
+/// The green dot, bottom left of a `taille` px avatar (opposite the
+/// service badge), ringed with the background color `fond`. Square in
+/// themes with pixelated or square avatars (EGA, Live, Sirène).
 pub(crate) fn point_presence(taille: f32, fond: Hsla) -> Div {
     let d = (taille * 0.26).round().clamp(9., 16.);
     let carre = th().ega || retro::retro();
@@ -61,14 +61,14 @@ pub(crate) fn point_presence(taille: f32, fond: Hsla) -> Div {
         .border_color(fond)
 }
 
-/// Live et Sirène : leurs rangées de liste n'ont pas d'avatar ; un petit carré
-/// vert suit le nom.
+/// Live and Sirène: their list rows have no avatar; a small green
+/// square follows the name.
 pub(crate) fn carre_en_ligne() -> Div {
     div().flex_none().size(px(8.)).bg(c(0x2fb52a)).border_1().border_color(c(0x1d7a19))
 }
 
 impl Jasette {
-    /// Une ligne `presence` d'un pont (ids déjà préfixés).
+    /// A `presence` line from a bridge (ids already prefixed).
     pub(crate) fn presence_recue(&mut self, v: &Value) {
         if !self.reglages.presence_en_ligne {
             return;
@@ -87,7 +87,7 @@ impl Jasette {
         self.presences.insert(conv.to_string(), p);
     }
 
-    /// La présence d'une conversation individuelle, si le réglage l'affiche.
+    /// A one-on-one conversation's presence, if the setting shows it.
     pub(crate) fn presence_de(&self, conv: &Conv) -> Option<Presence> {
         if !self.reglages.presence_en_ligne || conv.group {
             return None;
@@ -95,19 +95,19 @@ impl Jasette {
         self.presences.get(&conv.id).copied()
     }
 
-    /// Le point vert ?
+    /// The green dot?
     pub(crate) fn en_ligne(&self, conv: &Conv) -> bool {
         self.presence_de(conv).is_some_and(|p| p.online)
     }
 
-    /// Le sous-titre de l'en-tête : « Actif maintenant », « Actif il y a 12 min ».
+    /// The header subtitle: « Actif maintenant », « Actif il y a 12 min ».
     pub(crate) fn activite(&self, conv: &Conv) -> Option<String> {
         texte_activite(self.presence_de(conv)?, maintenant_ms())
     }
 
-    /// Le réglage vient de changer (ici ou sur un autre appareil) : les ponts
-    /// locaux le reçoivent (le serveur Jasette, lui, prévient les siens), et
-    /// désactivé, tout est oublié.
+    /// The setting just changed (here or on another device): local
+    /// bridges receive it (the Jasette server notifies its own), and
+    /// when disabled, everything is forgotten.
     pub(crate) fn presence_reglee(&mut self) {
         let oui = self.reglages.presence_en_ligne;
         pont::regler_presence(oui);

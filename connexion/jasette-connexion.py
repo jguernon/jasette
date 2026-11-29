@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Jasette — la fenêtre de connexion Google.
+"""Jasette — the Google login window.
 
-Ouvre la page de connexion de Google (le même chemin que messages.google.com).
-Une fois connecté, quand la page arrive sur messages.google.com, elle écrit
-les cookies de session de Google en JSON sur sa sortie standard et se ferme.
-Jasette les passe au pont, qui demande alors au téléphone de confirmer avec
-un emoji.
+Opens Google's login page (the same path as messages.google.com).
+Once logged in, when the page reaches messages.google.com, it writes
+Google's session cookies as JSON on its standard output and closes.
+Jasette passes them to the bridge, which then asks the phone to confirm with
+an emoji.
 
-Les données de navigation restent dans ~/.local/share/jasette/connexion
-(Google se souvient de toi la fois suivante). Rien d'autre n'est lu.
+The browsing data stays in ~/.local/share/jasette/connexion
+(Google remembers you next time). Nothing else is read.
 """
 import json
 import os
@@ -23,7 +23,7 @@ from gi.repository import GLib, Gtk, WebKit  # noqa: E402
 DEBUT = "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config"
 VOULUS = {"SID", "HSID", "SSID", "APISID", "SAPISID", "OSID", "__Secure-1PSIDTS"}
 REQUIS = {"SID", "HSID", "SSID", "APISID", "SAPISID", "OSID"}
-# Google refuse parfois les navigateurs « intégrés » : on se présente comme Firefox.
+# Google sometimes refuses « embedded » browsers: we present ourselves as Firefox.
 AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
 DONNEES = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "jasette" / "connexion"

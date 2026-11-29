@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Les stories des contacts (Stories.kt, Marques.kt, PROTOCOLE.md §5.15). */
+/** Contacts' stories (Stories.kt, Marques.kt, PROTOCOLE.md §5.15). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class StoriesTest {
@@ -23,13 +23,13 @@ class StoriesTest {
     fun cercle() {
         val m = 1_000_000L
         assertTrue(cercleVisible(500, m + 1, false, null, m))
-        // Échue, déjà vue, ou déjà ouverte depuis Jasette : rien.
+        // Expired, already seen, or already opened from Jasette: nothing.
         assertFalse(cercleVisible(500, m, false, null, m))
         assertFalse(cercleVisible(500, m + 1, true, null, m))
         assertFalse(cercleVisible(500, m + 1, false, 500, m))
-        // Une story plus récente que celle ouverte : le cercle revient.
+        // A story more recent than the opened one: the ring comes back.
         assertTrue(cercleVisible(600, m + 1, false, 500, m))
-        // Heure inconnue (Facebook) : visible jusqu'à ce qu'elle soit ouverte (1).
+        // Unknown time (Facebook): visible until it is opened (1).
         assertTrue(cercleVisible(0, m + 1, false, null, m))
         assertFalse(cercleVisible(0, m + 1, false, 1, m))
     }
@@ -61,7 +61,7 @@ class StoriesTest {
         val maint = System.currentTimeMillis()
         Marques.recu(trame(true, """{"i:42":${maint - 1000}}""", 3))
         assertTrue(Marques.stories)
-        // Un événement du pont Instagram (ids déjà préfixés) : la story de i:42 est plus récente.
+        // An event from the Instagram bridge (ids already prefixed): i:42's story is more recent.
         Stories.recevoir(
             JSONObject().put("ev", "stories").put(
                 "items",
@@ -74,17 +74,17 @@ class StoriesTest {
         )
         val s = Stories.active("i:42")
         assertNotNull(s)
-        // Ouverte : le cercle s'efface, et la marque complète part au serveur.
+        // Opened: the ring disappears, and the full mark goes to the server.
         Marques.storyOuverte("i:42", s!!.latest)
         assertNull(Stories.active("i:42"))
         val m = envoyees.last().getJSONObject("marques")
         assertEquals(maint, m.getJSONObject("stories_ouvertes").getLong("i:42"))
         assertTrue(m.getBoolean("stories"))
-        // Un serveur d'avant §5.15 : les nôtres restent.
+        // A server older than §5.15: ours stay.
         Marques.recu(trame(null, null, 4, id = m.getLong("id")))
         assertTrue(Marques.stories)
         assertEquals(maint, Marques.storiesOuvertes["i:42"])
-        // Décoché : tout est oublié.
+        // Unchecked: everything is forgotten.
         Marques.choisirStories(false)
         Stories.regle(false)
         assertNull(Stories.active("i:42"))

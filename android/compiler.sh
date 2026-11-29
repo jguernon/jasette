@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Jasette Android — compile l'APK et le copie dans ../.cache/.
-#   ./compiler.sh             APK debug    → ../.cache/jasette-debug.apk
-#   ./compiler.sh --release   APK release signé avec ../signing/jasette-release.properties
+# Jasette Android — builds the APK and copies it into ../.cache/.
+#   ./compiler.sh             debug APK    → ../.cache/jasette-debug.apk
+#   ./compiler.sh --release   release APK signed with ../signing/jasette-release.properties
 #                             → ../.cache/jasette-<version>-release.apk
-#   ./compiler.sh --aab       App Bundle release signé (clé d'importation de Google Play)
+#   ./compiler.sh --aab       signed release App Bundle (Google Play upload key)
 #                             → ../.cache/paquets/jasette-<version>.aab
-#   --installer               l'installe aussi sur l'appareil branché (adb ; APK seulement).
-# Gradle et ses caches restent dans ../.cache/gradle (GRADLE_USER_HOME).
+#   --installer               also installs it on the connected device (adb; APK only).
+# Gradle and its caches stay in ../.cache/gradle (GRADLE_USER_HOME).
 set -euo pipefail
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(dirname "$ICI")"

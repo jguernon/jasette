@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# Jasette — les paquets à télécharger, dans .cache/paquets/ :
-#   jasette_<version>_amd64.deb              Linux (Debian, Ubuntu…), tout dans /usr/lib/jasette
-#   jasette-<version>-linux-x86_64.tar.gz    Linux, sans installation (ou ./installer.sh dans ~/.local)
-#   jasette-<version>.apk                    Android, signé release (si ../signing/ existe)
-#   version.json                             la mise à jour dans l'app Android (MiseAJour.kt) :
-#                                            versionCode, versionName, adresse et SHA-256 de cet APK,
-#                                            notes de paquets/notes-maj.json
-#   version-linux.json                       la mise à jour dans l'app du bureau (src/maj.rs) :
-#                                            versionCode et versionName (lus dans le binaire,
-#                                            jasette --version), notes, et pour le .deb et le
-#                                            .tar.gz : adresse, SHA-256, taille
+# Jasette — the downloadable packages, into .cache/paquets/:
+#   jasette_<version>_amd64.deb              Linux (Debian, Ubuntu…), everything in /usr/lib/jasette
+#   jasette-<version>-linux-x86_64.tar.gz    Linux, no install needed (or ./installer.sh into ~/.local)
+#   jasette-<version>.apk                    Android, release-signed (if ../signing/ exists)
+#   version.json                             the in-app update for Android (MiseAJour.kt):
+#                                            versionCode, versionName, URL and SHA-256 of this APK,
+#                                            notes from paquets/notes-maj.json
+#   version-linux.json                       the in-app update for the desktop app (src/maj.rs):
+#                                            versionCode and versionName (read from the binary,
+#                                            jasette --version), notes, and for the .deb and the
+#                                            .tar.gz: URL, SHA-256, size
 #   SHA256SUMS
 #
-#   paquets/empaqueter.sh            tout
-#   paquets/empaqueter.sh --sans-apk Linux seulement
-#   paquets/empaqueter.sh --apk-seul l'APK et version.json seulement (SHA256SUMS refait avec
-#                                    les paquets Linux déjà là)
+#   paquets/empaqueter.sh            everything
+#   paquets/empaqueter.sh --sans-apk Linux only
+#   paquets/empaqueter.sh --apk-seul the APK and version.json only (SHA256SUMS redone with
+#                                    the Linux packages already there)
 #
-# Tout ce qui est compilé ou copié reste dans .cache/ (jamais ~/.cache ni /tmp) :
-# .cache/paquets-build/ (binaires, arborescences), .cache/paquets/ (le résultat).
-# Jasette trouve ses ponts et ses scripts de connexion à côté de son
-# exécutable (pont.rs : chemin() ; main.rs : script_connexion_nomme()) : ils
-# sont donc tous rangés ensemble, dans /usr/lib/jasette (lien /usr/bin/jasette).
+# Everything compiled or copied stays in .cache/ (never ~/.cache or /tmp):
+# .cache/paquets-build/ (binaries, trees), .cache/paquets/ (the result).
+# Jasette finds its bridges and login scripts next to its
+# executable (pont.rs: chemin(); main.rs: script_connexion_nomme()): so they
+# are all kept together, in /usr/lib/jasette (link /usr/bin/jasette).
 set -euo pipefail
 umask 022
 
@@ -30,7 +30,7 @@ PROJET="$(dirname "$ICI")"
 C="$PROJET/.cache"
 TRAVAIL="$C/paquets-build"
 BIN="$TRAVAIL/bin"
-# JASETTE_PAQUETS : un autre dossier de sortie (essais), sinon .cache/paquets.
+# JASETTE_PAQUETS: another output folder (testing), otherwise .cache/paquets.
 SORTIE="${JASETTE_PAQUETS:-$C/paquets}"
 APK=1
 LINUX=1
@@ -44,17 +44,17 @@ echo "== Jasette $VERSION"
 mkdir -p "$BIN" "$SORTIE" "$C/gotmp"
 cd "$PROJET"
 
-# --apk-seul : les étapes 1 à 4 (Linux) sont sautées.
+# --apk-seul: steps 1 to 4 (Linux) are skipped.
 if [[ $LINUX == 1 ]]; then
 
-# ---- 1. Le bureau (Rust), en release, strippé ----
+# ---- 1. The desktop app (Rust), release, stripped ----
 echo "== jasette (cargo build --release)"
-# CARGO_TARGET_DIR respecté (sinon .cache/target, celui de .cargo/config.toml).
+# CARGO_TARGET_DIR honored (otherwise .cache/target, the one from .cargo/config.toml).
 CIBLE="${CARGO_TARGET_DIR:-$C/target}"
 PATH="$HOME/.cargo/bin:$PATH" cargo build --release
 strip -o "$BIN/jasette" "$CIBLE/release/jasette"
 
-# ---- 2. Les ponts et le serveur (Go) ----
+# ---- 2. The bridges and the server (Go) ----
 export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
@@ -65,14 +65,14 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 	(cd "$dossier" && go build -trimpath -ldflags "-s -w" -o "$BIN/$nom" .)
 done
 
-# Signal : libsignal_ffi.a (Rust) d'abord, par pont-signal/build.sh s'il le faut.
+# Signal: libsignal_ffi.a (Rust) first, via pont-signal/build.sh if needed.
 echo "== jasette-signal"
 if [[ ! -f "$C/libsignal-target/release/libsignal_ffi.a" ]]; then
 	sh pont-signal/build.sh
 fi
 mkdir -p "$C/staticlibs"
 ln -sf "$(g++ -print-file-name=libstdc++.a)" "$C/staticlibs/libstdc++.a"
-# Les guillemets simples dans CGO_LDFLAGS : le chemin du projet contient des espaces.
+# The single quotes in CGO_LDFLAGS: the project path contains spaces.
 (cd pont-signal && CGO_ENABLED=1 LIBRARY_PATH="$C/libsignal-target/release" \
 	CGO_LDFLAGS="'-L$C/staticlibs'" \
 	go build -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$BIN/jasette-signal" .)
@@ -80,11 +80,11 @@ ln -sf "$(g++ -print-file-name=libstdc++.a)" "$C/staticlibs/libstdc++.a"
 EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin)
 SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py)
 
-# La plus récente version de la glibc demandée par l'un des binaires.
+# The most recent glibc version required by any of the binaries.
 GLIBC="$(for f in "${EXECUTABLES[@]}"; do objdump -T "$BIN/$f"; done | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -1)"
 echo "== glibc demandée : $GLIBC"
 
-# L'unité systemd du serveur, pour un dossier d'installation donné.
+# The server's systemd unit, for a given install folder.
 unite() {
 	local lib="$1"
 	printf '%s\n' \
@@ -96,10 +96,10 @@ unite() {
 		""
 	sed -n '/^\[Unit\]/,$p' serveur/jasette-serveur.service \
 		| sed "s|^ExecStart=.*|ExecStart=$lib/jasette-serveur --port 47800 --bin $lib|" \
-		| grep -v '^# Les ponts sont cherchés'
+		| grep -v '^# Bridges are looked for'
 }
 
-# Les icônes : PNG de 16 à 512, et le SVG.
+# The icons: PNGs from 16 to 512, and the SVG.
 icones() {
 	local dest="$1"
 	for png in assets/png/jasette-*.png; do
@@ -109,7 +109,7 @@ icones() {
 	install -Dm644 assets/jasette.svg "$dest/scalable/apps/jasette.svg"
 }
 
-# ---- 3. Le paquet .deb ----
+# ---- 3. The .deb package ----
 echo "== .deb"
 RACINE="$TRAVAIL/deb"
 rm -rf "$RACINE"
@@ -161,7 +161,7 @@ DEB="$SORTIE/jasette_${VERSION}_amd64.deb"
 rm -f "$DEB"
 dpkg-deb --root-owner-group -Zxz --build "$RACINE" "$DEB"
 
-# ---- 4. L'archive .tar.gz ----
+# ---- 4. The .tar.gz archive ----
 echo "== .tar.gz"
 NOM="jasette-$VERSION-linux-x86_64"
 ARBRE="$TRAVAIL/tar/$NOM"
@@ -199,9 +199,9 @@ TGZ="$SORTIE/$NOM.tar.gz"
 find "$TRAVAIL/tar" -type d -exec chmod 755 {} +
 tar --owner=0 --group=0 --numeric-owner -C "$TRAVAIL/tar" -czf "$TGZ" "$NOM"
 
-# ---- 4b. version-linux.json : la mise à jour dans l'app du bureau ----
-# Le numéro vient du binaire lui-même (build.rs : 10 000 + le nombre de
-# commits, comme le versionCode d'Android) : « jasette 1.0.0 (123) 10123 ».
+# ---- 4b. version-linux.json: the in-app update for the desktop app ----
+# The number comes from the binary itself (build.rs: 10,000 + the number of
+# commits, like Android's versionCode): « jasette 1.0.0 (123) 10123 ».
 LIGNE="$("$BIN/jasette" --version)"
 CODE_LINUX="${LIGNE##* }"
 NOM_LINUX="$(sed 's/^jasette //; s/ [0-9]*$//' <<<"$LIGNE")"
@@ -236,18 +236,18 @@ cat "$SORTIE/version-linux.json"
 
 fi # LINUX
 
-# ---- 5. L'APK Android, signé release, et son version.json ----
+# ---- 5. The Android APK, release-signed, and its version.json ----
 if [[ $APK == 1 ]]; then
 	echo "== APK"
 	"$PROJET/android/compiler.sh" --release
 	APK_SORTIE="$SORTIE/jasette-$VERSION.apk"
 	cp "$C/jasette-$VERSION-release.apk" "$APK_SORTIE"
 
-	# Les outils du SDK (lecture seule de l'APK) : apksigner et aapt2 du build-tools le plus récent.
+	# The SDK tools (read-only on the APK): apksigner and aapt2 from the most recent build-tools.
 	SDK="$(sed -n 's/^sdk.dir=//p' "$PROJET/android/local.properties" 2>/dev/null)"
 	SDK="${SDK:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 	OUTILS="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)"
-	# Un APK non signé (ou signé par la clé de débogage) ne doit jamais partir dans version.json.
+	# An unsigned APK (or one signed with the debug key) must never go into version.json.
 	CERT="$("$OUTILS/apksigner" verify --print-certs "$APK_SORTIE" | sed -n 's/^Signer #1 certificate DN: //p')"
 	[[ -n "$CERT" ]] || { echo "APK non signé : version.json non écrit" >&2; exit 1; }
 	if [[ "$CERT" == *"Android Debug"* ]]; then
@@ -259,7 +259,7 @@ if [[ $APK == 1 ]]; then
 	[[ -n "$CODE" && -n "$NOM" ]] || { echo "versionCode illisible dans l'APK" >&2; exit 1; }
 	SHA="$(sha256sum "$APK_SORTIE" | cut -d' ' -f1)"
 	TAILLE_APK="$(stat -c %s "$APK_SORTIE")"
-	# L'adresse publique de l'APK (jasette/telecharger/ du site) ; ?v= contourne les caches.
+	# The APK's public URL (the site's jasette/telecharger/); ?v= bypasses caches.
 	URL="https://jonathanguernon.net/jasette/telecharger/jasette-$VERSION.apk?v=$CODE"
 	python3 -I - "$SORTIE/version.json" "$CODE" "$NOM" "$URL" "$SHA" "$TAILLE_APK" "$ICI/notes-maj.json" <<'PY'
 import json, os, sys
@@ -281,7 +281,7 @@ PY
 	cat "$SORTIE/version.json"
 fi
 
-# ---- 6. Les sommes ----
+# ---- 6. The checksums ----
 cd "$SORTIE"
 rm -f SHA256SUMS
 shopt -s nullglob

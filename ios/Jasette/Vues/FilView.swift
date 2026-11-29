@@ -1,6 +1,6 @@
-// Jasette iOS — une conversation : le fil des messages (images comprises) et
-// l'envoi de texte. Rien ne part sans un geste de l'utilisateur ; ouvrir la
-// conversation la marque lue (`read`), comme les autres clients.
+// Jasette iOS — a conversation: the message thread (images included) and
+// sending text. Nothing is sent without a user action; opening the
+// conversation marks it read (`read`), like the other clients.
 
 import SwiftUI
 
@@ -185,7 +185,7 @@ struct Bulle: View {
     }
 }
 
-/// Une image d'un message : demandée au pont quand elle paraît (`download`), puis copiée du serveur.
+/// A message's image: requested from the bridge when it appears (`download`), then copied from the server.
 struct ImagePiece: View {
     @Environment(Depot.self) private var depot
     let p: Piece

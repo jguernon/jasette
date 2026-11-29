@@ -2,7 +2,7 @@ package ca.jasette.android
 
 import android.app.Application
 
-/** L'application : rien d'autre que le point d'entrée (l'état vit dans [Depot]). */
+/** The application: nothing but the entry point (state lives in [Depot]). */
 class JasetteApp : Application() {
     override fun onCreate() {
         super.onCreate()

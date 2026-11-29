@@ -1,24 +1,24 @@
-//! Jasette — Google Messages (SMS + RCS) sur le bureau, et bientôt Messenger.
+//! Jasette — Google Messages (SMS + RCS) on the desktop, and soon Messenger.
 //!
-//! L'interface (GPUI) parle au pont Go (`pont/`, libgm de mautrix-gmessages)
-//! qu'elle lance comme processus enfant : des lignes JSON sur son entrée et
-//! sa sortie standard (voir `pont.rs`). La connexion passe par le compte
-//! Google (`connexion/jasette-connexion.py`) puis un emoji à toucher sur le
-//! téléphone.
+//! The interface (GPUI) talks to the Go bridge (`pont/`, libgm from mautrix-gmessages)
+//! that it launches as a child process: JSON lines on its standard input and
+//! output (see `pont.rs`). Login goes through the Google account
+//! (`connexion/jasette-connexion.py`), then an emoji to tap on the
+//! phone.
 //!
-//! Disposition à la Beeper : un rail de services à gauche (tout, archives,
-//! un bouton par service, les réglages en bas), la liste des conversations,
-//! puis le fil. Deux thèmes (réglages > Apparence, voir `Palette`) : « Sombre »,
-//! plat à la Beeper (aplats gris, fil noir), le défaut ; et « Verre », le look
-//! liquid glass du skill stageshow (fond pastel à halos, verre translucide).
+//! Beeper-style layout: a services rail on the left (all, archives,
+//! one button per service, settings at the bottom), the conversation list,
+//! then the thread. Two themes (settings > Appearance, see `Palette`): « Sombre » (dark),
+//! flat Beeper-style (gray fills, black thread), the default; and « Verre » (glass), the
+//! liquid glass look from the stageshow skill (pastel background with halos, translucent glass).
 
-// Windows : pas de console pour la version publiée ; le code propre à Linux,
-// court-circuité par les blocs `cfg(target_os = "windows")`, reste inatteignable.
+// Windows: no console for the release build; the Linux-only code,
+// short-circuited by the `cfg(target_os = "windows")` blocks, stays unreachable.
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 #![cfg_attr(target_os = "windows", allow(unreachable_code, unused_variables, unused_mut, unused_assignments, dead_code, unused_imports))]
 
-// macOS : les blocs `#[cfg(target_os = "macos")] return …;` laissent le code Linux
-// qui suit inatteignable sur Mac (voir src/macos.rs).
+// macOS: the `#[cfg(target_os = "macos")] return …;` blocks leave the Linux code
+// that follows unreachable on Mac (see src/macos.rs).
 #![cfg_attr(target_os = "macos", allow(unreachable_code))]
 mod apercu;
 mod cache;
@@ -75,7 +75,7 @@ use serde_json::{Value, json};
 
 use pont::Pont;
 
-// ---- Les jetons du thème glass (stageshow, kit/stage.css) ----
+// ---- The glass theme tokens (stageshow, kit/stage.css) ----
 const ACCENT: u32 = 0x3b82f6;
 const ACCENT_2: u32 = 0x8b5cf6;
 const PECHE: u32 = 0xffa878;
@@ -90,23 +90,23 @@ const ROSE: u32 = 0xec4899;
 
 const POLICE: &str = "Adwaita Sans";
 
-/// Hauteur de l'en-tête et de la barre d'envoi, qui flottent sur le fil.
+/// Height of the header and the send bar, which float over the thread.
 const HAUT_ENTETE: f32 = 64.;
 const HAUT_COMPOSEUR: f32 = 74.;
-/// Le fil commence et finit à cette distance des bords du panneau.
+/// The thread starts and ends at this distance from the panel edges.
 const MARGE_FIL: f32 = 14.;
 
-/// Sous la grille du Head : l'air avant le filet qui la sépare de la liste.
+/// Below the Head grid: the space before the rule separating it from the list.
 const HEAD_AIR: f32 = 6.;
-/// Au-dessus de la grille du Head : un peu d'air sous le titre.
+/// Above the Head grid: a little space under the title.
 const HEAD_AIR_HAUT: f32 = 4.;
-/// La largeur utile de la liste pour le Head (370 px, moins les liserés, les
-/// marges et le cadre plus épais du thème EGA).
+/// The usable width of the list for the Head (370 px, minus the borders, the
+/// margins and the thicker frame of the EGA theme).
 const HEAD_LARGEUR: f32 = 340.;
 
-/// Les mesures d'une cellule du Head selon le nombre de colonnes : 88 px de
-/// large au plus (l'ancienne grille), moins si les colonnes ne tiennent pas ;
-/// l'avatar (54 px au plus, 28 au moins) et le prénom suivent.
+/// The measurements of a Head cell for a given number of columns: 88 px
+/// wide at most (the old grid), less if the columns don't fit;
+/// the avatar (54 px at most, 28 at least) and the first name follow.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct MesuresHead {
     cellule_w: f32,
@@ -135,11 +135,11 @@ impl MesuresHead {
     }
 }
 
-/// Les colonnes du Head offertes dans Apparence.
+/// The Head column counts offered in Appearance.
 const COLONNES_HEAD: [usize; 4] = [3, 4, 5, 6];
 
-/// Le catalogue Unicode complet (emoji-test.txt, sans les variantes de
-/// teinte) : groupe, emoji, nom anglais.
+/// The full Unicode catalog (emoji-test.txt, without the skin-tone
+/// variants): group, emoji, English name.
 fn catalogue() -> &'static [(&'static str, &'static str, &'static str)] {
     static C: std::sync::OnceLock<Vec<(&'static str, &'static str, &'static str)>> = std::sync::OnceLock::new();
     C.get_or_init(|| {
@@ -166,18 +166,18 @@ const GROUPES_EMOJI: [(&str, &str); 10] = [
     ("Drapeaux", "🏁"),
 ];
 
-/// Noto Color Emoji renommée, avec un glyphe pour « m » (assets/polices) :
-/// GPUI refuse comme police principale une police sans « m », et retombait
-/// alors sur Adwaita Sans, qui a des versions noir et blanc de bien des emojis.
+/// Noto Color Emoji renamed, with a glyph for « m » (assets/polices):
+/// GPUI rejects a font without « m » as the main font, and then fell back
+/// to Adwaita Sans, which has black-and-white versions of many emojis.
 const POLICE_EMOJI: &str = "Jasette Emoji";
 
-/// Le débordement des services dans la colonne de gauche : `n` services,
-/// `hauteur` la place libre pour eux (px), `tuile` la hauteur d'une tuile
-/// écart compris, `marge` l'air gardé au-dessus de l'engrenage. Rend le
-/// nombre de tuiles à montrer et s'il faut « ••• » : tout tient, tous et pas
-/// de « ••• » ; sinon autant qu'il en tient moins une, la dernière place
-/// allant au « ••• ». Une hauteur pas encore mesurée (≤ 0 et rien de connu)
-/// montre tout.
+/// Overflow of services in the left column: `n` services,
+/// `hauteur` the free space for them (px), `tuile` the height of a tile
+/// including the gap, `marge` the space kept above the gear. Returns the
+/// number of tiles to show and whether « ••• » is needed: if everything fits, all and no
+/// « ••• »; otherwise as many as fit minus one, the last slot
+/// going to « ••• ». A height not yet measured (≤ 0 and nothing known)
+/// shows everything.
 fn tuiles_rail(n: usize, hauteur: f32, tuile: f32, marge: f32) -> (usize, bool) {
     if n == 0 || tuile <= 0. {
         return (n, false);
@@ -186,38 +186,38 @@ fn tuiles_rail(n: usize, hauteur: f32, tuile: f32, marge: f32) -> (usize, bool) 
     if n <= places { (n, false) } else { (places.saturating_sub(1), true) }
 }
 
-/// Le repli des glyphes absents de la police du texte : la police d'émojis
-/// embarquée. Posé sur la racine de la fenêtre (hérité par tout le texte) et
-/// sur les morceaux de `texte_liens` : un émoji que `est_emoji` ne reconnaît
-/// pas, ou un nom affiché sans `texte_emoji`, ne tombe plus en carré vide (ou
-/// sur un glyphe d'une autre police) quand la police du thème ne l'a pas.
-/// Les symboles que la police du thème a en noir et blanc restent à
-/// `texte_emoji`, qui force la police couleur.
+/// Fallback for glyphs missing from the text font: the embedded emoji
+/// font. Set on the window root (inherited by all text) and
+/// on the pieces of `texte_liens`: an emoji that `est_emoji` doesn't recognize,
+/// or a name shown without `texte_emoji`, no longer turns into an empty box (or
+/// a glyph from another font) when the theme font lacks it.
+/// Symbols that the theme font has in black and white stay with
+/// `texte_emoji`, which forces the color font.
 fn repli_emoji() -> gpui::FontFallbacks {
     static R: std::sync::OnceLock<gpui::FontFallbacks> = std::sync::OnceLock::new();
     R.get_or_init(|| gpui::FontFallbacks::from_fonts(vec![POLICE_EMOJI.to_string()])).clone()
 }
 
-/// Pose `repli_emoji` sur un élément et tout le texte qu'il contient.
+/// Sets `repli_emoji` on an element and all the text it contains.
 fn avec_repli_emoji<E: Styled>(mut e: E) -> E {
     e.text_style().font_fallbacks = Some(repli_emoji());
     e
 }
 
-/// Un caractère qui s'affiche en emoji (Adwaita Sans a des versions noir et
-/// blanc de plusieurs symboles : on force la police couleur pour eux).
+/// A character displayed as an emoji (Adwaita Sans has black-and-white
+/// versions of several symbols: we force the color font for them).
 fn est_emoji(c: char) -> bool {
     matches!(c as u32,
         0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2300..=0x23FF | 0x2B00..=0x2BFF
         | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0xFE0F | 0x200D | 0x20E3 | 0xE0020..=0xE007F)
 }
 
-/// Du texte dont les emojis passent par Noto Color Emoji.
+/// Text whose emojis go through Noto Color Emoji.
 fn texte_emoji(s: impl Into<SharedString>, couleur: Hsla, gras: Option<FontWeight>) -> gpui::StyledText {
     texte_surligne(s, couleur, gras, None)
 }
 
-/// Comme `texte_emoji`, avec un passage surligné (octets de `s`) : fond et gras.
+/// Like `texte_emoji`, with a highlighted passage (bytes of `s`): background and bold.
 fn texte_surligne(
     s: impl Into<SharedString>,
     couleur: Hsla,
@@ -227,8 +227,8 @@ fn texte_surligne(
     texte_liens(s, couleur, gras, plage, &[], couleur)
 }
 
-/// Comme `texte_surligne`, et les liens (plages en octets de `s`) soulignés,
-/// de la couleur `couleur_lien`.
+/// Like `texte_surligne`, with links (byte ranges of `s`) underlined,
+/// in the `couleur_lien` color.
 fn texte_liens(
     s: impl Into<SharedString>,
     couleur: Hsla,
@@ -240,7 +240,7 @@ fn texte_liens(
     let s: SharedString = s.into();
     let mut runs = Vec::new();
     let mut debut = 0;
-    // Chaque morceau : (emoji ?, surligné ?, lien ?).
+    // Each piece: (emoji?, highlighted?, link?).
     let mut courant: Option<(bool, bool, bool)> = None;
     let fond = plage.as_ref().map(|(_, f)| *f);
     let run = |len: usize, (emoji, marque, lien): (bool, bool, bool)| {
@@ -263,7 +263,7 @@ fn texte_liens(
         gpui::TextRun { len, font: f, color, background_color, underline, strikethrough: None }
     };
     for (i, ch) in s.char_indices() {
-        // Un joint ou un sélecteur garde la police de ce qui précède.
+        // A joiner or a selector keeps the font of what precedes it.
         let prec = courant.map(|c| c.0);
         let e = if ch == '\u{200D}' || ch == '\u{FE0F}' { prec.unwrap_or(true) } else { est_emoji(ch) };
         let m = plage.as_ref().is_some_and(|(r, _)| r.contains(&i));
@@ -283,13 +283,13 @@ fn texte_liens(
     gpui::StyledText::new(s).with_runs(runs)
 }
 
-/// Où se trouve `q` (déjà plié) dans `texte`, sans accents ni majuscules :
-/// la plage en octets du texte d'origine.
+/// Where `q` (already folded) is in `texte`, ignoring accents and case:
+/// the byte range in the original text.
 fn trouver_plie(texte: &str, q: &str) -> Option<Range<usize>> {
     if q.is_empty() {
         return None;
     }
-    // Le texte plié, et pour chacun de ses octets, l'octet d'origine.
+    // The folded text, and for each of its bytes, the original byte.
     let mut plie = String::new();
     let mut origine = Vec::new();
     for (i, ch) in texte.char_indices() {
@@ -302,17 +302,17 @@ fn trouver_plie(texte: &str, q: &str) -> Option<Range<usize>> {
     let debut = plie.find(q)?;
     let fin_plie = debut + q.len();
     let a = origine[debut];
-    // La fin : le début du caractère d'origine qui suit le dernier octet trouvé.
+    // The end: the start of the original character after the last byte found.
     let dernier = origine[fin_plie - 1];
     let b = dernier + texte[dernier..].chars().next().map_or(0, char::len_utf8);
     Some(a..b)
 }
 
-/// Un extrait d'une ligne autour du passage trouvé, et sa plage dans l'extrait.
+/// An excerpt of a line around the found passage, and its range in the excerpt.
 fn extrait(texte: &str, q: &str) -> (String, Option<Range<usize>>) {
     let ligne = une_ligne(texte);
     let Some(r) = trouver_plie(&ligne, q) else { return (ligne, None) };
-    // Une trentaine de caractères avant le mot, pour le contexte.
+    // About thirty characters before the word, for context.
     let avant: Vec<(usize, char)> = ligne[..r.start].char_indices().collect();
     if avant.len() <= 30 {
         return (ligne, Some(r));
@@ -324,13 +324,13 @@ fn extrait(texte: &str, q: &str) -> (String, Option<Range<usize>>) {
     (debut, Some(r2))
 }
 
-/// La couleur des messages trouvés.
+/// The color of found messages.
 fn couleur_trouve() -> Hsla {
     if th().ega { c(EGA_JAUNE) } else { c(0xfbbf24) }
 }
 
-/// Les coches d'un de mes messages, à partir de son `status` (toutes les
-/// valeurs des ponts passent par `statut`).
+/// The check marks of one of my messages, from its `status` (all the
+/// bridges' values go through `statut`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Coche {
     Envoi,
@@ -354,11 +354,11 @@ fn coche(status: &str) -> Option<Coche> {
 fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
-/// Blanc à l'opacité donnée.
+/// White at the given opacity.
 fn blanc(a: f32) -> Hsla {
     hsla(0., 0., 1., a)
 }
-/// Une couleur à l'opacité donnée.
+/// A color at the given opacity.
 fn ca(hex: u32, a: f32) -> Hsla {
     let mut h: Hsla = rgb(hex).into();
     h.a = a;
@@ -367,27 +367,27 @@ fn ca(hex: u32, a: f32) -> Hsla {
 fn hex(s: &str) -> Option<u32> {
     u32::from_str_radix(s.trim_start_matches('#').get(..6)?, 16).ok()
 }
-/// Une icône Lucide (gpui-kit-assets).
+/// A Lucide icon (gpui-kit-assets).
 fn icone(nom: &str, taille: f32, couleur: Hsla) -> Svg {
     svg().path(format!("icons/{nom}.svg")).size(px(taille)).flex_none().text_color(couleur)
 }
 
-// ---- Les trois thèmes : « Sombre » (plat, à la Beeper), « Verre » et « EGA » ----
+// ---- The three themes: « Sombre » (flat, Beeper-style), « Verre » and « EGA » ----
 
-/// Les thèmes, gardés dans le réglage `theme` par leur id.
+/// The themes, stored in the `theme` setting by their id.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Theme {
     Sombre,
     Verre,
-    /// L'écran 16 couleurs d'un PC des années 80, repris du thème EGA de
-    /// Claude Desktop (claude-ega-theme) : fond noir, palette EGA, police
-    /// IBM VGA 8x16, coins carrés, traits pleins, ombres portées dures.
+    /// The 16-color screen of an 80s PC, taken from the EGA theme of
+    /// Claude Desktop (claude-ega-theme): black background, EGA palette, IBM
+    /// VGA 8x16 font, square corners, solid lines, hard drop shadows.
     Ega,
-    /// La messagerie bleue des années 2000 (src/retro.rs) : ciel bleu, barres
-    /// brillantes coupées net au milieu, photos dans un cadre vert, fil sans bulles.
+    /// The blue messenger of the 2000s (src/retro.rs): blue sky, glossy bars
+    /// sharply split in the middle, photos in a green frame, thread without bubbles.
     Live,
-    /// La messagerie verte des années 2000, look Windows 2000 (src/retro.rs) :
-    /// gris, reliefs et creux, barre de titre verte, coins carrés, fil sans bulles.
+    /// The green messenger of the 2000s, Windows 2000 look (src/retro.rs):
+    /// gray, bevels and insets, green title bar, square corners, thread without bubbles.
     Sirene,
 }
 
@@ -401,7 +401,7 @@ impl Theme {
             Theme::Sirene => "sirene",
         }
     }
-    /// Le thème d'un id des réglages ; sombre par défaut.
+    /// The theme for a settings id; dark by default.
     fn depuis(id: &str) -> Self {
         match id {
             "verre" => Theme::Verre,
@@ -413,7 +413,7 @@ impl Theme {
     }
 }
 
-/// Le thème choisi (`Theme` en u8) : sombre par défaut.
+/// The chosen theme (`Theme` as u8): dark by default.
 static THEME: AtomicU8 = AtomicU8::new(Theme::Sombre as u8);
 
 fn theme() -> Theme {
@@ -426,7 +426,7 @@ fn theme() -> Theme {
     }
 }
 
-// La palette EGA exacte (adaptateur IBM EGA, comme ega-theme.css).
+// The exact EGA palette (IBM EGA adapter, as in ega-theme.css).
 const EGA_NOIR: u32 = 0x000000;
 const EGA_BLEU: u32 = 0x0000aa;
 const EGA_GRIS_CLAIR: u32 = 0xaaaaaa;
@@ -438,8 +438,8 @@ const EGA_MAGENTA_VIF: u32 = 0xff55ff;
 const EGA_JAUNE: u32 = 0xffff55;
 const EGA_BLANC: u32 = 0xffffff;
 
-/// Les polices du thème EGA, dans l'ordre de préférence (celles du thème de
-/// Claude Desktop), puis des chasses fixes courantes en repli.
+/// The EGA theme fonts, in order of preference (those of the Claude
+/// Desktop theme), then common monospace fonts as fallback.
 const POLICES_EGA: [&str; 8] = [
     "Px437 IBM VGA 8x16",
     "PxPlus IBM VGA 8x16",
@@ -450,25 +450,25 @@ const POLICES_EGA: [&str; 8] = [
     "Noto Sans Mono",
     "JetBrains Mono",
 ];
-/// La police EGA trouvée sur le système (choisie au premier `appliquer_theme`).
+/// The EGA font found on the system (chosen at the first `appliquer_theme`).
 static POLICE_EGA: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 
-/// La police du texte : Adwaita Sans, ou la police IBM du thème EGA.
+/// The text font: Adwaita Sans, or the IBM font of the EGA theme.
 fn police() -> &'static str {
     if th().ega { POLICE_EGA.get().copied().unwrap_or(POLICE) } else { POLICE }
 }
 
-/// Le rayon d'un coin : celui demandé, ou un coin carré en EGA et en Sirène.
+/// A corner radius: the one requested, or a square corner in EGA and Sirène.
 fn rayon(r: f32) -> gpui::Pixels {
     if th().ega || th().sirene { px(0.) } else { px(r) }
 }
-/// La teinte du thème verre (indice dans `TEINTES`, réglage `teinte`).
+/// The glass theme tint (index in `TEINTES`, `teinte` setting).
 static TEINTE: AtomicUsize = AtomicUsize::new(0);
 
-/// Une teinte pastel du thème verre : son nom gardé dans les réglages, son
-/// nom affiché, l'angle de son fond et de son givre, puis les trois couleurs
-/// des halos (la première est l'accent, la deuxième finit le dégradé des
-/// bulles envoyées). Les accents restent assez foncés pour du texte blanc.
+/// A pastel tint of the glass theme: its name stored in the settings, its
+/// display name, the angle of its background and frost, then the three halo
+/// colors (the first is the accent, the second ends the gradient of
+/// sent bubbles). Accents stay dark enough for white text.
 struct Teinte {
     id: &'static str,
     nom: &'static str,
@@ -493,69 +493,69 @@ fn teinte() -> &'static Teinte {
     &TEINTES[TEINTE.load(Ordering::Relaxed).min(TEINTES.len() - 1)]
 }
 
-/// Les couleurs et mesures d'un thème. Le thème verre garde les valeurs
-/// d'origine (blanc translucide sur halos) ; le sombre est plat et opaque.
-/// L'EGA suit le sombre partout (`sombre` vrai : plat, opaque), puis
-/// ajoute ses traits, ses coins carrés et sa police (`ega`).
+/// A theme's colors and measurements. The glass theme keeps the original
+/// values (translucent white over halos); the dark one is flat and opaque.
+/// EGA follows the dark one everywhere (`sombre` true: flat, opaque), then
+/// adds its lines, square corners and font (`ega`).
 struct Palette {
     sombre: bool,
     ega: bool,
-    /// Les deux thèmes clairs « années 2000 » (src/retro.rs) : `sombre` faux
-    /// (ils suivent le verre pour les couleurs), sans halos ni flou.
+    /// The two light « années 2000 » themes (src/retro.rs): `sombre` false
+    /// (they follow glass for colors), without halos or blur.
     live: bool,
     sirene: bool,
-    /// Le fond de la fenêtre.
+    /// The window background.
     fond: Hsla,
-    /// Le fond des trois panneaux : rail, liste (et menu des réglages), fil.
+    /// The background of the three panels: rail, list (and settings menu), thread.
     rail: Hsla,
     liste: Hsla,
     fil: Hsla,
     rayon_rail: f32,
     rayon_liste: f32,
     rayon_fil: f32,
-    /// Le retrait autour de la page, l'écart entre les colonnes, et la marge
-    /// propre au panneau du fil (le sombre colle tout sauf le fil).
+    /// The inset around the page, the gap between columns, and the margin
+    /// specific to the thread panel (dark glues everything except the thread).
     marge: f32,
     ecart: f32,
     marge_fil: f32,
-    /// La couleur des voiles (« givre ») : celle du panneau qu'ils recouvrent.
+    /// The color of the veils (« givre », frost): that of the panel they cover.
     givre_liste: Hsla,
     givre_fil: Hsla,
-    /// Bulle reçue, pièce jointe, champ de la barre d'envoi.
+    /// Received bubble, attachment, send bar field.
     surface: Hsla,
     surface_bord: Hsla,
-    /// Les champs de la liste (recherche, numéro) et la bannière.
+    /// The list fields (search, number) and the banner.
     champ: Hsla,
-    /// Rangée choisie, élément actif du rail ou des réglages.
+    /// Selected row, active rail or settings item.
     choisi: Hsla,
     survol: Hsla,
-    /// Séparateurs fins.
+    /// Thin separators.
     trait_fin: Hsla,
-    /// Menus et popovers (emojis, avatar).
+    /// Menus and popovers (emojis, avatar).
     menu: Hsla,
-    /// Un champ ou un bouton posé sur un menu.
+    /// A field or button placed on a menu.
     menu_champ: Hsla,
-    /// Les cartes des réglages.
+    /// The settings cards.
     carte: Hsla,
     texte_fort: Hsla,
     texte: Hsla,
     texte_pale: Hsla,
-    /// L'aperçu d'un message dans la liste.
+    /// A message preview in the list.
     apercu: Hsla,
-    /// Les icônes discrètes (emoji, micro, rail).
+    /// The subtle icons (emoji, mic, rail).
     icone: Hsla,
     accent: Hsla,
-    /// Le nom de l'expéditeur dans un groupe.
+    /// The sender's name in a group.
     expediteur: Hsla,
     jour_fond: Hsla,
     jour_texte: Hsla,
-    /// L'heure dans une bulle (sombre seulement) : reçue, envoyée.
+    /// The time in a bubble (dark only): received, sent.
     heure_recue: Hsla,
     heure_envoyee: Hsla,
     bord_avatar: Hsla,
     danger: Hsla,
     succes: Hsla,
-    /// Un avertissement (moins grave que `danger`).
+    /// A warning (less serious than `danger`).
     averti: Hsla,
 }
 
@@ -567,7 +567,7 @@ impl Palette {
             ega: false,
             live: false,
             sirene: false,
-            // La lavande garde son fond d'origine (--ss-well).
+            // Lavender keeps its original background (--ss-well).
             fond: if t.id == "lavande" { c(FOND) } else { hsla(t.angle / 360., 0.4, 0.935, 1.) },
             rail: blanc(0.5),
             liste: blanc(0.5),
@@ -650,9 +650,9 @@ impl Palette {
             averti: c(0xff9f0a),
         }
     }
-    /// L'EGA de Claude Desktop (ega-theme.css) : tout sur fond noir, texte
-    /// gris clair, titres et noms en jaune, sélection blanc sur bleu, traits
-    /// gris (#555555) ou gris clair (#AAAAAA), accent cyan vif.
+    /// Claude Desktop's EGA (ega-theme.css): everything on black, light gray
+    /// text, titles and names in yellow, selection white on blue, lines
+    /// gray (#555555) or light gray (#AAAAAA), bright cyan accent.
     fn ega() -> Self {
         Palette {
             sombre: true,
@@ -666,7 +666,7 @@ impl Palette {
             rayon_rail: 0.,
             rayon_liste: 0.,
             rayon_fil: 0.,
-            // Trois fenêtres cadrées, séparées par un filet de noir.
+            // Three framed windows, separated by a black rule.
             marge: 4.,
             ecart: 4.,
             marge_fil: 0.,
@@ -700,7 +700,7 @@ impl Palette {
     }
 }
 
-/// La palette du thème en cours.
+/// The current theme's palette.
 fn th() -> &'static Palette {
     static VERRES: LazyLock<Vec<Palette>> = LazyLock::new(|| TEINTES.iter().map(Palette::verre).collect());
     static SOMBRE: LazyLock<Palette> = LazyLock::new(Palette::sombre);
@@ -716,8 +716,8 @@ fn th() -> &'static Palette {
     }
 }
 
-/// Change de thème (et de teinte du verre, par son id), y compris les
-/// couleurs et la police des champs de gpui-component.
+/// Switches theme (and glass tint, by its id), including the
+/// colors and font of the gpui-component fields.
 fn appliquer_theme(choix: Theme, teinte_id: &str, cx: &mut App) {
     THEME.store(choix as u8, Ordering::Relaxed);
     TEINTE.store(TEINTES.iter().position(|t| t.id == teinte_id).unwrap_or(0), Ordering::Relaxed);
@@ -731,17 +731,17 @@ fn appliquer_theme(choix: Theme, teinte_id: &str, cx: &mut App) {
     gpui_component::Theme::update(cx, |g| {
         g.font_family = police().into();
         g.foreground = t.texte_fort;
-        // Le filet autour de la fenêtre (décorations côté client) : la couleur du rail.
+        // The rule around the window (client-side decorations): the rail color.
         g.window_border = t.rail;
         g.muted_foreground = t.texte_pale;
         if t.ega {
-            // Comme ega-theme.css : curseur jaune, sélection blanc sur bleu,
-            // texte indicatif en gris foncé.
+            // As in ega-theme.css: yellow cursor, selection white on blue,
+            // placeholder text in dark gray.
             g.caret = c(EGA_JAUNE);
             g.selection = c(EGA_BLEU);
             g.muted_foreground = c(EGA_GRIS);
         } else if t.sirene {
-            // Windows 2000 : curseur noir, sélection bleu marine pâlie.
+            // Windows 2000: black cursor, faded navy selection.
             g.caret = c(0x000000);
             g.selection = ca(0x0a246a, 0.3);
         } else {
@@ -751,13 +751,13 @@ fn appliquer_theme(choix: Theme, teinte_id: &str, cx: &mut App) {
     });
 }
 
-/// Les 16 couleurs de l'adaptateur EGA.
+/// The 16 colors of the EGA adapter.
 const EGA_16: [u32; 16] = [
     0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
     0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff,
 ];
 
-/// La couleur de `parmi` la plus proche de `h` (distance RVB), opacité gardée.
+/// The color in `parmi` closest to `h` (RGB distance), opacity kept.
 fn plus_proche(h: Hsla, parmi: &[u32]) -> Hsla {
     let r: gpui::Rgba = h.into();
     let d = |x: u32| {
@@ -768,10 +768,10 @@ fn plus_proche(h: Hsla, parmi: &[u32]) -> Hsla {
     ca(x, h.a)
 }
 
-/// En EGA, une couleur ramenée à la palette 16 couleurs (comme le filtre
-/// ega-snap de Claude). Un gris foncé qui n'est pas du noir (un survol, un
-/// bouton du thème sombre) devient le gris EGA plutôt que de disparaître.
-/// Les autres thèmes gardent la couleur telle quelle.
+/// In EGA, a color snapped to the 16-color palette (like Claude's
+/// ega-snap filter). A dark gray that isn't black (a hover, a dark-theme
+/// button) becomes EGA gray rather than vanishing.
+/// Other themes keep the color as is.
 fn ega_snap(h: Hsla) -> Hsla {
     if !th().ega {
         return h;
@@ -780,13 +780,13 @@ fn ega_snap(h: Hsla) -> Hsla {
     if s.l == 0. && h.l > 0.12 { plus_proche(h, &EGA_16[1..]) } else { s }
 }
 
-/// En EGA, un fond plein qui porte du texte blanc (avatar, pastille) : la
-/// couleur EGA foncée la plus proche.
+/// In EGA, a solid background carrying white text (avatar, badge): the
+/// closest dark EGA color.
 fn ega_fond(h: Hsla) -> Hsla {
     plus_proche(h, &[0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0x555555])
 }
 
-/// Le dégradé en biais d'un avatar ; en EGA, un aplat EGA foncé (pas de dégradés).
+/// The diagonal gradient of an avatar; in EGA, a dark EGA fill (no gradients).
 fn fond_avatar(de: Hsla, a: Hsla) -> gpui::Background {
     if th().ega {
         return ega_fond(a).into();
@@ -794,7 +794,7 @@ fn fond_avatar(de: Hsla, a: Hsla) -> gpui::Background {
     linear_gradient(150., linear_color_stop(de, 0.), linear_color_stop(a, 1.))
 }
 
-/// L'ombre portée EGA : un bloc gris décalé, sans flou.
+/// The EGA drop shadow: an offset gray block, no blur.
 fn ombre_dure(decalage: f32) -> Vec<BoxShadow> {
     vec![BoxShadow {
         color: c(EGA_GRIS),
@@ -805,7 +805,7 @@ fn ombre_dure(decalage: f32) -> Vec<BoxShadow> {
     }]
 }
 
-/// La tache floue d'une bulle envoyée, sous l'en-tête : le milieu de son dégradé.
+/// The blurred spot of a sent bubble, under the header: the middle of its gradient.
 fn tache_envoyee() -> Hsla {
     if th().sombre {
         return alpha(th().accent, 0.7);
@@ -815,32 +815,32 @@ fn tache_envoyee() -> Hsla {
     ca(milieu(16) | milieu(8) | milieu(0), 0.6)
 }
 
-/// La couleur du thème verre, ou celle du sombre (ramenée à la palette EGA
-/// dans le thème EGA).
+/// The glass theme color, or the dark one (snapped to the EGA palette
+/// in the EGA theme).
 fn ton(verre: Hsla, sombre: Hsla) -> Hsla {
     if th().sombre { ega_snap(sombre) } else { verre }
 }
 
-/// Une mesure (ou une opacité) du thème verre, ou celle du sombre.
+/// A glass theme measurement (or opacity), or the dark one.
 fn mesure(verre: f32, sombre: f32) -> f32 {
     if th().sombre { sombre } else { verre }
 }
 
-/// Une couleur Hsla à une autre opacité.
+/// An Hsla color at another opacity.
 fn alpha(mut h: Hsla, a: f32) -> Hsla {
     h.a = a;
     h
 }
 
-/// Un grand panneau (rail, liste, fil) : verre flottant à ombre, aplat
-/// sombre, ou fenêtre EGA noire cadrée de gris clair.
+/// A large panel (rail, list, thread): floating glass with shadow, dark
+/// fill, or black EGA window framed in light gray.
 fn panneau(fond: Hsla, r: f32) -> Div {
     if th().live {
-        // Live : des volets accolés, séparés par un filet bleu.
+        // Live: adjoining panes, separated by a blue rule.
         return div().bg(fond).border_r_1().border_color(c(0x94bbe8));
     }
     if th().sirene {
-        // Sirène : une zone blanche en creux sur le gris de la fenêtre.
+        // Sirène: a white inset area on the window's gray.
         return div().bg(fond).p(px(2.)).shadow(retro::relief(true));
     }
     if th().ega {
@@ -852,15 +852,15 @@ fn panneau(fond: Hsla, r: f32) -> Div {
     }
 }
 
-/// L'ombre des fenêtres de verre : 0 20px 50px -14px rgba(40,40,90,.28).
-/// Le thème sombre est plat : pas d'ombre. L'EGA : l'ombre portée dure de
-/// ses dialogues et menus (6 px, gris).
+/// The shadow of glass windows: 0 20px 50px -14px rgba(40,40,90,.28).
+/// The dark theme is flat: no shadow. EGA: the hard drop shadow of
+/// its dialogs and menus (6 px, gray).
 fn ombre_verre() -> Vec<BoxShadow> {
     if th().ega {
         return ombre_dure(6.);
     }
     if th().sirene {
-        // Une fenêtre Windows 2000 : en relief, une ombre nette et courte.
+        // A Windows 2000 window: raised, with a short crisp shadow.
         let mut o = retro::relief(false);
         o.push(BoxShadow {
             color: ca(0x000000, 0.35),
@@ -882,8 +882,8 @@ fn ombre_verre() -> Vec<BoxShadow> {
         inset: false,
     }]
 }
-/// L'ombre des éléments posés (bulles, boutons, rangée choisie) ; en EGA,
-/// une petite ombre portée dure.
+/// The shadow of placed elements (bubbles, buttons, selected row); in EGA,
+/// a small hard drop shadow.
 fn ombre_flottante() -> Vec<BoxShadow> {
     if th().ega {
         return ombre_dure(3.);
@@ -899,11 +899,11 @@ fn ombre_flottante() -> Vec<BoxShadow> {
         inset: false,
     }]
 }
-/// Un panneau de verre : blanc translucide, liseré clair, coins larges.
-/// En sombre : un aplat gris (`surface`), sans liseré. En EGA : un aplat
-/// noir à trait plein gris, coins carrés.
+/// A glass panel: translucent white, light border, wide corners.
+/// In dark: a gray fill (`surface`), no border. In EGA: a black fill
+/// with a solid gray line, square corners.
 fn verre(opacite: f32, r: f32) -> Div {
-    // Live et Sirène : un menu ou une fenêtre (opacité ≥ 0,9), sinon un champ.
+    // Live and Sirène: a menu or a window (opacity ≥ 0.9), otherwise a field.
     if th().live {
         return div().bg(if opacite >= 0.9 { th().menu } else { c(0xffffff) }).border_1().border_color(c(0x8fb4e2)).rounded(rayon(r.min(10.)));
     }
@@ -922,17 +922,17 @@ fn verre(opacite: f32, r: f32) -> Div {
     }
     div().bg(blanc(opacite)).border_1().border_color(blanc(0.75)).rounded(rayon(r))
 }
-/// Le fond, le contour et le rayon communs des champs de saisie arrondis
-/// (recherche, nouveau message, nom du groupe, « Quoi de neuf ? », réglages,
-/// connexion des services) : une pilule, carrée en EGA et en Sirène (`verre`).
+/// The shared background, outline and radius of rounded input fields
+/// (search, new message, group name, « Quoi de neuf ? », settings,
+/// service login): a pill, square in EGA and Sirène (`verre`).
 fn champ_rond() -> Div {
     verre(0.7, 999.).when(th().sombre, |d| d.bg(th().champ))
 }
-/// Un champ rond posé sur une surface surélevée (fiche, feuille, modale,
-/// carte « Quoi de neuf ? », ajout d'un service) : la surface y est déjà plus
-/// claire que la liste, le ton de `champ_rond` s'y perdait. Sombre : le ton des
-/// champs de menu et un liseré ; Verre : le fond teinté et un liseré. Live,
-/// Sirène et EGA détachent déjà leurs champs (blanc bordé, creux, liseré).
+/// A round field placed on a raised surface (profile, sheet, modal,
+/// « Quoi de neuf ? » card, adding a service): the surface there is already lighter
+/// than the list, so the `champ_rond` tone got lost. Dark: the menu field
+/// tone and a border; Glass: the tinted background and a border. Live,
+/// Sirène and EGA already set their fields apart (bordered white, inset, border).
 fn champ_surface() -> Div {
     if th().live || th().sirene || th().ega {
         return champ_rond();
@@ -942,8 +942,8 @@ fn champ_surface() -> Div {
     }
     champ_rond().bg(th().fond).border_color(hsla(0., 0., 0., 0.12))
 }
-/// Le dégradé bleu-violet du verre ; en sombre, le bleu plat ; en EGA, le
-/// bleu EGA (#0000AA) des remplissages de Claude.
+/// The glass blue-violet gradient; in dark, flat blue; in EGA, Claude's
+/// EGA blue (#0000AA) fills.
 fn degrade_accent() -> gpui::Background {
     if th().ega {
         return c(EGA_BLEU).into();
@@ -960,7 +960,7 @@ fn degrade_accent() -> gpui::Background {
     linear_gradient(135., linear_color_stop(c(teinte().accent), 0.), linear_color_stop(c(teinte().accent_2), 1.))
 }
 
-// ---- Les services ----
+// ---- The services ----
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Service {
@@ -994,7 +994,7 @@ impl Service {
         }
     }
 
-    /// Le nom court, pour les messages d'erreur.
+    /// The short name, for error messages.
     fn court(self) -> &'static str {
         match self {
             Service::GoogleMessages => "Google Messages",
@@ -1011,7 +1011,7 @@ impl Service {
         }
     }
 
-    /// Le préfixe des ids de ce service dans l'interface (Google n'en a pas).
+    /// The prefix of this service's ids in the interface (Google has none).
     fn prefixe(self) -> &'static str {
         match self {
             Service::GoogleMessages => "",
@@ -1028,19 +1028,19 @@ impl Service {
         }
     }
 
-    /// Google, WhatsApp et Telegram archivent pour de vrai (commande
-    /// `archive` de leur pont) ; les autres passent par les archives de
-    /// Jasette (les marques).
+    /// Google, WhatsApp and Telegram really archive (their bridge's `archive`
+    /// command); the others go through Jasette's archives
+    /// (the marks).
     fn archive_native(self) -> bool {
         matches!(self, Service::GoogleMessages | Service::WhatsApp | Service::Telegram)
     }
 
-    /// Les ponts qui savent supprimer une conversation (commande `delete`).
+    /// The bridges that can delete a conversation (`delete` command).
     fn supprimable(self) -> bool {
         matches!(self, Service::GoogleMessages | Service::Messenger | Service::Instagram)
     }
 
-    /// Le nom du service dans les réglages et les nouvelles des ponts.
+    /// The service name in settings and in bridge news.
     fn cle(self) -> &'static str {
         match self {
             Service::GoogleMessages => "google",
@@ -1057,13 +1057,13 @@ impl Service {
         }
     }
 
-    /// Un service facultatif : son pont n'existe que si son binaire est là
-    /// (ou si le serveur Jasette l'offre) ; sinon il est absent de l'interface.
+    /// An optional service: its bridge only exists if its binary is present
+    /// (or if the Jasette server offers it); otherwise it's absent from the interface.
     fn facultatif(self) -> bool {
         matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::LinkedIn)
     }
 
-    /// Les ids d'éléments propres à ce service (barre latérale, pastilles).
+    /// Element ids specific to this service (sidebar, badges).
     fn id_rail(self) -> &'static str {
         match self {
             Service::GoogleMessages => "r-gm",
@@ -1097,14 +1097,14 @@ impl Service {
     }
 }
 
-/// Le serveur Jasette à utiliser, s'il y en a un : en mode « serveur » (cette
-/// machine l'est) comme en mode « client », l'interface passe par lui.
+/// The Jasette server to use, if any: in « serveur » mode (this
+/// machine is one) as in « client » mode, the interface goes through it.
 fn serveur_actif(r: &Reglages) -> Option<&pont::ConfigServeur> {
     if r.mode_serveur.is_empty() { None } else { r.serveur.as_ref() }
 }
 
-/// D'où vient le cache local (cache.rs) : les ponts de cette machine, ou un
-/// serveur Jasette. Un cache d'une autre source est ignoré.
+/// Where the local cache (cache.rs) comes from: this machine's bridges, or a
+/// Jasette server. A cache from another source is ignored.
 fn source_cache(r: &Reglages) -> String {
     match serveur_actif(r) {
         Some(cfg) => format!("serveur:{}", cfg.adresse),
@@ -1112,7 +1112,7 @@ fn source_cache(r: &Reglages) -> String {
     }
 }
 
-/// Une nouvelle qui change ce que garde le cache local.
+/// News that changes what the local cache keeps.
 fn touche_cache(v: &Value) -> bool {
     matches!(
         v.get("ev").and_then(Value::as_str).unwrap_or_default(),
@@ -1120,7 +1120,7 @@ fn touche_cache(v: &Value) -> bool {
     )
 }
 
-/// Le pont d'un service : un processus ici, ou ce service sur le serveur Jasette.
+/// A service's bridge: a process here, or this service on the Jasette server.
 fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
     pont::regler_presence(r.presence_en_ligne);
     pont::regler_notes(r.notes_contacts);
@@ -1132,9 +1132,9 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
     }
 }
 
-/// Les services autres que Google, tous gérés comme un compte Meta : le pont
-/// Meta (une copie par service) pour Messenger et Instagram, un pont chacun
-/// (même protocole) pour WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn.
+/// Services other than Google, all handled like a Meta account: the Meta
+/// bridge (one copy per service) for Messenger and Instagram, one bridge each
+/// (same protocol) for WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn.
 const SERVICES_META: [Service; 10] = [
     Service::Messenger,
     Service::Instagram,
@@ -1148,10 +1148,10 @@ const SERVICES_META: [Service; 10] = [
     Service::LinkedIn,
 ];
 
-/// Tous les services dans l'ordre choisi par l'utilisateur (`ordre`, leurs
-/// clés) : ceux de la liste d'abord, puis ceux qui n'y sont pas (un service
-/// ajouté plus tard) dans l'ordre par défaut (Google, puis `SERVICES_META`).
-/// Une clé inconnue ou répétée est ignorée.
+/// All services in the order chosen by the user (`ordre`, their
+/// keys): those in the list first, then those not in it (a service
+/// added later) in the default order (Google, then `SERVICES_META`).
+/// An unknown or repeated key is ignored.
 fn ordonner_services(ordre: &[String]) -> Vec<Service> {
     let defaut = || std::iter::once(Service::GoogleMessages).chain(SERVICES_META);
     let mut l: Vec<Service> = Vec::with_capacity(SERVICES_META.len() + 1);
@@ -1170,7 +1170,7 @@ fn ordonner_services(ordre: &[String]) -> Vec<Service> {
     l
 }
 
-/// Un compte Meta : son pont, son état, sa fenêtre de connexion.
+/// A Meta account: its bridge, its state, its login window.
 struct CompteMeta {
     pont: Option<Pont>,
     etat: Etat,
@@ -1178,11 +1178,11 @@ struct CompteMeta {
     avatar: Option<PathBuf>,
     connexion: Arc<Mutex<Option<Result<Value, String>>>>,
     connexion_ouverte: bool,
-    /// Service facultatif sans pont (binaire absent, ou non offert par le
-    /// serveur Jasette) : rien à l'écran, pas même dans Comptes.
+    /// Optional service without a bridge (binary missing, or not offered by the
+    /// Jasette server): nothing on screen, not even in Accounts.
     absent: bool,
-    /// L'association en cours (WhatsApp, Signal) : le dernier code QR, et le
-    /// code à taper sur le téléphone (WhatsApp, « Associer avec un numéro »).
+    /// The pairing in progress (WhatsApp, Signal): the latest QR code, and the
+    /// code to type on the phone (WhatsApp, « Associer avec un numéro »).
     qr: Option<qrcode::QrCode>,
     code: Option<String>,
 }
@@ -1203,9 +1203,9 @@ impl CompteMeta {
         }
     }
 
-    /// Relance le pont (changement de mode : ici, ou par le serveur).
+    /// Restarts the bridge (mode change: here, or through the server).
     fn relancer(&mut self, s: Service, r: &Reglages) {
-        // L'ancien s'arrête d'abord : deux ponts sur une même session se la voleraient.
+        // The old one stops first: two bridges on the same session would steal it from each other.
         self.pont = None;
         let neuf = Self::lancer(s, r);
         self.pont = neuf.pont;
@@ -1216,15 +1216,15 @@ impl CompteMeta {
         self.code = None;
     }
 
-    /// Le service est-il vraiment connecté (pas seulement en association) ?
+    /// Is the service really connected (not just pairing)?
     fn connecte(&self) -> bool {
         self.etat.associe()
     }
 
-    /// Ce compte compte-t-il comme connecté à l'écran (barre latérale,
-    /// erreurs) ? Messenger et Instagram : dès l'envoi des cookies.
-    /// WhatsApp, Signal et X : seulement une fois associés (un QR affiché
-    /// n'est pas encore un compte).
+    /// Does this account count as connected on screen (sidebar,
+    /// errors)? Messenger and Instagram: as soon as the cookies are sent.
+    /// WhatsApp, Signal and X: only once paired (a displayed QR
+    /// isn't an account yet).
     fn deja_connu(&self, s: Service) -> bool {
         if s.facultatif() { self.connecte() } else { self.associe() }
     }
@@ -1234,11 +1234,11 @@ impl CompteMeta {
     }
 }
 
-/// Les icônes officielles des services (Play Store), dans l'exécutable.
+/// The services' official icons (Play Store), in the executable.
 ///
-/// GPUI réduit mal une grande image : chaque taille d'affichage prend la
-/// version déjà réduite (Lanczos) juste au-dessus de sa taille réelle à
-/// l'écran (×2 sur un écran HiDPI).
+/// GPUI scales a large image down poorly: each display size takes the
+/// already-reduced version (Lanczos) just above its actual on-screen
+/// size (×2 on a HiDPI screen).
 fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
     macro_rules! variantes {
         ($nom:literal) => {
@@ -1259,13 +1259,13 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         Service::Signal => (4u8, variantes!("signal")),
         Service::Telegram => (6u8, variantes!("telegram")),
         Service::Bluesky => (7u8, variantes!("bluesky")),
-        // EGA, Live et Sirène : la manette en pixels, aux couleurs EGA.
+        // EGA, Live and Sirène: the gamepad in pixels, in EGA colors.
         Service::Discord if th().ega || retro::retro() => (9u8, variantes!("discord-ega")),
         Service::Discord => (8u8, variantes!("discord")),
-        // EGA, Live et Sirène : Snoo en pixels, rouge clair EGA.
+        // EGA, Live and Sirène: Snoo in pixels, EGA light red.
         Service::Reddit if th().ega || retro::retro() => (11u8, variantes!("reddit-ega")),
         Service::Reddit => (10u8, variantes!("reddit")),
-        // EGA, Live et Sirène : « in » en pixels, bleu clair EGA.
+        // EGA, Live and Sirène: « in » in pixels, EGA light blue.
         Service::LinkedIn if th().ega || retro::retro() => (13u8, variantes!("linkedin-ega")),
         Service::LinkedIn => (12u8, variantes!("linkedin")),
         Service::X => return image_service_svg(s, taille),
@@ -1279,16 +1279,16 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         .clone()
 }
 
-/// Le logo de X : un SVG simple dessiné pour Jasette.
-/// GPUI dessine un SVG à sa taille propre (×2) : chaque taille d'affichage a
-/// donc sa copie, avec `width` et `height` à cette taille. X est noir, blanc
-/// en thème sombre (sa couleur est remplacée dans le texte du SVG).
+/// The X logo: a simple SVG drawn for Jasette.
+/// GPUI draws an SVG at its own size (×2): each display size therefore has
+/// its own copy, with `width` and `height` at that size. X is black, white
+/// in the dark theme (its color is replaced in the SVG text).
 fn image_service_svg(s: Service, taille: f32) -> Arc<gpui::Image> {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<(u8, u32, bool), Arc<gpui::Image>>>> = std::sync::OnceLock::new();
     let (cle, source) = match s {
         _ => (2u8, include_str!("../assets/services/x.svg")),
     };
-    // Le carré noir du X garde ses couleurs dans tous les thèmes.
+    // The black X square keeps its colors in all themes.
     let blanc = false;
     let cote = taille.ceil().max(1.) as u32;
     let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
@@ -1304,18 +1304,18 @@ fn image_service_svg(s: Service, taille: f32) -> Arc<gpui::Image> {
         .clone()
 }
 
-/// La tuile d'un service : son icône officielle sur un carré blanc arrondi,
-/// comme dans le Play Store. L'image est arrondie elle aussi : GPUI ne
-/// découpe pas les enfants selon les coins de leur parent.
+/// A service tile: its official icon on a rounded white square,
+/// as in the Play Store. The image is rounded too: GPUI doesn't
+/// clip children to their parent's corners.
 fn logo(s: Service, taille: f32) -> Div {
     logo_gris(s, taille, false)
 }
 
-/// Le logo d'un service caché de la boîte de réception (`gris`) : désaturé, à
-/// 40 % d'opacité ; en EGA, gris et opaque, sur l'aplat gris foncé.
+/// The logo of a service hidden from the inbox (`gris`): desaturated, at
+/// 40 % opacity; in EGA, gray and opaque, on the dark gray fill.
 fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
     let rayon = px(taille * 0.3);
-    // EGA : pas de transparence ; un carré gris EGA, le logo désaturé en retrait au centre.
+    // EGA: no transparency; an EGA gray square, the desaturated logo inset in the center.
     if gris && th().ega {
         return div()
             .flex_none()
@@ -1332,8 +1332,8 @@ fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
         .flex_none()
         .size(px(taille))
         .rounded(rayon)
-        // Sombre, comme sur Android : le logo seul, sans fond blanc ni filet ;
-        // en pastille sur un avatar (petite taille), un anneau foncé le détache.
+        // Dark, as on Android: the logo alone, without white background or rule;
+        // as a badge on an avatar (small size), a dark ring sets it apart.
         .when(th().sombre && taille <= 20., |d| d.border_2().border_color(th().liste))
         .when(!th().sombre, |d| {
             d.bg(blanc(1.)).border_1().border_color(ton(rgba(0x0000001a).into(), hsla(0., 0., 0., 0.)))
@@ -1342,7 +1342,7 @@ fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
         .child(img(image_service(s, taille)).size_full().rounded(rayon).object_fit(ObjectFit::Contain).grayscale(gris))
 }
 
-// ---- Les données ----
+// ---- The data ----
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Conv {
@@ -1368,40 +1368,40 @@ struct Conv {
     read_only: bool,
     #[serde(default)]
     archived: bool,
-    /// Le numéro de l'autre personne (Google, conversation à deux) : pour appeler.
+    /// The other person's number (Google, one-to-one conversation): for calling.
     #[serde(default)]
     number: String,
-    /// Messenger : conversation chiffrée de bout en bout.
+    /// Messenger: end-to-end encrypted conversation.
     #[serde(default)]
     e2ee: bool,
-    /// Un grand espace (salon de serveur Discord, canal ou supergroupe
-    /// Telegram, communauté WhatsApp…) : il vit dans l'onglet Groupes
+    /// A large space (Discord server channel, Telegram channel or
+    /// supergroup, WhatsApp community…): it lives in the Groups tab
     /// (PROTOCOLE.md §5.13).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     large: bool,
-    /// Sa sorte : "server", "channel", "supergroup", "community"…
+    /// Its kind: "server", "channel", "supergroup", "community"…
     #[serde(default, skip_serializing_if = "String::is_empty")]
     kind: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     announce: bool,
-    /// L'espace qui le contient (serveur Discord « g<guilde> », communauté
-    /// WhatsApp), sans préfixe de service, et son nom.
+    /// The space containing it (Discord server « g<guilde> », WhatsApp
+    /// community), without service prefix, and its name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     parent: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     parent_name: String,
-    /// La catégorie d'un salon Discord, sa position, et celle du salon.
+    /// A Discord channel's category, its position, and the channel's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     section: String,
     #[serde(default)]
     section_order: i64,
     #[serde(default)]
     order: i64,
-    /// Les non-lus qui me mentionnent (compte du service).
+    /// Unread messages that mention me (service's count).
     #[serde(default)]
     mentions: u32,
-    /// Une demande de message pas encore acceptée (Reddit) : « Accepter » ou
-    /// « Ignorer » au-dessus du champ ; répondre l'accepte aussi.
+    /// A message request not yet accepted (Reddit): « Accepter » or
+    /// « Ignorer » above the field; replying accepts it too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     request: bool,
 }
@@ -1409,8 +1409,8 @@ struct Conv {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Piece {
     media_id: String,
-    /// La clé de déchiffrement, en base64, renvoyée telle quelle au pont
-    /// (`null` chez Reddit : vide).
+    /// The decryption key, in base64, sent back as is to the bridge
+    /// (`null` for Reddit: empty).
     #[serde(default, deserialize_with = "chaine_ou_nul")]
     key: String,
     #[serde(default)]
@@ -1432,7 +1432,7 @@ impl Piece {
     fn est_audio(&self) -> bool {
         self.mime.starts_with("audio/")
     }
-    /// La taille d'affichage : au plus 300 × 340, proportions gardées.
+    /// The display size: at most 300 × 340, aspect ratio kept.
     fn cadre(&self) -> (f32, f32) {
         if self.w <= 0 || self.h <= 0 {
             return (260., 200.);
@@ -1465,43 +1465,43 @@ struct Msg {
     tmp_id: String,
     #[serde(default)]
     attachments: Vec<Piece>,
-    /// Les réactions : une par personne (emoji, qui, moi ?).
+    /// The reactions: one per person (emoji, who, me?).
     #[serde(default)]
     reactions: Vec<Reaction>,
-    /// Groupes : qui a lu ce message (si le pont le sait).
+    /// Groups: who has read this message (if the bridge knows).
     #[serde(default)]
     read_by: Vec<String>,
-    /// L'aperçu du lien fourni par le service (PROTOCOLE.md, §5.9).
+    /// The link preview provided by the service (PROTOCOLE.md, §5.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     link_preview: Option<apercu::Apercu>,
-    /// Me mentionne, ou répond à un de mes messages (§5.13) : une pastille
-    /// « @ » dans l'onglet Groupes.
+    /// Mentions me, or replies to one of my messages (§5.13): an « @ »
+    /// badge in the Groups tab.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     mentions_me: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     reply_to_me: bool,
-    /// L'id de l'auteur chez le service (sans préfixe) : sa photo arrive par
+    /// The author's id at the service (without prefix): their photo arrives via
     /// `sender_avatar` (§5.13).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     sender_id: String,
-    /// Un message de service connu (« deleted »…, PROTOCOLE.md §5.14) : son
-    /// texte vient de src/ponts_langue.rs plutôt que de `text`.
+    /// A known service message (« deleted »…, PROTOCOLE.md §5.14): its
+    /// text comes from src/ponts_langue.rs rather than from `text`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     system: String,
 }
 
 impl Msg {
-    /// Le texte, en français (celui du champ `system` s'il est connu).
+    /// The text, in French (that of the `system` field if known).
     fn texte_fr(&self) -> &str {
         ponts_langue::francais(&self.text, &self.system)
     }
 
-    /// Le texte montré : traduit (src/ponts_langue.rs) s'il vient d'un pont.
+    /// The text shown: translated (src/ponts_langue.rs) if it comes from a bridge.
     fn texte_affiche(&self) -> Cow<'_, str> {
         ponts_langue::affiche(self.texte_fr(), self.kind == "admin")
     }
 
-    /// Une copie avec le texte montré, si elle diffère.
+    /// A copy with the text shown, if it differs.
     fn traduit(&self) -> Option<Msg> {
         match self.texte_affiche() {
             Cow::Borrowed(t) if t == self.text => None,
@@ -1520,7 +1520,7 @@ struct Reaction {
     from_me: bool,
 }
 
-/// Un message trouvé par la recherche globale (ids préfixés comme partout).
+/// A message found by the global search (ids prefixed as everywhere).
 #[derive(Clone, Debug)]
 struct Trouve {
     conv: String,
@@ -1531,7 +1531,7 @@ struct Trouve {
     from_me: bool,
 }
 
-/// Les six réactions rapides.
+/// The six quick reactions.
 const REACTIONS_RAPIDES: [&str; 6] = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1569,25 +1569,25 @@ impl Etat {
     }
 }
 
-/// Le résumé de l'état des services en haut de Comptes (mode client).
+/// The summary of service status at the top of Accounts (client mode).
 #[derive(Clone, PartialEq)]
 enum Resume {
-    /// Le serveur Jasette ne répond plus (depuis 10 s).
+    /// The Jasette server no longer responds (for 10 s).
     Injoignable,
-    /// Un service se (re)connecte depuis moins de 30 s : rien d'alarmant encore.
+    /// A service has been (re)connecting for less than 30 s: nothing alarming yet.
     Verification,
     ToutVaBien,
-    /// Les services en difficulté, dans l'ordre de la barre latérale.
+    /// The services in trouble, in sidebar order.
     Soucis(Vec<(Service, Souci)>),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Souci {
-    /// Vu connecté, maintenant non associé (ou téléphone hors ligne depuis 30 s).
+    /// Seen connected, now unpaired (or phone offline for 30 s).
     NonConnecte,
-    /// En connexion ou en reconnexion depuis plus de 30 s.
+    /// Connecting or reconnecting for more than 30 s.
     Reconnexion,
-    /// Le pont de ce service s'est arrêté.
+    /// This service's bridge has stopped.
     PontArrete,
 }
 
@@ -1607,17 +1607,17 @@ impl Souci {
     }
 }
 
-/// Ce que montre la liste.
+/// What the list shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Vue {
     Tout,
     Favoris,
-    /// L'onglet Groupes : les grands espaces (PROTOCOLE.md §5.13).
+    /// The Groups tab: the large spaces (PROTOCOLE.md §5.13).
     Groupes,
     Archives,
-    /// La Liste privée (src/prive.rs), ouverte par le code.
+    /// The Private List (src/prive.rs), opened with the code.
     Privees,
-    /// Le dossier Spam (src/spam.rs), ouvert depuis Réglages > Spam.
+    /// The Spam folder (src/spam.rs), opened from Settings > Spam.
     Spam,
     Service(Service),
 }
@@ -1627,22 +1627,22 @@ enum Section {
     Comptes,
     Serveur,
     Notifications,
-    /// Les sons des conversations (src/sons.rs).
+    /// The conversation sounds (src/sons.rs).
     Sons,
     Apparence,
     Langue,
     APropos,
-    /// La Liste privée (src/prive.rs).
+    /// The Private List (src/prive.rs).
     Prive,
-    /// Le dossier Spam (src/spam.rs).
+    /// The Spam folder (src/spam.rs).
     Spam,
-    /// L'écran « Moi » : « Quoi de neuf ? », l'avatar (src/notes.rs).
+    /// The « Moi » (Me) screen: « Quoi de neuf ? », the avatar (src/notes.rs).
     Moi,
-    /// Réglages > Quoi de neuf (src/notes.rs).
+    /// Settings > Quoi de neuf (src/notes.rs).
     QuoiDeNeuf,
 }
 
-/// Les réglages gardés entre deux lancements.
+/// The settings kept between launches.
 #[derive(Clone, Serialize, Deserialize)]
 struct Reglages {
     #[serde(default = "vrai")]
@@ -1653,236 +1653,236 @@ struct Reglages {
     email: Option<String>,
     #[serde(default)]
     emojis_recents: Vec<String>,
-    /// D'où vient mon avatar : "initiale", "google", "messenger" ou "fichier".
+    /// Where my avatar comes from: "initiale", "google", "messenger" or "fichier".
     #[serde(default)]
     avatar_source: String,
     #[serde(default)]
     avatar_fichier: Option<PathBuf>,
-    /// "fr" (ou vide) ou "en".
+    /// "fr" (or empty) or "en".
     #[serde(default)]
     langue: String,
-    /// Le « Head » : la grille d'avatars en tête de liste (ids, préfixés pour
-    /// Messenger), dans l'ordre d'ajout. Gardé sous l'ancien nom « favoris ».
-    /// Serveur Jasette : "" (tout sur cet appareil), "serveur" (cette machine
-    /// fait tourner jasette-serveur) ou "client" (un serveur ailleurs).
+    /// The « Head »: the avatar grid at the top of the list (ids, prefixed for
+    /// Messenger), in order of addition. Stored under the old name « favoris ».
+    /// Jasette server: "" (everything on this device), "serveur" (this machine
+    /// runs jasette-serveur) or "client" (a server elsewhere).
     #[serde(default)]
     mode_serveur: String,
-    /// Le serveur jumelé (adresse, empreinte épinglée, jeton : secret).
+    /// The paired server (address, pinned fingerprint, token: secret).
     #[serde(default)]
     serveur: Option<pont::ConfigServeur>,
-    /// L'icône de l'app : « sombre » (défaut) ou « blanche ».
+    /// The app icon: « sombre » (default) or « blanche ».
     #[serde(default)]
     icone: String,
     #[serde(default, rename = "favoris")]
     head: Vec<String>,
-    /// Les favoris : la vue de l'étoile, dans le rail.
+    /// The favorites: the star view, in the rail.
     #[serde(default)]
     etoiles: Vec<String>,
-    /// Les conversations épinglées en haut de la liste, dans l'ordre d'épinglage.
+    /// The conversations pinned at the top of the list, in pinning order.
     #[serde(default)]
     epingles: Vec<String>,
-    /// Les archives propres à Jasette (Messenger, Instagram, Signal, X ; jamais
-    /// Google ni WhatsApp, qui archivent eux-mêmes), dans l'ordre d'archivage.
+    /// Jasette's own archives (Messenger, Instagram, Signal, X; never
+    /// Google or WhatsApp, which archive themselves), in archiving order.
     #[serde(default)]
     archives: Vec<String>,
-    /// L'heure (ms) où chaque id est entré dans `archives`, gardée sur cet
-    /// appareil seulement : un message reçu plus récent la ramène dans l'Inbox.
+    /// The time (ms) each id entered `archives`, kept on this
+    /// device only: a newer received message brings it back to the Inbox.
     #[serde(default)]
     archives_depuis: HashMap<String, i64>,
-    /// La Liste privée : cachées partout sauf dans la vue Privées (marque
-    /// `privees`, partagée par le serveur). Le code est dans prive.json.
+    /// The Private List: hidden everywhere except in the Private view (mark
+    /// `privees`, shared by the server). The code is in prive.json.
     #[serde(default)]
     privees: Vec<String>,
-    /// Les sections de l'onglet Groupes repliées (noms de services), sur cet
-    /// appareil seulement.
+    /// The collapsed sections of the Groups tab (service names), on this
+    /// device only.
     #[serde(default)]
     groupes_replies: Vec<String>,
-    /// Le Mood de chaque conversation (id → nom dans `mood::MOODS`) : gardé
-    /// ici, et partagé par le serveur Jasette s'il y en a un (marque `moods`).
+    /// The Mood of each conversation (id → name in `mood::MOODS`): kept
+    /// here, and shared by the Jasette server if there is one (mark `moods`).
     #[serde(default)]
     moods: std::collections::BTreeMap<String, String>,
-    /// L'emoji rapide de chaque conversation (id → emoji), envoyé d'un clic
-    /// par le bouton à droite de la saisie : gardé ici, et partagé par le
-    /// serveur Jasette s'il y en a un (marque `emojis`). Aucun par défaut.
+    /// The quick emoji of each conversation (id → emoji), sent with one click
+    /// by the button to the right of the input: kept here, and shared by the
+    /// Jasette server if there is one (mark `emojis`). None by default.
     #[serde(default)]
     emojis: std::collections::BTreeMap<String, String>,
-    /// La correction à la main du regroupement automatique (id → "codes",
-    /// "promos", "rdv", "argent", "avis" ou "aucun", src/groupes_auto.rs) : gardée ici, et
-    /// partagée par le serveur Jasette s'il y en a un (marque `groupes_auto`).
+    /// The manual correction of automatic grouping (id → "codes",
+    /// "promos", "rdv", "argent", "avis" or "aucun", src/groupes_auto.rs): kept here, and
+    /// shared by the Jasette server if there is one (mark `groupes_auto`).
     #[serde(default)]
     groupes_auto: std::collections::BTreeMap<String, String>,
-    /// « Regrouper automatiquement » : les groupes actifs sur cet appareil
-    /// (clés "codes", "promos", "rdv", "argent", "avis"). Aucun par défaut.
+    /// « Regrouper automatiquement » (group automatically): the groups active on this device
+    /// (keys "codes", "promos", "rdv", "argent", "avis"). None by default.
     #[serde(default)]
     groupes_actifs: Vec<String>,
-    /// Rendez-vous et Argent sont sortis d'Avis (2026-11) : un appareil où
-    /// Avis était coché les reçoit cochés une fois (`maj_groupes_scindes`).
+    /// Appointments and Money were split out of Notices (2026-11): a device where
+    /// Notices was checked gets them checked once (`maj_groupes_scindes`).
     #[serde(default)]
     groupes_scindes: bool,
-    /// « Garder les conversations archivées hors de la boîte de réception » :
-    /// un message reçu ne désarchive plus. Gardé ici, et partagé par le
-    /// serveur Jasette s'il y en a un (marque `garder_archives`). Faux par défaut.
+    /// « Garder les conversations archivées hors de la boîte de réception »:
+    /// a received message no longer unarchives. Kept here, and shared by the
+    /// Jasette server if there is one (mark `garder_archives`). False by default.
     #[serde(default)]
     garder_archives: bool,
     /// « Cacher les conversations plus anciennes de la boîte de réception »,
-    /// en jours (0 : tout afficher ; crans dans `CACHER_APRES_JOURS`). Gardé
-    /// ici, et partagé par le serveur Jasette s'il y en a un (marque
-    /// `cacher_apres_jours`). Seul l'affichage filtre ([`trop_ancienne`]).
+    /// in days (0: show everything; steps in `CACHER_APRES_JOURS`). Kept
+    /// here, and shared by the Jasette server if there is one (mark
+    /// `cacher_apres_jours`). Only the display filters ([`trop_ancienne`]).
     #[serde(default)]
     cacher_apres_jours: u32,
-    /// « Afficher qui est en ligne » : point vert sur les contacts actifs,
-    /// « Actif il y a 12 min » (PROTOCOLE.md §5.10). Gardé ici, et partagé
-    /// par le serveur Jasette s'il y en a un (marque `presence_en_ligne`).
-    /// Vrai par défaut.
+    /// « Afficher qui est en ligne » (show who's online): green dot on active contacts,
+    /// « Actif il y a 12 min » (PROTOCOLE.md §5.10). Kept here, and shared
+    /// by the Jasette server if there is one (mark `presence_en_ligne`).
+    /// True by default.
     #[serde(default = "vrai")]
     presence_en_ligne: bool,
-    /// Le jeu de sons des conversations (src/sons.rs) : "bois", "verre" ou
-    /// "aucun" ; vide, "bulle". Partagé par le serveur Jasette s'il y en a un
-    /// (marque `sons_conversation`).
+    /// The conversation sound set (src/sons.rs): "bois", "verre" or
+    /// "aucun"; empty means "bulle". Shared by the Jasette server if there is one
+    /// (mark `sons_conversation`).
     #[serde(default)]
     sons_conversation: String,
-    /// Le volume des sons, un cran de `sons::CRANS_VOLUME` (en %, 100 par
-    /// défaut ; 0 : muets, le jeu reste). Propre à cet appareil, jamais synchronisé.
+    /// The sound volume, a step of `sons::CRANS_VOLUME` (in %, 100 by
+    /// default; 0: muted, the set stays). Specific to this device, never synced.
     #[serde(default = "sons::volume_defaut")]
     volume_sons: u32,
-    /// « Quoi de neuf ? » (src/notes.rs, PROTOCOLE.md §5.12) : les notes
-    /// Instagram des contacts au-dessus de leur avatar dans le Head (marque
-    /// `notes_contacts`, vrai par défaut).
+    /// « Quoi de neuf ? » (src/notes.rs, PROTOCOLE.md §5.12): contacts' Instagram
+    /// notes above their avatar in the Head (mark
+    /// `notes_contacts`, true by default).
     #[serde(default = "vrai")]
     notes_contacts: bool,
-    /// L'appareil qui publie la musique écoutée (marque `notes_musique`) ;
-    /// vide : personne.
+    /// The device that publishes the music being played (mark `notes_musique`);
+    /// empty: none.
     #[serde(default)]
     notes_musique: String,
-    /// Ce que dit la note musicale : "genre", "titre" ; vide, "artiste"
-    /// (marque `notes_musique_format`).
+    /// What the music note says: "genre", "titre"; empty means "artiste"
+    /// (mark `notes_musique_format`).
     #[serde(default)]
     notes_musique_format: String,
-    /// Les services où publier ; vide : « Tout » (marque `notes_services`).
+    /// The services to publish to; empty: « Tout » (mark `notes_services`).
     #[serde(default)]
     notes_services: Vec<String>,
-    /// La fiche de la personne : les conversations reliées à la main
-    /// (marque `personnes`) et les refus « Pas la même personne » (marque
-    /// `personnes_refus`). Partagés par le serveur Jasette s'il y en a un.
+    /// The person profile: conversations linked by hand
+    /// (mark `personnes`) and the « Pas la même personne » refusals (mark
+    /// `personnes_refus`). Shared by the Jasette server if there is one.
     #[serde(default)]
     personnes: Vec<pont::Personne>,
     #[serde(default)]
     personnes_refus: Vec<(String, String)>,
-    /// Le nom et la photo choisis à la main dans la fiche (marque `contacts_perso`).
+    /// The name and photo chosen by hand in the profile (mark `contacts_perso`).
     #[serde(default)]
     contacts_perso: std::collections::BTreeMap<String, pont::ContactPerso>,
-    /// « Afficher les stories Facebook et Instagram » (marque `stories`, faux
-    /// par défaut, src/stories.rs).
+    /// « Afficher les stories Facebook et Instagram » (mark `stories`, false
+    /// by default, src/stories.rs).
     #[serde(default)]
     stories: bool,
-    /// Les stories ouvertes depuis Jasette (marque `stories_ouvertes`).
+    /// The stories opened from Jasette (mark `stories_ouvertes`).
     #[serde(default)]
     stories_ouvertes: std::collections::BTreeMap<String, i64>,
-    /// La sourdine par conversation (src/sourdine.rs) : id → échéance (ms),
-    /// 0 = jusqu'à réactivation. Gardée ici, et partagée par le serveur
-    /// Jasette s'il y en a un (marque `sourdine`).
+    /// Per-conversation mute (src/sourdine.rs): id → expiry (ms),
+    /// 0 = until turned back on. Kept here, and shared by the Jasette
+    /// server if there is one (mark `sourdine`).
     #[serde(default)]
     sourdine: std::collections::BTreeMap<String, i64>,
-    /// Les conversations marquées comme spam (src/spam.rs) : id → heure (ms)
-    /// du marquage. Gardées ici, et partagées par le serveur Jasette s'il y
-    /// en a un (marque `spam`).
+    /// The conversations marked as spam (src/spam.rs): id → time (ms)
+    /// of marking. Kept here, and shared by the Jasette server if there
+    /// is one (mark `spam`).
     #[serde(default)]
     spam: std::collections::BTreeMap<String, i64>,
-    /// L'audience des notes Instagram : 0 abonnés mutuels, 1 amis proches.
-    /// Propre à cet appareil.
+    /// The Instagram notes audience: 0 mutual followers, 1 close friends.
+    /// Specific to this device.
     #[serde(default)]
     notes_audience: u8,
-    /// La grille du Head : son nombre de colonnes, de 3 à 6 (« 5 ») ; vide = 4.
-    /// Une ancienne valeur « colonnes x rangées » (« 8x3 ») donne ses colonnes,
-    /// ramenées entre 3 et 6. Propre à cet appareil.
+    /// The Head grid: its number of columns, from 3 to 6 (« 5 »); empty = 4.
+    /// An old « columns x rows » value (« 8x3 ») gives its columns,
+    /// clamped between 3 and 6. Specific to this device.
     #[serde(default)]
     head_grille: String,
-    /// Le cache local des conversations marquées (Head, favoris, épinglées,
-    /// archives de Jasette) : de quoi les montrer quand leur service est
-    /// déconnecté, pas prêt ou absent. Propre à cet appareil.
+    /// The local cache of marked conversations (Head, favorites, pinned,
+    /// Jasette archives): enough to show them when their service is
+    /// disconnected, not ready or absent. Specific to this device.
     #[serde(default)]
     marques_cache: HashMap<String, ConvMarquee>,
-    /// Le thème : "sombre" (ou vide, le défaut) ou "verre".
+    /// The theme: "sombre" (or empty, the default) or "verre".
     #[serde(default)]
     theme: String,
-    /// La teinte du verre (id dans `TEINTES`) ; vide = lavande.
+    /// The glass tint (id in `TEINTES`); empty = lavender.
     #[serde(default)]
     teinte: String,
-    /// Afficher l'heure de chaque message (le (i) du fil reste un interrupteur ponctuel).
+    /// Show the time of each message (the thread's (i) stays a one-off toggle).
     #[serde(default)]
     heures_messages: bool,
-    /// La grosseur du texte des messages, relative au texte normal (1 = normal).
+    /// The size of message text, relative to normal text (1 = normal).
     #[serde(default = "un")]
     taille_messages: f32,
-    /// « Liste des conversations plus grosse » : noms, aperçus, heures et
-    /// titres des Head un point et demi plus gros.
+    /// « Liste des conversations plus grosse » (bigger conversation list): names, previews, times and
+    /// Head titles one and a half points bigger.
     #[serde(default)]
     liste_grosse: bool,
-    /// « Pastille sur l'onglet Canaux » : le nombre d'espaces non lus (rouge
-    /// sur une mention) sur l'icône Canaux du rail. Propre à cet appareil.
+    /// « Pastille sur l'onglet Canaux » (badge on the Channels tab): the number of unread spaces (red
+    /// on a mention) on the rail's Channels icon. Specific to this device.
     #[serde(default = "vrai")]
     pastille_canaux: bool,
-    /// « Pastille sur l'onglet Archives » : le nombre de conversations
-    /// archivées non lues sur l'icône Archives du rail. Propre à cet appareil.
+    /// « Pastille sur l'onglet Archives » (badge on the Archives tab): the number of unread archived
+    /// conversations on the rail's Archives icon. Specific to this device.
     #[serde(default = "vrai")]
     pastille_archives: bool,
-    /// « Aperçus des liens » : Jasette va chercher l'aperçu d'une adresse (par
-    /// le serveur Jasette, sinon elle-même). Ceux du service restent affichés.
+    /// « Aperçus des liens » (link previews): Jasette fetches the preview of an address (through
+    /// the Jasette server, otherwise by itself). The service's own stay displayed.
     #[serde(default = "vrai")]
     apercus_liens: bool,
-    /// Les services cachés (leurs clés : « google », « messenger »…) : leurs
-    /// conversations quittent la boîte de réception, les Head, les favoris et
-    /// les archives, sans qu'aucune marque ne soit retirée (un filtre
-    /// d'affichage). La vue du service et la recherche les montrent toujours ;
-    /// les notifications continuent. Propre à cet appareil, jamais synchronisé.
+    /// The hidden services (their keys: « google », « messenger »…): their
+    /// conversations leave the inbox, the Head, favorites and
+    /// archives, without any mark being removed (a display
+    /// filter). The service view and search still show them;
+    /// notifications continue. Specific to this device, never synced.
     #[serde(default)]
     services_caches: Vec<String>,
-    /// L'ordre des services choisi dans « Dans la boîte de réception » (leurs
-    /// clés), appliqué partout où les services sont en liste (voir
-    /// `ordonner_services`). Vide : l'ordre par défaut. Partagé par le serveur
-    /// Jasette s'il y en a un (marque `ordre_services`, comme l'ordre des
-    /// favoris) ; gardé ici sinon. Un ordre choisi avant le partage est envoyé
-    /// au serveur s'il n'en a pas encore (`SuiviMarques::recu`).
+    /// The service order chosen in « Dans la boîte de réception » (their
+    /// keys), applied wherever services are listed (see
+    /// `ordonner_services`). Empty: the default order. Shared by the Jasette
+    /// server if there is one (mark `ordre_services`, like the favorites
+    /// order); kept here otherwise. An order chosen before sharing is sent
+    /// to the server if it has none yet (`SuiviMarques::recu`).
     #[serde(default)]
     ordre_services: Vec<String>,
-    /// « Utiliser les photos de mes contacts » (les contacts du téléphone, par Google Messages).
+    /// « Utiliser les photos de mes contacts » (the phone's contacts, through Google Messages).
     #[serde(default = "vrai")]
     photos_contacts: bool,
     /// « Aussi pour les autres services (par le nom) ».
     #[serde(default)]
     photos_contacts_meta: bool,
-    /// Serveur Jasette : la dernière version des marques (Head, favoris,
-    /// épinglées) reçue du serveur ; 0 = jamais synchronisé avec lui.
+    /// Jasette server: the latest version of the marks (Head, favorites,
+    /// pinned) received from the server; 0 = never synced with it.
     #[serde(default)]
     marques_version: u64,
-    /// Marques changées ici, pas encore confirmées par le serveur.
+    /// Marks changed here, not yet confirmed by the server.
     #[serde(default)]
     marques_a_envoyer: bool,
-    /// L'empreinte du serveur dont vient `marques_version`.
+    /// The fingerprint of the server `marques_version` comes from.
     #[serde(default)]
     marques_serveur: String,
-    /// Les champs inconnus (écrits par une version plus récente de Jasette) :
-    /// relus et réécrits tels quels, jamais perdus.
+    /// Unknown fields (written by a newer version of Jasette):
+    /// read back and rewritten as is, never lost.
     #[serde(flatten)]
     autres: serde_json::Map<String, Value>,
-    /// Les marques telles que lues ou écrites la dernière fois par cette
-    /// instance (pas gardé) : la base de la fusion à trois de `garder()`.
+    /// The marks as last read or written by this
+    /// instance (not stored): the base of the three-way merge in `garder()`.
     #[serde(skip)]
     marques_base: Option<BlocMarques>,
 }
 
-/// Une conversation marquée, telle que vue la dernière fois (`marques_cache`).
+/// A marked conversation, as last seen (`marques_cache`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct ConvMarquee {
     #[serde(default)]
     nom: String,
-    /// La clé du service (« google », « messenger »…).
+    /// The service key (« google », « messenger »…).
     #[serde(default)]
     service: String,
-    /// La copie de son avatar, dans le dossier de données.
+    /// The copy of its avatar, in the data folder.
     #[serde(default)]
     avatar: Option<PathBuf>,
-    /// L'avatar copié (pour ne le recopier que s'il change).
+    /// The copied avatar (to recopy it only if it changes).
     #[serde(default)]
     avatar_source: Option<PathBuf>,
     #[serde(default)]
@@ -1895,8 +1895,8 @@ struct ConvMarquee {
     color: String,
 }
 
-/// Ce qui, dans les réglages, touche aux marques : les trois listes et
-/// leur état de synchronisation avec le serveur Jasette.
+/// What, in the settings, concerns the marks: the three lists and
+/// their sync state with the Jasette server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BlocMarques {
     copie: pont::CopieMarques,
@@ -1911,11 +1911,11 @@ fn un() -> f32 {
     1.
 }
 
-/// Les crans du curseur « Cacher les conversations plus anciennes de la boîte
-/// de réception », en jours : tout afficher, 7, 15, 30, 60, 90 jours, 6 mois, 1 an.
+/// The steps of the « Cacher les conversations plus anciennes de la boîte
+/// de réception » slider, in days: show everything, 7, 15, 30, 60, 90 days, 6 months, 1 year.
 const CACHER_APRES_JOURS: [u32; 8] = [0, 7, 15, 30, 60, 90, 182, 365];
 
-/// Le nom d'un cran de `CACHER_APRES_JOURS` (« Tout afficher », « 7 jours », « 6 mois »…).
+/// The name of a `CACHER_APRES_JOURS` step (« Tout afficher », « 7 jours », « 6 mois »…).
 fn nom_cacher_apres(jours: u32) -> String {
     match jours {
         0 => t("Tout afficher").into(),
@@ -1925,14 +1925,14 @@ fn nom_cacher_apres(jours: u32) -> String {
     }
 }
 
-/// Vrai si une conversation est trop vieille pour la boîte de réception :
-/// son dernier message date de plus de `jours` (0 : tout afficher). Une
-/// épinglée ou une non lue reste toujours visible ; une heure inconnue (0) aussi.
+/// True if a conversation is too old for the inbox:
+/// its last message is older than `jours` (0: show everything). A
+/// pinned or unread one always stays visible; so does an unknown time (0).
 fn trop_ancienne(conv: &Conv, jours: u32, epinglee: bool, maintenant_ms: i64) -> bool {
     jours > 0 && !epinglee && !conv.unread && conv.time > 0 && maintenant_ms - conv.time > i64::from(jours) * 86_400_000
 }
 
-/// Les crans du gradateur « Grosseur du texte des messages ».
+/// The steps of the « Grosseur du texte des messages » dimmer.
 const TAILLES_MESSAGES: [f32; 8] = [0.85, 0.92, 1.0, 1.1, 1.2, 1.32, 1.45, 1.6];
 
 impl Default for Reglages {
@@ -2010,7 +2010,7 @@ fn dossier_donnees() -> PathBuf {
     base.join("jasette")
 }
 
-/// Photos téléchargées et messages vocaux : comme le pont (voir `pont.rs`).
+/// Downloaded photos and voice messages: like the bridge (see `pont.rs`).
 fn dossier_medias() -> PathBuf {
     if let Some(d) = std::env::var_os("JASETTE_MEDIA") {
         return PathBuf::from(d);
@@ -2020,10 +2020,10 @@ fn dossier_medias() -> PathBuf {
 }
 
 impl Reglages {
-    /// Lit reglages.json. S'il est abîmé : champ par champ (ce qui se lit
-    /// est gardé), le reste pris dans reglages.json.bak, et le fichier abîmé
-    /// copié dans reglages.json.illisible. Jamais de retour silencieux aux
-    /// valeurs par défaut quand quelque chose se lit encore.
+    /// Reads reglages.json. If damaged: field by field (what can be read
+    /// is kept), the rest taken from reglages.json.bak, and the damaged file
+    /// copied to reglages.json.illisible. Never a silent return to the
+    /// defaults when something can still be read.
     fn charger() -> Self {
         let dir = dossier_donnees();
         let chemin = dir.join("reglages.json");
@@ -2037,7 +2037,7 @@ impl Reglages {
                     Self::reparer(&texte, &bak)
                 }
             },
-            // Pas de reglages.json, mais une copie : on la reprend.
+            // No reglages.json, but a copy: we take it back.
             Err(_) => Self::lire_fichier(&bak).unwrap_or_default(),
         };
         r.maj_archives_depuis();
@@ -2046,8 +2046,8 @@ impl Reglages {
         r
     }
 
-    /// Rendez-vous et Argent viennent d'Avis : là où Avis était coché, ils
-    /// le sont aussi (une seule fois ; décochés ensuite, ils le restent).
+    /// Appointments and Money come from Notices: where Notices was checked, they
+    /// are too (only once; unchecked afterwards, they stay so).
     fn maj_groupes_scindes(&mut self) {
         if self.groupes_scindes {
             return;
@@ -2062,7 +2062,7 @@ impl Reglages {
         self.groupes_scindes = true;
     }
 
-    /// Un reglages.json abîmé : ses champs lisibles, le reste pris dans la copie .bak.
+    /// A damaged reglages.json: its readable fields, the rest taken from the .bak copy.
     fn reparer(texte: &str, bak: &std::path::Path) -> Self {
         let base = Self::lire_fichier(bak).unwrap_or_default();
         match serde_json::from_str::<Value>(texte) {
@@ -2071,8 +2071,8 @@ impl Reglages {
         }
     }
 
-    /// Un fichier de réglages entier, ou champ par champ s'il est abîmé ;
-    /// None s'il manque ou n'est pas du JSON.
+    /// A whole settings file, or field by field if damaged;
+    /// None if missing or not JSON.
     fn lire_fichier(chemin: &std::path::Path) -> Option<Self> {
         let texte = std::fs::read_to_string(chemin).ok()?;
         if let Ok(r) = serde_json::from_str::<Reglages>(&texte) {
@@ -2082,7 +2082,7 @@ impl Reglages {
         Some(Self::champ_par_champ(Reglages::default(), &v))
     }
 
-    /// Prend dans `v` chaque champ qui se lit, un à un ; les autres restent ceux de `base`.
+    /// Takes from `v` each field that reads, one by one; the others stay those of `base`.
     fn champ_par_champ(base: Reglages, v: &Value) -> Reglages {
         let Some(objet) = v.as_object() else { return base };
         let Ok(mut courant) = serde_json::to_value(&base) else { return base };
@@ -2165,8 +2165,8 @@ impl Reglages {
         self.maj_archives_depuis();
     }
 
-    /// Une heure d'archivage pour chaque archive (maintenant, si elle manque),
-    /// aucune pour les autres (comme `Marques.majDepuis` d'Android).
+    /// An archiving time for each archive (now, if missing),
+    /// none for the others (like Android's `Marques.majDepuis`).
     fn maj_archives_depuis(&mut self) {
         let maintenant = maintenant_ms();
         let archives = &self.archives;
@@ -2179,17 +2179,17 @@ impl Reglages {
         }
     }
 
-    /// Archivée par Jasette : seulement pour les services qui n'archivent pas eux-mêmes.
+    /// Archived by Jasette: only for services that don't archive themselves.
     fn archivee_jasette(&self, id: &str) -> bool {
         !service_de(id).archive_native() && self.archives.iter().any(|x| x == id)
     }
 
-    /// Un service caché de la boîte de réception (voir `services_caches`).
+    /// A service hidden from the inbox (see `services_caches`).
     fn service_cache(&self, s: Service) -> bool {
         self.services_caches.iter().any(|c| c == s.cle())
     }
 
-    /// Montre ou cache un service dans la boîte de réception.
+    /// Shows or hides a service in the inbox.
     fn montrer_service(&mut self, s: Service, montre: bool) {
         self.services_caches.retain(|c| c != s.cle());
         if !montre {
@@ -2197,12 +2197,12 @@ impl Reglages {
         }
     }
 
-    /// Tous les services (Google compris), dans l'ordre de l'utilisateur.
+    /// All services (Google included), in the user's order.
     fn services_ordonnes(&self) -> Vec<Service> {
         ordonner_services(&self.ordre_services)
     }
 
-    /// Échange la place de deux services dans l'ordre de l'utilisateur.
+    /// Swaps two services' positions in the user's order.
     fn echanger_services(&mut self, a: Service, b: Service) {
         let mut l = self.services_ordonnes();
         if let (Some(i), Some(j)) = (l.iter().position(|s| *s == a), l.iter().position(|s| *s == b)) {
@@ -2211,18 +2211,18 @@ impl Reglages {
         }
     }
 
-    /// Les colonnes du Head : 3 à 6, 4 par défaut (les anciennes valeurs
-    /// « colonnes x rangées » gardent leurs colonnes, ramenées entre 3 et 6).
+    /// The Head columns: 3 to 6, 4 by default (old « columns x rows »
+    /// values keep their columns, clamped between 3 and 6).
     fn colonnes_head(&self) -> usize {
         let c = self.head_grille.split(['x', '×']).next().unwrap_or("").trim();
         c.parse::<usize>().map(|c| c.clamp(3, 6)).unwrap_or(4)
     }
 
-    /// Fusion à trois des marques avec celles du disque (`disque`), qu'une
-    /// autre instance de Jasette a pu écrire depuis notre lecture : si nous
-    /// n'avons rien changé, les siennes gagnent (une instance fraîchement
-    /// démarrée, ou restée sur une vieille copie, n'écrase plus rien) ; si
-    /// elle n'a rien changé, les nôtres ; si les deux ont changé, l'union.
+    /// Three-way merge of the marks with those on disk (`disque`), which another
+    /// Jasette instance may have written since we read them: if we
+    /// changed nothing, theirs win (a freshly started instance,
+    /// or one left on an old copy, no longer overwrites anything); if
+    /// it changed nothing, ours; if both changed, the union.
     fn fusionner_marques(&mut self, disque: BlocMarques) {
         let nous = self.bloc();
         if disque == nous {
@@ -2242,9 +2242,9 @@ impl Reglages {
         }
     }
 
-    /// Écrit reglages.json (0600, par renommage d'un fichier temporaire
-    /// synchronisé), après avoir copié l'ancien, s'il est lisible, dans
-    /// reglages.json.bak. Les marques passent d'abord par la fusion à trois.
+    /// Writes reglages.json (0600, by renaming a synced temporary
+    /// file), after copying the old one, if readable, to
+    /// reglages.json.bak. The marks first go through the three-way merge.
     fn garder(&mut self) {
         let dir = dossier_donnees();
         let _ = std::fs::create_dir_all(&dir);
@@ -2253,11 +2253,11 @@ impl Reglages {
         if let Some(texte) = &ancien
             && let Ok(v) = serde_json::from_str::<Value>(texte)
         {
-            // Lu comme charger() le lirait, pour comparer à la même base.
+            // Read as charger() would read it, to compare against the same base.
             let disque = serde_json::from_value::<Reglages>(v)
                 .unwrap_or_else(|_| Self::reparer(texte, &dir.join("reglages.json.bak")));
             self.fusionner_marques(disque.bloc());
-            // Une copie de la version précédente, seulement si elle se lit.
+            // A copy of the previous version, only if it reads.
             let _ = ecrire_atomique(&dir.join("reglages.json.bak"), texte.as_bytes());
         }
         match serde_json::to_string_pretty(self) {
@@ -2270,9 +2270,9 @@ impl Reglages {
     }
 }
 
-/// Écrit un fichier en entier : fichier temporaire propre à ce processus,
-/// lisible par moi seul (le jeton du serveur Jasette est dans les réglages),
-/// synchronisé sur le disque, puis renommé (jamais à moitié écrit).
+/// Writes a whole file: a temporary file specific to this process,
+/// readable by me only (the Jasette server token is in the settings),
+/// synced to disk, then renamed (never half-written).
 fn ecrire_atomique(chemin: &std::path::Path, donnees: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     let nom = chemin.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -2307,10 +2307,10 @@ fn ecrire_atomique(chemin: &std::path::Path, donnees: &[u8]) -> std::io::Result<
     Ok(())
 }
 
-/// Un résultat rempli par un fil à part, lu par la boucle de l'interface.
+/// A result filled by a separate thread, read by the interface loop.
 type Boite<T> = Arc<Mutex<Option<T>>>;
 
-/// Un vocal en lecture : ffplay sans fenêtre, parti de `depuis` secondes.
+/// A voice message playing: ffplay without a window, started at `depuis` seconds.
 struct Lecture {
     media_id: String,
     enfant: Child,
@@ -2324,10 +2324,10 @@ impl Lecture {
     }
 }
 
-/// Nombre de barres de la forme d'onde d'un vocal.
+/// Number of bars in a voice message's waveform.
 const BARRES: usize = 34;
 
-/// La forme d'onde et la durée d'un fichier audio (ffmpeg, 4 kHz mono).
+/// The waveform and duration of an audio file (ffmpeg, 4 kHz mono).
 fn calculer_onde(chemin: &std::path::Path) -> Option<(Vec<f32>, f32)> {
     let sortie = std::process::Command::new("ffmpeg")
         .args(["-v", "quiet", "-i"])
@@ -2354,7 +2354,7 @@ fn calculer_onde(chemin: &std::path::Path) -> Option<(Vec<f32>, f32)> {
     Some((barres, duree))
 }
 
-/// Un message vocal en cours d'enregistrement.
+/// A voice message being recorded.
 struct Vocal {
     enfant: Child,
     fichier: PathBuf,
@@ -2368,10 +2368,10 @@ struct Jasette {
     emoji: Option<String>,
     connexion: Boite<Result<Value, String>>,
     connexion_ouverte: bool,
-    /// Messenger et Instagram : un pont Meta chacun. Le NIP d'historique est à Messenger.
+    /// Messenger and Instagram: one Meta bridge each. The history PIN belongs to Messenger.
     messenger: CompteMeta,
     instagram: CompteMeta,
-    /// WhatsApp, Signal et X : un pont chacun, gérés comme les comptes Meta.
+    /// WhatsApp, Signal and X: one bridge each, handled like the Meta accounts.
     whatsapp: CompteMeta,
     signal: CompteMeta,
     x: CompteMeta,
@@ -2380,19 +2380,19 @@ struct Jasette {
     discord: CompteMeta,
     reddit: CompteMeta,
     linkedin: CompteMeta,
-    /// L'écran d'association ouvert (WhatsApp, Signal ou X), dans Comptes.
+    /// The open pairing screen (WhatsApp, Signal or X), in Accounts.
     ajout_service: Option<Service>,
-    /// WhatsApp : le numéro pour « Associer avec un numéro de téléphone ».
+    /// WhatsApp: the number for « Associer avec un numéro de téléphone ».
     telephone_wa: Entity<InputState>,
-    /// X : les cookies de x.com (fenêtre de connexion), en attente du code
-    /// X Chat, et le champ de ce code.
+    /// X: the x.com cookies (login window), waiting for the X Chat
+    /// code, and the field for that code.
     cookies_x: Option<Value>,
-    /// Messenger : la prochaine fenêtre de connexion ouvre facebook.com (« Avec Facebook »).
+    /// Messenger: the next login window opens facebook.com (« Avec Facebook »).
     messenger_par_facebook: bool,
     code_x: Entity<InputState>,
-    /// Telegram : l'étape de la connexion (« code », « password »), l'indice
-    /// du mot de passe, l'application réglée (api_id, api_hash : `ev api`)
-    /// et les champs.
+    /// Telegram: the login step (« code », « password »), the password
+    /// hint, the configured application (api_id, api_hash: `ev api`)
+    /// and the fields.
     etape_tg: Option<String>,
     indice_tg: Option<String>,
     api_tg: Option<bool>,
@@ -2401,19 +2401,19 @@ struct Jasette {
     mdp_tg: Entity<InputState>,
     api_id_tg: Entity<InputState>,
     api_hash_tg: Entity<InputState>,
-    /// Bluesky : l'identifiant (nom ou courriel) et le mot de passe d'app.
+    /// Bluesky: the identifier (handle or email) and the app password.
     ident_bs: Entity<InputState>,
     mdp_bs: Entity<InputState>,
-    /// Discord : le jeton collé à la main, et le nom du compte qui vient de
-    /// scanner le code QR (à confirmer sur le téléphone).
+    /// Discord: the token pasted by hand, and the name of the account that just
+    /// scanned the QR code (to confirm on the phone).
     jeton_dc: Entity<InputState>,
     qr_lu_dc: Option<String>,
     besoin_nip: bool,
     nip: Entity<InputState>,
-    /// « Quoi de neuf ? » : le champ de la note, et tout le reste (src/notes.rs).
+    /// « Quoi de neuf ? »: the note field, and everything else (src/notes.rs).
     note_saisie: Entity<InputState>,
     notes: notes::Notes,
-    /// Les stories des contacts (src/stories.rs).
+    /// The contacts' stories (src/stories.rs).
     stories: stories::Stories,
     convs: Vec<Conv>,
     archives: Vec<Conv>,
@@ -2422,43 +2422,43 @@ struct Jasette {
     messages: HashMap<String, Vec<Msg>>,
     plus_anciens: HashMap<String, bool>,
     chargement: Option<String>,
-    /// Les fils reçus du pont depuis que son service est prêt : à jour. Les
-    /// autres (cache local, copie du serveur) sont redemandés à l'ouverture.
+    /// The threads received from the bridge since its service became ready: up to date. The
+    /// others (local cache, server copy) are requested again on opening.
     frais: HashSet<String>,
-    /// Le cache local (cache.rs) est à réécrire ; sa dernière écriture.
+    /// The local cache (cache.rs) needs rewriting; its last write.
     cache_sale: bool,
     cache_ecrit: Instant,
     erreur: Option<String>,
-    // La liste
+    // The list
     vue: Vue,
     non_lus_seulement: bool,
-    /// « Afficher » sous la boîte de réception : les conversations plus
-    /// anciennes que `cacher_apres_jours` sont montrées jusqu'à ce qu'on
-    /// quitte la vue (le réglage, lui, ne change pas).
+    /// « Afficher » under the inbox: conversations older
+    /// than `cacher_apres_jours` are shown until we
+    /// leave the view (the setting itself doesn't change).
     anciennes_montrees: bool,
     recherche_ouverte: bool,
     nouveau_ouvert: bool,
     banniere_fermee: bool,
     recherche: Entity<InputState>,
     numero: Entity<InputState>,
-    /// « Nouveau message » : la puce de service, le mode groupe, les personnes
-    /// choisies (src/nouveau.rs), et le nom du groupe.
+    /// « Nouveau message »: the service chip, group mode, the chosen
+    /// people (src/nouveau.rs), and the group name.
     choix_nouveau: nouveau::ChoixNouveau,
     nom_groupe: Entity<InputState>,
-    /// Serveur Jasette : une opération en cours, le code pour jumeler un
-    /// appareil (code, vérification), les appareils jumelés, la vérification
-    /// d'un serveur à confirmer (mode client), et les champs du jumelage.
+    /// Jasette server: an operation in progress, the code to pair a
+    /// device (code, verification), the paired devices, the verification
+    /// of a server to confirm (client mode), and the pairing fields.
     serveur_occupe: bool,
-    /// L'accueil montre la connexion Google (sinon : le choix du service).
+    /// The welcome screen shows the Google login (otherwise: the service choice).
     accueil_google: bool,
-    /// L'accueil : « Autonome » choisi (on passe au choix du service).
+    /// The welcome screen: « Autonome » chosen (we move on to the service choice).
     accueil_autonome: bool,
-    /// « Utiliser mon serveur Jasette » choisi, jumelage pas encore fait.
+    /// « Utiliser mon serveur Jasette » chosen, pairing not done yet.
     choix_client: bool,
-    /// La dernière valeur copiée (pour afficher « Copié »).
+    /// The last copied value (to show « Copié »).
     copie: Option<String>,
-    /// La connexion MCP du serveur (Claude) : dernier état reçu, une
-    /// demande en cours, la dernière erreur.
+    /// The server's MCP connection (Claude): last state received, a
+    /// request in progress, the last error.
     mcp: Option<pont::EtatMcp>,
     mcp_occupe: bool,
     mcp_erreur: Option<String>,
@@ -2468,63 +2468,63 @@ struct Jasette {
     adresse_serveur: Entity<InputState>,
     code_serveur: Entity<InputState>,
     filtre: String,
-    // Le fil
+    // The thread
     saisie: Entity<InputState>,
     defile: ScrollHandle,
-    /// Le défilement de la liste des conversations (le fondu du haut n'apparaît qu'une fois défilée).
+    /// The conversation list scroll (the top fade only appears once scrolled).
     defil_liste: ScrollHandle,
     descendre: bool,
-    /// Descendre en douceur au prochain dessin (la bulle « … » apparaît).
+    /// Scroll down smoothly at the next draw (the « … » bubble appears).
     descendre_doux: bool,
     envoi_seq: u64,
     emojis_ouverts: bool,
-    /// Le choix de l'avatar « Moi » est ouvert ; la photo que Google Messages connaît.
+    /// The « Moi » avatar chooser is open; the photo Google Messages knows.
     menu_avatar: bool,
-    /// Le menu « … » de la conversation ouverte, et la confirmation de suppression.
+    /// The « … » menu of the open conversation, and the delete confirmation.
     menu_conv: bool,
-    /// La feuille « Mood » ouverte : la conversation et le mood essayé (None : par défaut).
-    /// (Et l'emoji rapide essayé ; en EGA, la feuille n'a que lui.)
+    /// The « Mood » sheet open: the conversation and the mood being tried (None: default).
+    /// (And the quick emoji being tried; in EGA, the sheet has only that.)
     mood_feuille: Option<mood::FeuilleMood>,
-    /// Le menu du clic droit sur l'icône d'un service, dans le rail.
+    /// The right-click menu on a service icon, in the rail.
     menu_rail: Option<Service>,
-    /// La hauteur réelle du rail au dernier dessin (0 : pas encore mesurée),
-    /// pour savoir combien de services y tiennent (`tuiles_rail`).
+    /// The rail's actual height at the last draw (0: not yet measured),
+    /// to know how many services fit (`tuiles_rail`).
     haut_rail: Rc<std::cell::Cell<f32>>,
-    /// La modale de tous les services (le « ••• » du rail, en débordement).
+    /// The all-services modal (the rail's « ••• », on overflow).
     modale_services: bool,
-    /// Le regroupement automatique (src/boite_groupes.rs) : la détection
-    /// gardée par conversation, le groupe ouvert dans la boîte, et le menu du
-    /// clic droit sur une conversation.
+    /// Automatic grouping (src/boite_groupes.rs): the detection
+    /// kept per conversation, the group open in the inbox, and the
+    /// right-click menu on a conversation.
     cache_groupes: boite_groupes::CacheDetection,
     groupe_ouvert: Option<groupes_auto::Groupe>,
     menu_groupe: Option<boite_groupes::MenuGroupe>,
-    /// La modale « Classer… » du clic droit : l'id de la conversation.
+    /// The right-click « Classer… » modal: the conversation id.
     modale_classer: Option<String>,
-    /// La modale « Mettre en sourdine » (src/sourdine.rs) : ses conversations.
+    /// The « Mettre en sourdine » modal (src/sourdine.rs): its conversations.
     modale_sourdine: Option<sourdine::ModaleSourdine>,
-    /// Le spam (src/spam.rs) : la fenêtre « Marquer comme spam » et les
-    /// confirmations du dossier Spam.
+    /// Spam (src/spam.rs): the « Marquer comme spam » window and the
+    /// Spam folder confirmations.
     spam: spam::EtatSpam,
-    /// Le dernier passage de `sourdine_tic`.
+    /// The last run of `sourdine_tic`.
     dernier_tic_sourdine: Option<Instant>,
-    /// La rangée Codes est en haut (dernier dessin), et quand on l'a revue.
+    /// The Codes row is at the top (last draw), and when it was last seen.
     codes_en_haut: std::cell::Cell<bool>,
     codes_verifies: Instant,
-    /// La vue Favoris en mode « réorganiser » (flèches sur chaque rangée).
+    /// The Favorites view in « réorganiser » (reorder) mode (arrows on each row).
     reorganiser: bool,
-    /// Live et Sirène : les groupes « En ligne » et « Hors ligne » repliés.
+    /// Live and Sirène: the « En ligne » and « Hors ligne » groups collapsed.
     retro_replie: [bool; 2],
     confirmer_suppression: bool,
-    /// Le champ « nouveau message » et les personnes que Messenger propose (id préfixé, nom, photo).
+    /// The « nouveau message » field and the people Messenger suggests (prefixed id, name, photo).
     nouveau_texte: String,
     resultats_meta: Vec<(String, String)>,
-    /// La galerie : fermée (None), tous les comptes (Some(None)) ou une conversation.
+    /// The gallery: closed (None), all accounts (Some(None)) or one conversation.
     galerie: Option<Option<String>>,
     galerie_onglet: u8,
     galerie_chargee: bool,
-    /// Une photo ouverte en grand.
+    /// A photo opened full size.
     apercu: Option<PathBuf>,
-    /// Le (i) de l'en-tête : l'heure exacte sous chaque message.
+    /// The header's (i): the exact time under each message.
     details_heures: bool,
     avatar_google: Option<PathBuf>,
     emoji_groupe: &'static str,
@@ -2532,147 +2532,147 @@ struct Jasette {
     emoji_filtre: String,
     indication: String,
     vocal: Option<Vocal>,
-    /// Le vocal en train de jouer, et les formes d'onde déjà calculées
-    /// (id → barres de 0 à 1, durée en secondes).
+    /// The voice message playing, and the waveforms already computed
+    /// (id → bars from 0 to 1, duration in seconds).
     lecture: Option<Lecture>,
     ondes: HashMap<String, (Vec<f32>, f32)>,
     ondes_demandees: HashSet<String>,
-    /// Où chaque vocal a été mis en pause.
+    /// Where each voice message was paused.
     pauses: HashMap<String, f32>,
     ondes_pretes: Arc<Mutex<Vec<(String, Vec<f32>, f32)>>>,
-    /// La présence en ligne des conversations individuelles (src/presence.rs).
+    /// The online presence of one-to-one conversations (src/presence.rs).
     presences: HashMap<String, presence::Presence>,
-    /// Qui écrit, par conversation (src/ecrit.rs).
+    /// Who is typing, per conversation (src/ecrit.rs).
     ecrits: HashMap<String, ecrit::Ecrit>,
-    /// Les sons des conversations : le dernier reçu, les « … » partis (src/sons.rs).
+    /// The conversation sounds: the last received, the « … » sent (src/sons.rs).
     memoire_sons: sons::Memoire,
-    /// Les aperçus de liens faits par Jasette (adresse → aperçu ; None : en
-    /// cours, ou rien à montrer), les images `image_url` des services, et les
-    /// recherches en cours.
+    /// The link previews made by Jasette (address → preview; None: in
+    /// progress, or nothing to show), the services' `image_url` images, and the
+    /// fetches in progress.
     apercus: HashMap<String, Option<apercu::Apercu>>,
     images_apercu: HashMap<String, Option<PathBuf>>,
     travaux_apercus: Arc<apercu::Travaux>,
-    /// Ce que `demander_apercus` a vu la dernière fois (rien à refaire si rien n'a bougé).
+    /// What `demander_apercus` saw last time (nothing to redo if nothing moved).
     apercus_vus: Option<(String, usize, String, bool)>,
-    // Pièces jointes : téléchargées (id → fichier), demandées, en échec, à ouvrir dès l'arrivée.
+    // Attachments: downloaded (id → file), requested, failed, to open as soon as they arrive.
     medias: HashMap<String, PathBuf>,
     demandes: HashSet<String>,
     echecs: HashSet<String>,
     ouvrir_apres: HashSet<String>,
-    /// Les originaux des pièces dont `medias` n'a qu'une vignette (Discord),
-    /// demandés pour ouvrir l'image en grand ou l'enregistrer.
+    /// The originals of attachments for which `medias` only has a thumbnail (Discord),
+    /// requested to open the image full size or save it.
     originaux: HashMap<String, PathBuf>,
     avatars: HashMap<String, PathBuf>,
-    /// Les photos des auteurs (« préfixe du service + sender_id », §5.13).
+    /// Authors' photos ("service prefix + sender_id", §5.13).
     auteurs: HashMap<String, PathBuf>,
-    /// Les conversations marquées absentes (service déconnecté, pas prêt ou
-    /// absent), refaites depuis `marques_cache` : montrées grisées.
+    /// Conversations marked missing (service disconnected, not ready or
+    /// absent), rebuilt from `marques_cache`: shown greyed out.
     fantomes: Vec<Conv>,
-    /// Les grands espaces où l'on m'a mentionné, ou répondu, depuis la
-    /// dernière lecture : la pastille « @ » de l'onglet Groupes (ils ne
-    /// reviennent jamais dans la boîte de réception).
+    /// Large spaces where I was mentioned, or replied to, since the
+    /// last read: the "@" badge on the Groups tab (they never
+    /// come back into the inbox).
     attention: HashSet<String>,
-    /// « Tout marquer comme lu ? » : le nom de ce qu'on marque (service ou
-    /// parent) et les espaces à marquer (onglet Groupes, §5.13).
+    /// « Tout marquer comme lu ? » (Mark all as read?): the name of what is marked (service or
+    /// parent) and the spaces to mark (Groups tab, §5.13).
     confirmer_tout_lu: Option<(String, Vec<String>)>,
-    /// L'onglet Groupes : le serveur Discord ouvert (id de conversation de
-    /// son parent, préfixé : « d:g<guilde> »).
+    /// The Groups tab: the open Discord server (conversation id of
+    /// its parent, prefixed: "d:g<guild>").
     serveur_ouvert: Option<String>,
-    /// Les fantômes ont été faits une première fois (au démarrage, sans attendre un pont).
+    /// Ghosts have been built once (at startup, without waiting for a bridge).
     fantomes_faits: bool,
-    /// Les photos des contacts du téléphone (pont Google), en mémoire seulement :
-    /// par clé de numéro (10 derniers chiffres), et par nom plié (noms ambigus écartés).
+    /// Phone contact photos (Google bridge), in memory only:
+    /// by number key (last 10 digits), and by folded name (ambiguous names dropped).
     photos_numeros: HashMap<String, PathBuf>,
     photos_noms: HashMap<String, PathBuf>,
-    /// Les contacts du téléphone (pont Google), en mémoire seulement : (nom,
-    /// numéro E.164), pour la fiche de la personne (src/personne.rs).
+    /// Phone contacts (Google bridge), in memory only: (name,
+    /// E.164 number), for the person card (src/personne.rs).
     contacts_tel: Vec<(String, String)>,
-    /// La fiche de la personne ouverte (src/personne.rs), et sa recherche
-    /// « Lier une autre conversation… ».
+    /// The open person card (src/personne.rs), and its search
+    /// « Lier une autre conversation… » (Link another conversation…).
     fiche: Option<personne::Fiche>,
     fiche_recherche: Entity<InputState>,
-    /// Le champ Nom de la fenêtre du crayon (fiche de la personne).
+    /// The Name field of the pencil window (person card).
     fiche_nom: Entity<InputState>,
-    /// Les copies locales des photos de `contacts_perso`, par clé, et « à refaire ».
+    /// Local copies of `contacts_perso` photos, by key, and "to redo".
     photos_perso: HashMap<String, PathBuf>,
     photos_perso_a_faire: bool,
-    /// Les photos de contact perso téléversées au serveur : (clé, case Google,
-    /// chemin du serveur ou erreur), en attendant que l'interface les pose.
+    /// Personal contact photos uploaded to the server: (key, Google slot,
+    /// server path or error), waiting for the UI to set them.
     photos_televersees: Arc<std::sync::Mutex<Vec<(String, bool, Result<String, String>)>>>,
-    /// La dernière demande `contacts` au pont Google (refaite toutes les 30 minutes).
+    /// The last `contacts` request to the Google bridge (redone every 30 minutes).
     contacts_demandes: Option<Instant>,
-    /// Le résumé des services (Comptes, mode client) : l'état de chaque
-    /// service et depuis quand, les services vus connectés (ici ou dans le
-    /// cache : ceux-là seulement comptent), depuis quand le serveur ne
-    /// répond plus, le dernier résumé montré, et « Détails » ouvert.
+    /// The services summary (Accounts, client mode): each service's state
+    /// and since when, the services seen connected (here or in the
+    /// cache: only those count), since when the server has stopped
+    /// answering, the last summary shown, and "Details" open.
     etats_depuis: HashMap<Service, (Etat, Instant)>,
     services_connus: HashSet<Service>,
     serveur_perdu: Option<Instant>,
     resume_vu: Option<Resume>,
     details_serveur: bool,
-    /// Les membres d'un groupe sans photo (nom, couleur, photo), pour la mosaïque.
+    /// Members of a group without a photo (name, color, photo), for the mosaic.
     mosaiques: HashMap<String, Vec<(String, String, Option<PathBuf>)>>,
-    // Réglages
+    // Settings
     reglages: Reglages,
-    /// La synchronisation des marques avec le serveur Jasette (mode client ou serveur).
+    /// Syncing marks with the Jasette server (client or server mode).
     suivi_marques: pont::SuiviMarques,
     section: Option<Section>,
     ajout_compte: bool,
-    /// La fenêtre est-elle au premier plan (sinon : notifications) ?
+    /// Is the window in the foreground (otherwise: notifications)?
     active: bool,
-    /// La conversation d'une notification cliquée.
+    /// The conversation of a clicked notification.
     a_ouvrir: Boite<String>,
-    // Recherche dans la conversation ouverte (Ctrl+F) : le champ, le texte
-    // plié, les messages trouvés (du plus vieux au plus récent), le courant,
-    // et « Recherche plus loin… » pendant qu'on charge l'historique.
+    // Search in the open conversation (Ctrl+F): the field, the folded
+    // text, the messages found (oldest to newest), the current one,
+    // and « Recherche plus loin… » (Searching further…) while history loads.
     fil_cherche_ouvert: bool,
     fil_cherche: Entity<InputState>,
     fil_requete: String,
     fil_trouves: Vec<String>,
     fil_courant: Option<String>,
     fil_plus_loin: bool,
-    /// Combien de pages d'historique chargées pour une même recherche (borne).
+    /// How many history pages loaded for a single search (limit).
     fil_tours: u32,
-    /// Un message à atteindre dans la conversation ouverte (on charge plus
-    /// d'historique jusqu'à lui), puis à faire défiler à l'écran.
+    /// A message to reach in the open conversation (we load more
+    /// history until it), then scroll to on screen.
     cible: Option<String>,
     a_defiler: Option<String>,
-    /// Le message ouvert depuis la recherche globale : marqué dans le fil.
+    /// The message opened from the global search: highlighted in the thread.
     surligne: Option<String>,
-    /// Où chaque message est dessiné (id → boîte), relevé à chaque image.
+    /// Where each message is drawn (id → box), recorded every frame.
     positions: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
-    // Recherche globale : la frappe (pour le délai), le texte envoyé aux
-    // ponts, et les messages trouvés (tous services, les plus récents d'abord).
+    // Global search: the typing (for the delay), the text sent to the
+    // bridges, and the messages found (all services, newest first).
     recherche_seq: u64,
     requete_globale: String,
     resultats_msgs: Vec<Trouve>,
-    // Réactions : la barre rapide ouverte sur un message, la bulle survolée
-    // (bouton 🙂), l'appui long en cours, et le message visé par le sélecteur.
+    // Reactions: the quick bar open on a message, the hovered bubble
+    // (🙂 button), the long press in progress, and the message targeted by the picker.
     barre_reactions: Option<String>,
     survol_bulle: Option<String>,
     appui: Option<(String, u64)>,
     appui_seq: u64,
-    /// Où l'appui a commencé : un glissement (sélection du texte) l'annule.
+    /// Where the press started: a drag (text selection) cancels it.
     appui_depart: Option<gpui::Point<Pixels>>,
-    /// Le message dont on vient de copier le texte (« Copié » dans la barre).
+    /// The message whose text was just copied (« Copié » in the bar).
     texte_copie: Option<String>,
-    /// Le message dont on vient de copier le code de vérification (src/codes.rs).
+    /// The message whose verification code was just copied (src/codes.rs).
     code_copie: Option<String>,
     reaction_cible: Option<String>,
-    /// La page elle-même, focalisée quand rien d'autre ne l'est : Ctrl+F et Échap y arrivent toujours.
+    /// The page itself, focused when nothing else is: Ctrl+F and Esc always reach it.
     focus_page: gpui::FocusHandle,
-    /// La Liste privée : le haché du code, le verrou, le pavé (src/prive.rs).
+    /// The Private list: the code hash, the lock, the keypad (src/prive.rs).
     prive: prive::EtatPrive,
-    /// La mise à jour dans l'app (src/maj.rs).
+    /// In-app update (src/maj.rs).
     maj: EtatMaj,
 }
 
-// Les ids venant de Messenger portent le préfixe « m: » dans l'interface, ceux
-// d'Instagram « i: » : ils ne peuvent pas se confondre avec ceux de Google, et
-// ils disent à quel pont envoyer une commande (voir Service::prefixe).
+// Ids coming from Messenger carry the "m:" prefix in the UI, those
+// from Instagram "i:": they can't be confused with Google's, and
+// they tell which bridge to send a command to (see Service::prefixe).
 
-/// Un avatar recadré en carré (au centre) : GPUI arrondit l'image selon sa
-/// propre boîte, et une photo en hauteur dépasserait du rond.
+/// An avatar cropped to a square (centered): GPUI rounds the image by its
+/// own box, and a portrait photo would stick out of the circle.
 fn carre(chemin: PathBuf) -> PathBuf {
     let Ok(img) = image::open(&chemin) else { return chemin };
     let (w, h) = (img.width(), img.height());
@@ -2694,7 +2694,7 @@ fn carre(chemin: PathBuf) -> PathBuf {
     }
 }
 
-/// Les deux icônes de Jasette (sombre et blanche), à toutes les tailles du thème d'icônes.
+/// Jasette's two icons (dark and white), at every icon theme size.
 macro_rules! tailles_icone {
     ($dossier:literal, $nom:literal) => {
         [
@@ -2714,7 +2714,7 @@ const ICONE_BLANCHE: [(u32, &[u8]); 8] = tailles_icone!("png-blanc", "jasette-bl
 const ICONE_SOMBRE_SVG: &[u8] = include_bytes!("../assets/jasette.svg");
 const ICONE_BLANCHE_SVG: &[u8] = include_bytes!("../assets/jasette-blanc.svg");
 
-/// L'icône voulue (sombre ou blanche) à une taille donnée, en image GPUI.
+/// The wanted icon (dark or white) at a given size, as a GPUI image.
 fn icone_variante(blanche: bool, taille: u32) -> Arc<gpui::Image> {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<(bool, u32), Arc<gpui::Image>>>> = std::sync::OnceLock::new();
     let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
@@ -2728,10 +2728,10 @@ fn icone_variante(blanche: bool, taille: u32) -> Arc<gpui::Image> {
         .clone()
 }
 
-/// L'icône choisie dans les réglages est-elle la blanche ?
+/// Is the icon chosen in the settings the white one?
 static ICONE_EST_BLANCHE: AtomicBool = AtomicBool::new(false);
 
-/// L'icône de Jasette : petite pour la barre de titre, grande pour l'accueil.
+/// Jasette's icon: small for the title bar, large for the home screen.
 fn icone_app() -> Arc<gpui::Image> {
     icone_variante(ICONE_EST_BLANCHE.load(Ordering::Relaxed), 48)
 }
@@ -2740,12 +2740,12 @@ fn icone_app_grande() -> Arc<gpui::Image> {
     icone_variante(ICONE_EST_BLANCHE.load(Ordering::Relaxed), 256)
 }
 
-/// Pose l'icône choisie dans le thème d'icônes de l'utilisateur
-/// (~/.local/share/icons/hicolor) : le menu, le dock et la barre des tâches
-/// la reprennent. Le lanceur .desktop est retouché pour que GNOME relise.
+/// Installs the chosen icon into the user's icon theme
+/// (~/.local/share/icons/hicolor): the menu, dock and taskbar
+/// pick it up. The .desktop launcher is touched so GNOME rereads it.
 fn installer_icone(blanche: bool) -> Result<(), String> {
     ICONE_EST_BLANCHE.store(blanche, Ordering::Relaxed);
-    // Windows et macOS : l'icône vient de l'exécutable ou de Jasette.app.
+    // Windows and macOS: the icon comes from the executable or from Jasette.app.
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     return Ok(());
     let donnees = std::env::var_os("XDG_DATA_HOME")
@@ -2762,7 +2762,7 @@ fn installer_icone(blanche: bool) -> Result<(), String> {
     let d = theme.join("scalable/apps");
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     std::fs::write(d.join("jasette.svg"), if blanche { ICONE_BLANCHE_SVG } else { ICONE_SOMBRE_SVG }).map_err(|e| e.to_string())?;
-    // Le cache du thème, s'il existe, et le lanceur : de quoi faire relire l'icône.
+    // The theme cache, if any, and the launcher: enough to get the icon reread.
     let _ = std::process::Command::new("gtk-update-icon-cache")
         .args(["-q", "-t", "-f"])
         .arg(&theme)
@@ -2776,27 +2776,27 @@ fn installer_icone(blanche: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Un numéro de téléphone (chiffres, espaces, +, -, parenthèses) ?
+/// A phone number (digits, spaces, +, -, parentheses)?
 fn est_numero(s: &str) -> bool {
     let chiffres = s.chars().filter(char::is_ascii_digit).count();
     chiffres >= 3 && s.chars().all(|c| c.is_ascii_digit() || " +-().".contains(c))
 }
 
-/// Un grand espace (PROTOCOLE.md §5.13) : il vit seulement dans l'onglet
-/// Groupes, jamais dans la boîte de réception (« inbox = chat »), même avec
-/// une mention, une réponse à moi ou une épingle.
+/// A large space (PROTOCOLE.md §5.13): it lives only in the Groups
+/// tab, never in the inbox ("inbox = chat"), even with
+/// a mention, a reply to me or a pin.
 fn hors_boite(c: &Conv) -> bool {
     c.large
 }
 
-/// La photo d'un auteur à côté de ses messages, dans un groupe ou un espace.
+/// An author's photo next to their messages, in a group or a space.
 const PHOTO_AUTEUR: f32 = 28.;
 
 fn service_de(id: &str) -> Service {
     SERVICES_META.into_iter().find(|s| id.starts_with(s.prefixe())).unwrap_or(Service::GoogleMessages)
 }
 
-/// Ajoute le préfixe du service aux ids d'une nouvelle de son pont Meta.
+/// Adds the service prefix to the ids of an event from its Meta bridge.
 fn prefixer_meta(v: &mut Value, service: Service) {
     let prefixe = service.prefixe();
     fn ids(v: &mut Value, dans_item: bool, prefixe: &str) {
@@ -2824,7 +2824,7 @@ fn prefixer_meta(v: &mut Value, service: Service) {
     v["_service"] = Value::String(service.cle().into());
 }
 
-/// Une commande pour un pont Meta ? Lequel (et on retire alors les préfixes).
+/// A command for a Meta bridge? Which one (and the prefixes are then removed).
 fn deprefixer_meta(v: &mut Value) -> Option<Service> {
     let mut service = None;
     if let Value::Object(o) = v {
@@ -2841,17 +2841,17 @@ fn deprefixer_meta(v: &mut Value) -> Option<Service> {
     service
 }
 
-/// Une fenêtre de connexion (`jasette-connexion-meta.py`, `jasette-connexion-x.py`) :
-/// à côté de l'exécutable, sinon dans `connexion/` du projet.
-/// Le python3 d'une fenêtre de connexion (GTK 4). Sans WAYLAND_DISPLAY mais avec
-/// DISPLAY (session X11, bureau à distance VNC), GTK essaierait quand même le
-/// socket wayland-0 par défaut et ouvrirait la fenêtre sur l'écran physique :
-/// on le force alors sur X11, le même écran que Jasette.
+/// A login window (`jasette-connexion-meta.py`, `jasette-connexion-x.py`):
+/// next to the executable, otherwise in the project's `connexion/`.
+/// The python3 for a login window (GTK 4). Without WAYLAND_DISPLAY but with
+/// DISPLAY (X11 session, VNC remote desktop), GTK would still try the
+/// wayland-0 socket by default and open the window on the physical screen:
+/// so we force it onto X11, the same screen as Jasette.
 fn commande_fenetre_connexion() -> std::process::Command {
-    // Windows : jasette-connexion.exe (WebView2), qui reçoit les mêmes arguments.
+    // Windows: jasette-connexion.exe (WebView2), which gets the same arguments.
     #[cfg(target_os = "windows")]
     return windows::commande(windows::fenetre_connexion().unwrap_or_else(|| PathBuf::from("jasette-connexion.exe")));
-    // macOS : jasette-connexion (WKWebView) au lieu de python3 + GTK.
+    // macOS: jasette-connexion (WKWebView) instead of python3 + GTK.
     #[cfg(target_os = "macos")]
     return macos::commande_connexion();
     let mut c = std::process::Command::new("python3");
@@ -2863,7 +2863,7 @@ fn commande_fenetre_connexion() -> std::process::Command {
 }
 
 fn script_connexion_nomme(nom: &str) -> Option<PathBuf> {
-    // Windows : le nom du script, premier argument de jasette-connexion.exe.
+    // Windows: the script name, first argument of jasette-connexion.exe.
     #[cfg(target_os = "windows")]
     return windows::fenetre_connexion().map(|_| PathBuf::from(nom));
     #[cfg(target_os = "macos")]
@@ -2896,9 +2896,9 @@ fn script_connexion() -> Option<PathBuf> {
     essais.into_iter().find(|p| p.is_file())
 }
 
-/// Le lanceur de démarrage automatique (norme XDG, lu par GNOME, KDE, etc.).
+/// The autostart launcher (XDG standard, read by GNOME, KDE, etc.).
 fn fichier_demarrage() -> Option<PathBuf> {
-    // macOS : un LaunchAgent (~/Library/LaunchAgents).
+    // macOS: a LaunchAgent (~/Library/LaunchAgents).
     #[cfg(target_os = "macos")]
     return macos::fichier_demarrage();
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -2907,7 +2907,7 @@ fn fichier_demarrage() -> Option<PathBuf> {
     Some(base.join("autostart").join("jasette.desktop"))
 }
 
-/// Jasette s'ouvre-t-elle avec l'ordinateur ? (le fichier sur disque fait foi)
+/// Does Jasette start with the computer? (the file on disk is authoritative)
 fn demarrage_auto() -> bool {
     #[cfg(target_os = "windows")]
     return windows::demarrage_auto();
@@ -2937,9 +2937,9 @@ fn regler_demarrage_auto(actif: bool) -> Result<(), String> {
     std::fs::write(&fichier, contenu).map_err(|e| e.to_string())
 }
 
-/// Le nom de cette machine (pour le serveur : le nom de l'appareil jumelé).
-/// Les adresses où joindre ce serveur : le nom de la machine, puis ses
-/// adresses IPv4 (réseau local, Tailscale). Lues une fois.
+/// This machine's name (for the server: the paired device's name).
+/// The addresses to reach this server: the machine name, then its
+/// IPv4 addresses (local network, Tailscale). Read once.
 fn adresses_serveur() -> Vec<String> {
     static ADRESSES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     ADRESSES
@@ -2947,7 +2947,7 @@ fn adresses_serveur() -> Vec<String> {
             let mut v = vec![nom_machine()];
             if let Ok(sortie) = std::process::Command::new("hostname").arg("-I").output() {
                 for a in String::from_utf8_lossy(&sortie.stdout).split_whitespace() {
-                    // IPv4 seulement, sans les ponts Docker.
+                    // IPv4 only, without the Docker bridges.
                     if a.contains('.') && !a.starts_with("172.17.") && !a.starts_with("127.") {
                         v.push(a.to_string());
                     }
@@ -2976,7 +2976,7 @@ fn systemctl(args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// `jasette-serveur <args>` : sa sortie standard, ou son erreur.
+/// `jasette-serveur <args>`: its standard output, or its error.
 fn commande_serveur(args: &[&str]) -> Result<String, String> {
     let bin = pont::chemin("jasette-serveur", "JASETTE_SERVEUR").ok_or("jasette-serveur introuvable")?;
     let out = std::process::Command::new(&bin).args(args).stdin(std::process::Stdio::null()).output().map_err(|e| e.to_string())?;
@@ -2988,13 +2988,13 @@ fn commande_serveur(args: &[&str]) -> Result<String, String> {
     }
 }
 
-/// Installe jasette-serveur comme service systemd de l'utilisateur, le démarre,
-/// puis jumelle cette interface avec lui (code lu sur place, empreinte vérifiée).
+/// Installs jasette-serveur as a systemd user service, starts it,
+/// then pairs this UI with it (code read locally, fingerprint checked).
 fn installer_serveur() -> Result<pont::ConfigServeur, String> {
-    // Windows : pas de serveur Jasette (ni systemd) ; le mode client marche.
+    // Windows: no Jasette server (nor systemd); client mode works.
     #[cfg(target_os = "windows")]
     return Err(t("Le serveur Jasette n'est pas offert sous Windows : installez-le sur une machine Linux, puis branchez-vous-y.").into());
-    // macOS : pas de systemd ; le mode client (un serveur Linux) marche.
+    // macOS: no systemd; client mode (a Linux server) works.
     #[cfg(target_os = "macos")]
     return Err(macos::SERVEUR_NON_OFFERT.into());
     let bin = pont::chemin("jasette-serveur", "JASETTE_SERVEUR").ok_or("jasette-serveur introuvable")?;
@@ -3020,7 +3020,7 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     if !systemctl(&["enable", "--now", "jasette-serveur"]) {
         return Err("Impossible de démarrer le service jasette-serveur (voir journalctl --user -u jasette-serveur)".into());
     }
-    // Qu'il tourne aussi sans session ouverte (sans effet si déjà permis).
+    // Let it run without a logged-in session too (no effect if already allowed).
     let _ = std::process::Command::new("loginctl").arg("enable-linger").status();
     let adresse = format!("127.0.0.1:{}", pont::PORT_PAR_DEFAUT);
     let mut pret = false;
@@ -3049,7 +3049,7 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     pont::jumeler(&adresse, &code, &nom_machine(), &v.empreinte)
 }
 
-/// Ouvre une adresse (https:, tel:) avec l'application par défaut.
+/// Opens an address (https:, tel:) with the default application.
 fn ouvrir_adresse(adresse: &str) {
     #[cfg(target_os = "windows")]
     return windows::ouvrir(std::ffi::OsStr::new(adresse));
@@ -3063,10 +3063,10 @@ fn ouvrir_adresse(adresse: &str) {
         .spawn();
 }
 
-/// L'appel d'une conversation : Jasette ne fait pas les appels elle-même, elle
-/// ouvre l'app « normale ». Google : le numéro (tel:, que NectarLink ou
-/// GSConnect fait composer au téléphone). Messenger et Instagram : la
-/// conversation sur leur site, où se trouvent les boutons d'appel.
+/// Calling from a conversation: Jasette doesn't place calls itself, it
+/// opens the "normal" app. Google: the number (tel:, which NectarLink or
+/// GSConnect has the phone dial). Messenger and Instagram: the
+/// conversation on their website, where the call buttons are.
 fn adresse_appel(conv: &Conv) -> Option<String> {
     let svc = service_de(&conv.id);
     let id = &conv.id[svc.prefixe().len()..];
@@ -3076,12 +3076,12 @@ fn adresse_appel(conv: &Conv) -> Option<String> {
         Service::Messenger => Some(format!("https://www.messenger.com/t/{id}")),
         Service::Instagram => Some(format!("https://www.instagram.com/direct/t/{id}/")),
         Service::Discord => Some(format!("https://discord.com/channels/@me/{id}")),
-        // Pas d'appel par le web pour ceux-là : l'app du téléphone.
+        // No web calling for these: the phone app.
         Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::LinkedIn => None,
     }
 }
 
-/// Ouvre un fichier avec l'application par défaut.
+/// Opens a file with the default application.
 fn ouvrir_fichier(p: &PathBuf) {
     #[cfg(target_os = "windows")]
     return windows::ouvrir(p.as_os_str());
@@ -3095,14 +3095,14 @@ fn ouvrir_fichier(p: &PathBuf) {
         .spawn();
 }
 
-/// La clé d'un numéro : ses 10 derniers chiffres (Amérique du Nord), sinon tous ;
-/// rien sous 7 chiffres (numéros courts, adresses).
+/// A number's key: its last 10 digits (North America), otherwise all;
+/// nothing under 7 digits (short numbers, addresses).
 fn cle_numero(numero: &str) -> Option<String> {
     let chiffres: Vec<char> = numero.chars().filter(char::is_ascii_digit).collect();
     (chiffres.len() >= 7).then(|| chiffres[chiffres.len().saturating_sub(10)..].iter().collect())
 }
 
-/// Sans accents ni majuscules, pour la recherche.
+/// Without accents or capitals, for searching.
 fn plier(s: &str) -> String {
     s.chars()
         .flat_map(char::to_lowercase)
@@ -3125,8 +3125,8 @@ impl Jasette {
             if let InputEvent::PressEnter { shift: false, .. } = ev {
                 this.envoyer(window, cx);
             }
-            // Le bouton d'envoi du thème sombre s'allume dès qu'il y a du texte ;
-            // l'emoji rapide laisse la place au bouton d'envoi.
+            // The dark theme's send button lights up as soon as there is text;
+            // the quick emoji gives way to the send button.
             if matches!(ev, InputEvent::Change) && (th().sombre || this.emoji_rapide_fil().is_some()) {
                 cx.notify();
             }
@@ -3138,7 +3138,7 @@ impl Jasette {
             if let InputEvent::Change = ev {
                 let brut = state.read(cx).value().trim().to_string();
                 this.filtre = plier(&brut);
-                // La recherche dans les messages part 300 ms après la dernière frappe.
+                // Message search starts 300 ms after the last keystroke.
                 this.recherche_seq += 1;
                 let seq = this.recherche_seq;
                 cx.spawn(async move |this, cx| {
@@ -3165,7 +3165,7 @@ impl Jasette {
                         this.fil_courant = None;
                         this.fil_plus_loin = false;
                         this.recalculer_fil();
-                        // Le plus récent d'abord.
+                        // Newest first.
                         if let Some(id) = this.fil_trouves.last().cloned() {
                             this.fil_courant = Some(id.clone());
                             this.a_defiler = Some(id);
@@ -3173,7 +3173,7 @@ impl Jasette {
                         cx.notify();
                     }
                 }
-                // Entrée : le précédent (plus ancien) ; Maj+Entrée : le suivant.
+                // Enter: previous (older); Shift+Enter: next.
                 InputEvent::PressEnter { shift, .. } => {
                     this.fil_aller(if *shift { 1 } else { -1 });
                     cx.notify();
@@ -3211,7 +3211,7 @@ impl Jasette {
         .detach();
         let numero = cx.new(|cx| InputState::new(window, cx).placeholder(t("Nom ou numéro de téléphone")));
         let nom_groupe = cx.new(|cx| InputState::new(window, cx).placeholder(t("Nom du groupe (facultatif)")));
-        // La fiche de la personne : « Lier une autre conversation… ».
+        // The person card: « Lier une autre conversation… » (Link another conversation…).
         let fiche_recherche = cx.new(|cx| {
             InputState::new(window, cx).placeholder(if anglais() { "Search a conversation" } else { "Chercher une conversation" })
         });
@@ -3221,7 +3221,7 @@ impl Jasette {
             }
         })
         .detach();
-        // La fenêtre du crayon : Entrée enregistre.
+        // The pencil window: Enter saves.
         let fiche_nom = cx.new(|cx| InputState::new(window, cx).placeholder(t("Nom (vide : celui du service)")));
         cx.subscribe_in(&fiche_nom, window, |this, _state, ev: &InputEvent, _window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -3230,7 +3230,7 @@ impl Jasette {
             cx.notify();
         })
         .detach();
-        // WhatsApp : « Associer avec un numéro de téléphone » (Entrée envoie).
+        // WhatsApp: « Associer avec un numéro de téléphone » (Link with a phone number) (Enter sends).
         let telephone_wa = cx.new(|cx| InputState::new(window, cx).placeholder(t("Numéro, ex. : +1 514 555 1234")));
         cx.subscribe_in(&telephone_wa, window, |this, _state, ev: &InputEvent, _window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -3239,7 +3239,7 @@ impl Jasette {
             }
         })
         .detach();
-        // X : le code d'accès X Chat (4 chiffres). Un seul essai par envoi.
+        // X: the X Chat passcode (4 digits). Only one try per send.
         let code_x = cx.new(|cx| InputState::new(window, cx).placeholder(t("Code X Chat (4 chiffres)")).masked(true));
         cx.subscribe_in(&code_x, window, |this, _state, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -3248,7 +3248,7 @@ impl Jasette {
             }
         })
         .detach();
-        // Telegram : numéro, code reçu, mot de passe, et l'application (my.telegram.org).
+        // Telegram: number, received code, password, and the application (my.telegram.org).
         let telephone_tg = cx.new(|cx| InputState::new(window, cx).placeholder(t("Numéro, ex. : +1 514 555 1234")));
         cx.subscribe_in(&telephone_tg, window, |this, _state, ev: &InputEvent, _window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -3282,7 +3282,7 @@ impl Jasette {
             }
         })
         .detach();
-        // Bluesky : identifiant et mot de passe d'app.
+        // Bluesky: handle and app password.
         let ident_bs = cx.new(|cx| InputState::new(window, cx).placeholder(t("nom.bsky.social ou courriel")));
         let mdp_bs = cx.new(|cx| InputState::new(window, cx).placeholder(t("Mot de passe d'app (xxxx-xxxx-xxxx-xxxx)")).masked(true));
         cx.subscribe_in(&mdp_bs, window, |this, _state, ev: &InputEvent, window, cx| {
@@ -3292,7 +3292,7 @@ impl Jasette {
             }
         })
         .detach();
-        // Discord : le jeton (deuxième choix, après le code QR).
+        // Discord: the token (second choice, after the QR code).
         let jeton_dc = cx.new(|cx| InputState::new(window, cx).placeholder(t("Jeton Discord")).masked(true));
         cx.subscribe_in(&jeton_dc, window, |this, _state, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -3308,8 +3308,8 @@ impl Jasette {
                 let texte = state.read(cx).value().trim().to_string();
                 if texte != this.nouveau_texte {
                     this.nouveau_texte = texte;
-                    // Messenger cherche parmi tes amis et contacts ; Google, dans les
-                    // contacts du téléphone ; seulement le service de la puce choisie.
+                    // Messenger searches your friends and contacts; Google, the
+                    // phone's contacts; only the service of the chosen chip.
                     this.chercher_nouveau();
                     cx.notify();
                 }
@@ -3327,11 +3327,11 @@ impl Jasette {
         .detach();
         cx.observe_window_activation(window, |this, window, cx| {
             this.active = window.is_window_active();
-            // La fenêtre perd le focus : la vue Privées se reverrouille.
+            // The window loses focus: the Private view locks again.
             if !this.active {
                 this.verrouiller();
             }
-            // De retour dans la fenêtre : la conversation ouverte est lue.
+            // Back in the window: the open conversation is read.
             if this.active
                 && let Some(id) = this.choisie.clone()
             {
@@ -3342,29 +3342,29 @@ impl Jasette {
         .detach();
 
         let reglages = Reglages::charger();
-        // Le cache local : listes, messages et fichiers déjà là, montrés tout de suite.
+        // The local cache: lists, messages and files already there, shown right away.
         let cache = cache::CacheLocal::charger(&source_cache(&reglages));
         let (pont, erreur) = match lancer_pont(&reglages, Service::GoogleMessages) {
             Ok(p) => (Some(p), None),
             Err(e) => (None, Some(format!("Pont introuvable : {e}"))),
         };
         let fenetre = window.window_handle();
-        // Les nouvelles du pont, de la fenêtre de connexion et des notifications, toutes les 50 ms.
+        // Events from the bridge, the login window and notifications, every 50 ms.
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(50)).await;
                 let mut activer = false;
                 let ok = this
                     .update(cx, |this, cx| {
-                        // Le chrono de l'enregistrement et la lecture défilent.
+                        // The recording timer and playback move along.
                         let mut change = this.vocal.is_some() || this.lecture.is_some();
-                        // Les « … » sans nouvelle depuis 6 s s'en vont.
+                        // "…" indicators with no news for 6 s go away.
                         change |= this.ecrits_perimes();
-                        // « Quoi de neuf ? » : notes des contacts, musique (toutes les 5 s au plus).
+                        // « Quoi de neuf ? » (What's new?): contacts' notes, music (every 5 s at most).
                         change |= this.notes_tic();
-                        // Les stories échues s'en vont (toutes les 30 s).
+                        // Expired stories go away (every 30 s).
                         change |= this.stories_tic();
-                        // Les sourdines échues s'en vont (toutes les 15 s).
+                        // Expired mutes go away (every 15 s).
                         change |= this.sourdine_tic();
                         let finie = this.lecture.as_mut().is_some_and(|l| !matches!(l.enfant.try_wait(), Ok(None)));
                         if finie {
@@ -3394,13 +3394,13 @@ impl Jasette {
                             change = true;
                         }
                         change |= this.suivre_services();
-                        // La rangée Codes en haut redescend 15 minutes après le
-                        // dernier code : redessinée toutes les 30 secondes d'ici là.
+                        // The Codes row at the top drops back 15 minutes after the
+                        // last code: redrawn every 30 seconds until then.
                         if this.codes_en_haut.get() && this.codes_verifies.elapsed() >= Duration::from_secs(30) {
                             this.codes_verifies = Instant::now();
                             change = true;
                         }
-                        // Les photos des contacts du téléphone : une fois Google prêt, puis toutes les 30 minutes.
+                        // Phone contact photos: once Google is ready, then every 30 minutes.
                         if this.etat == Etat::Pret
                             && this.reglages.photos_contacts
                             && this.contacts_demandes.is_none_or(|t| t.elapsed() >= Duration::from_secs(30 * 60))
@@ -3420,7 +3420,7 @@ impl Jasette {
                             if let Some(r) = retour {
                                 this.meta_mut(svc).connexion_ouverte = false;
                                 match r {
-                                    // X : les cookies attendent le code X Chat, demandé à l'écran.
+                                    // X: the cookies wait for the X Chat code, asked on screen.
                                     Ok(mut v) if svc == Service::X => {
                                         if let Some(o) = v["cookies"].as_object_mut() {
                                             o.remove("jasette_pin");
@@ -3440,7 +3440,7 @@ impl Jasette {
                                 change = true;
                             }
                         }
-                        // Les marques du serveur Jasette (une file par connexion, partagée par les services).
+                        // Marks from the Jasette server (one queue per connection, shared by the services).
                         let mut marques = this.pont.as_ref().map(|p| p.recevoir_marques()).unwrap_or_default();
                         for svc in SERVICES_META {
                             if let Some(p) = this.meta(svc).pont.as_ref() {
@@ -3451,7 +3451,7 @@ impl Jasette {
                             this.marques_recues(n);
                             change = true;
                         }
-                        // Les photos des contacts perso : arrivées du serveur, ou téléversées.
+                        // Personal contact photos: arrived from the server, or uploaded.
                         let televersees: Vec<_> = this.photos_televersees.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default();
                         for (cle, google, r) in televersees {
                             this.photo_perso_televersee(&cle, google, r);
@@ -3465,11 +3465,11 @@ impl Jasette {
                             change = true;
                         }
                         change |= this.prive_tic();
-                        // Le cache local : au plus toutes les 5 secondes, hors du fil de l'interface.
+                        // The local cache: at most every 5 seconds, off the UI thread.
                         if this.cache_sale && this.cache_ecrit.elapsed() >= Duration::from_secs(5) {
                             this.garder_cache();
                         }
-                        // Le cache des conversations marquées, et leurs fantômes.
+                        // The cache of marked conversations, and their ghosts.
                         if change || !this.fantomes_faits {
                             this.fantomes_faits = true;
                             this.maj_cache_marques();
@@ -3696,8 +3696,8 @@ impl Jasette {
             prive: prive::EtatPrive::charger(),
             maj: EtatMaj::charger(),
         };
-        // Le cache local montre déjà une liste : la première conversation s'ouvre
-        // tout de suite (ses messages en cache ; la réponse du pont s'y fusionnera).
+        // The local cache already shows a list: the first conversation opens
+        // right away (its cached messages; the bridge's answer will merge in).
         if let Some(id) = jasette.premiere_de_boite() {
             jasette.choisir(id);
         }
@@ -3706,7 +3706,7 @@ impl Jasette {
         jasette
     }
 
-    /// Une commande pour le pont du service de la conversation (ou de la pièce) visée.
+    /// A command for the bridge of the targeted conversation's (or attachment's) service.
     fn commande(&self, mut v: Value) {
         if let Some(svc) = deprefixer_meta(&mut v) {
             self.commande_svc(svc, v);
@@ -3715,7 +3715,7 @@ impl Jasette {
         }
     }
 
-    /// Une commande pour le pont d'un service précis (ids déjà sans préfixe).
+    /// A command for a specific service's bridge (ids already unprefixed).
     fn commande_svc(&self, svc: Service, v: Value) {
         let pont = if svc == Service::GoogleMessages { self.pont.as_ref() } else { self.meta(svc).pont.as_ref() };
         if let Some(p) = pont {
@@ -3727,7 +3727,7 @@ impl Jasette {
         self.commande_svc(Service::Messenger, v);
     }
 
-    /// Le compte d'un service autre que Google (Google : celui de Messenger, jamais demandé).
+    /// The account of a service other than Google (Google: Messenger's, never asked).
     fn meta(&self, svc: Service) -> &CompteMeta {
         match svc {
             Service::Instagram => &self.instagram,
@@ -3758,19 +3758,19 @@ impl Jasette {
         }
     }
 
-    /// Les services autres que Google qui existent ici (pont présent, ou offert par le serveur).
+    /// The services other than Google that exist here (bridge present, or offered by the server).
     fn services_presents(&self) -> Vec<Service> {
         self.reglages.services_ordonnes().into_iter().filter(|s| *s != Service::GoogleMessages && !self.meta(*s).absent).collect()
     }
 
-    /// L'état d'un service, Google compris.
+    /// A service's state, Google included.
     fn etat_de(&self, svc: Service) -> Etat {
         if svc == Service::GoogleMessages { self.etat } else { self.meta(svc).etat }
     }
 
-    /// Suit l'état des services pour le résumé de Comptes : depuis quand
-    /// chacun est dans son état, ceux vus connectés, le serveur joignable ou
-    /// non. Vrai si le résumé change (il change aussi avec le temps : 30 s).
+    /// Tracks service states for the Accounts summary: since when
+    /// each is in its state, those seen connected, the server reachable or
+    /// not. True if the summary changes (it also changes with time: 30 s).
     fn suivre_services(&mut self) -> bool {
         let maintenant = Instant::now();
         for svc in std::iter::once(Service::GoogleMessages).chain(SERVICES_META) {
@@ -3793,11 +3793,11 @@ impl Jasette {
         change
     }
 
-    /// Le résumé des services. Ne compte que les services vus connectés
-    /// (dans cette session, ou dont des conversations sont gardées en
-    /// cache), offerts par le serveur et pas cachés : un service jamais
-    /// associé (Bluesky jamais branché) ne fait pas un problème. Une
-    /// (re)connexion n'en est un qu'après 30 s, pour ne pas clignoter.
+    /// The services summary. Only counts services seen connected
+    /// (in this session, or with conversations kept in
+    /// cache), offered by the server and not hidden: a service never
+    /// linked (Bluesky never set up) isn't a problem. A
+    /// (re)connection is only one after 30 s, so it doesn't flicker.
     fn resume(&self) -> Resume {
         if self.serveur_perdu.is_some_and(|t| t.elapsed() >= Duration::from_secs(10)) {
             return Resume::Injoignable;
@@ -3835,9 +3835,9 @@ impl Jasette {
         }
     }
 
-    /// Retire de l'écran tout ce qui vient d'un service (déconnexion).
+    /// Removes from the screen everything that comes from a service (logout).
     fn oublier_service(&mut self, svc: Service) {
-        // Déconnecté exprès : son absence n'est plus un problème.
+        // Disconnected on purpose: its absence is no longer a problem.
         self.services_connus.remove(&svc);
         self.convs.retain(|c| service_de(&c.id) != svc);
         self.archives.retain(|c| service_de(&c.id) != svc);
@@ -3846,7 +3846,7 @@ impl Jasette {
         }
     }
 
-    /// Les nouvelles d'un pont Meta (ids déjà préfixés).
+    /// Events from a Meta bridge (ids already prefixed).
     fn nouvelle_meta(&mut self, svc: Service, v: Value) {
         match v.get("ev").and_then(Value::as_str).unwrap_or_default() {
             "state" => {
@@ -3873,12 +3873,12 @@ impl Jasette {
                     _ => avant,
                 };
                 if etat != Etat::Pret {
-                    // Le pont n'écoute plus : sa présence ne vaut plus rien.
+                    // The bridge no longer listens: its presence is worthless now.
                     self.presences.retain(|id, _| service_de(id) != svc);
                 }
                 let m = self.meta_mut(svc);
                 m.etat = etat;
-                // Le code d'association ne sert plus une fois connecté ou abandonné.
+                // The pairing code is no longer needed once connected or abandoned.
                 if matches!(etat, Etat::Pret | Etat::NonAssocie) {
                     m.qr = None;
                     m.code = None;
@@ -3893,7 +3893,7 @@ impl Jasette {
                 if etat == Etat::NonAssocie {
                     self.convs.retain(|c| service_de(&c.id) != svc);
                     self.archives.retain(|c| service_de(&c.id) != svc);
-                    // Le compte est parti : ses messages aussi (et du cache local).
+                    // The account is gone: its messages too (and from the local cache).
                     self.messages.retain(|id, _| service_de(id) != svc);
                 }
             }
@@ -3903,9 +3903,9 @@ impl Jasette {
                 m.qr = None;
                 m.code = None;
             }
-            // L'association de WhatsApp et de Signal : un QR renouvelé, ou
-            // (WhatsApp) le code à taper sur le téléphone, qui remplace les QR.
-            // Discord : le code QR a été lu ; reste à confirmer sur le téléphone.
+            // WhatsApp and Signal pairing: a renewed QR, or
+            // (WhatsApp) the code to type on the phone, which replaces the QRs.
+            // Discord: the QR code was scanned; it remains to confirm on the phone.
             "qr_scanned" => {
                 self.qr_lu_dc = Some(v.get("name").and_then(Value::as_str).unwrap_or_default().to_string());
             }
@@ -3927,7 +3927,7 @@ impl Jasette {
                 }
             }
             "account" => self.meta_mut(svc).nom = v.get("name").and_then(Value::as_str).map(str::to_string),
-            // Telegram : l'étape suivante de la connexion (code reçu, mot de passe).
+            // Telegram: the next login step (received code, password).
             "login_step" => {
                 let etape = v.get("step").and_then(Value::as_str).map(str::to_string);
                 if etape.as_deref() == Some("password") {
@@ -3940,7 +3940,7 @@ impl Jasette {
                 self.etape_tg = etape;
                 self.meta_mut(svc).qr = None;
             }
-            // Telegram : l'application (api_id, api_hash) est-elle réglée ?
+            // Telegram: is the application (api_id, api_hash) set?
             "api" => self.api_tg = v.get("set").and_then(Value::as_bool),
             "avatar_moi" => self.meta_mut(svc).avatar = v.get("path").and_then(Value::as_str).map(|p| carre(PathBuf::from(p))),
             "history_pin" => {
@@ -3954,7 +3954,7 @@ impl Jasette {
             }
             "search" => {
                 if v.get("query").and_then(Value::as_str) == Some(self.nouveau_texte.as_str()) {
-                    // Les résultats de chaque service s'ajoutent (ids préfixés).
+                    // Each service's results add up (prefixed ids).
                     self.resultats_meta.retain(|(id, _)| service_de(id) != svc);
                     if let Some(a) = v["items"].as_array() {
                         self.resultats_meta.extend(a.iter().filter_map(|x| {
@@ -3995,9 +3995,9 @@ impl Jasette {
             "notes" if svc == Service::Instagram => self.notes_contacts_recues(&v),
             "stories" if matches!(svc, Service::Instagram | Service::Messenger) => self.stories_recues(svc, &v),
             "hello" | "e2ee" => {}
-            // Un pont d'avant la recherche globale : il ne la connaît pas, ce n'est pas une panne.
+            // A bridge from before global search: it doesn't know it, that's not a failure.
             "error" if v.get("text").and_then(Value::as_str).is_some_and(|t| t.contains("search_messages")) => {}
-            // Le serveur Jasette n'offre pas ce service : il est absent, sans erreur.
+            // The Jasette server doesn't offer this service: it is absent, without error.
             "error"
                 if svc.facultatif()
                     && v.get("where").and_then(Value::as_str) == Some("serveur")
@@ -4012,10 +4012,10 @@ impl Jasette {
             }
             "error" => {
                 if let Some(texte) = v.get("text").and_then(Value::as_str) {
-                    // Pas d'erreur rouge pour un service jamais connecté, sauf
-                    // pendant qu'on l'associe (écran d'ajout ou fenêtre ouverte).
+                    // No red error for a service never connected, except
+                    // while it's being linked (add screen or window open).
                     let m = self.meta(svc);
-                    // Une suppression ratée se montre toujours : la conversation réapparaît.
+                    // A failed deletion always shows: the conversation reappears.
                     let suppression = v.get("where").and_then(Value::as_str) == Some("delete");
                     if suppression || m.deja_connu(svc) || m.connexion_ouverte || self.ajout_service == Some(svc) {
                         self.erreur = Some(format!("{} : {texte}", svc.court()));
@@ -4024,7 +4024,7 @@ impl Jasette {
                     }
                 }
             }
-            // Le pont de ce service s'est arrêté : ne pas rester « en association ».
+            // This service's bridge stopped: don't stay "pairing".
             "pont_ferme" => {
                 let m = self.meta_mut(svc);
                 let connu = m.deja_connu(svc);
@@ -4042,13 +4042,13 @@ impl Jasette {
         }
     }
 
-    /// Connecte un service autre que Google. Messenger, Instagram et X : la
-    /// fenêtre de connexion (sur cette machine, même par un serveur Jasette),
-    /// dont les cookies reviennent par `connexion`. WhatsApp et Signal :
-    /// l'écran d'association, avec les QR du pont (ou du rejeu du serveur).
+    /// Connects a service other than Google. Messenger, Instagram and X: the
+    /// login window (on this machine, even through a Jasette server),
+    /// whose cookies come back through `connexion`. WhatsApp and Signal:
+    /// the pairing screen, with the bridge's QRs (or the server's replay).
     fn connecter_meta(&mut self, svc: Service) {
-        // Telegram, Bluesky et Discord : leur écran (numéro et code, code QR,
-        // identifiant et mot de passe d'app, ou jeton) ; rien n'est envoyé encore.
+        // Telegram, Bluesky and Discord: their screen (number and code, QR code,
+        // handle and app password, or token); nothing is sent yet.
         if matches!(svc, Service::Telegram | Service::Bluesky | Service::Discord) {
             self.erreur = None;
             self.qr_lu_dc = None;
@@ -4079,7 +4079,7 @@ impl Jasette {
         if self.meta(svc).connexion_ouverte {
             return;
         }
-        // Reddit et LinkedIn : la fenêtre du site ; ses cookies vont au pont par `login`.
+        // Reddit and LinkedIn: the site's window; its cookies go to the bridge through `login`.
         if matches!(svc, Service::Reddit | Service::LinkedIn) {
             self.ajout_service = Some(svc);
             self.section = Some(Section::Comptes);
@@ -4122,7 +4122,7 @@ impl Jasette {
         });
     }
 
-    /// WhatsApp : « Associer avec un numéro de téléphone » → un code à taper sur le téléphone.
+    /// WhatsApp: « Associer avec un numéro de téléphone » → a code to type on the phone.
     fn associer_par_numero(&mut self, cx: &mut Context<Self>) {
         let brut = self.telephone_wa.read(cx).value().trim().to_string();
         let chiffres: String = brut.chars().filter(char::is_ascii_digit).collect();
@@ -4135,8 +4135,8 @@ impl Jasette {
         self.commande_svc(Service::WhatsApp, json!({"cmd": "pair_phone", "number": format!("+{chiffres}")}));
     }
 
-    /// Bluesky : l'identifiant et le mot de passe d'app. Le pont ne garde
-    /// que les jetons de session (session.json, 0600), jamais le mot de passe.
+    /// Bluesky: the handle and app password. The bridge only keeps
+    /// the session tokens (session.json, 0600), never the password.
     fn bs_connecter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ident = self.ident_bs.read(cx).value().trim().to_string();
         let mdp = self.mdp_bs.read(cx).value().trim().to_string();
@@ -4150,8 +4150,8 @@ impl Jasette {
         self.commande_svc(Service::Bluesky, json!({"cmd": "login", "number": ident, "password": mdp}));
     }
 
-    /// Discord : la connexion par code QR, à scanner dans l'app Discord du
-    /// téléphone (Paramètres → Scanner le code QR).
+    /// Discord: QR code login, to scan in the phone's Discord app
+    /// (Settings → Scan QR Code).
     fn dc_qr(&mut self) {
         self.erreur = None;
         self.qr_lu_dc = None;
@@ -4160,7 +4160,7 @@ impl Jasette {
         self.commande_svc(Service::Discord, json!({"cmd": "pair"}));
     }
 
-    /// Discord : le jeton du compte, collé à la main. Le pont le garde seul
+    /// Discord: the account token, pasted by hand. Only the bridge keeps it
     /// (session.json, 0600).
     fn dc_connecter_jeton(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let jeton: String = self.jeton_dc.read(cx).value().trim().trim_matches('"').to_string();
@@ -4175,7 +4175,7 @@ impl Jasette {
         self.commande_svc(Service::Discord, json!({"cmd": "login", "token": jeton}));
     }
 
-    /// Telegram : le numéro → Telegram envoie un code dans l'app (ou par SMS).
+    /// Telegram: the number → Telegram sends a code in the app (or by SMS).
     fn tg_envoyer_numero(&mut self, cx: &mut Context<Self>) {
         let brut = self.telephone_tg.read(cx).value().trim().to_string();
         let chiffres: String = brut.chars().filter(char::is_ascii_digit).collect();
@@ -4189,7 +4189,7 @@ impl Jasette {
         self.commande_svc(Service::Telegram, json!({"cmd": "login", "number": format!("+{chiffres}")}));
     }
 
-    /// Telegram : le code reçu.
+    /// Telegram: the received code.
     fn tg_envoyer_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let code: String = self.code_tg.read(cx).value().chars().filter(char::is_ascii_digit).collect();
         if code.len() < 4 {
@@ -4202,7 +4202,7 @@ impl Jasette {
         self.commande_svc(Service::Telegram, json!({"cmd": "login_code", "code": code}));
     }
 
-    /// Telegram : le mot de passe (vérification en deux étapes).
+    /// Telegram: the password (two-step verification).
     fn tg_envoyer_mdp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mdp = self.mdp_tg.read(cx).value().to_string();
         if mdp.is_empty() {
@@ -4214,7 +4214,7 @@ impl Jasette {
         self.commande_svc(Service::Telegram, json!({"cmd": "login_password", "password": mdp}));
     }
 
-    /// Telegram : la connexion par code QR (Paramètres → Appareils → Connecter un appareil).
+    /// Telegram: QR code login (Settings → Devices → Link Desktop Device).
     fn tg_qr(&mut self) {
         self.erreur = None;
         self.etape_tg = None;
@@ -4222,8 +4222,8 @@ impl Jasette {
         self.commande_svc(Service::Telegram, json!({"cmd": "pair"}));
     }
 
-    /// Telegram : l'api_id et l'api_hash de l'application de l'utilisateur
-    /// (my.telegram.org). Gardés par le pont seulement (api.json, 0600).
+    /// Telegram: the api_id and api_hash of the user's application
+    /// (my.telegram.org). Kept by the bridge only (api.json, 0600).
     fn tg_enregistrer_api(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.api_id_tg.read(cx).value().trim().to_string();
         let hash = self.api_hash_tg.read(cx).value().trim().to_lowercase();
@@ -4238,7 +4238,7 @@ impl Jasette {
         self.commande_svc(Service::Telegram, json!({"cmd": "api", "api_id": id, "api_hash": hash}));
     }
 
-    /// Telegram : l'explication et les champs de l'application (api_id, api_hash).
+    /// Telegram: the explanation and the application fields (api_id, api_hash).
     fn bloc_api_telegram(&self, cx: &mut Context<Self>) -> Div {
         let regle = self.api_tg == Some(true);
         div()
@@ -4288,7 +4288,7 @@ impl Jasette {
             )
     }
 
-    /// X : envoie les cookies de x.com et le code X Chat au pont (un seul essai).
+    /// X: sends the x.com cookies and the X Chat code to the bridge (only one try).
     fn envoyer_code_x(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let code = self.code_x.read(cx).value().trim().to_string();
         if code.len() != 4 || !code.chars().all(|c| c.is_ascii_digit()) {
@@ -4306,13 +4306,13 @@ impl Jasette {
         self.convs.iter().chain(self.archives.iter()).chain(self.fantomes.iter()).find(|c| c.id == id)
     }
 
-    /// Une conversation marquée qui n'est pas chargée : montrée depuis le cache.
+    /// A marked conversation that isn't loaded: shown from the cache.
     fn est_fantome(&self, id: &str) -> bool {
         self.fantomes.iter().any(|c| c.id == id)
     }
 
-    /// Le service est prêt ou en train de se connecter : ses conversations
-    /// vont arriver (« chargement… » plutôt que « déconnecté »).
+    /// The service is ready or connecting: its conversations
+    /// are coming ("loading…" rather than "disconnected").
     fn service_en_route(&self, svc: Service) -> bool {
         if svc == Service::GoogleMessages {
             return matches!(self.etat, Etat::Pret | Etat::Connexion | Etat::Reconnexion | Etat::Demarrage);
@@ -4323,7 +4323,7 @@ impl Jasette {
                 || (m.etat == Etat::Demarrage && m.pont.is_some() && m.deja_connu(svc)))
     }
 
-    /// Les ids marqués : Head, favoris, épinglées, archives de Jasette.
+    /// Marked ids: Head, favorites, pinned, Jasette archives.
     fn ids_marques(&self) -> Vec<String> {
         let r = &self.reglages;
         let mut ids: Vec<String> = Vec::new();
@@ -4335,9 +4335,9 @@ impl Jasette {
         ids
     }
 
-    /// Tient à jour le cache des conversations marquées (nom, service, avatar
-    /// copié, date, aperçu) et refait les fantômes de celles qui manquent.
-    /// N'écrit les réglages que si le cache change ; ne retire jamais une marque.
+    /// Keeps the cache of marked conversations up to date (name, service, copied
+    /// avatar, date, preview) and rebuilds ghosts for the missing ones.
+    /// Only writes settings if the cache changes; never removes a mark.
     fn maj_cache_marques(&mut self) {
         let ids = self.ids_marques();
         let mut change = false;
@@ -4355,7 +4355,7 @@ impl Jasette {
                 avatar: ancien.avatar.clone(),
                 avatar_source: ancien.avatar_source.clone(),
             };
-            // L'avatar : copié dans le dossier de données, seulement s'il a changé.
+            // The avatar: copied into the data folder, only if it changed.
             if let Some(source) = self.photo_propre(c).cloned()
                 && !source.starts_with(&dossier)
                 && e.avatar_source.as_ref() != Some(&source)
@@ -4373,7 +4373,7 @@ impl Jasette {
                 change = true;
             }
         }
-        // Une conversation qui n'est plus marquée nulle part : son entrée et sa copie partent.
+        // A conversation no longer marked anywhere: its entry and its copy go.
         let orphelins: Vec<String> = self.reglages.marques_cache.keys().filter(|k| !ids.contains(k)).cloned().collect();
         for k in orphelins {
             if let Some(e) = self.reglages.marques_cache.remove(&k)
@@ -4386,7 +4386,7 @@ impl Jasette {
         if change {
             self.reglages.garder();
         }
-        // Les fantômes : les marquées qui ne sont pas chargées.
+        // Ghosts: the marked ones that aren't loaded.
         let mut fantomes = Vec::new();
         for id in &ids {
             if self.convs.iter().chain(self.archives.iter()).any(|c| &c.id == id) {
@@ -4410,7 +4410,7 @@ impl Jasette {
         self.fantomes = fantomes;
     }
 
-    /// Les non-lues de la boîte de réception (sans les archives de Jasette ni les services cachés).
+    /// Unread in the inbox (without Jasette archives or hidden services).
     fn non_lus(&self) -> usize {
         self.convs
             .iter()
@@ -4421,7 +4421,7 @@ impl Jasette {
                     && !self.en_spam(&c.id)
                     && !self.reglages.service_cache(service_de(&c.id))
                     && !self.hors_boite(c)
-                    // Les Promotions (regroupement automatique) ne comptent pas.
+                    // Promotions (automatic grouping) don't count.
                     && !self.en_promotions(c)
             })
             .count()
@@ -4431,8 +4431,8 @@ impl Jasette {
         hors_boite(c)
     }
 
-    /// Ouvrir un grand espace d'ailleurs (notification) : par l'onglet
-    /// Groupes, au parent (serveur, communauté…) qui le contient.
+    /// Opening a large space from elsewhere (notification): through the
+    /// Groups tab, at the parent (server, community…) that contains it.
     fn vers_espace(&mut self, id: &str) {
         if let Some(c) = self.conv(id).filter(|c| c.large) {
             let cle = groupes::cle_parent(c);
@@ -4441,13 +4441,13 @@ impl Jasette {
         }
     }
 
-    /// Une mention ou une réponse à moi non lue dans un grand espace.
+    /// An unread mention or reply to me in a large space.
     fn mentions_groupes(&self) -> bool {
         self.convs.iter().any(|c| c.large && c.unread && !self.privee(&c.id) && !self.en_spam(&c.id) && (c.mentions > 0 || self.attention.contains(&c.id)))
     }
 
-    /// Les grands espaces non lus (la pastille de l'onglet Groupes) ; 0 sans
-    /// « Pastille sur l'onglet Canaux » (ni nombre ni « @ »).
+    /// Unread large spaces (the Groups tab badge); 0 without
+    /// « Pastille sur l'onglet Canaux » (Badge on the Channels tab) (neither number nor "@").
     fn non_lus_groupes(&self) -> usize {
         if !self.reglages.pastille_canaux {
             return 0;
@@ -4455,8 +4455,8 @@ impl Jasette {
         self.convs.iter().filter(|c| c.large && c.unread && !self.privee(&c.id) && !self.en_spam(&c.id)).count()
     }
 
-    /// Les archives non lues (la pastille de l'onglet Archives, comme sur
-    /// Android : sans les services cachés) ; 0 sans « Pastille sur l'onglet Archives ».
+    /// Unread archives (the Archives tab badge, as on
+    /// Android: without hidden services); 0 without « Pastille sur l'onglet Archives ».
     fn non_lus_archives(&self) -> usize {
         if !self.reglages.pastille_archives {
             return 0;
@@ -4467,7 +4467,7 @@ impl Jasette {
             .count()
     }
 
-    /// Les non-lues d'un service (son icône du rail, quand il est caché de la boîte).
+    /// A service's unread (its rail icon, when it is hidden from the inbox).
     fn non_lus_service(&self, s: Service) -> usize {
         self.convs
             .iter()
@@ -4483,9 +4483,9 @@ impl Jasette {
             .count()
     }
 
-    /// La boîte de réception (et les vues Favoris et par service) : sans les archives de Jasette
-    /// ni le spam (src/spam.rs).
-    /// Les fantômes y sont aussi : épinglés partout, favoris dans la vue Favoris.
+    /// The inbox (and the Favorites and per-service views): without Jasette archives
+    /// or spam (src/spam.rs).
+    /// Ghosts are there too: pinned everywhere, favorites in the Favorites view.
     fn boite(&self) -> Vec<&Conv> {
         let r = &self.reglages;
         let mut l: Vec<&Conv> =
@@ -4499,9 +4499,9 @@ impl Jasette {
         l
     }
 
-    /// La conversation à ouvrir au démarrage : la plus récente de la boîte de
-    /// réception, pas un grand espace (onglet Groupes) ni un expéditeur rangé
-    /// dans un groupe automatique (Codes, Promotions…).
+    /// The conversation to open at startup: the newest one in the
+    /// inbox, not a large space (Groups tab) nor a sender filed
+    /// in an automatic group (Codes, Promotions…).
     fn premiere_de_boite(&self) -> Option<String> {
         self.boite()
             .into_iter()
@@ -4510,7 +4510,7 @@ impl Jasette {
             .map(|c| c.id.clone())
     }
 
-    /// La vue Archives : celles des services et celles de Jasette, ensemble, les plus récentes d'abord.
+    /// The Archives view: the services' and Jasette's, together, newest first.
     fn toutes_archives(&self) -> Vec<&Conv> {
         let mut vues = HashSet::new();
         let mut l: Vec<&Conv> = self
@@ -4523,14 +4523,14 @@ impl Jasette {
         l
     }
 
-    /// Archivée par son service (venue de son dossier d'archives) ou par Jasette.
+    /// Archived by its service (came from its archive folder) or by Jasette.
     fn est_archivee(&self, id: &str) -> bool {
         self.archives.iter().any(|c| c.id == id) || self.reglages.archivee_jasette(id)
     }
 
-    /// Archive ou désarchive, et le montre tout de suite. Google et WhatsApp :
-    /// par leur pont (le téléphone confirmera) ; les autres : par les archives
-    /// de Jasette (les marques, partagées par le serveur s'il y en a un).
+    /// Archives or unarchives, and shows it right away. Google and WhatsApp:
+    /// through their bridge (the phone will confirm); the others: through Jasette's
+    /// archives (the marks, shared by the server if there is one).
     fn archiver(&mut self, id: String, oui: bool) {
         if !service_de(&id).archive_native() {
             if oui == self.reglages.archives.contains(&id) {
@@ -4561,12 +4561,12 @@ impl Jasette {
         }
     }
 
-    /// Un message reçu (pas envoyé par moi) dans `id`, daté de `temps` (ms) :
-    /// plus récent que l'archivage par Jasette, il ramène la conversation dans
-    /// l'Inbox. Idempotent ; en mode client, le serveur l'a d'habitude déjà fait.
+    /// A message received (not sent by me) in `id`, dated `temps` (ms):
+    /// newer than Jasette's archiving, it brings the conversation back to the
+    /// Inbox. Idempotent; in client mode, the server has usually already done it.
     fn desarchiver_si_recu(&mut self, id: &str, temps: i64) {
-        // « Garder les conversations archivées hors de la boîte de réception » :
-        // elle reste dans Archives (non lue et notifiée comme d'habitude).
+        // « Garder les conversations archivées hors de la boîte de réception » (Keep archived conversations out of the inbox):
+        // it stays in Archives (unread and notified as usual).
         if self.reglages.garder_archives || !self.reglages.archivee_jasette(id) {
             return;
         }
@@ -4576,10 +4576,10 @@ impl Jasette {
         }
     }
 
-    /// « Supprimer la conversation » (Google, Messenger, Instagram : voir
-    /// `Service::supprimable`), après sa confirmation : retirée tout de suite ;
-    /// Messenger et Instagram confirment par « deleted », ou disent leur
-    /// erreur (elle réapparaît alors). Aussi le dossier Spam (src/spam.rs).
+    /// « Supprimer la conversation » (Delete conversation) (Google, Messenger, Instagram: see
+    /// `Service::supprimable`), after confirmation: removed right away;
+    /// Messenger and Instagram confirm with "deleted", or report their
+    /// error (it then reappears). Also the Spam folder (src/spam.rs).
     fn supprimer_conversation(&mut self, id: &str) {
         if !service_de(id).supprimable() {
             return;
@@ -4588,8 +4588,8 @@ impl Jasette {
         self.retirer_conversation(id);
     }
 
-    /// Une conversation supprimée (ici, ailleurs ou dans l'app du service) :
-    /// retirée des listes, des messages et des marques.
+    /// A deleted conversation (here, elsewhere or in the service's app):
+    /// removed from the lists, messages and marks.
     fn retirer_conversation(&mut self, id: &str) {
         self.convs.retain(|c| c.id != id);
         self.archives.retain(|c| c.id != id);
@@ -4612,14 +4612,14 @@ impl Jasette {
         }
     }
 
-    /// Demande au pont de télécharger une pièce jointe (une seule fois), sur
-    /// un geste de l'utilisateur : un échec est réessayé.
+    /// Asks the bridge to download an attachment (only once), on
+    /// a user gesture: a failure is retried.
     fn telecharger(&mut self, p: &Piece) {
         self.demander_media(p, true);
     }
 
-    /// La même chose pour une pièce qui s'affiche (fil, galerie) : un échec
-    /// n'est pas redemandé de lui-même (pas de boucle), seulement au clic.
+    /// The same for an attachment being displayed (thread, gallery): a failure
+    /// isn't re-requested on its own (no loop), only on click.
     fn telecharger_auto(&mut self, p: &Piece) {
         self.demander_media(p, false);
     }
@@ -4634,8 +4634,8 @@ impl Jasette {
         self.commande(json!({"cmd": "download", "media_id": p.media_id, "key": p.key, "mime": p.mime}));
     }
 
-    /// L'original d'une pièce (`full` : Discord ne donne sinon qu'une
-    /// vignette ; les autres ponts donnent toujours l'original).
+    /// An attachment's original (`full`: Discord otherwise only gives a
+    /// thumbnail; the other bridges always give the original).
     fn telecharger_original(&mut self, p: &Piece) {
         let cle = cle_original(&p.media_id);
         if p.media_id.is_empty() || !self.demandes.insert(cle) {
@@ -4645,10 +4645,10 @@ impl Jasette {
         self.commande(json!({"cmd": "download", "media_id": p.media_id, "key": p.key, "mime": p.mime, "full": true}));
     }
 
-    /// Ouvre une pièce jointe avec l'application du système, en pleine
-    /// résolution : tout de suite si l'original est là, sinon après son
-    /// téléchargement (`ouvrir_apres`). Un fichier disparu (copie d'envoi
-    /// effacée, cache vidé) est redemandé.
+    /// Opens an attachment with the system application, at full
+    /// resolution: right away if the original is there, otherwise after its
+    /// download (`ouvrir_apres`). A missing file (send copy
+    /// deleted, cache cleared) is requested again.
     fn ouvrir_piece(&mut self, p: &Piece) {
         let id = &p.media_id;
         let chemin = self.originaux.get(id).or(if vignette_possible(p) { None } else { self.medias.get(id) }).cloned();
@@ -4666,9 +4666,9 @@ impl Jasette {
         self.telecharger_original(p);
     }
 
-    /// Les images et les vocaux du fil ouvert qui sont à l'écran, ou presque
-    /// (une hauteur d'écran au-dessus et au-dessous) : seuls ceux-là sont
-    /// téléchargés. Rien pour les fils fermés ni l'historique hors écran.
+    /// Images and voice notes of the open thread that are on screen, or nearly
+    /// (one screen height above and below): only those are
+    /// downloaded. Nothing for closed threads or off-screen history.
     fn telecharger_visibles(&mut self) {
         let Some(id) = self.choisie.clone() else { return };
         let pieces: Vec<Piece> = {
@@ -4693,7 +4693,7 @@ impl Jasette {
     }
 
     fn marquer_lu(&mut self, id: &str) {
-        // Lue : un grand espace ne demande plus mon attention.
+        // Read: a large space no longer needs my attention.
         self.attention.remove(id);
         let mut lu = false;
         if let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
@@ -4705,7 +4705,7 @@ impl Jasette {
         }
     }
 
-    /// Ouvre la fenêtre de connexion Google ; ses cookies reviennent par `self.connexion`.
+    /// Opens the Google login window; its cookies come back through `self.connexion`.
     fn connecter_google(&mut self) {
         if self.connexion_ouverte {
             return;
@@ -4740,25 +4740,25 @@ impl Jasette {
         });
     }
 
-    /// Une notification de bureau ; un clic ouvre la conversation.
+    /// A desktop notification; a click opens the conversation.
     fn notifier(&self, m: &Msg) {
-        // Une conversation privée ne notifie jamais (pas même une bulle neutre).
+        // A private conversation never notifies (not even a neutral bubble).
         if !self.reglages.notifications || self.privee(&m.conv) {
             return;
         }
-        // Une conversation en sourdine (src/sourdine.rs) : ni bulle ni son de
-        // notification ; tout le reste (non-lus, liste) suit son cours.
-        // Le spam (src/spam.rs) ne notifie jamais, même si sa sourdine a été levée.
+        // A muted conversation (src/sourdine.rs): neither bubble nor sound of
+        // notification; everything else (unread, list) goes on as usual.
+        // Spam (src/spam.rs) never notifies, even if its mute was lifted.
         if !spam::notification_permise(&self.reglages.spam, &self.reglages.sourdine, &m.conv, maintenant_ms()) {
             return;
         }
         let conv = self.conv(&m.conv);
-        // Un grand espace (onglet Canaux) ne notifie jamais, même une mention
-        // ou une réponse à moi : la pastille « @ » de l'onglet suffit.
+        // A large space (Channels tab) never notifies, even a mention
+        // or a reply to me: the tab's "@" badge is enough.
         if conv.is_some_and(|c| self.hors_boite(c)) {
             return;
         }
-        // Les Promotions (regroupement automatique) ne notifient jamais.
+        // Promotions (automatic grouping) never notify.
         if conv.is_some_and(|c| self.en_promotions(c)) {
             return;
         }
@@ -4776,11 +4776,11 @@ impl Jasette {
         } else {
             t("📎 Pièce jointe").into()
         };
-        // L'avatar de la personne (photo du contact s'il y en a une), en image
-        // de la notification : GNOME et KDE l'affichent par l'indice image-path
-        // (l'icône -i est souvent remplacée par celle de l'app).
-        // Un expéditeur automatique (Codes, Promotions, Avis, src/groupes_auto.rs),
-        // regroupement activé ou non : l'icône de son groupe, comme dans la liste.
+        // The person's avatar (contact photo if there is one), as the
+        // notification image: GNOME and KDE show it through the image-path hint
+        // (the -i icon is often replaced by the app's).
+        // An automated sender (Codes, Promotions, Notices, src/groupes_auto.rs),
+        // grouping on or off: its group's icon, as in the list.
         let groupe = conv.and_then(|c| self.groupe_detecte(c)).map(|g| (g, boite_groupes::fond_rvb(g, th().ega)));
         let photo = if groupe.is_some() {
             None
@@ -4792,7 +4792,7 @@ impl Jasette {
         };
         let conv_id = m.conv.clone();
         let boite = self.a_ouvrir.clone();
-        // macOS : le Centre de notifications, par osascript (sans image ni clic).
+        // macOS: Notification Center, through osascript (no image or click).
         #[cfg(target_os = "macos")]
         {
             let _ = (photo, conv_id, boite);
@@ -4800,13 +4800,13 @@ impl Jasette {
             return;
         }
         std::thread::spawn(move || {
-            // Rendue une fois, puis gardée (hors du fil de l'interface).
+            // Rendered once, then kept (off the UI thread).
             let photo = match groupe {
                 Some((g, fond)) => boite_groupes::image_groupe(g, fond).map(|p| p.to_string_lossy().to_string()),
                 None => photo,
             };
             let icone = photo.clone().unwrap_or_else(|| "mail-message-new".into());
-            // Windows : une notification du système (sans action au clic).
+            // Windows: a system notification (no click action).
             #[cfg(target_os = "windows")]
             return windows::notifier(&titre, &corps, photo.as_deref());
             let sortie = std::process::Command::new("notify-send")
@@ -4827,7 +4827,7 @@ impl Jasette {
         });
     }
 
-    /// Une ligne du pont.
+    /// A line from the bridge.
     fn nouvelle(&mut self, v: Value) {
         let ev = v.get("ev").and_then(Value::as_str).unwrap_or_default();
         match ev {
@@ -4836,7 +4836,7 @@ impl Jasette {
                 self.etat = match v.get("state").and_then(Value::as_str).unwrap_or_default() {
                     "unpaired" => {
                         self.emoji = None;
-                        // Plus de téléphone : on oublie ses contacts.
+                        // No more phone: we forget its contacts.
                         self.photos_numeros.clear();
                         self.photos_noms.clear();
                         self.contacts_demandes = None;
@@ -4857,16 +4857,16 @@ impl Jasette {
                 if avant != self.etat {
                     self.banniere_fermee = false;
                 }
-                // Prêt : on demande la liste. Le pont l'envoie de lui-même à son
-                // démarrage, mais un client d'un serveur Jasette qui se branche
-                // plus tard ne la recevrait jamais (le serveur ne la rejoue pas).
+                // Ready: we ask for the list. The bridge sends it on its own at
+                // startup, but a client of a Jasette server that connects
+                // later would never get it (the server doesn't replay it).
                 if avant != Etat::Pret && self.etat == Etat::Pret {
                     self.commande(json!({"cmd": "conversations", "count": 50}));
                     self.service_pret(Service::GoogleMessages);
                 }
             }
             "account" => {
-                // Rejoué à chaque (re)connexion : n'écrire les réglages que s'il change.
+                // Replayed on every (re)connection: only write settings if it changes.
                 if let Some(email) = v.get("email").and_then(Value::as_str)
                     && self.reglages.email.as_deref() != Some(email)
                 {
@@ -4888,10 +4888,10 @@ impl Jasette {
             "conversations" => {
                 if let Ok(items) = serde_json::from_value::<Vec<Conv>>(v["items"].clone()) {
                     self.erreur = None;
-                    // Google renvoie parfois une conversation deux fois : une seule par id.
+                    // Google sometimes sends a conversation twice: only one per id.
                     let mut vues = HashSet::new();
                     let items: Vec<Conv> = items.into_iter().filter(|c| vues.insert(c.id.clone())).collect();
-                    // Chaque pont ne remplace que ses propres conversations.
+                    // Each bridge only replaces its own conversations.
                     let source = SERVICES_META
                         .into_iter()
                         .find(|s| v.get("_service").and_then(Value::as_str) == Some(s.cle()))
@@ -4951,7 +4951,7 @@ impl Jasette {
             }
             "contacts" => self.contacts_recus(&v),
             "search" => {
-                // Une photo déjà connue d'un contact trouvé : gardée pour « Nouveau message ».
+                // An already known photo of a found contact: kept for « Nouveau message » (New message).
                 if let Some(a) = v["items"].as_array() {
                     for x in a {
                         if let (Some(cle), Some(chemin)) = (
@@ -4962,7 +4962,7 @@ impl Jasette {
                         }
                     }
                 }
-                // Les contacts du téléphone (pont Google) : ids = numéros, sans préfixe.
+                // Phone contacts (Google bridge): ids = numbers, no prefix.
                 if v.get("query").and_then(Value::as_str) == Some(self.nouveau_texte.as_str()) {
                     self.resultats_meta.retain(|(id, _)| service_de(id) != Service::GoogleMessages);
                     if let Some(a) = v["items"].as_array() {
@@ -4975,7 +4975,7 @@ impl Jasette {
             "avatar_moi" => {
                 if let Some(path) = v.get("path").and_then(Value::as_str) {
                     self.avatar_google = Some(carre(PathBuf::from(path)));
-                    // Par défaut, dès qu'une photo existe, on la prend.
+                    // By default, as soon as a photo exists, we take it.
                     if self.reglages.avatar_source.is_empty() {
                         self.reglages.avatar_source = "google".into();
                         self.reglages.garder();
@@ -5000,8 +5000,8 @@ impl Jasette {
             }
             "media" => {
                 let id = v.get("media_id").and_then(Value::as_str).unwrap_or_default().to_string();
-                // Discord dit s'il s'agit de l'original ; les autres ponts ne
-                // donnent que des originaux.
+                // Discord says whether it's the original; the other bridges only
+                // give originals.
                 let full = v.get("full").and_then(Value::as_bool).unwrap_or(true);
                 self.demandes.remove(&id);
                 if full {
@@ -5013,7 +5013,7 @@ impl Jasette {
                         if self.ouvrir_apres.remove(&id) {
                             ouvrir_fichier(&path);
                         }
-                        // L'aperçu en grand montrait la vignette : l'original la remplace.
+                        // The large preview showed the thumbnail: the original replaces it.
                         if self.apercu.is_some() && self.apercu.as_ref() == self.medias.get(&id) {
                             self.apercu = Some(path.clone());
                         }
@@ -5034,7 +5034,7 @@ impl Jasette {
                 let items = lire_messages(&v["items"]);
                 let older = v.get("older").and_then(Value::as_bool).unwrap_or(false);
                 let more = v.get("more").and_then(Value::as_bool).unwrap_or(false);
-                // La copie du serveur Jasette (PROTOCOLE.md, §5.8), avant la réponse du pont.
+                // The Jasette server's copy (PROTOCOLE.md, §5.8), before the bridge's answer.
                 let copie = v.get("cache").and_then(Value::as_bool).unwrap_or(false);
                 let frais = self.frais.contains(&conv);
                 let liste = self.messages.entry(conv.clone()).or_default();
@@ -5044,13 +5044,13 @@ impl Jasette {
                     nouveaux.append(liste);
                     *liste = nouveaux;
                 } else if copie {
-                    // Rien ne se perd ni ne double (par id) ; un fil déjà à jour l'ignore.
+                    // Nothing is lost or doubled (by id); an already up-to-date thread ignores it.
                     if !frais {
                         *liste = cache::fusionner_copie(liste, items);
                         self.descendre = true;
                     }
                 } else {
-                    // La page fait foi ; les envois locaux pas encore confirmés restent.
+                    // The page is authoritative; local sends not yet confirmed stay.
                     *liste = cache::fusionner_page(liste, items);
                     self.descendre = true;
                     self.frais.insert(conv.clone());
@@ -5090,11 +5090,11 @@ impl Jasette {
                         }
                     }
                     if nouveau && ouverte {
-                        // Un émoji seul arrivé en direct : son pop (src/pop.rs).
+                        // A lone emoji arriving live: its pop (src/pop.rs).
                         pop::arrive(&m.id, &m.text);
                     }
                     if nouveau && !m.from_me {
-                        // Le message est là : plus de « … ».
+                        // The message is here: no more "…".
                         self.ecrit_fini(&m.conv);
                         self.son_recu(&m.conv, m.time);
                     }
@@ -5115,8 +5115,8 @@ impl Jasette {
                         conv.time = conv.time.max(m.time);
                         if nouveau && !m.from_me && !(ouverte && actif) {
                             conv.unread = true;
-                            // Une mention ou une réponse à moi : une pastille
-                            // « @ » dans l'onglet Groupes (§5.13).
+                            // A mention or a reply to me: an
+                            // "@" badge on the Groups tab (§5.13).
                             if conv.large && (m.mentions_me || m.reply_to_me) {
                                 self.attention.insert(m.conv.clone());
                             }
@@ -5126,7 +5126,7 @@ impl Jasette {
                     if ouverte && self.fil_cherche_ouvert {
                         self.recalculer_fil();
                     }
-                    // Archives de Jasette : un message reçu ramène la conversation dans l'Inbox.
+                    // Jasette archives: a received message brings the conversation back to the Inbox.
                     if nouveau && !m.from_me {
                         self.desarchiver_si_recu(&m.conv, m.time);
                     }
@@ -5159,7 +5159,7 @@ impl Jasette {
                     self.cible = None;
                 }
             }
-            // Ponts Meta : une conversation supprimée (ici, sur un autre appareil ou dans l'app).
+            // Meta bridges: a deleted conversation (here, on another device or in the app).
             "deleted" => {
                 if let Some(id) = v.get("conv").and_then(Value::as_str).filter(|id| !id.is_empty()) {
                     let id = id.to_string();
@@ -5171,7 +5171,7 @@ impl Jasette {
         }
     }
 
-    /// Écrit le cache local (dans un fil à part).
+    /// Writes the local cache (on a separate thread).
     fn garder_cache(&mut self) {
         self.cache_sale = false;
         self.cache_ecrit = Instant::now();
@@ -5187,9 +5187,9 @@ impl Jasette {
         .garder();
     }
 
-    /// Un service (re)devient prêt : ses fils ne sont plus sûrs d'être à jour
-    /// (coupure, cache) ; celui qui est ouvert (ou en chargement : demandé
-    /// avant que le pont soit prêt) est redemandé.
+    /// A service becomes ready (again): its threads may no longer be up to date
+    /// (outage, cache); the open one (or loading: requested
+    /// before the bridge was ready) is requested again.
     fn service_pret(&mut self, svc: Service) {
         self.frais.retain(|id| service_de(id) != svc);
         if let Some(id) = self.choisie.clone()
@@ -5201,12 +5201,12 @@ impl Jasette {
     }
 
     fn choisir(&mut self, id: String) {
-        // Changer de conversation ferme la galerie et le menu d'options.
+        // Switching conversation closes the gallery and the options menu.
         self.galerie = None;
         self.menu_conv = false;
         self.confirmer_suppression = false;
         self.emojis_ouverts = false;
-        // La recherche dans le fil, les marques et les réactions restent à l'ancienne conversation.
+        // Thread search, marks and reactions stay with the previous conversation.
         if self.choisie.as_deref() != Some(id.as_str()) {
             self.fil_cherche_ouvert = false;
             self.fil_requete.clear();
@@ -5220,12 +5220,12 @@ impl Jasette {
         self.barre_reactions = None;
         self.reaction_cible = None;
         if !self.messages.contains_key(&id) {
-            // Rien en cache : l'indicateur de chargement.
+            // Nothing cached: the loading indicator.
             self.chargement = Some(id.clone());
             self.commande(json!({"cmd": "messages", "conv": id, "count": 60}));
         } else if !self.frais.contains(&id) {
-            // Le cache s'affiche tout de suite ; la réponse du pont s'y fusionnera
-            // (et c'est elle qui marquera la conversation comme lue).
+            // The cache shows right away; the bridge's answer will merge in
+            // (and it is what will mark the conversation as read).
             self.descendre = true;
             self.commande(json!({"cmd": "messages", "conv": id, "count": 60}));
         } else {
@@ -5242,7 +5242,7 @@ impl Jasette {
         self.commande(json!({"cmd": "messages", "conv": id, "count": 60, "before": premier.id, "before_time": premier.time}));
     }
 
-    // ---- Recherche dans la conversation ouverte ----
+    // ---- Search in the open conversation ----
 
     fn ouvrir_recherche_fil(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fil_cherche_ouvert = true;
@@ -5261,8 +5261,8 @@ impl Jasette {
         self.fil_cherche.update(cx, |s, cx| s.set_value("", window, cx));
     }
 
-    /// Les messages chargés de la conversation ouverte qui contiennent le
-    /// texte cherché (sans accents ni majuscules), du plus vieux au plus récent.
+    /// The loaded messages of the open conversation that contain the
+    /// searched text (accent- and case-insensitive), oldest to newest.
     fn recalculer_fil(&mut self) {
         self.fil_trouves.clear();
         if self.fil_cherche_ouvert
@@ -5283,8 +5283,8 @@ impl Jasette {
         }
     }
 
-    /// Le résultat précédent (-1, plus ancien) ou suivant (+1, plus récent).
-    /// Avant le plus vieux trouvé, on charge plus d'historique et on continue.
+    /// The previous (-1, older) or next (+1, newer) result.
+    /// Before the oldest found, we load more history and keep going.
     fn fil_aller(&mut self, sens: i32) {
         if self.fil_requete.is_empty() {
             return;
@@ -5308,11 +5308,11 @@ impl Jasette {
         }
     }
 
-    /// Charge une page d'historique de plus pour la recherche (bornée).
+    /// Loads one more page of history for the search (bounded).
     fn chercher_plus_loin(&mut self) {
         let Some(id) = self.choisie.clone() else { return };
         if self.chargement.as_deref() == Some(id.as_str()) {
-            // Une page arrive déjà : on continuera à son arrivée.
+            // A page is already coming: we'll continue when it arrives.
             self.fil_plus_loin = true;
         } else if self.plus_anciens.get(&id).copied().unwrap_or(false) && self.fil_tours < 40 {
             self.fil_tours += 1;
@@ -5324,8 +5324,8 @@ impl Jasette {
         }
     }
 
-    /// Des messages de la conversation ouverte viennent d'arriver : on
-    /// poursuit la recherche ou la course vers un message visé.
+    /// Messages of the open conversation just arrived: we
+    /// continue the search or the run towards a targeted message.
     fn apres_chargement(&mut self) {
         if let Some(cible) = self.cible.clone() {
             let la = self.choisie.as_ref().and_then(|id| self.messages.get(id)).is_some_and(|l| l.iter().any(|m| m.id == cible));
@@ -5344,7 +5344,7 @@ impl Jasette {
         let avant = self.fil_courant.clone();
         self.recalculer_fil();
         if self.fil_plus_loin {
-            // Le plus proche résultat plus ancien que le courant (ou le plus récent s'il n'y en avait pas).
+            // The closest result older than the current one (or the newest if there was none).
             let pos = avant.as_ref().and_then(|c| self.fil_trouves.iter().position(|x| x == c)).unwrap_or(self.fil_trouves.len());
             if pos > 0 {
                 let id = self.fil_trouves[pos - 1].clone();
@@ -5357,19 +5357,19 @@ impl Jasette {
         }
     }
 
-    /// Fait défiler le fil pour montrer le message `id` (au tiers de la hauteur).
+    /// Scrolls the thread to show message `id` (at a third of the height).
     fn defiler_vers(&self, id: String, cx: &mut Context<Self>) {
         let h = self.defile.clone();
         let positions = self.positions.clone();
         cx.spawn(async move |_, cx| {
-            // Plusieurs fois : la mise en page de l'historique tout juste chargé se finit plus tard.
+            // Several times: the layout of freshly loaded history finishes later.
             for attente in [16, 60, 180, 420] {
                 cx.background_executor().timer(Duration::from_millis(attente)).await;
                 let boite = positions.borrow().get(&id).copied();
                 if let Some(b) = boite {
                     let vue = h.bounds();
                     let o = h.offset();
-                    // La place du message dans le contenu, quel que soit le défilement.
+                    // The message's place in the content, whatever the scroll.
                     let dans_contenu = b.top() - o.y;
                     let voulu = vue.top() + vue.size.height * 0.35;
                     let y = (voulu - dans_contenu).min(px(0.)).max(-h.max_offset().y);
@@ -5381,10 +5381,10 @@ impl Jasette {
         .detach();
     }
 
-    // ---- Recherche dans tous les messages ----
+    // ---- Search in all messages ----
 
-    /// Envoie la recherche à chaque pont (cache local des messages) ; pour
-    /// Google, dont le pont n'a pas de cache, on cherche dans ce qui est chargé.
+    /// Sends the search to each bridge (local message cache); for
+    /// Google, whose bridge has no cache, we search what is loaded.
     fn chercher_partout(&mut self, brut: String) {
         self.resultats_msgs.clear();
         if brut.chars().count() < 2 {
@@ -5417,10 +5417,10 @@ impl Jasette {
         self.ajouter_trouves(Service::GoogleMessages, locaux);
     }
 
-    /// Les résultats d'un service remplacent les siens ; tout est trié par date décroissante.
+    /// A service's results replace its previous ones; everything is sorted newest first.
     fn ajouter_trouves(&mut self, svc: Service, items: Vec<Trouve>) {
         self.resultats_msgs.retain(|r| service_de(&r.conv) != svc);
-        // La recherche globale ne trouve rien dans les conversations privées.
+        // Global search finds nothing in private conversations.
         let privees = &self.reglages.privees;
         self.resultats_msgs.extend(items.into_iter().filter(|r| !privees.contains(&r.conv)));
         self.resultats_msgs.sort_by(|a, b| b.time.cmp(&a.time));
@@ -5429,7 +5429,7 @@ impl Jasette {
         self.resultats_msgs.truncate(150);
     }
 
-    /// Un résultat cliqué : la conversation s'ouvre, défile jusqu'au message et le marque.
+    /// A clicked result: the conversation opens, scrolls to the message and highlights it.
     fn ouvrir_resultat(&mut self, conv: String, id: String) {
         if self.vue == Vue::Archives && !self.est_archivee(&conv) {
             self.vue = Vue::Tout;
@@ -5440,7 +5440,7 @@ impl Jasette {
         if self.messages.get(&conv).is_some_and(|l| l.iter().any(|m| m.id == id)) {
             self.a_defiler = Some(id);
         } else {
-            // Pas encore chargé : on le cherche dans l'historique, page par page.
+            // Not loaded yet: we look for it in the history, page by page.
             self.cible = Some(id);
             self.fil_plus_loin = true;
             if self.chargement.as_deref() != Some(conv.as_str()) {
@@ -5449,10 +5449,10 @@ impl Jasette {
         }
     }
 
-    // ---- Réactions ----
+    // ---- Reactions ----
 
-    /// Met (ou retire, si c'est déjà la mienne) ma réaction sur un message de
-    /// la conversation ouverte. Tout de suite à l'écran ; le pont réémet le message.
+    /// Sets (or removes, if it's already mine) my reaction on a message of
+    /// the open conversation. Shown right away; the bridge re-emits the message.
     fn reagir(&mut self, msg: &str, emoji: &str) {
         self.barre_reactions = None;
         self.reaction_cible = None;
@@ -5470,7 +5470,7 @@ impl Jasette {
         self.commande(json!({"cmd": "react", "conv": conv, "id": msg, "emoji": emoji}));
     }
 
-    /// Renvoie un message texte en échec (envoi local jamais confirmé).
+    /// Resends a failed text message (local send never confirmed).
     fn reessayer(&mut self, id: &str) {
         let Some(conv) = self.choisie.clone() else { return };
         let Some(liste) = self.messages.get_mut(&conv) else { return };
@@ -5480,7 +5480,7 @@ impl Jasette {
         self.commande(json!({"cmd": "send", "conv": conv, "text": m.text, "tmp_id": tmp}));
     }
 
-    /// Un message local en attente de confirmation du téléphone.
+    /// A local message awaiting the phone's confirmation.
     fn en_attente(&mut self, conv: &str, texte: String, media: String, pieces: Vec<Piece>) -> String {
         self.envoi_seq += 1;
         let tmp = format!("jasette_{}_{}", chrono::Utc::now().timestamp_millis(), self.envoi_seq);
@@ -5548,7 +5548,7 @@ impl Jasette {
             }
             .to_string()
         });
-        // L'aperçu local : la pièce pointe sur le fichier tant que le téléphone n'a pas confirmé.
+        // The local preview: the attachment points to the file until the phone confirms.
         let id_local = format!("local:{}", chemin.display());
         let taille_fichier = std::fs::metadata(&chemin).map(|m| m.len() as i64).unwrap_or(0);
         let piece = Piece {
@@ -5571,7 +5571,7 @@ impl Jasette {
         }));
     }
 
-    /// Calcule la forme d'onde d'un vocal dans un fil à part.
+    /// Computes a voice note's waveform on a separate thread.
     fn calculer_onde(&mut self, id: &str, chemin: &std::path::Path) {
         if self.ondes.contains_key(id) || !self.ondes_demandees.insert(id.to_string()) {
             return;
@@ -5594,15 +5594,15 @@ impl Jasette {
         Some((l.media_id, pos))
     }
 
-    /// Ouvre la galerie : tous les comptes (`None`) ou une conversation.
+    /// Opens the gallery: all accounts (`None`) or one conversation.
     fn ouvrir_galerie(&mut self, conv: Option<String>) {
         self.section = None;
         if conv.is_none() && !self.galerie_chargee {
-            // Google n'a pas de « liste des médias » : on charge les messages
-            // récents de chaque conversation, et la galerie se remplit.
+            // Google has no "media list": we load the recent messages
+            // of each conversation, and the gallery fills up.
             self.galerie_chargee = true;
-            // Pas les grands espaces (salons de serveurs Discord…), et seulement
-            // les plus récentes : chaque page part à tous les appareils.
+            // Not large spaces (Discord server channels…), and only
+            // the newest: each page goes to every device.
             let ids: Vec<String> = self
                 .convs
                 .iter()
@@ -5618,7 +5618,7 @@ impl Jasette {
         self.galerie = Some(conv);
     }
 
-    /// La galerie des médias : photos et vidéos, vocaux, fichiers.
+    /// The media gallery: photos and videos, voice notes, files.
     fn galerie_vue(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let filtre = self.galerie.clone().flatten();
         let mut pieces: Vec<(Msg, Piece)> = self
@@ -5626,7 +5626,7 @@ impl Jasette {
             .iter()
             .filter(|(conv, _)| match &filtre {
                 Some(f) => f == *conv && (!self.privee(f) || self.vue_privee()),
-                // Les médias de toutes les conversations : sans les privées.
+                // Media from all conversations: without the private ones.
                 None => !self.privee(conv),
             })
             .flat_map(|(_, l)| l.iter())
@@ -5643,8 +5643,8 @@ impl Jasette {
                 _ => !est_visuel(p) && !p.est_audio(),
             })
             .collect();
-        // Les premières images de la grille (ce qu'on voit en l'ouvrant) se
-        // téléchargent ; les autres au clic.
+        // The first images of the grid (what you see on opening)
+        // are downloaded; the others on click.
         if onglet == 0 {
             for (_, p) in choisies.iter().filter(|(_, p)| p.est_image()).take(GALERIE_IMAGES) {
                 self.telecharger_auto(p);
@@ -5706,7 +5706,7 @@ impl Jasette {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             match (&ouvrir, video) {
                                 (Some(c), false) => {
-                                    // En grand : l'original (Discord n'a donné qu'une vignette).
+                                    // Full size: the original (Discord only gave a thumbnail).
                                     this.apercu = Some(this.originaux.get(&piece.media_id).unwrap_or(c).clone());
                                     if vignette_possible(&piece) && !this.originaux.contains_key(&piece.media_id) {
                                         this.telecharger_original(&piece);
@@ -5823,14 +5823,14 @@ impl Jasette {
             .child(div().id("galerie").flex_1().min_h(px(0.)).overflow_y_scroll().child(contenu))
     }
 
-    /// Lecture / pause d'un vocal, dans la bulle.
+    /// Play / pause of a voice note, in the bubble.
     fn basculer_lecture(&mut self, p: &Piece) {
         let Some(chemin) = self.medias.get(&p.media_id).cloned() else {
             self.telecharger(p);
             return;
         };
         let duree = self.ondes.get(&p.media_id).map(|o| o.1).unwrap_or(0.);
-        // Le même vocal : pause, et on retient où on en était.
+        // The same voice note: pause, and we remember where we were.
         if let Some((id, pos)) = self.arreter_lecture() {
             if id == p.media_id {
                 self.pauses.insert(id, pos);
@@ -5841,7 +5841,7 @@ impl Jasette {
         if duree > 0. && depuis >= duree - 0.05 {
             depuis = 0.;
         }
-        // macOS : ffplay s'il est installé, sinon afplay.
+        // macOS: ffplay if installed, otherwise afplay.
         #[cfg(target_os = "macos")]
         {
             match macos::lecture_vocal(&chemin, depuis) {
@@ -5867,10 +5867,10 @@ impl Jasette {
         }
     }
 
-    /// L'avatar d'une conversation : sa photo, sinon (groupe) la mosaïque de
-    /// ses membres, sinon les initiales.
+    /// A conversation's avatar: its photo, otherwise (group) the mosaic of
+    /// its members, otherwise the initials.
     fn avatar_conv(&self, conv: &Conv, nom: &str, taille: f32) -> AnyElement {
-        // Un salon sans image propre prend l'icône de son parent (serveur…).
+        // A channel without its own image takes its parent's icon (server…).
         let photo = self.photo_conv(conv).or_else(|| self.icone_parent(conv));
         if conv.group
             && photo.is_none()
@@ -5881,7 +5881,7 @@ impl Jasette {
         avatar(nom, &conv.color, conv.group, photo, taille)
     }
 
-    /// L'icône du parent d'un grand espace (événement `avatar` du parent).
+    /// The icon of a large space's parent (the parent's `avatar` event).
     fn icone_parent(&self, conv: &Conv) -> Option<&PathBuf> {
         if conv.parent.is_empty() {
             return None;
@@ -5889,18 +5889,18 @@ impl Jasette {
         self.avatars.get(&format!("{}{}", service_de(&conv.id).prefixe(), conv.parent))
     }
 
-    /// La photo montrée pour une conversation : celle choisie à la main
-    /// (crayon de la fiche), sinon celle de la conversation principale de sa
-    /// personne, sinon la sienne.
+    /// The photo shown for a conversation: the one picked by hand
+    /// (card's pencil), otherwise that of its person's main
+    /// conversation, otherwise its own.
     fn photo_conv(&self, conv: &Conv) -> Option<&PathBuf> {
         self.photo_perso(conv)
             .or_else(|| self.principale_de(conv).and_then(|p| self.photo_propre(p)))
             .or_else(|| self.photo_propre(conv))
     }
 
-    /// La photo propre d'une conversation. Réglage actif : celle du contact du téléphone
-    /// (Google à deux : même numéro ; Messenger et Instagram, si choisi : même nom
-    /// exact, plié), sinon celle du service. Les groupes gardent la leur.
+    /// A conversation's own photo. Setting on: the phone contact's
+    /// (Google one-to-one: same number; Messenger and Instagram, if chosen: same exact
+    /// folded name), otherwise the service's. Groups keep theirs.
     fn photo_propre(&self, conv: &Conv) -> Option<&PathBuf> {
         let service = self.avatars.get(&conv.id);
         if conv.group || !self.reglages.photos_contacts {
@@ -5920,10 +5920,10 @@ impl Jasette {
         contact.or(service)
     }
 
-    /// La liste `contacts` du pont Google : les deux tables de photos, refaites à neuf.
+    /// The Google bridge's `contacts` list: both photo tables, rebuilt from scratch.
     fn contacts_recus(&mut self, v: &Value) {
         let mut numeros = HashMap::new();
-        // Nom plié → la photo, ou None si deux contacts différents portent ce nom.
+        // Folded name → the photo, or None if two different contacts share that name.
         let mut noms: HashMap<String, Option<Option<String>>> = HashMap::new();
         for x in v["items"].as_array().map(Vec::as_slice).unwrap_or_default() {
             let chemin = x.get("path").and_then(Value::as_str).filter(|p| !p.is_empty()).map(str::to_string);
@@ -5934,8 +5934,8 @@ impl Jasette {
             if nom.is_empty() {
                 continue;
             }
-            // Le même contact revient une fois par numéro, avec la même photo :
-            // une photo différente (ou absente) veut dire un autre contact.
+            // The same contact comes back once per number, with the same photo:
+            // a different (or missing) photo means another contact.
             noms.entry(nom)
                 .and_modify(|e| {
                     if e.as_ref().is_some_and(|p| *p != chemin) {
@@ -5944,11 +5944,11 @@ impl Jasette {
                 })
                 .or_insert(Some(chemin));
         }
-        // Les photos sont mises au carré une seule fois par chemin.
+        // Photos are squared only once per path.
         let mut carres: HashMap<String, PathBuf> = HashMap::new();
         let mut au_carre = |c: String| carres.entry(c.clone()).or_insert_with(|| carre(PathBuf::from(c))).clone();
         self.photos_numeros = numeros.into_iter().map(|(k, c)| (k, au_carre(c))).collect();
-        // Nom et numéro de chaque contact : le pont de la fiche de la personne.
+        // Each contact's name and number: the bridge for the person card.
         self.contacts_tel = v["items"]
             .as_array()
             .map(Vec::as_slice)
@@ -5972,7 +5972,7 @@ impl Jasette {
         }
     }
 
-    /// Mon avatar : la photo choisie, sinon l'initiale sur fond vert.
+    /// My avatar: the chosen photo, otherwise the initial on green.
     fn mon_avatar(&self, initiale: &str, taille: f32) -> AnyElement {
         if let Some(photo) = self.photo_moi() {
             return avatar("", "", false, Some(&photo), taille);
@@ -6010,7 +6010,7 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Le menu « D'où vient mon avatar ? ».
+    /// The « D'où vient mon avatar ? » (Where does my avatar come from?) menu.
     fn menu_avatar_vue(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let actuel = if self.reglages.avatar_source.is_empty() { "initiale" } else { self.reglages.avatar_source.as_str() };
         let ligne = |id: &'static str, source: &'static str, titre: &'static str, detail: String, vignette: AnyElement, dispo: bool| {
@@ -6116,7 +6116,7 @@ impl Jasette {
                     })),
                 )
             })
-            // WhatsApp, Signal et X : seulement s'ils ont donné une photo.
+            // WhatsApp, Signal and X: only if they gave a photo.
             .children([Service::WhatsApp, Service::Signal, Service::X, Service::Telegram, Service::Bluesky, Service::Discord, Service::Reddit, Service::LinkedIn].into_iter().filter(|s| self.meta(*s).avatar.is_some()).map(|svc| {
                 let (id, titre, initiale, couleur) = match svc {
                     Service::WhatsApp => ("av-wa", t("Avatar de WhatsApp"), "W", "#25d366"),
@@ -6220,10 +6220,10 @@ impl Jasette {
         .detach();
     }
 
-    /// Le « + » : choisir des fichiers à envoyer.
-    /// Ce que « Coller » a trouvé dans le presse-papiers : les images et les
-    /// fichiers copiés partent comme pièces jointes. Faux : rien de tel (du
-    /// texte), la saisie le colle elle-même.
+    /// The "+": choose files to send.
+    /// What « Coller » (Paste) found in the clipboard: copied images and
+    /// files go out as attachments. False: nothing like that (just
+    /// text), the input pastes it itself.
     fn coller_pieces(&mut self, item: &gpui::ClipboardItem, cx: &mut Context<Self>) -> bool {
         if self.choisie.is_none() {
             return false;
@@ -6280,7 +6280,7 @@ impl Jasette {
         .detach();
     }
 
-    /// Le micro : un clic enregistre (PipeWire), un autre envoie.
+    /// The mic: one click records (PipeWire), another sends.
     fn basculer_vocal(&mut self) {
         if self.vocal.is_some() {
             self.arreter_vocal(true);
@@ -6289,7 +6289,7 @@ impl Jasette {
         let dir = dossier_medias().join("vocaux");
         let _ = std::fs::create_dir_all(&dir);
         let fichier = dir.join(format!("vocal-{}.ogg", chrono::Local::now().format("%Y%m%d-%H%M%S")));
-        // macOS : ffmpeg (AVFoundation) au lieu de pw-record.
+        // macOS: ffmpeg (AVFoundation) instead of pw-record.
         #[cfg(target_os = "macos")]
         {
             match macos::enregistrer_vocal(&fichier) {
@@ -6313,7 +6313,7 @@ impl Jasette {
 
     fn arreter_vocal(&mut self, envoyer: bool) {
         let Some(mut v) = self.vocal.take() else { return };
-        // SIGINT : pw-record termine proprement son fichier.
+        // SIGINT: pw-record cleanly finishes its file.
         let _ = std::process::Command::new("kill").args(["-INT", &v.enfant.id().to_string()]).status();
         let _ = v.enfant.wait();
         if envoyer && v.debut.elapsed() >= Duration::from_millis(600) && v.fichier.is_file() {
@@ -6323,17 +6323,17 @@ impl Jasette {
         }
     }
 
-    /// Le fil est-il en bas (à 80 px près) ?
+    /// Is the thread at the bottom (within 80 px)?
     fn fil_pres_du_bas(&self) -> bool {
         -self.defile.offset().y >= self.defile.max_offset().y - px(80.)
     }
 
-    /// Descend en douceur jusqu'en bas du fil (environ 180 ms), le temps que
-    /// la nouvelle bulle prenne sa place.
+    /// Scrolls smoothly to the bottom of the thread (about 180 ms), giving
+    /// the new bubble time to take its place.
     fn descendre_doucement(&self, cx: &mut Context<Self>) {
         let h = self.defile.clone();
         cx.spawn(async move |_, cx| {
-            // Une image : la bulle entre dans la mise en page.
+            // One frame: the bubble enters the layout.
             cx.background_executor().timer(Duration::from_millis(16)).await;
             cx.update(|cx| cx.refresh_windows());
             cx.background_executor().timer(Duration::from_millis(16)).await;
@@ -6354,7 +6354,7 @@ impl Jasette {
     fn descendre_bientot(&self, cx: &mut Context<Self>) {
         let h = self.defile.clone();
         cx.spawn(async move |_, cx| {
-            // Plusieurs fois : les grandes bulles finissent leur mise en page une image plus tard.
+            // Several times: large bubbles finish their layout one frame later.
             for attente in [16, 60, 180, 450] {
                 cx.background_executor().timer(Duration::from_millis(attente)).await;
                 h.scroll_to_bottom();
@@ -6364,7 +6364,7 @@ impl Jasette {
         .detach();
     }
 
-    // ---- Dessin : le rail ----
+    // ---- Drawing: the rail ----
 
     fn bouton_rail(id: &'static str, actif: bool) -> gpui::Stateful<Div> {
         div()
@@ -6376,10 +6376,10 @@ impl Jasette {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            // th().choisi vaut le 0x3a3a3c du sombre ; en EGA, le bleu de sélection.
+            // th().choisi is the dark theme's 0x3a3a3c; in EGA, the selection blue.
             .when(actif && !retro::retro(), |d| d.bg(ton(blanc(0.85), th().choisi)).shadow(ombre_flottante()))
             .when(!actif && !retro::retro(), |d| d.hover(|s| s.bg(ton(blanc(0.5), c(0x2c2c2e)))))
-            // Live : la touche choisie blanche à liseré bleu ; Sirène : enfoncée.
+            // Live: the chosen key white with a blue edge; Sirène: pressed in.
             .when(actif && th().live, |d| {
                 d.rounded(px(10.))
                     .border_1()
@@ -6393,13 +6393,13 @@ impl Jasette {
 
     fn rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let en_reglages = self.section.is_some();
-        // Les services connectés, et combien tiennent dans la hauteur mesurée
-        // au dernier dessin : les boutons fixes au-dessus du trait, l'engrenage
-        // et mon avatar en dessous restent toujours visibles.
+        // Connected services, and how many fit in the height measured
+        // at the last draw: the fixed buttons above the line, the gear
+        // and my avatar below always stay visible.
         let services = self.services_rail();
         let fixes = if self.prive.deverrouille { 6. } else { 5. };
-        // py 14 × 2, les boutons fixes et les deux du bas (44 px), le trait
-        // (1 + 2 × 4), les écarts de 8 px entre tous ces enfants et le vide flexible.
+        // py 14 × 2, the fixed buttons and the two at the bottom (44 px), the line
+        // (1 + 2 × 4), the 8 px gaps between all these children and the flexible space.
         let occupe = 28. + (fixes + 2.) * 44. + 9. + 8. * (fixes + 3.);
         let (n_montres, plus) = if self.haut_rail.get() > 0. {
             tuiles_rail(services.len(), self.haut_rail.get() - occupe, 52., 12.)
@@ -6439,7 +6439,7 @@ impl Jasette {
                         this.section = None;
                         this.galerie = None;
                         this.vue = Vue::Tout;
-                        // Un groupe ouvert (regroupement automatique) se referme.
+                        // An open group (automatic grouping) closes.
                         this.groupe_ouvert = None;
                         cx.notify();
                     }))
@@ -6456,23 +6456,23 @@ impl Jasette {
                     }))
                     .child(icone("star", 22., ton(th().texte_fort, th().icone))),
             )
-            // L'onglet Groupes : serveurs Discord, canaux Telegram, communautés
-            // WhatsApp… (PROTOCOLE.md §5.13).
+            // The Groups tab: Discord servers, Telegram channels, WhatsApp
+            // communities… (PROTOCOLE.md §5.13).
             .child(
                 Self::bouton_rail("r-groupes", !en_reglages && self.galerie.is_none() && self.vue == Vue::Groupes)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.section = None;
                         this.galerie = None;
                         if this.vue == Vue::Groupes {
-                            // Un second clic revient à la liste des services.
+                            // A second click goes back to the services list.
                             this.serveur_ouvert = None;
                         }
                         this.vue = Vue::Groupes;
                         cx.notify();
                     }))
                     .child(icone("users", 22., ton(th().texte_fort, th().icone)))
-                    // Rouge quand on m'y mentionne (pastille seulement : rien ne
-                    // revient dans la boîte de réception).
+                    // Red when I'm mentioned there (badge only: nothing
+                    // comes back into the inbox).
                     .when(non_lus_groupes > 0, |d| {
                         d.child(pastille_nombre(
                             non_lus_groupes,
@@ -6495,7 +6495,7 @@ impl Jasette {
                     .child(icone("archive", 22., ton(th().texte_fort, th().icone)))
                     .when(non_lus_archives > 0, |d| d.child(pastille_nombre(non_lus_archives, ton(th().texte_pale, th().accent)))),
             )
-            // La vue Privées : seulement tant qu'elle est déverrouillée.
+            // The Private view: only while it is unlocked.
             .when(self.prive.deverrouille, |d| {
                 d.child(
                     Self::bouton_rail("r-privees", !en_reglages && self.galerie.is_none() && self.vue == Vue::Privees)
@@ -6516,8 +6516,8 @@ impl Jasette {
             )
             .child(div().w(px(32.)).h(px(1.)).my(px(4.)).bg(ton(blanc(0.8), c(0x38383a))))
             .children(montres.iter().map(|svc| self.tuile_rail(*svc, en_reglages, cx)))
-            // Débordement : les services qui ne tiennent pas passent dans une
-            // modale ; « ••• » prend la dernière place (jamais sinon).
+            // Overflow: services that don't fit move into a
+            // modal; "•••" takes the last spot (never otherwise).
             .when(plus, |d| {
                 let caches = &services[montres.len()..];
                 let actif = !en_reglages && caches.iter().any(|s| self.vue == Vue::Service(*s));
@@ -6533,13 +6533,13 @@ impl Jasette {
                 )
             })
             .child(div().flex_1())
-            // L'engrenage : les Réglages ; mon avatar, en dessous : mon profil
-            // (« Quoi de neuf ? », l'avatar), comme « Moi » sur Android.
+            // The gear: Settings; my avatar, below: my profile
+            // (« Quoi de neuf ? », the avatar), like « Moi » (Me) on Android.
             .child(
                 Self::bouton_rail("r-reglages", en_reglages && self.section != Some(Section::Moi))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        // En arrivant dans les Réglages : la liste des comptes, pas
-                        // un écran d'ajout resté ouvert d'une visite précédente.
+                        // On entering Settings: the accounts list, not
+                        // an add screen left open from a previous visit.
                         if this.section.is_none() || this.section == Some(Section::Moi) {
                             this.ajout_compte = false;
                             this.ajout_service = None;
@@ -6556,11 +6556,11 @@ impl Jasette {
                         cx.notify();
                     }))
                     .child(self.mon_avatar(&initiale, 36.))
-                    // Ma note « Quoi de neuf ? » : une bulle de pensée sur l'avatar.
+                    // My « Quoi de neuf ? » note: a thought bubble on the avatar.
                     .children(self.bulle_note_avatar()),
             )
-            // La hauteur réelle du rail (fenêtre redimensionnée, barre de menus de
-            // Sirène…) : mesurée à chaque dessin, un nouveau dessin si elle change.
+            // The rail's real height (resized window, Sirène's menu
+            // bar…): measured at every draw, a redraw if it changes.
             .relative()
             .child(
                 gpui::canvas(
@@ -6580,8 +6580,8 @@ impl Jasette {
             )
     }
 
-    /// Les services de la colonne de gauche, dans son ordre : Google, puis
-    /// les autres comptes connus.
+    /// The left column's services, in its order: Google, then
+    /// the other known accounts.
     fn services_rail(&self) -> Vec<Service> {
         let google = self.etat != Etat::NonAssocie;
         self.reglages
@@ -6591,14 +6591,14 @@ impl Jasette {
             .collect()
     }
 
-    /// La tuile d'un service dans la colonne de gauche.
+    /// A service's tile in the left column.
     fn tuile_rail(&self, svc: Service, en_reglages: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let etat = self.etat_de(svc);
         let cache = self.reglages.service_cache(svc);
         let charge = matches!(etat, Etat::Association | Etat::Connexion | Etat::Reconnexion);
-        // Google : ses non-lus toujours (sa tuile ne compte que les siens), une
-        // alerte pour tout souci. Les autres : leurs non-lus seulement s'ils
-        // sont cachés de la boîte, une alerte si le téléphone est hors ligne.
+        // Google: always its unread (its tile only counts its own), an
+        // alert for any trouble. The others: their unread only if they
+        // are hidden from the inbox, an alert if the phone is offline.
         let (alerte, non_lus) = if svc == Service::GoogleMessages {
             let probleme = !matches!(etat, Etat::Pret | Etat::Demarrage);
             (probleme && !charge, if probleme { 0 } else { self.non_lus_service(svc) })
@@ -6625,14 +6625,14 @@ impl Jasette {
             .children(self.menu_rail_vue(svc, cx))
     }
 
-    /// La modale du « ••• » du rail : tous les services connectés, comme
-    /// Réglages > Comptes (logo, nom, compte, état, non-lus). Un clic ouvre la
-    /// vue du service, comme sa tuile.
+    /// The rail's "•••" modal: all connected services, like
+    /// Settings > Accounts (logo, name, account, state, unread). A click opens the
+    /// service's view, like its tile.
     fn modale_services(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.modale_services {
             return None;
         }
-        // Défilante, jamais plus haute que la fenêtre (mesurée par le rail).
+        // Scrollable, never taller than the window (measured by the rail).
         let haut = self.haut_rail.get();
         let haut_liste = if haut > 0. { (haut - 90.).clamp(120., 420.) } else { 420. };
         let mut liste = div().id("modale-services-liste").flex().flex_col().gap(px(2.)).max_h(px(haut_liste)).overflow_y_scroll();
@@ -6732,8 +6732,8 @@ impl Jasette {
         )
     }
 
-    /// Le menu du clic droit sur l'icône d'un service : le montrer ou le cacher
-    /// dans la boîte de réception. Peint par-dessus la liste, à droite de l'icône.
+    /// The right-click menu on a service icon: show it in or hide it from
+    /// the inbox. Painted over the list, to the right of the icon.
     fn menu_rail_vue(&self, svc: Service, cx: &mut Context<Self>) -> Option<gpui::Deferred> {
         if self.menu_rail != Some(svc) {
             return None;
@@ -6781,22 +6781,22 @@ impl Jasette {
         Some(gpui::deferred(menu).with_priority(1))
     }
 
-    // ---- Dessin : la liste ----
+    // ---- Drawing: the list ----
 
     fn correspond(&self, conv: &Conv) -> bool {
-        // Les privées seulement dans la vue Privées (déverrouillée), et nulle part ailleurs.
+        // Private ones only in the Private view (unlocked), and nowhere else.
         if self.privee(&conv.id) != (self.vue == Vue::Privees) || (self.vue == Vue::Privees && !self.prive.deverrouille) {
             return false;
         }
-        // Le spam seulement dans le dossier Spam (ni boîte, ni Head, ni recherche).
+        // Spam only in the Spam folder (not inbox, Head or search).
         if self.vue != Vue::Privees && self.en_spam(&conv.id) != (self.vue == Vue::Spam) {
             return false;
         }
         if self.non_lus_seulement && !conv.unread {
             return false;
         }
-        // Un service caché : absent de la boîte (et de ses Head), des favoris et
-        // des archives, sans recherche ; sa vue propre le montre toujours.
+        // A hidden service: absent from the inbox (and its Head), favorites and
+        // archives, no search; its own view always shows it.
         if matches!(self.vue, Vue::Tout | Vue::Favoris | Vue::Archives)
             && self.filtre.is_empty()
             && self.reglages.service_cache(service_de(&conv.id))
@@ -6808,7 +6808,7 @@ impl Jasette {
         {
             return false;
         }
-        // Les grands espaces vivent dans l'onglet Groupes (§5.13).
+        // Large spaces live in the Groups tab (§5.13).
         if matches!(self.vue, Vue::Tout | Vue::Service(_)) && self.hors_boite(conv) {
             return false;
         }
@@ -6849,7 +6849,7 @@ impl Jasette {
             Vue::Spam => "Spam",
             Vue::Service(s) => s.nom(),
         });
-        // La hauteur de l'en-tête flottant : rangée du titre, champs, bannière.
+        // The floating header's height: title row, fields, banner.
         let mut haut = 58.;
         let mut col = div()
             .flex()
@@ -6945,7 +6945,7 @@ impl Jasette {
             col = col.child(champ(&self.recherche, "search"));
             haut += 46.;
         }
-        // La bannière d'état du service.
+        // The service's status banner.
         if self.etat != Etat::Pret && self.etat != Etat::Demarrage && !self.banniere_fermee {
             let texte = match self.etat {
                 Etat::NonAssocie => "Google Messages déconnecté".to_string(),
@@ -6984,12 +6984,12 @@ impl Jasette {
                 ),
             );
         }
-        // Le Head, dans l'en-tête fixe : le dégradé commence sous lui.
+        // The Head, in the fixed header: the gradient starts below it.
         if let Some((head, h)) = self.head_entete(cx) {
             col = col.child(head);
             haut += h;
         }
-        // Live et Sirène : pas de voiles ; le bandeau « moi », l'en-tête, puis la liste.
+        // Live and Sirène: no veils; the "me" strip, the header, then the list.
         if retro::retro() {
             let (moi, _) = self.moi_retro();
             let liste = div().relative().flex_1().min_h(px(0.)).child(self.liste(0., cx));
@@ -7008,14 +7008,14 @@ impl Jasette {
                 .children(self.carte_maj(cx))
                 .into_any_element();
         }
-        // Comme le fil : la liste passe sous un en-tête givré qui s'efface
-        // en dégradé, et ne dessine jamais dans les coins arrondis.
+        // Like the thread: the list goes under a frosted header that fades
+        // out in a gradient, and never draws in the rounded corners.
         let givre = |a: f32| alpha(th().givre_liste, a);
-        // Le fondu sous l'en-tête n'apparaît qu'une fois la liste défilée : au
-        // repos, la première conversation n'est pas ombrée.
+        // The fade under the header only appears once the list is scrolled: at
+        // rest, the first conversation isn't shaded.
         let defilee = self.defil_liste.offset().y < px(-1.);
         let haut_voile = if defilee { haut + 24. } else { haut };
-        // Les voiles en retrait d'un pixel (le liseré du verre), arrondis comme le panneau.
+        // The veils inset by one pixel (the glass edge), rounded like the panel.
         let r = (th().rayon_liste - 1.).max(0.);
         panneau(th().liste, th().rayon_liste)
             .relative()
@@ -7049,7 +7049,7 @@ impl Jasette {
                             givre(mesure(0.97, 1.)).into()
                         })
                     })
-                    // En EGA, un en-tête noir plein, coupé net par un filet.
+                    // In EGA, a solid black header, cut clean by a rule.
                     .when(th().ega, |d| d.h(px(haut)).bg(givre(1.)).border_b_1().border_color(th().trait_fin))
                     .child(col),
             )
@@ -7074,8 +7074,8 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Les marques ont changé ici (Head, favoris, épingles, ordre) : on les
-    /// garde, et on les envoie au serveur Jasette s'il y en a un.
+    /// Marks changed here (Head, favorites, pins, order): we
+    /// keep them, and send them to the Jasette server if there is one.
     fn marques_changees(&mut self) {
         let mut b = self.reglages.bloc();
         let trame = self.suivi_marques.changement(&mut b.copie);
@@ -7088,11 +7088,11 @@ impl Jasette {
         self.photos_perso_a_faire = true;
     }
 
-    /// Une nouvelle du serveur à propos des marques : la copie locale suit.
+    /// An event from the server about marks: the local copy follows.
     fn marques_recues(&mut self, n: pont::NouvelleMarques) {
         let avant = self.reglages.bloc();
         let mut b = avant.clone();
-        // Un autre serveur que celui des marques locales : jamais synchronisé avec lui.
+        // A server other than the local marks' one: never synced with it.
         if let Some(cfg) = serveur_actif(&self.reglages)
             && b.serveur != cfg.empreinte
         {
@@ -7108,7 +7108,7 @@ impl Jasette {
             self.reglages.garder();
             self.photos_perso_a_faire = true;
             if presence {
-                // Réglé sur un autre appareil.
+                // Set on another device.
                 self.presence_reglee();
             }
             if notes {
@@ -7117,7 +7117,7 @@ impl Jasette {
             if stories {
                 self.stories_reglees();
             }
-            // Rendue privée sur un autre appareil : elle quitte l'écran ici aussi.
+            // Made private on another device: it leaves the screen here too.
             self.cacher_privees_ouvertes();
         }
         if let Some(t) = trame {
@@ -7125,7 +7125,7 @@ impl Jasette {
         }
     }
 
-    /// Les trois services partagent la connexion au serveur : le premier pont distant suffit.
+    /// The three services share the server connection: the first remote bridge is enough.
     fn envoyer_marques(&mut self, trame: Value) {
         let envoye = self.pont.as_ref().is_some_and(|p| p.envoyer_marques(&trame))
             || SERVICES_META.iter().any(|s| self.meta(*s).pont.as_ref().is_some_and(|p| p.envoyer_marques(&trame)));
@@ -7134,7 +7134,7 @@ impl Jasette {
         }
     }
 
-    /// Monte (-1) ou descend (+1) un favori d'un cran, et garde l'ordre.
+    /// Moves a favorite up (-1) or down (+1) one step, and keeps the order.
     fn deplacer_favori(&mut self, id: &str, sens: i32) {
         let f = &mut self.reglages.etoiles;
         if let Some(i) = f.iter().position(|x| x == id) {
@@ -7146,11 +7146,11 @@ impl Jasette {
         }
     }
 
-    /// Le Head : la grille d'avatars en tête de liste (Inbox, sans recherche
-    /// ni filtre), posée dans l'en-tête fixe, hors de la zone défilante : le
-    /// fondu de l'en-tête commence sous elle et ne la couvre jamais. Rend la
-    /// grille et sa hauteur. De 3 à 6 colonnes (88 px au plus ; les avatars
-    /// rapetissent pour tenir), autant de rangées qu'il faut : tous les Head.
+    /// The Head: the avatar grid at the top of the list (Inbox, no search
+    /// or filter), placed in the fixed header, outside the scrolling area: the
+    /// header's fade starts below it and never covers it. Returns the
+    /// grid and its height. 3 to 6 columns (88 px at most; avatars
+    /// shrink to fit), as many rows as needed: all the Heads.
     fn head_entete(&self, cx: &mut Context<Self>) -> Option<(gpui::Stateful<Div>, f32)> {
         if !self.filtre.is_empty() || self.non_lus_seulement || self.vue != Vue::Tout {
             return None;
@@ -7159,13 +7159,13 @@ impl Jasette {
         if tous.is_empty() {
             return None;
         }
-        // Toutes les rangées qu'il faut : aucun Head caché.
+        // All the rows needed: no hidden Head.
         let cols = self.reglages.colonnes_head();
         let montres = tous;
         let rangees = montres.len().div_ceil(cols);
         let mesures = MesuresHead::pour(cols);
         let h_grille = rangees as f32 * mesures.cellule_h;
-        // Un pixel de plus : l'arrondi ne doit jamais faire passer la dernière colonne à la ligne.
+        // One more pixel: rounding must never wrap the last column.
         let mut grille = div().flex_none().flex().flex_row().flex_wrap().w(px(mesures.cellule_w * cols as f32 + 1.));
         for conv in &montres {
             let id = conv.id.clone();
@@ -7195,13 +7195,13 @@ impl Jasette {
                     .child(
                         div()
                             .relative()
-                            // Cerclé si le contact a une story : cliquer le cercle l'ouvre
-                            // (le nom, dessous, ouvre la conversation).
+                            // Ringed if the contact has a story: clicking the ring opens it
+                            // (the name, below, opens the conversation).
                             .child(self.avatar_story_cliquable(format!("story-head-{}", conv.id), conv, self.avatar_affiche(conv, mesures.avatar), cx))
                             .when(self.en_ligne(conv), |d| {
                                 d.child(presence::point_presence(mesures.avatar, if choisie { th().choisi } else { th().liste }))
                             })
-                            // La note Instagram du contact, en petite bulle au-dessus (src/notes.rs).
+                            // The contact's Instagram note, in a small bubble above (src/notes.rs).
                             .children(self.bulle_note_head(conv, mesures.avatar, mesures.cellule_w + 10.))
                             .child(
                                 div()
@@ -7253,7 +7253,7 @@ impl Jasette {
         if self.vue == Vue::Groupes {
             return self.liste_groupes(haut, cx);
         }
-        // Les archives de Jasette quittent la boîte et rejoignent celles des services.
+        // Jasette archives leave the inbox and join the services' ones.
         let source = match self.vue {
             Vue::Archives => self.toutes_archives(),
             Vue::Privees => self.liste_privees(),
@@ -7264,9 +7264,9 @@ impl Jasette {
         let mut col =
             div().id("convs").flex().flex_col().size_full().overflow_y_scroll().track_scroll(&self.defil_liste).px(px(8.)).pt(px(haut)).pb(px(18.));
         let mut visibles: Vec<&Conv> = source.iter().copied().filter(|c| self.correspond(c)).collect();
-        // « Cacher les conversations plus anciennes de la boîte de réception » :
-        // seulement l'Inbox, sans recherche (Favoris, Archives, services,
-        // Privées et le Head les montrent toujours).
+        // « Cacher les conversations plus anciennes de la boîte de réception » (Hide older conversations from the inbox):
+        // only the Inbox, without search (Favorites, Archives, services,
+        // Private and the Head always show them).
         let mut cachees = 0;
         if self.vue == Vue::Tout && self.filtre.is_empty() && !self.anciennes_montrees && self.reglages.cacher_apres_jours > 0 {
             let maintenant = chrono::Utc::now().timestamp_millis();
@@ -7275,7 +7275,7 @@ impl Jasette {
             visibles.retain(|c| !trop_ancienne(c, jours, self.reglages.epingles.contains(&c.id), maintenant));
             cachees = avant - visibles.len();
         }
-        // Les épinglées d'abord, dans l'ordre où elles ont été épinglées.
+        // Pinned first, in the order they were pinned.
         let rang = |c: &Conv| self.reglages.epingles.iter().position(|x| x == &c.id).unwrap_or(usize::MAX);
         visibles.sort_by_key(|c| rang(c));
         if self.vue == Vue::Favoris {
@@ -7284,8 +7284,8 @@ impl Jasette {
         }
         let reorganiser = self.vue == Vue::Favoris && self.reorganiser;
         let mut nb_epingles = visibles.iter().filter(|c| rang(c) != usize::MAX).count();
-        // Le regroupement automatique (src/boite_groupes.rs) : un groupe ouvert
-        // ne montre que ses conversations ; sinon chacun est une rangée.
+        // Automatic grouping (src/boite_groupes.rs): an open group
+        // only shows its conversations; otherwise each is a row.
         let aucune = visibles.is_empty();
         let regroupe = self.regroupe_ici();
         let ouvert = self.groupe_ouvert.filter(|_| regroupe);
@@ -7342,7 +7342,7 @@ impl Jasette {
         }
         let n = rangees.len();
         for (i, rangee) in rangees.into_iter().enumerate() {
-            // Un peu d'air sous les épinglées.
+            // A little air under the pinned ones.
             if nb_epingles > 0 && i == nb_epingles {
                 col = col.child(div().h(px(1.)).mx(px(10.)).my(px(8.)).bg(th().survol));
             }
@@ -7381,7 +7381,7 @@ impl Jasette {
                         this.choisir(id.clone());
                         cx.notify();
                     }))
-                    // Le clic droit : la sourdine, et corriger le regroupement automatique.
+                    // Right click: mute, and correct the automatic grouping.
                     .on_mouse_down(MouseButton::Right, {
                         let id = conv.id.clone();
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -7507,8 +7507,8 @@ impl Jasette {
         col.children(self.menu_groupe_vue(cx))
     }
 
-    /// Sous la boîte de réception : « N conversations plus anciennes cachées ·
-    /// Afficher ». « Afficher » les montre jusqu'à ce qu'on quitte la vue.
+    /// Below the inbox: « N conversations plus anciennes cachées ·
+    /// Afficher ». « Afficher » (Show) shows them until you leave the view.
     fn ligne_anciennes(n: usize, cx: &mut Context<Self>) -> impl IntoElement {
         let texte = if n == 1 {
             t("1 conversation plus ancienne cachée").to_string()
@@ -7542,8 +7542,8 @@ impl Jasette {
             )
     }
 
-    /// La section « Messages » de la recherche : les messages qui contiennent
-    /// le texte, dans toutes les conversations, les plus récents d'abord.
+    /// The search's « Messages » section: the messages containing
+    /// the text, in all conversations, newest first.
     fn resultats_messages(&self, mut col: gpui::Stateful<Div>, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let q = plier(&self.requete_globale);
         let resultats: Vec<&Trouve> = self
@@ -7575,7 +7575,7 @@ impl Jasette {
                 Some(c) => self.avatar_liste_story(format!("story-trouve-{i}"), c, 40., cx),
                 None => avatar(&nom, "", false, None, 40.),
             };
-            // Qui l'a écrit, devant l'extrait (dans un groupe, ou moi).
+            // Who wrote it, before the excerpt (in a group, or me).
             let qui = if r.from_me {
                 format!("{} : ", t("Moi"))
             } else if conv.is_some_and(|c| c.group) && !r.sender.is_empty() {
@@ -7637,9 +7637,9 @@ impl Jasette {
         col
     }
 
-    // ---- Dessin : le fil ----
+    // ---- Drawing: the thread ----
 
-    /// Une pièce jointe : l'image elle-même, ou une pastille à ouvrir.
+    /// An attachment: the image itself, or a chip to open.
     fn piece(&self, m: &Msg, p: &Piece, cx: &mut Context<Self>) -> AnyElement {
         if p.est_audio() {
             return self.lecteur_vocal(m, p, cx);
@@ -7648,7 +7648,7 @@ impl Jasette {
         let id = SharedString::from(format!("p-{}-{}", m.id, p.media_id));
         if p.est_image() {
             let (w, h) = p.cadre();
-            // Live : la photo dans un cadre blanc à ombre bleutée ; Sirène : un trait sombre.
+            // Live: the photo in a white frame with a bluish shadow; Sirène: a dark line.
             let r_image = if th().live { 6. } else { 18. };
             let cadre = div()
                 .id(id)
@@ -7763,10 +7763,10 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// Le fil défilant, et en dessous la copie floue qui sert de verre dépoli
-    /// sous l'en-tête (voir `panneau_fil`).
+    /// The scrolling thread, and below it the blurred copy that serves as frosted glass
+    /// under the header (see `panneau_fil`).
     fn fil(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        // Une conversation marquée dont le service n'est pas connecté, sans messages en cache.
+        // A marked conversation whose service isn't connected, with no cached messages.
         if let Some(id) = self.choisie.clone()
             && self.est_fantome(&id)
             && self.messages.get(&id).is_none_or(|l| l.is_empty())
@@ -7819,7 +7819,7 @@ impl Jasette {
                 .child(t("Choisissez une conversation"))
                 .into_any_element();
         };
-        // Un message à montrer (recherche) passe avant la descente en bas du fil.
+        // A message to show (search) takes precedence over scrolling to the bottom of the thread.
         if let Some(id) = self.a_defiler.take() {
             self.descendre = false;
             self.defiler_vers(id, cx);
@@ -7838,22 +7838,22 @@ impl Jasette {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.defile)
-            // Un clic ailleurs que sur une bulle ferme la barre des réactions.
+            // A click anywhere but on a bubble closes the reactions bar.
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.barre_reactions.take().is_some() {
                     cx.notify();
                 }
             }))
-            // La copie floue suit le défilement : on redessine à chaque cran.
+            // The blurred copy follows the scroll: we redraw at every step.
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .child(contenu)
             .into_any_element()
     }
 
-    /// Les messages de la conversation ouverte. Avec `flou`, la même mise en
-    /// page, mais chaque bulle n'est plus qu'une ombre très floue de sa
-    /// couleur, sans texte ni clic : GPUI n'a pas de flou d'arrière-plan,
-    /// cette copie posée sous l'en-tête en tient lieu.
+    /// The open conversation's messages. With `flou`, the same
+    /// layout, but each bubble is only a very blurred shadow of its
+    /// color, without text or click: GPUI has no backdrop blur,
+    /// this copy placed under the header stands in for it.
     fn fil_contenu(&self, flou: bool, cx: &mut Context<Self>) -> Option<Div> {
         let id = self.choisie.clone()?;
         let invisible = hsla(0., 0., 0., 0.);
@@ -7867,15 +7867,15 @@ impl Jasette {
             }]
         };
         let groupe = self.conv(&id).is_some_and(|c| c.group || c.large);
-        // Live et Sirène : sans bulles, un en-tête par suite, le texte en retrait.
+        // Live and Sirène: no bubbles, one header per run, the text indented.
         let ligne_retro = retro::retro();
         let retrait = if th().live { 14. } else { 10. };
         let nom_conv = self.conv(&id).map(|c| self.nom_affiche(c)).unwrap_or_default();
-        // Le mood de la conversation : mes bulles, les reçues (aucun en EGA).
+        // The conversation's mood: my bubbles, the received ones (none in EGA).
         let mood = self.mood_fil();
         let tache_moi = mood.map(|m| m.tache_envoyee()).unwrap_or_else(tache_envoyee);
         let fond_recu = mood.map(|m| m.recue()).unwrap_or(th().surface);
-        // Le fil passe sous l'en-tête et la barre d'envoi : la marge leur laisse la place.
+        // The thread goes under the header and the send bar: the margin leaves room for them.
         let mut col = div()
             .flex()
             .flex_col()
@@ -7883,7 +7883,7 @@ impl Jasette {
             .px(px(22.))
             .pt(px(HAUT_ENTETE + 14. - MARGE_FIL))
             .pb(px(HAUT_COMPOSEUR + 10. - MARGE_FIL))
-            // Live et Sirène : l'historique est un cadre à lui, rien ne flotte dessus.
+            // Live and Sirène: the history is a frame of its own, nothing floats over it.
             .when(ligne_retro, |d| d.px(px(14.)).pt(px(8.)).pb(px(12.)).gap(px(2.)))
             .when(flou, |d| d.text_color(invisible));
         if self.chargement.as_deref() == Some(id.as_str()) {
@@ -7922,10 +7922,10 @@ impl Jasette {
             });
         }
         let liste = self.messages.get(&id).cloned().unwrap_or_default();
-        // Ce que chaque enfant de la colonne montre (un message ou autre chose),
-        // pour relever la place de chaque message à l'écran (défilement vers un résultat).
+        // What each child of the column shows (a message or something else),
+        // to record each message's place on screen (scrolling to a result).
         let mut ordre: Vec<Option<String>> = vec![None; if self.chargement.as_deref() == Some(id.as_str()) || self.plus_anciens.get(&id).copied().unwrap_or(false) { 1 } else { 0 }];
-        // La recherche dans le fil : les messages trouvés, et le courant (ou celui ouvert depuis la recherche globale).
+        // Thread search: the messages found, and the current one (or the one opened from global search).
         let trouves: HashSet<&str> = if flou { HashSet::new() } else { self.fil_trouves.iter().map(String::as_str).collect() };
         let courant = if flou { None } else { self.fil_courant.as_deref().or(self.surligne.as_deref()) };
         let mut jour_prec = String::new();
@@ -7947,7 +7947,7 @@ impl Jasette {
                 ordre.push(None);
                 jour_prec = j;
             }
-            // Le dernier d'une suite du même côté porte l'heure (et le coin pointu).
+            // The last of a run on the same side carries the time (and the sharp corner).
             let dernier = liste.get(i + 1).is_none_or(|n| n.from_me != m.from_me || n.sender != m.sender);
             let premier = i == 0 || liste[i - 1].from_me != m.from_me || liste[i - 1].sender != m.sender;
             let mid = m.id.clone();
@@ -7958,10 +7958,10 @@ impl Jasette {
                 .gap(px(4.))
                 .when(m.from_me && !ligne_retro, |d| d.items_end())
                 .when(!m.from_me || ligne_retro, |d| d.items_start())
-                // Sans bulles : tout en retrait sous l'en-tête (qui sort de ce retrait).
+                // Without bubbles: everything indented under the header (which sticks out of the indent).
                 .when(ligne_retro, |d| d.pl(px(retrait)).gap(px(2.)));
-            // Groupes et espaces : la photo de l'auteur (ou son initiale) à gauche
-            // de la première bulle d'une suite ; les suivantes s'alignent.
+            // Groups and spaces: the author's photo (or initial) to the left
+            // of a run's first bubble; the following ones align.
             if groupe && !ligne_retro && !m.from_me {
                 ligne = ligne.relative().pl(px(PHOTO_AUTEUR + 6.));
                 if premier && !flou {
@@ -7975,7 +7975,7 @@ impl Jasette {
                 }
             }
             if !flou {
-                // Le survol d'un message montre le bouton 🙂 (réagir).
+                // Hovering a message shows the 🙂 (react) button.
                 let survole = mid.clone();
                 ligne = ligne.on_hover(cx.listener(move |this, dessus: &bool, _, cx| {
                     if *dessus {
@@ -8000,8 +8000,8 @@ impl Jasette {
                         .child(m.sender.clone()),
                 );
             }
-            // Sans texte, la dernière pièce porte le bouton 🙂 et la pastille des
-            // réactions (à côté de la photo, pas sous elle).
+            // Without text, the last attachment carries the 🙂 button and the
+            // reactions chip (beside the photo, not under it).
             let reactions_sur_piece = !flou && m.text.is_empty();
             for (k, p) in m.attachments.iter().enumerate() {
                 ligne = ligne.child(if flou {
@@ -8030,23 +8030,23 @@ impl Jasette {
                         .child(ponts_langue::affiche(&m.media, false).into_owned()),
                 );
             }
-            // Un texte d'un pont (« 🚫 Message retiré »…), dans la langue de l'interface.
+            // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
             let traduit = m.traduit();
             let m = traduit.as_ref().unwrap_or(m);
-            // Le message d'origine (la carte de l'aperçu cherche son lien dans
-            // le texte complet) ; `m` : le texte montré, sans l'adresse si la
-            // carte a titre et image.
+            // The original message (the preview card looks for its link in
+            // the full text); `m`: the text shown, without the address if the
+            // card has a title and an image.
             let orig = m;
             let sans_lien = if flou { None } else { self.texte_sans_lien(m).map(|text| Msg { text, ..m.clone() }) };
             let m = sans_lien.as_ref().unwrap_or(m);
             let echec = statut(&m.status) == "Échec";
-            // Mes messages : les coches, à droite de l'heure.
+            // My messages: the checkmarks, right of the time.
             let coches = if m.from_me && !flou { coche(&m.status) } else { None };
-            // En sombre, l'heure se loge dans la bulle, en bas à droite.
-            // Un émoji seul (src/pop.rs) : en grand, sans bulle ; l'heure dessous.
+            // In dark, the time sits inside the bubble, bottom right.
+            // A lone emoji (src/pop.rs): large, without a bubble; the time below.
             let seul = notes::emoji_seul(&m.text);
             let heure_dedans = th().sombre && !m.text.is_empty() && !seul && !self.details_heures;
-            // Sans bulles : l'heure est dans l'en-tête ; mes coches suivent la fin d'une suite.
+            // Without bubbles: the time is in the header; my checkmarks follow the end of a run.
             if ligne_retro && !flou && !m.text.is_empty() && !seul {
                 let plage = (trouves.contains(m.id.as_str()) || courant == Some(m.id.as_str()))
                     .then(|| {
@@ -8088,10 +8088,10 @@ impl Jasette {
                 let vue = self.emoji_seul_vue(m, flou);
                 ligne = ligne.child(if flou { vue } else { self.bulle_reactive(m, vue, flou, cx) });
             } else if !m.text.is_empty() {
-                // Le coin du côté de l'expéditeur se resserre sur la dernière bulle d'une suite.
+                // The sender-side corner tightens on a run's last bubble.
                 let r_bulle = mesure(20., 18.);
                 let pointu = 5.;
-                // Les coches suivent l'heure : dans la bulle si l'heure y est, sinon dessous (comme Android).
+                // Checkmarks follow the time: in the bubble if the time is there, otherwise below (like Android).
                 let pied_dedans = heure_dedans;
                 let bulle = div()
                     .max_w(px(520.))
@@ -8105,7 +8105,7 @@ impl Jasette {
                 let couleur_heure = if flou {
                     invisible
                 } else if echec && m.from_me && !th().ega {
-                    // Sur ma bulle (accent), un rouge clair qui se lit.
+                    // On my bubble (accent), a light red that stays readable.
                     c(0xfecaca)
                 } else if echec {
                     th().danger
@@ -8118,10 +8118,10 @@ impl Jasette {
                 if m.from_me && echec {
                     dans_bulle = format!("{dans_bulle} · {}", t("Échec"));
                 }
-                // Le passage trouvé, surligné dans le texte.
+                // The found passage, highlighted in the text.
                 let plage = (trouve || est_courant)
                     .then(|| {
-                        // Le texte de la recherche du fil, sinon celui de la recherche globale.
+                        // The thread search text, otherwise the global search one.
                         let q = if self.fil_requete.is_empty() { plier(&self.requete_globale) } else { self.fil_requete.clone() };
                         trouver_plie(&m.text, &q).map(|r| (r, alpha(couleur_trouve(), if th().ega { 1. } else { 0.55 })))
                     })
@@ -8136,7 +8136,7 @@ impl Jasette {
                         .shadow(ombre_flottante()),
                     (false, false) => bulle.bg(fond_recu).border_color(th().surface_bord).text_color(th().texte_fort),
                 }
-                // Trouvé par la recherche : un liseré ; le courant : plus épais, avec un halo.
+                // Found by search: an outline; the current one: thicker, with a halo.
                 .when(trouve && !est_courant, |d| d.border_color(alpha(couleur_trouve(), 0.8)))
                 .when(est_courant, |d| {
                     d.border_2().border_color(couleur_trouve()).when(!th().ega, |d| {
@@ -8149,8 +8149,8 @@ impl Jasette {
                         }])
                     })
                 })
-                // Le texte peut rétrécir sous sa largeur d'une ligne : il se replie
-                // dans la bulle, et l'heure passe alors en dessous, à droite.
+                // The text can shrink below its one-line width: it wraps
+                // in the bubble, and the time then moves below, on the right.
                 .child(div().min_w(px(0.)).text_size(gpui::rems(self.reglages.taille_messages)).child(if flou {
                     m.text.clone().into_any_element()
                 } else {
@@ -8172,38 +8172,38 @@ impl Jasette {
                     )
                 });
                 ligne = ligne.child(self.bulle_reactive(m, bulle.into_any_element(), flou, cx));
-                // Un code de vérification reçu : « 📋 482913 », sous la bulle.
+                // A received verification code: « 📋 482913 », under the bubble.
                 if !flou && let Some(b) = self.bouton_code(orig, cx) {
                     ligne = ligne.child(b);
                 }
-                // L'aperçu du lien, sous la bulle, dès qu'il est là.
+                // The link preview, under the bubble, as soon as it's there.
                 if !flou && let Some(carte) = self.carte_apercu(orig) {
                     ligne = ligne.child(carte);
                 }
             } else if !flou && !orig.text.is_empty() && let Some(carte) = self.carte_apercu(orig) {
-                // Il ne restait que l'adresse : la carte seule, avec les réactions.
+                // Only the address was left: the card alone, with the reactions.
                 ligne = ligne.child(self.bulle_reactive(orig, carte, flou, cx));
             } else if !flou && (!m.reactions.is_empty() || self.barre_reactions.as_deref() == Some(m.id.as_str())) {
-                // Un message sans texte ni pièce (vocal, fichier) : la pastille sous lui.
+                // A message with no text or attachment (voice note, file): the chip under it.
                 if !m.attachments.is_empty() {
-                    // Déjà portées par la dernière pièce, plus haut.
+                    // Already carried by the last attachment, higher up.
                 } else {
                 ligne = ligne.child(self.bulle_reactive(m, div().h(px(2.)).w(px(60.)).into_any_element(), flou, cx));
                 }
             }
             if ligne_retro && !flou {
-                // Une pièce seule : ses coches dessous, rien d'autre (l'heure est dans l'en-tête).
+                // A lone attachment: its checkmarks below, nothing else (the time is in the header).
                 if m.from_me && (dernier || echec) {
                     ligne = ligne.when_some(coches, |d, k| d.child(self.coches(m, k, th().texte_pale, cx)));
                 }
             } else if self.details_heures || (!heure_dedans && (dernier || echec)) {
                 let mut pied =
                     if self.details_heures { format!("{} · {}", jour(m.time), heure(m.time, false)) } else { heure(m.time, false) };
-                // Les coches remplacent le statut écrit ; seul l'échec reste en toutes lettres.
+                // Checkmarks replace the written status; only failure stays spelled out.
                 if m.from_me && echec {
                     pied = format!("{pied} · {}", t("Échec"));
                 }
-                // Le genre (SMS, RCS, MMS) ; « e2ee » (Messenger chiffré) est interne.
+                // The kind (SMS, RCS, MMS); « e2ee » (encrypted Messenger) is internal.
                 if !m.kind.is_empty() && !m.kind.eq_ignore_ascii_case("e2ee") {
                     pied = format!("{pied} · {}", m.kind.to_uppercase());
                 }
@@ -8225,17 +8225,17 @@ impl Jasette {
                         .text_size(px(11.))
                         .text_color(couleur)
                         .child(pied)
-                        // Les coches suivent l'heure, à droite, sous la bulle (sauf si l'heure est dedans).
+                        // The ticks follow the time, on the right, under the bubble (unless the time is inside).
                         .when(!heure_dedans || m.text.is_empty() || seul, |d| d.when_some(coches, |d, k| d.child(self.coches(m, k, couleur, cx)))),
                 );
             } else if heure_dedans && dernier {
-                // La fin d'une suite garde son souffle.
+                // The end of a run keeps its breathing room.
                 ligne = ligne.child(div().h(px(4.)));
             }
             col = col.child(ligne);
             ordre.push(Some(m.id.clone()));
         }
-        // Quelqu'un écrit : la bulle aux trois points, en bas (src/ecrit.rs).
+        // Someone is typing: the three-dot bubble, at the bottom (src/ecrit.rs).
         if !flou
             && let Some(b) = self.conv(&id).and_then(|c| self.bulle_ecrit(c, fond_recu))
         {
@@ -8257,13 +8257,13 @@ impl Jasette {
         Some(col)
     }
 
-    /// Les coches d'un de mes messages (⏱, ✓, ✓✓, ✓✓ lu, ⚠ échec).
+    /// The ticks of one of my messages (⏱, ✓, ✓✓, ✓✓ read, ⚠ failed).
     fn coches(&self, m: &Msg, k: Coche, couleur: Hsla, cx: &mut Context<Self>) -> AnyElement {
         let (nom, teinte) = match k {
             Coche::Envoi => ("clock", couleur),
             Coche::Envoye => ("check", couleur),
             Coche::Distribue => ("check-check", couleur),
-            // Lu : la couleur d'accent ; sur ma bulle (déjà en accent), un turquoise vif qui s'en détache.
+            // Read: the accent color; on my bubble (already accent), a bright turquoise that stands out.
             Coche::Lu => (
                 "check-check",
                 if th().ega {
@@ -8277,12 +8277,12 @@ impl Jasette {
             Coche::Echec => ("triangle-alert", if th().ega { c(EGA_ROUGE_VIF) } else { c(0xfca5a5) }),
         };
         let mut boite = div().id(SharedString::from(format!("coche-{}", m.id))).flex_none().child(icone(nom, 13., teinte));
-        // Qui a lu (groupes), si le pont le dit.
+        // Who has read it (groups), if the bridge says so.
         if k == Coche::Lu && !m.read_by.is_empty() {
             let qui = format!("{} {}", t("Lu par"), m.read_by.join(", "));
             boite = boite.tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(qui.clone()).build(w, cx));
         }
-        // Échec d'un envoi d'ici : un clic le renvoie.
+        // A send from here failed: a click resends it.
         if k == Coche::Echec && m.id == m.tmp_id && !m.text.is_empty() {
             let id = m.id.clone();
             boite = boite
@@ -8297,11 +8297,11 @@ impl Jasette {
         boite.into_any_element()
     }
 
-    /// Une bulle qu'on peut faire réagir : appui long, clic droit ou bouton 🙂
-    /// au survol ouvrent la barre des réactions rapides ; la pastille des
-    /// réactions déjà là chevauche le bas de la bulle, du côté de l'expéditeur.
-    /// Le texte d'une bulle : emojis, passage trouvé surligné, et liens
-    /// soulignés qu'un clic ouvre dans le navigateur.
+    /// A bubble you can react to: long press, right click or the 🙂 button
+    /// on hover open the quick reactions bar; the badge of existing
+    /// reactions overlaps the bottom of the bubble, on the sender's side.
+    /// A bubble's text: emojis, highlighted search match, and underlined
+    /// links that a click opens in the browser.
     fn texte_bulle(&self, m: &Msg, plage: Option<(Range<usize>, Hsla)>) -> AnyElement {
         let texte_moi = if retro::retro() {
             retro::texte_ligne(true)
@@ -8320,8 +8320,8 @@ impl Jasette {
         } else {
             Vec::new()
         };
-        // Le fond de la sélection (src/selection.rs) : sur ma bulle (accent), un
-        // blanc voilé ; sur la reçue, l'accent ; en EGA, le cyan plein de la palette.
+        // The selection background (src/selection.rs): on my bubble (accent), a
+        // veiled white; on a received one, the accent; in EGA, the palette's solid cyan.
         let fond_selection = if th().ega {
             c(0x00aaaa)
         } else if m.from_me && !retro::retro() {
@@ -8336,7 +8336,7 @@ impl Jasette {
             return selection::texte_selectionnable(id_sel, m.text.clone(), d, st.into_any_element(), fond_selection)
                 .into_any_element();
         }
-        // Sur ma bulle (accent), le blanc souligné ; sur la reçue, l'accent lisible du thème.
+        // On my bubble (accent), underlined white; on a received one, the theme's readable accent.
         let couleur_lien = if retro::retro() {
             th().accent
         } else if m.from_me {
@@ -8352,7 +8352,7 @@ impl Jasette {
         let d = st.layout().clone();
         let interactif = gpui::InteractiveText::new(SharedString::from(format!("t-{}", m.id)), st)
             .on_click(plages, move |i, window, cx| {
-                // Un glissement qui finit sur le lien sélectionne, il n'ouvre pas.
+                // A drag that ends on the link selects, it does not open.
                 if gpui_base::TextSelection::has_selection(window, cx) {
                     return;
                 }
@@ -8364,9 +8364,9 @@ impl Jasette {
         selection::texte_selectionnable(id_sel, m.text.clone(), d, interactif, fond_selection).into_any_element()
     }
 
-    /// Les aperçus à chercher pour la conversation ouverte : la vignette des
-    /// aperçus du service (pièce à demander au pont, ou image_url), et, si le
-    /// réglage le permet, l'aperçu de la première adresse des autres messages.
+    /// The previews to fetch for the open conversation: the thumbnail of the
+    /// service's previews (attachment to request from the bridge, or image_url), and, if
+    /// the setting allows it, the preview of the first address in the other messages.
     fn demander_apercus(&mut self) {
         let Some(id) = self.choisie.clone() else { return };
         let Some(liste) = self.messages.get(&id) else { return };
@@ -8376,14 +8376,14 @@ impl Jasette {
         }
         self.apercus_vus = Some(vu);
         let (mut pieces, mut taches) = (Vec::new(), Vec::new());
-        // Les plus récents d'abord.
+        // Most recent first.
         for m in liste.iter().rev().take(80) {
             if let Some(lp) = &m.link_preview {
                 if !lp.image.is_empty() {
                     continue;
                 }
-                // Un aperçu du service sans aucune image (un reel Facebook partagé
-                // dans Messenger) : Jasette cherche celui de son adresse, pour l'image.
+                // A service preview with no image at all (a Facebook reel shared
+                // in Messenger): Jasette fetches the preview of its address, for the image.
                 if lp.sans_image() {
                     if self.reglages.apercus_liens
                         && let Some(u) = Self::adresse_apercu(lp, &m.text)
@@ -8418,14 +8418,14 @@ impl Jasette {
         }
     }
 
-    /// La carte d'aperçu d'un lien (PROTOCOLE.md, §5.9) : celle du service,
-    /// sinon celle que Jasette a faite (si le réglage le permet). Image en
-    /// haut (environ 16:9), titre en gras, description, domaine ; un clic
-    /// ouvre le lien.
-    /// L'aperçu du lien d'un message (du service, sinon cherché) et son image.
+    /// A link's preview card (PROTOCOLE.md, §5.9): the service's one,
+    /// otherwise the one Jasette made (if the setting allows it). Image on
+    /// top (about 16:9), bold title, description, domain; a click
+    /// opens the link.
+    /// A message's link preview (from the service, otherwise fetched) and its image.
     fn apercu_de(&self, m: &Msg) -> Option<(apercu::Apercu, Option<PathBuf>)> {
         Some(if let Some(lp) = &m.link_preview {
-            // Sans image du service : celle de l'aperçu cherché par Jasette, s'il y en a un.
+            // No image from the service: the one from Jasette's fetched preview, if there is one.
             if lp.sans_image() && self.reglages.apercus_liens {
                 let cherche = Self::adresse_apercu(lp, &m.text).and_then(|u| self.apercus.get(&u).cloned().flatten());
                 let a = lp.complete_par(cherche.as_ref());
@@ -8452,14 +8452,14 @@ impl Jasette {
         })
     }
 
-    /// L'adresse dont chercher l'aperçu quand celui du service n'a pas d'image :
-    /// la sienne, sinon la première du texte.
+    /// The address whose preview to fetch when the service's one has no image:
+    /// its own, otherwise the first in the text.
     fn adresse_apercu(lp: &apercu::Apercu, texte: &str) -> Option<String> {
         if lp.url.trim().is_empty() { apercu::premier_lien(texte) } else { Some(lp.url.trim().to_string()) }
     }
 
-    /// Le texte à montrer dans la bulle : sans l'adresse quand la carte a déjà
-    /// un titre et une image (elle dit où mène le lien). None : le texte tel quel.
+    /// The text to show in the bubble: without the address when the card already has
+    /// a title and an image (it says where the link leads). None: the text as is.
     fn texte_sans_lien(&self, m: &Msg) -> Option<String> {
         let (a, image) = self.apercu_de(m)?;
         if a.title.is_empty() || !image.is_some_and(|p| p.is_file()) {
@@ -8470,8 +8470,8 @@ impl Jasette {
         let (plage, _) = liens.iter().find(|(_, u)| net(u) == net(&a.url)).or_else(|| liens.first())?;
         let avant = m.text[..plage.start].trim_end();
         let apres = m.text[plage.end..].trim_start();
-        // La ponctuation qui suivait l'adresse seule (« Lis ça : https://… . »)
-        // ne veut plus rien dire ; un « : » qui l'annonçait non plus.
+        // Punctuation that followed the lone address (« Lis ça : https://… . »)
+        // no longer means anything; nor does a « : » that announced it.
         let ponct = |s: &str| s.chars().all(|c| ".,;:!?…".contains(c));
         let apres = if ponct(apres) { "" } else { apres };
         let avant = if apres.is_empty() { avant.trim_end_matches([':', ' ']) } else { avant };
@@ -8514,8 +8514,8 @@ impl Jasette {
                     .overflow_hidden()
                     .when(ega, |d| d.border_b_1().border_color(bord))
                     .when(!ega, |d| d.rounded_t(rayon(15.)))
-                    // GPUI ne coupe pas une image aux coins de son parent : on
-                    // arrondit l'image elle-même, comme la carte.
+                    // GPUI does not clip an image to its parent's corners: we
+                    // round the image itself, like the card.
                     .child(img(image).size_full().object_fit(ObjectFit::Cover).when(!ega, |d| d.rounded_t(rayon(15.)))),
             );
         }
@@ -8554,7 +8554,7 @@ impl Jasette {
         Some(carte.child(texte).into_any_element())
     }
 
-    /// Le texte complet d'un message (la bulle peut l'avoir montré sans son adresse).
+    /// A message's full text (the bubble may have shown it without its address).
     fn texte_original(&self, m: &Msg) -> String {
         self.choisie
             .as_ref()
@@ -8564,8 +8564,8 @@ impl Jasette {
             .unwrap_or_else(|| m.text.clone())
     }
 
-    /// Un code de vérification reçu (src/codes.rs) : un petit bouton sous la
-    /// bulle, « 📋 482913 », qui copie le code seul ; « Copié » un instant.
+    /// A received verification code (src/codes.rs): a small button under the
+    /// bubble, « 📋 482913 », that copies just the code; « Copié » for a moment.
     fn bouton_code(&self, m: &Msg, cx: &mut Context<Self>) -> Option<AnyElement> {
         if m.from_me || m.text.is_empty() {
             return None;
@@ -8636,11 +8636,11 @@ impl Jasette {
         let id_glisse = id.clone();
         let mut boite = boite
             .id(SharedString::from(format!("bulle-{id}")))
-            // Appui long (450 ms) : la barre des réactions.
+            // Long press (450 ms): the reactions bar.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
-                    // Un double ou triple clic sélectionne un mot, la bulle : pas d'appui long.
+                    // A double or triple click selects a word, the bubble: no long press.
                     if e.click_count > 1 {
                         this.appui = None;
                         return;
@@ -8663,7 +8663,7 @@ impl Jasette {
                     .detach();
                 }),
             )
-            // La souris glisse, bouton enfoncé : on sélectionne du texte, pas d'appui long.
+            // The mouse drags with the button down: we're selecting text, no long press.
             .on_mouse_move(cx.listener(move |this, e: &gpui::MouseMoveEvent, _, _| {
                 if this.appui.as_ref().is_some_and(|(a, _)| *a == id_glisse)
                     && e.pressed_button == Some(MouseButton::Left)
@@ -8699,12 +8699,12 @@ impl Jasette {
                     cx.notify();
                 }),
             )
-            // Un clic sur la bulle ne ferme pas sa propre barre (l'appui long finit par un clic).
+            // A click on the bubble does not close its own bar (the long press ends with a click).
             .on_click(cx.listener(move |this, _, _, cx| {
-                // Relâché avant l'appui long. (Le clic arrête la propagation : le
-                // `on_mouse_up` ci-dessus ne le voit pas toujours, quand une image
-                // s'est glissée entre l'appui et le relâchement, comme après le
-                // début d'une sélection de texte.)
+                // Released before the long press. (The click stops propagation: the
+                // `on_mouse_up` above does not always see it, when an image
+                // slipped between the press and the release, as after the
+                // start of a text selection.)
                 if this.appui.as_ref().is_some_and(|(a, _)| *a == id_clic) {
                     this.appui = None;
                 }
@@ -8714,7 +8714,7 @@ impl Jasette {
                 }
                 cx.stop_propagation();
             }));
-        // Le bouton 🙂, à côté de la bulle, au survol.
+        // The 🙂 button, next to the bubble, on hover.
         if self.survol_bulle.as_deref() == Some(m.id.as_str()) && self.barre_reactions.is_none() {
             let id_b = id.clone();
             let bouton = div()
@@ -8741,9 +8741,9 @@ impl Jasette {
                 .child(icone("face-slightly-smiling-plus", 16., th().texte_pale));
             boite = boite.child(bouton);
         }
-        // La barre des réactions rapides, au-dessus de la bulle, par-dessus tout le reste.
-        // La barre est différée (peinte après tout le reste) : cachée tant
-        // qu'une fiche ou une modale est ouverte, sinon elle passe par-dessus.
+        // The quick reactions bar, above the bubble, on top of everything else.
+        // The bar is deferred (painted after everything else): hidden while
+        // a sheet or a modal is open, otherwise it would draw over it.
         if self.barre_reactions.as_deref() == Some(m.id.as_str()) && !self.superposition_ouverte() {
             let mienne = m.reactions.iter().find(|r| r.from_me).map(|r| r.emoji.clone());
             let mut barre = div()
@@ -8794,7 +8794,7 @@ impl Jasette {
                     .hover(|s| s.bg(th().survol))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        // Le sélecteur d'emojis du composeur, cette fois pour réagir.
+                        // The composer's emoji picker, this time for reacting.
                         this.barre_reactions = None;
                         this.reaction_cible = Some(id_plus.clone());
                         this.emojis_ouverts = true;
@@ -8802,7 +8802,7 @@ impl Jasette {
                     }))
                     .child(icone("plus", 18., th().texte)),
             );
-            // Copier le texte de la bulle (le texte complet, adresse comprise).
+            // Copy the bubble's text (the full text, address included).
             if !m.text.is_empty() {
                 let texte = self.texte_original(m);
                 let id_c = id.clone();
@@ -8828,7 +8828,7 @@ impl Jasette {
                             cx.write_to_clipboard(gpui::ClipboardItem::new_string(texte.clone()));
                             this.texte_copie = Some(id_c.clone());
                             cx.notify();
-                            // « Copié » un instant, puis la barre se ferme.
+                            // « Copié » for a moment, then the bar closes.
                             let id_c = id_c.clone();
                             cx.spawn(async move |this, cx| {
                                 cx.background_executor().timer(Duration::from_millis(700)).await;
@@ -8858,7 +8858,7 @@ impl Jasette {
         boite.into_any_element()
     }
 
-    /// Une fiche ou une fenêtre modale couvre-t-elle le fil ?
+    /// Does a sheet or a modal window cover the thread?
     fn superposition_ouverte(&self) -> bool {
         self.fiche.is_some()
             || self.modale_services
@@ -8869,10 +8869,10 @@ impl Jasette {
             || self.apercu.is_some()
     }
 
-    /// La pastille des réactions : emojis groupés et leur nombre, à moitié
-    /// sur le bas de la bulle ; au survol, qui a réagi.
+    /// The reactions badge: grouped emojis and their count, half
+    /// over the bottom of the bubble; on hover, who reacted.
     fn pastille_reactions(&self, m: &Msg) -> impl IntoElement {
-        // Les emojis dans l'ordre d'arrivée, chacun avec ses gens.
+        // Emojis in order of arrival, each with its people.
         let mut groupes: Vec<(String, Vec<String>)> = Vec::new();
         for r in &m.reactions {
             let qui = if r.from_me { t("Moi").to_string() } else if r.sender.is_empty() { "?".into() } else { r.sender.clone() };
@@ -8892,7 +8892,7 @@ impl Jasette {
             .bottom(px(-15.))
             .when(m.from_me && !retro::retro(), |d| d.right(px(10.)))
             .when(!m.from_me && !retro::retro(), |d| d.left(px(10.)))
-            // Sans bulles : sous le début du texte, sans le chevaucher.
+            // Without bubbles: under the start of the text, without overlapping it.
             .when(retro::retro(), |d| d.left(px(0.)).bottom(px(-20.)))
             .px(px(6.))
             .py(px(1.))
@@ -8906,7 +8906,7 @@ impl Jasette {
             .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(infobulle.clone()).build(w, cx))
     }
 
-    /// Un vocal : lecture/pause, forme d'onde qui se remplit, durée.
+    /// A voice message: play/pause, waveform that fills up, duration.
     fn lecteur_vocal(&self, m: &Msg, p: &Piece, cx: &mut Context<Self>) -> AnyElement {
         let onde = self.ondes.get(&p.media_id);
         let duree = onde.map(|o| o.1).unwrap_or(0.);
@@ -8914,8 +8914,8 @@ impl Jasette {
         let pos = en_cours.map(|l| l.position()).or_else(|| self.pauses.get(&p.media_id).copied()).unwrap_or(0.);
         let fraction = if duree > 0. { (pos / duree).clamp(0., 1.) } else { 0. };
         let (fort, pale, fond_bouton, icone_bouton) = if th().ega {
-            // Couleurs EGA pleines : bouton gris clair à triangle noir, barres
-            // jouées en blanc, les autres en cyan vif (sur le bleu) ou en gris.
+            // Solid EGA colors: light gray button with a black triangle, played bars
+            // in white, the others in bright cyan (on blue) or in gray.
             let pale = if m.from_me { c(EGA_CYAN_VIF) } else { c(EGA_GRIS) };
             (c(EGA_BLANC), pale, gpui::Background::from(c(EGA_GRIS_CLAIR)), c(EGA_NOIR))
         } else if m.from_me && let Some(mo) = self.mood_fil() {
@@ -8993,7 +8993,7 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// La version floue d'une pièce jointe : même taille, une tache de couleur.
+    /// The blurred version of an attachment: same size, a blob of color.
     fn piece_floue(&self, p: &Piece) -> AnyElement {
         let ombre = |couleur: Hsla| {
             vec![BoxShadow {
@@ -9009,7 +9009,7 @@ impl Jasette {
             return div().w(px(w)).h(px(h)).rounded(rayon(18.)).shadow(ombre(ton(ca(0x8a90b8, 0.7), c(0x3a3a3c)))).into_any_element();
         }
         if p.est_audio() {
-            // 6 + 36 + 10 + barres + 10 + 34 + 14 de large, 48 de haut.
+            // 6 + 36 + 10 + bars + 10 + 34 + 14 wide, 48 high.
             let w = 6. + 36. + 10. + BARRES as f32 * 5. - 2. + 10. + 34. + 14.;
             return div()
                 .w(px(w))
@@ -9067,8 +9067,8 @@ impl Jasette {
         let Some(c) = conv.filter(|c| c.request) else {
             return self.composeur_simple(conv, cx);
         };
-        // Une demande de message : l'accepter (l'expéditeur le voit) ou
-        // l'ignorer (cachée chez Reddit, sans rien lui dire).
+        // A message request: accept it (the sender sees it) or
+        // ignore it (hidden on Reddit, without telling them anything).
         let (id_a, id_i) = (c.id.clone(), c.id.clone());
         let bouton = |id: &'static str, texte: &'static str| {
             div()
@@ -9151,9 +9151,9 @@ impl Jasette {
                     .into_any_element()
             }
             None => {
-                // Coller une image (capture, image copiée d'un navigateur) ou des
-                // fichiers copiés : ils partent comme pièces jointes ; du texte
-                // se colle dans la saisie comme avant.
+                // Paste an image (screenshot, image copied from a browser) or
+                // copied files: they go out as attachments; text
+                // pastes into the input as before.
                 let vue = cx.entity().downgrade();
                 let saisie = Input::new(&self.saisie).appearance(false).on_paste(move |item, _, cx| {
                     vue.update(cx, |this, cx| this.coller_pieces(item, cx)).unwrap_or(false)
@@ -9191,7 +9191,7 @@ impl Jasette {
                             .hover(|s| s.bg(ton(blanc(0.8), c(0x3a3a3c))))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.emojis_ouverts = !this.emojis_ouverts;
-                                // Ouvert d'ici : pour écrire, pas pour réagir.
+                                // Opened from here: for writing, not for reacting.
                                 this.reaction_cible = None;
                                 cx.notify();
                             }))
@@ -9214,7 +9214,7 @@ impl Jasette {
             .child({
                 let vide = self.saisie.read(cx).value().trim().is_empty();
                 let rapide = self.emoji_rapide_fil();
-                // Un fondu court quand l'emoji rapide et l'envoi se relaient.
+                // A short fade when the quick emoji and the send button swap.
                 use gpui::{Animation, AnimationExt};
                 let fondu = |d: AnyElement, cle: &'static str| {
                     div()
@@ -9224,10 +9224,10 @@ impl Jasette {
                         .into_any_element()
                 };
                 match rapide.filter(|_| vide && self.vocal.is_none()) {
-                    // Champ vide et un emoji rapide choisi : son bouton prend la
-                    // place de l'envoi (comme le pouce de Messenger).
+                    // Empty field and a quick emoji chosen: its button takes the
+                    // place of the send button (like Messenger's thumb).
                     Some(e) => fondu(self.bouton_emoji_rapide(e, cx), "fondu-emoji-rapide"),
-                    // En sombre, le bouton d'envoi ne s'allume que s'il y a quelque chose à envoyer.
+                    // In dark mode, the send button only lights up if there is something to send.
                     None => {
                         let envoi = Self::bouton_rond("envoyer", "arrow-up", !th().sombre || self.vocal.is_some() || !vide)
                             .on_click(cx.listener(|this, _, window, cx| this.envoyer(window, cx)))
@@ -9243,7 +9243,7 @@ impl Jasette {
         let choix: Vec<&'static str> = if !self.emoji_filtre.is_empty() {
             catalogue().iter().filter(|(_, _, nom)| nom.contains(&self.emoji_filtre)).map(|(_, e, _)| *e).take(400).collect()
         } else if self.emoji_groupe == "Récents" {
-            // Les récents vivent dans les réglages : on retrouve leur &'static dans le catalogue.
+            // The recents live in the settings: we find their &'static again in the catalog.
             self.reglages
                 .emojis_recents
                 .iter()
@@ -9302,7 +9302,7 @@ impl Jasette {
                     .cursor_pointer()
                     .hover(|s| s.bg(ton(blanc(0.95), th().menu_champ)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        // Ouvert par « Autre… » de la feuille Mood : c'est l'emoji rapide essayé.
+                        // Opened by « Autre… » of the Mood sheet: it's the quick emoji being tried.
                         if let Some(f) = this.mood_feuille.as_mut()
                             && f.autre
                         {
@@ -9311,7 +9311,7 @@ impl Jasette {
                             cx.notify();
                             return;
                         }
-                        // Ouvert par le « + » des réactions : c'est une réaction.
+                        // Opened by the reactions' « + »: it's a reaction.
                         if let Some(msg) = this.reaction_cible.take() {
                             this.emojis_ouverts = false;
                             this.reagir(&msg, e);
@@ -9371,7 +9371,7 @@ impl Jasette {
             return self.panneau_fil_retro(cx);
         }
         let choisie = self.choisie.as_ref().and_then(|id| self.conv(id)).cloned();
-        // (i) : l'heure exacte de chaque message, ou non.
+        // (i): the exact time of each message, or not.
         let details = self.details_heures;
         let bouton_info = div()
             .id("details-heures")
@@ -9389,8 +9389,8 @@ impl Jasette {
             }))
             .child(icone("info", 17., if details { th().accent } else { th().texte_pale }));
         let service = self.choisie.as_deref().map(service_de).unwrap_or(Service::GoogleMessages);
-        // Appel et vidéo : par l'app « normale » du service.
-        // (Pas pour un grand espace : salon de serveur, canal…)
+        // Call and video: through the service's « normal » app.
+        // (Not for a large space: server room, channel…)
         let appel = self.choisie.as_deref().and_then(|id| self.conv(id)).filter(|c| !c.large).and_then(adresse_appel);
         let bouton_appel = |cle: &'static str, ic: &'static str, adresse: String| {
             div()
@@ -9405,9 +9405,9 @@ impl Jasette {
                 .on_click(move |_, _, _| ouvrir_adresse(&adresse))
                 .child(icone(ic, 17., th().texte_pale))
         };
-        // La vidéo : Messenger et Instagram, par leur conversation sur le site
-        // (bouton caméra là-bas). Google Messages ne fait la vidéo que sur le
-        // téléphone : pas de caméra pour lui.
+        // Video: Messenger and Instagram, through their conversation on the website
+        // (camera button there). Google Messages only does video on the
+        // phone: no camera for it.
         let video = if service == Service::GoogleMessages { None } else { appel.clone() };
         let boutons_appel = div()
             .flex()
@@ -9449,25 +9449,25 @@ impl Jasette {
             .child(icone("images", 17., th().texte_pale));
         let badge_service = |d: Div| d.child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo(service, 16.)));
 
-        // L'en-tête flotte sur le fil : un voile dégradé fait disparaître les messages qui passent dessous.
-        // En retrait d'un pixel et arrondi comme le panneau : GPUI ne découpe pas
-        // les enfants selon les coins arrondis, le voile garderait des coins carrés.
-        // Avec un mood, le givre prend la couleur du haut de son fond (et celle
-        // du bas sous la barre d'envoi).
+        // The header floats over the thread: a gradient veil fades out the messages passing under it.
+        // Inset by one pixel and rounded like the panel: GPUI does not clip
+        // children to rounded corners, the veil would keep square corners.
+        // With a mood, the frost takes the color of the top of its background (and the
+        // bottom one under the send bar).
         let mood = self.mood_fil();
         let givre_haut = mood.map(|m| m.haut()).unwrap_or(th().givre_fil);
         let givre_bas = mood.map(|m| m.bas()).unwrap_or(th().givre_fil);
         let givre = |a: f32| alpha(givre_haut, a);
         let r = (th().rayon_fil - 1.).max(0.);
         let haut_voile = HAUT_ENTETE + 26.;
-        // Le verre dépoli, en trois couches sous la rangée de l'en-tête :
-        // 1. un fond givré opaque qui cache le vrai fil, puis s'efface sur 26 px ;
-        // 2. la copie floue du fil (taches de couleur), calée sur le défilement,
-        //    tenue loin des coins arrondis (GPUI ne découpe qu'en rectangle) ;
-        // 3. un lavis givré qui adoucit les taches et les fond dans le bas.
+        // Frosted glass, in three layers under the header row:
+        // 1. an opaque frosted background that hides the real thread, then fades over 26 px;
+        // 2. the blurred copy of the thread (color blobs), synced with scrolling,
+        //    kept away from the rounded corners (GPUI only clips to rectangles);
+        // 3. a frosted wash that softens the blobs and melts them into the bottom.
         const BORD: f32 = 16.;
         let decalage = self.defile.offset().y + px(MARGE_FIL - 1. - 6.);
-        // L'EGA n'a ni flou ni verre : un en-tête noir plein, filet en dessous.
+        // EGA has neither blur nor glass: a solid black header, a rule below.
         let ega = th().ega;
         let copie_floue = (!ega).then(|| self.fil_contenu(true, cx)).flatten().map(|contenu| {
             div()
@@ -9478,8 +9478,8 @@ impl Jasette {
                 .h(px(HAUT_ENTETE - 6.))
                 .overflow_hidden()
                 .child(div().absolute().top(decalage).left(px(-1. - BORD)).right(px(-1. - BORD)).child(contenu))
-                // Les bords de la découpe se fondent dans le givre opaque d'en dessous :
-                // pas d'arête nette, ni en haut, ni sur les côtés.
+                // The edges of the cutout melt into the opaque frost beneath:
+                // no sharp edge, neither at the top nor on the sides.
                 .child(div().absolute().top_0().left_0().right_0().h(px(18.)).bg(linear_gradient(
                     180.,
                     linear_color_stop(givre(1.), 0.),
@@ -9525,7 +9525,7 @@ impl Jasette {
                         linear_color_stop(givre(0.), 1.),
                     )),
             )
-            // Le bas de la copie se fond dans le givre opaque, avant le dégradé.
+            // The bottom of the copy melts into the opaque frost, before the gradient.
             .child(
                 div()
                     .absolute()
@@ -9536,15 +9536,15 @@ impl Jasette {
                     .bg(linear_gradient(180., linear_color_stop(givre(0.), 0.), linear_color_stop(givre(1.), 1.))),
             )
             .child(
-                // `occlude` : la barre du haut flotte sur le fil ; un clic sur elle ne
-                // doit pas aussi toucher le message (lien, image) qui défile dessous.
+                // `occlude`: the top bar floats over the thread; a click on it must
+                // not also hit the message (link, image) scrolling underneath.
                 div().h(px(HAUT_ENTETE)).occlude().flex().flex_row().items_center().gap(px(12.)).px(px(20.)).when_some(
                     choisie.clone(),
                     |d, conv| {
                         let nom = self.nom_affiche(&conv);
                         let detail = if conv.large {
-                            // Un grand espace : où il vit (serveur, communauté) plutôt
-                            // qu'un nombre de participants inconnu.
+                            // A large space: where it lives (server, community) rather
+                            // than an unknown number of participants.
                             groupes::detail_espace(&conv, service)
                         } else if conv.group {
                             format!("{} participants · {}", conv.members.len() + 1, service.nom())
@@ -9552,15 +9552,15 @@ impl Jasette {
                             let qui = conv.members.first().filter(|m| **m != nom).cloned();
                             let ecrit = self.ecrit(&conv.id).map(|_| t("écrit…").to_string());
                             match (ecrit.or_else(|| self.activite(&conv)), qui) {
-                                // « Actif il y a 12 min » d'abord (src/presence.rs).
+                                // « Actif il y a 12 min » (active 12 min ago) first (src/presence.rs).
                                 (Some(a), _) => format!("{a} · {}", service.nom()),
                                 (None, Some(q)) => format!("{q} · {}", service.nom()),
                                 (None, None) => service.nom().into(),
                             }
                         };
                         let en_ligne = self.en_ligne(&conv);
-                        // À deux : toucher le nom ou l'avatar ouvre la fiche de la
-                        // personne (src/personne.rs). Un groupe ne change pas.
+                        // One-on-one: touching the name or avatar opens the person's
+                        // profile (src/personne.rs). A group does not change.
                         let a_fiche = !conv.group && !conv.large;
                         let id_fiche = conv.id.clone();
                         d.child(
@@ -9598,7 +9598,7 @@ impl Jasette {
                                                 .gap(px(6.))
                                                 .min_w(px(0.))
                                                 .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(texte_emoji(nom, th().texte_fort, Some(FontWeight::SEMIBOLD))))
-                                                // En sourdine (src/sourdine.rs) : la cloche barrée.
+                                                // Muted (src/sourdine.rs): the crossed-out bell.
                                                 .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(14., th().texte_pale))),
                                         )
                                         .child(div().truncate().text_size(px(12.)).text_color(th().texte_pale).child(detail)),
@@ -9608,7 +9608,7 @@ impl Jasette {
                         .child(bouton_medias)
                         .child(bouton_info)
                         .child(bouton_options)
-                        // RCS / SMS : seulement pour Google Messages.
+                        // RCS / SMS: only for Google Messages.
                         .when(service_de(&conv.id) == Service::GoogleMessages, |d| {
                             d.child(
                                 div()
@@ -9625,7 +9625,7 @@ impl Jasette {
                 ),
             );
 
-        // La barre d'envoi flotte elle aussi, sur un fondu vers le bas.
+        // The send bar floats too, over a fade toward the bottom.
         let composeur = div()
             .absolute()
             .bottom(px(1.))
@@ -9649,23 +9649,23 @@ impl Jasette {
             .relative()
             .flex_1()
             .h_full()
-            // En sombre, le fil est un panneau noir posé avec une petite marge.
+            // In dark mode, the thread is a black panel set with a small margin.
             .when(th().marge_fil > 0., |d| d.h_auto().m(px(th().marge_fil)))
             .overflow_hidden()
-            // Le fond du mood : son dégradé, et ses taches floues tenues hors
-            // des coins arrondis (sous l'en-tête et la barre d'envoi, opaques).
+            // The mood background: its gradient, and its blurred blobs kept out
+            // of the rounded corners (under the header and the send bar, opaque).
             .when_some(mood, |d, m| {
                 d.bg(m.fond()).child(
                     div().absolute().top(px(th().rayon_fil)).bottom(px(th().rayon_fil)).left_0().right_0().child(m.taches(460.)),
                 )
             })
-            // Le fil ne dessine pas sur les coins arrondis du panneau : il commence
-            // et finit sous les voiles de l'en-tête et de la barre d'envoi.
+            // The thread does not draw over the panel's rounded corners: it starts
+            // and ends under the veils of the header and the send bar.
             .child(div().absolute().top(px(MARGE_FIL)).left_0().right_0().bottom(px(MARGE_FIL)).child(fil))
             .child(entete)
             .child(composeur)
-            // En EGA, le fil est une boîte de dialogue DOS à double trait (╔═╗) :
-            // un second cadre en retrait par-dessus le contenu, sans clic.
+            // In EGA, the thread is a double-line DOS dialog box (╔═╗):
+            // a second inset frame on top of the content, not clickable.
             .when(ega, |d| {
                 d.child(div().absolute().top(px(3.)).left(px(3.)).right(px(3.)).bottom(px(3.)).border_1().border_color(c(EGA_GRIS_CLAIR)))
             })
@@ -9675,7 +9675,7 @@ impl Jasette {
             .when(self.fil_cherche_ouvert && choisie.is_some(), |d| {
                 d.child(div().absolute().right(px(16.)).left(px(16.)).top(px(HAUT_ENTETE - 2.)).flex().flex_row().justify_end().child(self.barre_recherche_fil(cx)))
             })
-            // Vers un message ouvert depuis la recherche globale : l'historique se charge.
+            // Toward a message opened from global search: the history is loading.
             .when(!self.fil_cherche_ouvert && self.cible.is_some() && self.fil_plus_loin, |d| {
                 d.child(
                     div().absolute().left_0().right_0().top(px(HAUT_ENTETE + 4.)).flex().flex_row().justify_center().child(
@@ -9696,11 +9696,11 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// La barre de recherche du fil : champ, compteur, précédent/suivant, fermer.
+    /// The thread's search bar: field, counter, previous/next, close.
     fn barre_recherche_fil(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let n = self.fil_trouves.len();
         let pos = self.fil_courant.as_ref().and_then(|c| self.fil_trouves.iter().position(|x| x == c));
-        // Compté depuis le plus récent : 1 est le dernier message trouvé.
+        // Counted from the most recent: 1 is the last message found.
         let compteur = if self.fil_plus_loin {
             t("Recherche plus loin…").to_string()
         } else if self.fil_requete.is_empty() {
@@ -9765,15 +9765,15 @@ impl Jasette {
             )
     }
 
-    /// Le menu « … » : médias, archiver, supprimer.
+    /// The « … » menu: media, archive, delete.
     fn menu_conversation(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(id) = self.choisie.clone() else { return div() };
         let svc = service_de(&id);
-        // Archiver : partout. Google et WhatsApp par leur pont ; les autres par
-        // les archives de Jasette. Seule exception : une conversation que
-        // Messenger ou Instagram ont eux-mêmes archivée (venue de leur dossier
-        // d'archives) ne se désarchive que dans leur app.
-        // Supprimer : Google, Messenger et Instagram (commande « delete »).
+        // Archive: everywhere. Google and WhatsApp through their bridge; the others through
+        // Jasette's archives. Only exception: a conversation that
+        // Messenger or Instagram archived themselves (coming from their archive
+        // folder) can only be unarchived in their app.
+        // Delete: Google, Messenger and Instagram (« delete » command).
         let archivee_service = self.archives.iter().any(|c| c.id == id);
         let archivable = svc.archive_native() || !archivee_service;
         let archivee = if svc.archive_native() { archivee_service } else { self.reglages.archivee_jasette(&id) };
@@ -9803,7 +9803,7 @@ impl Jasette {
         let id_t = id.clone();
         let epinglee = self.reglages.epingles.contains(&id);
         let id_e = id.clone();
-        // « Mettre en sourdine… » / « Réactiver les notifications » (src/sourdine.rs).
+        // « Mettre en sourdine… » / « Réactiver les notifications » (mute / unmute; src/sourdine.rs).
         let (ic_sourdine, texte_sourdine) = self.entree_sourdine(std::slice::from_ref(&id));
         let id_sd = id.clone();
         let nom_sd = self.conv(&id).map(|c| self.nom_affiche(c)).unwrap_or_default();
@@ -9880,8 +9880,8 @@ impl Jasette {
                     cx.notify();
                 },
             )))
-            // « Classer… » / « Reclasser… » (la modale de src/boite_groupes.rs),
-            // comme au clic droit de la liste ; pas pour ce qui ne se classe pas.
+            // « Classer… » / « Reclasser… » (the modal of src/boite_groupes.rs),
+            // as with the list's right click; not for what can't be filed.
             .children(self.conv(&id).filter(|c| !self.hors_classement(c)).map(|c| {
                 let texte = if self.groupe_detecte(c).is_some() { t("Reclasser…") } else { t("Classer…") };
                 let id_cl = id.clone();
@@ -9893,7 +9893,7 @@ impl Jasette {
                     },
                 ))
             }))
-            // « Marquer comme spam » / « Ce n'est pas du spam » (src/spam.rs), juste sous « Classer… ».
+            // « Marquer comme spam » / « Ce n'est pas du spam » (src/spam.rs), just under « Classer… ».
             .child({
                 let (ic, texte) = self.entree_spam(&id);
                 let id_sp = id.clone();
@@ -9929,7 +9929,7 @@ impl Jasette {
                 .when(archivable, |d| {
                     d.on_click(cx.listener(move |this, _, _, cx| {
                         this.menu_conv = false;
-                        // Tout de suite à l'écran ; le téléphone (ou le serveur) confirmera.
+                        // Right away on screen; the phone (or the server) will confirm.
                         this.archiver(id_a.clone(), !archivee);
                         cx.notify();
                     }))
@@ -9971,20 +9971,20 @@ impl Jasette {
         )
     }
 
-    // ---- Dessin : les réglages ----
+    // ---- Drawing: the settings ----
 
-    /// Apparence : le choix de la grille du Head, une tuile par grille, avec
-    /// son aperçu (un point par avatar, à l'échelle de la liste).
-    /// Les points ajoutés au texte de la liste des conversations (« plus grosse »).
+    /// Appearance: the choice of the Head grid, one tile per grid, with
+    /// its preview (one dot per avatar, at the list's scale).
+    /// The points added to the conversation list's text (« plus grosse », larger).
     fn plus_liste(&self) -> f32 {
         if self.reglages.liste_grosse { 1.5 } else { 0. }
     }
 
-    /// Une piste à crans (le gradateur de la taille du texte, le curseur des
-    /// conversations plus anciennes) : un trait, un point par cran, un bouton
-    /// sur le cran `choisi`. Un clic, ou glisser le bouton : chaque cran
-    /// survolé, bouton gauche enfoncé, devient la valeur (`poser` : vrai si
-    /// elle a changé).
+    /// A notched track (the text size dimmer, the older
+    /// conversations slider): a line, one dot per notch, a knob
+    /// on the `choisi` notch. A click, or dragging the knob: each notch
+    /// hovered with the left button down becomes the value (`poser`: true if
+    /// it changed).
     fn piste_crans(
         id: &'static str,
         n: usize,
@@ -9996,7 +9996,7 @@ impl Jasette {
         for i in 0..n {
             let rempli = i <= choisi;
             let couleur = if rempli { th().accent } else { th().trait_fin };
-            // Chaque cran : une moitié de trait de chaque côté (rien au-delà des bouts).
+            // Each notch: half a line on each side (nothing past the ends).
             let gauche = if i == 0 { hsla(0., 0., 0., 0.) } else { couleur };
             let droite = if i + 1 == n { hsla(0., 0., 0., 0.) } else if i < choisi { th().accent } else { th().trait_fin };
             piste = piste.child(
@@ -10037,11 +10037,11 @@ impl Jasette {
         piste
     }
 
-    /// Le curseur « Cacher les conversations plus anciennes de la boîte de
-    /// réception » : la valeur à droite du titre, la piste à crans dessous.
+    /// The « Cacher les conversations plus anciennes de la boîte de
+    /// réception » slider: the value right of the title, the notched track below.
     fn choix_cacher_apres(&self, cx: &mut Context<Self>) -> Div {
         let jours = self.reglages.cacher_apres_jours;
-        // Une valeur hors crans (venue d'ailleurs) : le cran le plus proche.
+        // A value off the notches (coming from elsewhere): the closest notch.
         let choisi = CACHER_APRES_JOURS
             .iter()
             .enumerate()
@@ -10054,7 +10054,7 @@ impl Jasette {
                 return false;
             }
             this.reglages.cacher_apres_jours = j;
-            // Une marque : gardée, et partagée par le serveur Jasette s'il y en a un.
+            // A mark: kept, and shared by the Jasette server if there is one.
             this.marques_changees();
             true
         }, cx);
@@ -10099,7 +10099,7 @@ impl Jasette {
             .child(piste)
     }
 
-    /// Le gradateur de la grosseur du texte des messages, avec un aperçu en direct.
+    /// The dimmer for message text size, with a live preview.
     fn choix_taille_messages(&self, cx: &mut Context<Self>) -> Div {
         let actuelle = self.reglages.taille_messages;
         let choisi = TAILLES_MESSAGES
@@ -10125,7 +10125,7 @@ impl Jasette {
             .child(div().text_size(px(12.)).text_color(th().texte_pale).child("A"))
             .child(piste)
             .child(div().text_size(px(20.)).text_color(th().texte_pale).child("A"));
-        // L'aperçu : une bulle reçue, une envoyée, à la grosseur choisie.
+        // The preview: one received bubble, one sent, at the chosen size.
         let bulle = |texte: &'static str, moi: bool| {
             let d = div()
                 .max_w(px(360.))
@@ -10150,7 +10150,7 @@ impl Jasette {
             .bg(th().fil)
             .child(div().flex().flex_row().child(bulle("On se voit au chalet vendredi ?", false)))
             .child(div().flex().flex_row().justify_end().child(bulle("Oui ! J'apporte les guimauves.", true)));
-        // La case « Liste des conversations plus grosse », juste sous le gradateur.
+        // The « Liste des conversations plus grosse » checkbox, just under the dimmer.
         let coche = self.reglages.liste_grosse;
         let case = div()
             .id("liste-grosse")
@@ -10209,7 +10209,7 @@ impl Jasette {
         let mut tuiles = div().flex().flex_row().flex_wrap().gap(px(8.));
         for (i, cols) in COLONNES_HEAD.into_iter().enumerate() {
             let choisie = self.reglages.colonnes_head() == cols;
-            // L'aperçu : trois rangées de points, à l'échelle de la liste (ramenée à 76 px).
+            // The preview: three rows of dots, at the list's scale (brought down to 76 px).
             let rangees = 3;
             let m = MesuresHead::pour(cols);
             let echelle = 76. / HEAD_LARGEUR;
@@ -10398,7 +10398,7 @@ impl Jasette {
                                     .text_size(px(12.))
                                     .text_color(th().texte_pale)
                                     .child(
-                                        // Ma note actuelle (« Quoi de neuf ? »), sinon le compte.
+                                        // My current note (« Quoi de neuf ? »), otherwise the account.
                                         self.note_actuelle()
                                             .map(|n| n.text.clone())
                                             .or_else(|| self.reglages.email.clone())
@@ -10410,8 +10410,8 @@ impl Jasette {
             .child(
                 item("s-comptes", Section::Comptes, t("Comptes"), "at-sign", ACCENT_2, Some(comptes_actifs)).on_click(
                     cx.listener(|this, _, _, cx| {
-                        // « Comptes » montre toujours la liste des comptes connectés,
-                        // même si on avait laissé l'écran d'ajout ouvert.
+                        // « Comptes » always shows the list of connected accounts,
+                        // even if the add screen was left open.
                         this.section = Some(Section::Comptes);
                         this.ajout_compte = false;
                         this.ajout_service = None;
@@ -10483,12 +10483,12 @@ impl Jasette {
             )));
 
         let contenu: AnyElement = match section {
-            // L'écran de connexion Google seulement si Google n'est pas connecté ;
-            // sinon « Ajouter un compte » montre la liste des autres services.
-            // WhatsApp, Signal et X : leur écran d'association, d'abord.
+            // The Google login screen only if Google is not connected;
+            // otherwise « Ajouter un compte » shows the list of other services.
+            // WhatsApp, Signal and X: their pairing screen, first.
             Section::Comptes if self.ajout_service.is_some() => self.ecran_ajout_service(cx),
-            // Seulement quand on a demandé l'ajout : une connexion Google restée
-            // ouverte en arrière-plan ne doit pas remplacer la liste des comptes.
+            // Only when adding was requested: a Google login left
+            // open in the background must not replace the account list.
             Section::Comptes if self.ajout_compte && !self.etat.associe() => {
                 self.ecran_connexion(cx).into_any_element()
             }
@@ -10544,9 +10544,9 @@ impl Jasette {
                 )
                 .into_any_element(),
             Section::Apparence => {
-                // Les rangées d'un groupe arrondi : GPUI ne découpe pas les enfants
-                // selon les coins, le fond de survol prend donc lui-même les coins
-                // du groupe (moins son liseré) en haut pour la première, en bas pour la dernière.
+                // The rows of a rounded group: GPUI does not clip children
+                // to corners, so the hover background itself takes the group's corners
+                // (minus its border) at the top for the first, at the bottom for the last.
                 let r = mesure(17., 12.);
                 let choix = |id: &'static str, choix: Theme, titre: &'static str, detail: &'static str, apercu: Div| {
                     let teinte_id = teinte().id;
@@ -10579,7 +10579,7 @@ impl Jasette {
                             cx.notify();
                         }))
                 };
-                // L'aperçu EGA : une petite fenêtre DOS, barre bleue, lignes de texte.
+                // The EGA preview: a small DOS window, blue bar, lines of text.
                 let ligne_ega = |w: f32, couleur: u32| div().h(px(3.)).w(px(w)).bg(c(couleur));
                 let apercu_ega = div()
                     .bg(c(EGA_NOIR))
@@ -10587,15 +10587,15 @@ impl Jasette {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    // La barre de titre bleue en retrait des coins : GPUI ne découpe pas
-                    // les enfants, une barre pleine largeur déborderait de l'arrondi.
+                    // The blue title bar inset from the corners: GPUI does not clip
+                    // children, a full-width bar would spill past the rounding.
                     .child(div().mt(px(7.)).mx(px(7.)).h(px(6.)).rounded(px(1.)).bg(c(EGA_BLEU)))
                     .child(div().flex().flex_col().gap(px(4.)).px(px(7.))
                         .child(ligne_ega(28., EGA_JAUNE))
                         .child(ligne_ega(38., EGA_GRIS_CLAIR))
                         .child(ligne_ega(22., EGA_CYAN_VIF))
                         .child(ligne_ega(32., EGA_MAGENTA_VIF)));
-                // Les teintes du verre : une pastille ronde par teinte, la choisie cerclée.
+                // The glass tints: one round swatch per tint, the chosen one circled.
                 let verre_actif = theme() == Theme::Verre;
                 let mut pastilles = div().flex().flex_row().flex_wrap().gap(px(10.));
                 for (i, t) in TEINTES.iter().enumerate() {
@@ -10757,7 +10757,7 @@ impl Jasette {
                         self.reglages.garder_archives,
                         cx.listener(|this, _, _, cx| {
                             this.reglages.garder_archives = !this.reglages.garder_archives;
-                            // Une marque : gardée, et partagée par le serveur Jasette s'il y en a un.
+                            // A mark: kept, and shared by the Jasette server if there is one.
                             this.marques_changees();
                             cx.notify();
                         }),
@@ -10772,7 +10772,7 @@ impl Jasette {
                         self.reglages.presence_en_ligne,
                         cx.listener(|this, _, _, cx| {
                             this.reglages.presence_en_ligne = !this.reglages.presence_en_ligne;
-                            // Une marque : gardée, et partagée par le serveur Jasette s'il y en a un.
+                            // A mark: kept, and shared by the Jasette server if there is one.
                             this.marques_changees();
                             this.presence_reglee();
                             cx.notify();
@@ -10803,7 +10803,7 @@ impl Jasette {
                                 cx.listener(|this, _, _, cx| {
                                     this.reglages.photos_contacts = !this.reglages.photos_contacts;
                                     this.reglages.garder();
-                                    // Réactivé : redemandé tout de suite.
+                                    // Re-enabled: requested again right away.
                                     this.contacts_demandes = None;
                                     cx.notify();
                                 }),
@@ -10980,16 +10980,16 @@ impl Jasette {
                     .h_full()
                     .when(th().marge_fil > 0., |d| d.h_auto().m(px(th().marge_fil)))
                     .overflow_hidden()
-                    // Les sections longues (Apparence…) défilent.
+                    // Long sections (Appearance…) scroll.
                     .child(div().id("reglages-defil").size_full().overflow_y_scroll().child(contenu)),
             )
     }
 
     fn comptes(&self, cx: &mut Context<Self>) -> AnyElement {
-        // Par un serveur Jasette : les services se gèrent sur le serveur.
+        // Through a Jasette server: services are managed on the server.
         if self.reglages.mode_serveur == "client" {
             let adresse = self.reglages.serveur.as_ref().map(|c| c.adresse.clone()).unwrap_or_default();
-            // L'état de chaque service, une ligne chacun (sous « Détails »).
+            // Each service's state, one line each (under « Détails »).
             let etats = std::iter::once(Service::GoogleMessages).chain(self.services_presents()).map(|s| {
                 let e = self.etat_de(s);
                 div()
@@ -11000,9 +11000,9 @@ impl Jasette {
                     .child(div().size(px(7.)).rounded(rayon(7.)).bg(c(e.couleur())))
                     .child(format!("{}{} {}", s.court(), if anglais() { ":" } else { " :" }, t(e.texte())))
             });
-            // Les services autres que Google se connectent d'ici, par le serveur :
-            // les commandes passent par lui, les QR reviennent par son rejeu, et
-            // les fenêtres de connexion (Messenger, Instagram, X) s'ouvrent ici.
+            // Services other than Google connect from here, through the server:
+            // commands go through it, QR codes come back through its replay, and
+            // login windows (Messenger, Instagram, X) open here.
             let mut lignes = groupe();
             for (i, svc) in self.services_presents().into_iter().enumerate() {
                 if i > 0 {
@@ -11010,8 +11010,8 @@ impl Jasette {
                 }
                 lignes = lignes.child(self.ligne_compte_meta(svc, cx));
             }
-            // À la place de l'état de chaque service : une ligne si tout va
-            // bien, sinon une par service en difficulté (voir `resume`).
+            // Instead of each service's state: one line if all is
+            // well, otherwise one per service in trouble (see `resume`).
             let ligne = |id: SharedString, nom_icone: &str, texte: String, couleur: Hsla| {
                 div()
                     .id(id)
@@ -11043,8 +11043,8 @@ impl Jasette {
                             souci.texte(svc),
                             souci.couleur(),
                         );
-                        // Un service à reconnecter : un clic ouvre sa connexion
-                        // (Google se connecte sur le serveur, pas d'ici).
+                        // A service to reconnect: a click opens its login
+                        // (Google connects on the server, not from here).
                         if souci == Souci::NonConnecte && svc != Service::GoogleMessages && self.meta(svc).pont.is_some() {
                             l = l
                                 .cursor_pointer()
@@ -11059,7 +11059,7 @@ impl Jasette {
                     }
                 }
             }
-            // « Détails » : l'ancienne liste complète, repliée par défaut.
+            // « Détails »: the old full list, collapsed by default.
             let ouvert = self.details_serveur;
             let details = div()
                 .id("srv-details")
@@ -11193,7 +11193,7 @@ impl Jasette {
                     }))
                     .into_any_element()
             });
-        // Messenger, Instagram, puis WhatsApp, Signal et X s'ils sont là.
+        // Messenger, Instagram, then WhatsApp, Signal and X if they are there.
         let mut lignes = groupe().child(gm);
         for svc in self.services_presents() {
             lignes = lignes.child(separateur()).child(self.ligne_compte_meta(svc, cx));
@@ -11214,7 +11214,7 @@ impl Jasette {
                     .text_color(th().accent)
                     .hover(|s| s.opacity(0.7))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        // Google pas encore connecté : l'accueil ; sinon, le choix des autres services.
+                        // Google not connected yet: the welcome screen; otherwise, the choice of other services.
                         this.erreur = None;
                         this.ajout_compte = true;
                         cx.notify();
@@ -11228,8 +11228,8 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// « Dans la boîte de réception » (Réglages → Comptes) : une case par
-    /// service ; décochée, le service est caché (comme son clic droit dans le rail).
+    /// « Dans la boîte de réception » (Settings → Accounts): one checkbox per
+    /// service; unchecked, the service is hidden (like its right click in the rail).
     fn boite_services(&self, cx: &mut Context<Self>) -> Div {
         let google = self.etat != Etat::NonAssocie || self.reglages.mode_serveur == "client";
         let services: Vec<Service> = self
@@ -11240,8 +11240,8 @@ impl Jasette {
             .collect();
         let mut lignes = groupe();
         for (i, svc) in services.iter().copied().enumerate() {
-            // Les voisins affichés : monter ou descendre d'un cran échange avec eux
-            // (comme les favoris en mode Réorganiser).
+            // The displayed neighbors: moving up or down one step swaps with them
+            // (like favorites in Reorganize mode).
             let avant = i.checked_sub(1).map(|j| services[j]);
             let apres = services.get(i + 1).copied();
             if i > 0 {
@@ -11322,11 +11322,11 @@ impl Jasette {
     }
 
     // ------------------------------------------------------------------
-    // Serveur Jasette
+    // Jasette server
     // ------------------------------------------------------------------
 
-    /// Refait tous les ponts selon le mode choisi (ici, ou par le serveur).
-    /// Les anciens s'arrêtent d'abord : deux ponts sur une même session se la voleraient.
+    /// Rebuilds all bridges according to the chosen mode (here, or through the server).
+    /// The old ones stop first: two bridges on the same session would steal it from each other.
     fn rebrancher(&mut self) {
         self.suivi_marques.reinitialiser();
         self.pont = None;
@@ -11335,7 +11335,7 @@ impl Jasette {
         self.archives.clear();
         self.messages.clear();
         self.frais.clear();
-        // Le cache local d'une autre source ne sert plus (il sera réécrit pour celle-ci).
+        // The local cache of another source is no longer used (it will be rewritten for this one).
         self.cache_sale = true;
         self.choisie = None;
         self.etat = Etat::Demarrage;
@@ -11351,14 +11351,14 @@ impl Jasette {
         }
     }
 
-    /// Arrête les ponts des services autres que Google.
+    /// Stops the bridges of services other than Google.
     fn arreter_ponts_meta(&mut self) {
         for svc in SERVICES_META {
             self.meta_mut(svc).pont = None;
         }
     }
 
-    /// Un travail bloquant (réseau, systemctl) hors du fil de l'interface.
+    /// A blocking job (network, systemctl) off the UI thread.
     fn tache_serveur<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
@@ -11381,10 +11381,10 @@ impl Jasette {
         .detach();
     }
 
-    /// « Je suis le serveur Jasette » : installe et démarre jasette-serveur
-    /// (service systemd de l'utilisateur), puis jumelle cette interface avec lui.
+    /// « Je suis le serveur Jasette » (I am the Jasette server): installs and starts jasette-serveur
+    /// (user systemd service), then pairs this interface with it.
     fn devenir_serveur(&mut self, cx: &mut Context<Self>) {
-        // Windows : pas de serveur Jasette ; les ponts locaux restent branchés.
+        // Windows: no Jasette server; local bridges stay connected.
         #[cfg(target_os = "windows")]
         {
             if let Err(e) = installer_serveur() {
@@ -11393,7 +11393,7 @@ impl Jasette {
             cx.notify();
             return;
         }
-        // Les ponts locaux s'arrêtent avant que le serveur lance les siens.
+        // Local bridges stop before the server launches its own.
         self.reglages.mode_serveur = String::new();
         self.pont = None;
         self.arreter_ponts_meta();
@@ -11406,7 +11406,7 @@ impl Jasette {
         self.lister_appareils(cx);
     }
 
-    /// « Sur cet appareil » : plus de serveur. Si cette machine l'était, il s'arrête.
+    /// « Sur cet appareil » (on this device): no more server. If this machine was it, it stops.
     fn utiliser_cet_appareil(&mut self, cx: &mut Context<Self>) {
         let etait_serveur = self.reglages.mode_serveur == "serveur";
         self.reglages.mode_serveur = String::new();
@@ -11430,7 +11430,7 @@ impl Jasette {
         }
     }
 
-    /// Un code pour jumeler un autre appareil (et son code de vérification).
+    /// A code to pair another device (and its verification code).
     fn nouveau_code(&mut self, cx: &mut Context<Self>) {
         self.tache_serveur(
             cx,
@@ -11469,8 +11469,8 @@ impl Jasette {
         self.tache_serveur(cx, move || commande_serveur(&["--revoquer", &nom]).map(|_| ()), |this, _, cx| this.lister_appareils(cx));
     }
 
-    /// Client, étape 1 : se brancher au serveur et calculer le code de vérification.
-    /// Rien de secret ne part tant que l'utilisateur n'a pas comparé les codes.
+    /// Client, step 1: connect to the server and compute the verification code.
+    /// Nothing secret goes out until the user has compared the codes.
     fn verifier_client(&mut self, cx: &mut Context<Self>) {
         let adresse = self.adresse_serveur.read(cx).value().trim().to_string();
         let code: String = self.code_serveur.read(cx).value().chars().filter(char::is_ascii_digit).collect();
@@ -11485,7 +11485,7 @@ impl Jasette {
         );
     }
 
-    /// Client, étape 2 : les codes correspondent, on jumelle et on passe par le serveur.
+    /// Client, step 2: the codes match, we pair and go through the server.
     fn jumeler_client(&mut self, cx: &mut Context<Self>) {
         let Some((adresse, code, v)) = self.verif_client.take() else { return };
         let etait_serveur = self.reglages.mode_serveur == "serveur";
@@ -11493,9 +11493,9 @@ impl Jasette {
             cx,
             move || {
                 let cfg = pont::jumeler(&adresse, &code, &nom_machine(), &v.empreinte)?;
-                // Cette machine était le serveur : on arrête son service (ses
-                // sessions restent sur le disque) pour qu'il n'y ait plus qu'un
-                // serveur, donc une seule session Google Messages.
+                // This machine was the server: we stop its service (its
+                // sessions stay on disk) so there is only one
+                // server, hence a single Google Messages session.
                 if etait_serveur {
                     systemctl(&["disable", "--now", "jasette-serveur"]);
                 }
@@ -11511,8 +11511,8 @@ impl Jasette {
         );
     }
 
-    /// La connexion MCP du serveur (pour Claude) : une trame `mcp` sur la
-    /// connexion au serveur, en mode Serveur comme en mode Client.
+    /// The server's MCP connection (for Claude): an `mcp` frame on the
+    /// connection to the server, in Server mode as in Client mode.
     fn action_mcp(&mut self, action: &'static str, envoi: Option<bool>, cx: &mut Context<Self>) {
         let Some(cfg) = self.reglages.serveur.clone().filter(|_| !self.reglages.mode_serveur.is_empty()) else { return };
         if action == "etat" && self.mcp_occupe {
@@ -11537,14 +11537,14 @@ impl Jasette {
         .detach();
     }
 
-    /// « Connexion MCP (Claude) », dans la section Serveur Jasette.
+    /// « Connexion MCP (Claude) », in the Jasette Server section.
     fn mcp_vue(&self, cx: &mut Context<Self>) -> Div {
         let titre = div().pt(px(22.)).pb(px(12.)).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte);
         let mut bloc = div().flex().flex_col().child(titre.child(t("Connexion MCP (Claude)")));
         let texte = |s: String| div().text_size(px(13.)).text_color(th().texte).child(s);
         let pale = |s: String| div().text_size(px(12.)).text_color(th().texte_pale).child(s);
         let copie = self.copie.clone();
-        // Une valeur longue (URL, jeton, commande) qui se replie, avec Copier.
+        // A long value (URL, token, command) that folds, with Copy.
         let copiable = |id: String, valeur: String| {
             let fait = copie.as_deref() == Some(valeur.as_str());
             let v = valeur.clone();
@@ -11656,12 +11656,12 @@ impl Jasette {
         bloc
     }
 
-    /// La section « Serveur Jasette » des réglages.
+    /// The « Serveur Jasette » section of the settings.
     fn serveur_vue(&self, cx: &mut Context<Self>) -> AnyElement {
         let mode = self.reglages.mode_serveur.as_str();
         let occupe = self.serveur_occupe;
-        // GPUI ne découpe pas les enfants selon les coins : le survol de la
-        // première rangée prend les coins du haut du groupe, la dernière ceux du bas.
+        // GPUI does not clip children to corners: hovering the
+        // first row takes the group's top corners, the last one the bottom ones.
         let r = mesure(17., 12.);
         let choix = |id: &'static str, ic: &'static str, titre: &'static str, detail: &'static str, actif: bool| {
             div()
@@ -11798,7 +11798,7 @@ impl Jasette {
             }
             "serveur" => {
                 let adresse = self.reglages.serveur.as_ref().map(|c| c.adresse.clone()).unwrap_or_default();
-                // Chaque adresse avec un bouton Copier (le texte de GPUI ne se sélectionne pas).
+                // Each address with a Copy button (GPUI's text is not selectable).
                 let copie = self.copie.clone();
                 let ligne_copiable = |id: String, valeur: String, taille: f32, gras: bool| {
                     let fait = copie.as_deref() == Some(valeur.as_str());
@@ -11938,12 +11938,12 @@ impl Jasette {
         carte.into_any_element()
     }
 
-    /// La rangée d'un compte Meta (Messenger ou Instagram) dans « Comptes ».
+    /// The row of a Meta account (Messenger or Instagram) in « Comptes ».
     fn ligne_compte_meta(&self, svc: Service, cx: &mut Context<Self>) -> Div {
         let compte = self.meta(svc);
-        // WhatsApp, Signal et X en cours d'association ne sont pas encore « connectés ».
+        // WhatsApp, Signal and X being paired are not « connectés » yet.
         let meta_associe = compte.deja_connu(svc);
-        // Telegram pas encore connecté : son application (api_id, api_hash).
+        // Telegram not connected yet: its application (api_id, api_hash).
         let api_tg = (svc == Service::Telegram && compte.pont.is_some() && !meta_associe).then(|| self.bloc_api_telegram(cx));
         let detail_meta = if compte.pont.is_none() {
             format!("{} ({})", t("Pont introuvable"), svc.court())
@@ -12003,8 +12003,8 @@ impl Jasette {
                                 }))
                                 .into_any_element()
                         } else if svc == Service::Messenger {
-                            // Messenger : par messenger.com, ou par facebook.com (nécessaire
-                            // pour les stories Facebook).
+                            // Messenger: through messenger.com, or through facebook.com (needed
+                            // for Facebook stories).
                             div()
                                 .flex()
                                 .flex_row()
@@ -12036,7 +12036,7 @@ impl Jasette {
                     }),
             )
             .children(api_tg)
-            // L'historique chiffré de Messenger demande le NIP choisi dans l'app Messenger.
+            // Messenger's encrypted history asks for the PIN chosen in the Messenger app.
             .when(svc == Service::Messenger && self.besoin_nip, |d| {
                 d.child(
                     div()
@@ -12071,8 +12071,8 @@ impl Jasette {
             .child(texte)
     }
 
-    /// La carte des écrans d'ajout (même allure que l'accueil), défilante si
-    /// la fenêtre est basse.
+    /// The card of the add screens (same look as the welcome screen), scrolling if
+    /// the window is short.
     fn carte_ajout(id: &'static str, carte: Div) -> AnyElement {
         div()
             .id(id)
@@ -12095,8 +12095,8 @@ impl Jasette {
             .py(px(34.))
     }
 
-    /// « Ajouter un compte » quand Google est déjà connecté : les autres
-    /// services pas encore connectés.
+    /// « Ajouter un compte » when Google is already connected: the other
+    /// services not connected yet.
     fn ecran_choix_service(&self, cx: &mut Context<Self>) -> AnyElement {
         let mut carte = Self::carte_ajout_vide()
             .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(th().texte_fort).child(t("Ajouter un compte")));
@@ -12152,8 +12152,8 @@ impl Jasette {
         Self::carte_ajout("choix-defile", carte)
     }
 
-    /// L'association de WhatsApp (QR, ou code par numéro), de Signal (QR) ou
-    /// de X (fenêtre x.com, puis code X Chat).
+    /// Pairing WhatsApp (QR, or code by phone number), Signal (QR) or
+    /// X (x.com window, then X Chat code).
     fn ecran_ajout_service(&self, cx: &mut Context<Self>) -> AnyElement {
         let svc = self.ajout_service.unwrap_or(Service::WhatsApp);
         let compte = self.meta(svc);
@@ -12173,7 +12173,7 @@ impl Jasette {
             Service::WhatsApp => {
                 carte = carte.child(texte(t("Sur votre téléphone : WhatsApp → Appareils connectés → Connecter un appareil, puis scannez ce code.").into()));
                 if let Some(code) = &compte.code {
-                    // Le code à 8 caractères, en gros, avec un bouton Copier.
+                    // The 8-character code, large, with a Copy button.
                     let fait = self.copie.as_deref() == Some(code.as_str());
                     let v = code.clone();
                     carte = carte
@@ -12219,7 +12219,7 @@ impl Jasette {
                 } else {
                     carte = carte.child(attente("Préparation du code QR…"));
                 }
-                // « Associer avec un numéro de téléphone » : le numéro, puis un code.
+                // « Associer avec un numéro de téléphone »: the number, then a code.
                 carte = carte
                     .child(div().mt(px(8.)).w_full().h(px(1.)).bg(th().survol))
                     .child(div().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("Associer avec un numéro de téléphone")))
@@ -12294,7 +12294,7 @@ impl Jasette {
             Service::Discord => {
                 let champ = |e: &Entity<InputState>| champ_surface().flex_1().pl(px(14.)).pr(px(6.)).py(px(1.)).child(Input::new(e).appearance(false));
                 if let Some(nom) = &self.qr_lu_dc {
-                    // Lu par le téléphone : Discord y demande de confirmer.
+                    // Read by the phone: Discord asks to confirm there.
                     let qui = if nom.is_empty() { String::new() } else { format!(" ({nom})") };
                     carte = carte.child(texte(format!("{}{qui}", t("Code lu. Confirmez la connexion sur votre téléphone, dans Discord."))));
                 } else if let Some(q) = &compte.qr {
@@ -12337,7 +12337,7 @@ impl Jasette {
                             .cursor_pointer()
                             .hover(|s| s.opacity(0.7))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                // Un nouveau « pair » remplace le précédent.
+                                // A new « pair » replaces the previous one.
                                 this.dc_qr();
                                 cx.notify();
                             }))
@@ -12390,7 +12390,7 @@ impl Jasette {
                             cx.notify();
                         })));
                 }
-                // Revenir au choix (numéro ou QR), ou un nouveau code QR.
+                // Back to the choice (number or QR), or a new QR code.
                 if self.api_tg == Some(true) && (self.etape_tg.is_some() || compte.qr.is_some()) {
                     carte = carte.child(
                         div()
@@ -12453,7 +12453,7 @@ impl Jasette {
                 if compte.connexion_ouverte {
                     carte = carte.child(attente("Connectez-vous dans la fenêtre x.com…"));
                 } else if self.cookies_x.is_some() {
-                    // Connecté à x.com : le code d'accès X Chat, un seul essai.
+                    // Logged in to x.com: the X Chat passcode, a single try.
                     carte = carte
                         .child(texte(t("Entrez le code d'accès X Chat (4 chiffres), celui choisi dans X Chat. Il sert une seule fois à récupérer vos clés.").into()))
                         .child(
@@ -12491,7 +12491,7 @@ impl Jasette {
                 }
             }
         }
-        // WhatsApp et Signal : un nouveau code si le précédent a expiré.
+        // WhatsApp and Signal: a new code if the previous one expired.
         if matches!(svc, Service::WhatsApp | Service::Signal) && compte.etat != Etat::Connexion {
             carte = carte.child(
                 div()
@@ -12596,7 +12596,7 @@ impl Jasette {
         } else if self.serveur_occupe {
             carte = carte.child(div().mt(px(10.)).text_color(th().texte).child(t("Un instant…")));
         } else if self.reglages.mode_serveur.is_empty() && !self.accueil_autonome {
-            // D'abord : comment cet appareil utilise Jasette.
+            // First: how this device uses Jasette.
             let mode = |id: &'static str, ic: &'static str, titre: &'static str, detail: &'static str| {
                 div()
                     .id(id)
@@ -12656,7 +12656,7 @@ impl Jasette {
                     ),
                 );
         } else if !self.accueil_google {
-            // Le choix du premier service : aucun n'est obligatoire.
+            // The choice of the first service: none is required.
             let service = |id: &'static str, svc: Service| {
                 div()
                     .id(id)
@@ -12689,7 +12689,7 @@ impl Jasette {
                     this.connecter_meta(Service::Instagram);
                     cx.notify();
                 })))
-                // WhatsApp, Signal et X : seulement si leur pont est là.
+                // WhatsApp, Signal and X: only if their bridge is there.
                 .children(self.services_presents().into_iter().filter(|s| s.facultatif()).map(|svc| {
                     let id = match svc {
                         Service::WhatsApp => "accueil-whatsapp",
@@ -12782,15 +12782,15 @@ impl Jasette {
 }
 
 impl Render for Jasette {
-    /// La fenêtre dessine sa propre barre de titre (GNOME ne la dessine pas
-    /// pour une app qui demande des décorations côté client) et son bord.
+    /// The window draws its own title bar (GNOME does not draw it
+    /// for an app that asks for client-side decorations) and its border.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Quitter la boîte de réception recache les conversations plus anciennes.
+        // Leaving the inbox hides the older conversations again.
         if self.vue != Vue::Tout || self.section.is_some() {
             self.anciennes_montrees = false;
         }
         let contenu = self.rendu(window, cx);
-        // Sans ombre : son bord était peint en blanc autour de la fenêtre.
+        // No shadow: its edge was painted white around the window.
         gpui_component::window_border().shadow_size(px(0.)).child(
             div()
                 .size_full()
@@ -12801,10 +12801,10 @@ impl Render for Jasette {
                     gpui_component::TitleBar::new()
                         .bg(th().rail)
                         .border_color(ton(blanc(0.6), c(0x2c2c2e)))
-                        // Live : bleu brillant coupé net au milieu ; Sirène : vert. Titre en blanc.
+                        // Live: bright blue cut sharply in the middle; Sirène: green. Title in white.
                         .when(retro::retro(), |d| {
-                            // Sans marge à gauche : le reflet (absolu) part du bord, sinon les
-                            // 12 px de la marge restaient de la couleur du bas. La marge passe au titre.
+                            // No left margin: the (absolute) sheen starts from the edge, otherwise the
+                            // 12 px of margin kept the bottom color. The margin goes to the title.
                             d.relative()
                                 .pl(px(0.))
                                 .bg(retro::fond_titre())
@@ -12833,7 +12833,7 @@ impl Render for Jasette {
 
 impl Jasette {
     fn rendu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        // L'indication du champ nomme la conversation ouverte.
+        // The field's placeholder names the open conversation.
         let nom = self.choisie.as_ref().and_then(|id| self.conv(id)).map(|c| self.nom_affiche(c));
         let service = self.choisie.as_deref().map(service_de).unwrap_or(Service::GoogleMessages);
         let indication = if anglais() {
@@ -12850,17 +12850,17 @@ impl Jasette {
         }
         let page = div()
             .track_focus(&self.focus_page)
-            // Ctrl+F : chercher dans la conversation ouverte ; Échap : refermer.
+            // Ctrl+F: search in the open conversation; Esc: close.
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 let k = &ev.keystroke;
                 this.prive_activite();
-                // Le pavé du code de la Liste privée prend tout le clavier.
+                // The Private List's code pad takes the whole keyboard.
                 if this.prive_touche(k) {
                     cx.stop_propagation();
                     cx.notify();
                     return;
                 }
-                // Ctrl+Maj+P : la vue Privées (le pavé du code).
+                // Ctrl+Shift+P: the Private view (the code pad).
                 if (k.modifiers.control || k.modifiers.platform) && k.modifiers.shift && k.key.eq_ignore_ascii_case("p") {
                     this.ouvrir_privees();
                     cx.stop_propagation();
@@ -12903,7 +12903,7 @@ impl Jasette {
                     }
                 }
             }))
-            // Toute activité garde la vue Privées ouverte (elle se reverrouille après 1 minute sans).
+            // Any activity keeps the Private view open (it relocks after 1 minute without).
             .capture_any_mouse_down(cx.listener(|this, _, _, _| this.prive_activite()))
             .on_mouse_move(cx.listener(|this, _, _, _| this.prive_activite()))
             .relative()
@@ -12914,17 +12914,17 @@ impl Jasette {
             .bg(th().fond)
             .font_family(police())
             .map(avec_repli_emoji)
-            // La police IBM 8x16 n'est nette qu'à 16 px.
+            // The IBM 8x16 font is only crisp at 16 px.
             .text_size(px(if th().ega { 16. } else { 15. }))
             .text_color(th().texte_fort)
-            // Les halos du thème glass : bleu en haut à gauche, violet à droite, pêche en bas.
+            // The glass theme's halos: blue at the top left, purple on the right, peach at the bottom.
             .when(!th().sombre && !retro::retro(), |d| {
                 d.child(halo(teinte().accent, 0.42, -180., -220., 760.))
                     .child(halo(teinte().accent_2, 0.36, 760., -160., 720.))
                     .child(halo(teinte().halo, 0.40, 300., 520., 760.))
             });
 
-        // Premier lancement, aucun compte : l'écran d'accueil seul.
+        // First launch, no account: the welcome screen alone.
         if !self.etat.associe()
             && !SERVICES_META.into_iter().any(|s| self.meta(s).deja_connu(s))
             && self.reglages.mode_serveur != "client"
@@ -12939,7 +12939,7 @@ impl Jasette {
         } else if self.galerie == Some(None) {
             self.galerie_vue(cx).into_any_element()
         } else if self.galerie.is_some() {
-            // Les médias d'une conversation : la liste reste à gauche.
+            // A conversation's media: the list stays on the left.
             let liste = self.colonne_liste(cx).into_any_element();
             let galerie = self.galerie_vue(cx).into_any_element();
             div()
@@ -12961,7 +12961,7 @@ impl Jasette {
                 .flex_1()
                 .h_full()
                 .gap(px(th().ecart))
-                // En sombre, la marge autour du fil noir prend le gris de la liste.
+                // In dark mode, the margin around the black thread takes the list's gray.
                 .when(th().sombre, |d| d.bg(th().liste))
                 .child(liste)
                 .child(fil)
@@ -12981,15 +12981,15 @@ impl Jasette {
                 .child(centre),
         )
         .when(th().sirene, |d| d.child(self.barre_etat_sirene()))
-        // La feuille « Mood » de la conversation ouverte.
+        // The « Mood » sheet of the open conversation.
         .children(self.feuille_mood(cx))
-        // Le « ••• » du rail : tous les services.
+        // The rail's « ••• »: all services.
         .children(self.modale_services(cx))
-        // « Classer… » du clic droit sur une conversation (src/boite_groupes.rs).
+        // « Classer… » from the right click on a conversation (src/boite_groupes.rs).
         .children(self.modale_classer_vue(cx))
-        // La fiche de la personne (src/personne.rs).
+        // The person's profile (src/personne.rs).
         .children(self.fiche_vue(cx))
-        // « Mettre en sourdine » (src/sourdine.rs), par-dessus la fiche.
+        // « Mettre en sourdine » (mute; src/sourdine.rs), on top of the profile.
         .children(self.modale_sourdine_vue(cx))
         // « Marquer comme spam » (src/spam.rs).
         .children(self.modale_spam_vue(cx))
@@ -13049,34 +13049,34 @@ impl Jasette {
     }
 }
 
-// ---- La mise à jour dans l'app (src/maj.rs) ----
+// ---- In-app update (src/maj.rs) ----
 
 #[derive(Clone, Debug, PartialEq)]
 enum PhaseMaj {
     Repos,
     Recherche,
-    /// Réponse au bouton : rien de plus récent.
+    /// Answer to the button: nothing newer.
     AJour,
     Erreur(String),
-    /// De 0 à 1, ou -1 si la taille est inconnue.
+    /// From 0 to 1, or -1 if the size is unknown.
     Telechargement(f32),
-    /// Extraction et remplacement (archive), ou pkexec (paquet .deb).
+    /// Extraction and replacement (archive), or pkexec (.deb package).
     Installation,
-    /// Installée : reste à redémarrer.
+    /// Installed: a restart remains.
     Installee,
 }
 
 struct EtatMaj {
     installation: maj::Installation,
-    /// La version publiée plus récente que celle-ci, s'il y en a une.
+    /// The published version newer than this one, if there is one.
     disponible: Option<maj::VersionDispo>,
     phase: PhaseMaj,
     memoire: maj::Memoire,
-    /// Les fichiers remplacés par la dernière installation.
+    /// The files replaced by the last install.
     remplaces: Vec<String>,
-    /// Le serveur Jasette tourne comme service systemd de l'utilisateur.
+    /// The Jasette server runs as a user systemd service.
     serveur_systemd: bool,
-    /// Un jasette-serveur tourne sur cette machine (systemd ou non).
+    /// A jasette-serveur runs on this machine (systemd or not).
     serveur_tourne: bool,
     serveur_redemarre: bool,
 }
@@ -13091,7 +13091,7 @@ impl EtatMaj {
         let memoire = maj::Memoire::charger(&dossier_maj());
         let disponible =
             maj::lire(&memoire.json, maj::local_permis()).filter(|v| maj::plus_recente(Some(v), maj::code_installe()));
-        // Les téléchargements déjà installés (ou abandonnés) ne restent pas.
+        // Downloads already installed (or abandoned) don't stay.
         if disponible.is_none() {
             maj::nettoyer(&dossier_maj());
         }
@@ -13115,14 +13115,14 @@ impl EtatMaj {
         self.installation == maj::Installation::Dev
     }
 
-    /// La carte de la liste : une version plus récente, pas remise à plus tard
-    /// (ou une mise à jour en cours), jamais pour une version de développement.
+    /// The list's card: a newer version, not postponed
+    /// (or an update in progress), never for a development build.
     fn carte_visible(&self) -> bool {
         let Some(d) = &self.disponible else { return false };
         !self.dev() && (d.code != self.memoire.ignoree || !matches!(self.phase, PhaseMaj::Repos | PhaseMaj::AJour))
     }
 
-    /// Le paquet qui convient à cette installation.
+    /// The package suited to this installation.
     fn paquet(&self) -> Option<maj::Paquet> {
         let d = self.disponible.as_ref()?;
         match self.installation {
@@ -13134,8 +13134,8 @@ impl EtatMaj {
 }
 
 impl Jasette {
-    /// Au démarrage : au plus une vérification toutes les 6 heures, discrète,
-    /// quelques secondes après l'ouverture ; jamais pour une version de développement.
+    /// At startup: at most one check every 6 hours, quiet,
+    /// a few seconds after opening; never for a development build.
     fn maj_demarrage(&mut self, cx: &mut Context<Self>) {
         if self.maj.dev() || maintenant_ms() - self.maj.memoire.derniere_verif < maj::INTERVALLE_MS {
             return;
@@ -13147,7 +13147,7 @@ impl Jasette {
         .detach();
     }
 
-    /// Lit version-linux.json. `manuel` : le bouton des réglages (on dit le résultat).
+    /// Reads version-linux.json. `manuel`: the settings button (we report the result).
     fn maj_verifier(&mut self, manuel: bool, cx: &mut Context<Self>) {
         if self.maj.occupe() {
             return;
@@ -13163,7 +13163,7 @@ impl Jasette {
                 match r {
                     Err(e) => {
                         eprintln!("jasette : mise à jour : {e}");
-                        // Hors ligne : silencieux au démarrage.
+                        // Offline: silent at startup.
                         if manuel {
                             m.phase = PhaseMaj::Erreur(t("Impossible de joindre jonathanguernon.net. Réessaie plus tard.").into());
                         }
@@ -13174,7 +13174,7 @@ impl Jasette {
                         m.disponible = Some(v).filter(|v| maj::plus_recente(Some(v), maj::code_installe()));
                         if manuel {
                             m.phase = if m.disponible.is_some() { PhaseMaj::Repos } else { PhaseMaj::AJour };
-                            // Le bouton montre de nouveau une version remise à plus tard.
+                            // The button shows a postponed version again.
                             if m.disponible.is_some() {
                                 m.memoire.ignoree = 0;
                             }
@@ -13188,7 +13188,7 @@ impl Jasette {
         .detach();
     }
 
-    /// « Plus tard » : la carte reste cachée jusqu'à la version suivante.
+    /// « Plus tard » (later): the card stays hidden until the next version.
     fn maj_plus_tard(&mut self, cx: &mut Context<Self>) {
         if let Some(d) = &self.maj.disponible {
             self.maj.memoire.ignoree = d.code;
@@ -13198,9 +13198,9 @@ impl Jasette {
         cx.notify();
     }
 
-    /// « Mettre à jour » : télécharge le paquet de cette installation, vérifie
-    /// son SHA-256, puis l'installe (pkexec pour le .deb, remplacement des
-    /// binaires pour l'archive).
+    /// « Mettre à jour » (update): downloads this installation's package, checks
+    /// its SHA-256, then installs it (pkexec for the .deb, replacing the
+    /// binaries for the archive).
     fn maj_installer(&mut self, cx: &mut Context<Self>) {
         if self.maj.occupe() {
             return;
@@ -13237,7 +13237,7 @@ impl Jasette {
         self.maj.phase = PhaseMaj::Telechargement(if taille > 0 { 0. } else { -1. });
         self.maj.serveur_redemarre = false;
         cx.notify();
-        // La progression, quatre fois par seconde.
+        // The progress, four times per second.
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(250)).await;
@@ -13287,7 +13287,7 @@ impl Jasette {
         .detach();
     }
 
-    /// « Redémarrer maintenant » : relance le nouvel exécutable et quitte.
+    /// « Redémarrer maintenant » (restart now): relaunches the new executable and quits.
     fn maj_redemarrer(&mut self, cx: &mut Context<Self>) {
         match maj::relancer() {
             Ok(()) => cx.quit(),
@@ -13312,7 +13312,7 @@ impl Jasette {
         .detach();
     }
 
-    /// Le titre, les notes, l'état et les boutons (la carte et les réglages).
+    /// The title, the notes, the state and the buttons (the card and the settings).
     fn contenu_maj(&self, plus_tard: bool, cx: &mut Context<Self>) -> Div {
         let m = &self.maj;
         let mut col = div().flex().flex_col().gap(px(8.));
@@ -13415,7 +13415,7 @@ impl Jasette {
         col.child(boutons)
     }
 
-    /// La carte « Jasette X est disponible », au bas de la liste.
+    /// The « Jasette X est disponible » card, at the bottom of the list.
     fn carte_maj(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.maj.carte_visible() {
             return None;
@@ -13428,8 +13428,8 @@ impl Jasette {
                 .right(px(12.))
                 .bottom(px(14.))
                 .occlude()
-                // Posée sur la liste : un verre presque opaque, pour que les
-                // conversations dessous ne se mêlent pas au texte.
+                // Placed over the list: an almost opaque glass, so the
+                // conversations underneath don't mix with the text.
                 .child(
                     groupe()
                         .when(!th().sombre && !th().ega, |d| d.bg(blanc(0.97)))
@@ -13441,8 +13441,8 @@ impl Jasette {
         )
     }
 
-    /// Réglages > À propos : la version installée, comment elle est installée,
-    /// et « Chercher une mise à jour ».
+    /// Settings > About: the installed version, how it is installed,
+    /// and « Chercher une mise à jour ».
     fn apropos_maj(&self, cx: &mut Context<Self>) -> Div {
         let m = &self.maj;
         let installation = match &m.installation {
@@ -13487,7 +13487,7 @@ impl Jasette {
     }
 }
 
-// ---- Petites pièces ----
+// ---- Small pieces ----
 
 pub(crate) fn pastille_nombre(n: usize, couleur: Hsla) -> impl IntoElement {
     div()
@@ -13510,8 +13510,8 @@ pub(crate) fn pastille_nombre(n: usize, couleur: Hsla) -> impl IntoElement {
         .child(if n > 99 { "99+".to_string() } else { n.to_string() })
 }
 
-/// Une petite bulle « … » dont les points s'allument tour à tour : le
-/// service est en train de se connecter.
+/// A small « … » bubble whose dots light up in turn: the
+/// service is connecting.
 fn pastille_chargement(id: &'static str) -> impl IntoElement {
     use gpui::{Animation, AnimationExt};
     let mut bulle = div()
@@ -13534,7 +13534,7 @@ fn pastille_chargement(id: &'static str) -> impl IntoElement {
                 (id, i),
                 Animation::new(Duration::from_millis(1100)).repeat(),
                 move |d, t| {
-                    // Chaque point culmine à son tiers du cycle.
+                    // Each dot peaks at its third of the cycle.
                     let phase = (t - i as f32 / 3.).rem_euclid(1.);
                     let eclat = (1. - (phase * 2. - 1.).abs()).powf(2.);
                     d.opacity(0.3 + 0.7 * eclat).mt(px(-2. * eclat))
@@ -13576,7 +13576,7 @@ fn carte_section(titre: &'static str) -> Div {
         .child(div().pb(px(12.)).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte).child(titre))
 }
 
-/// Un trait entre deux rangées, en retrait : il ne touche jamais les coins arrondis.
+/// A rule between two rows, inset: it never touches the rounded corners.
 fn separateur() -> Div {
     div().h(px(1.)).mx(px(16.)).bg(ton(blanc(0.65), th().trait_fin))
 }
@@ -13585,14 +13585,14 @@ fn groupe() -> Div {
     verre(0.72, 18.)
         .when(th().sombre, |d| d.bg(th().carte).rounded(rayon(12.)))
         .shadow(ombre_flottante())
-        // Sirène : le cadre en creux (l'ombre ci-dessus l'aurait effacé).
+        // Sirène: the sunken frame (the shadow above would have erased it).
         .when(th().sirene, |d| d.shadow(retro::relief(true)))
         .flex()
         .flex_col()
         .overflow_hidden()
 }
 
-/// « ← Retour », sous les écrans d'ajout de compte.
+/// « ← Retour », under the add-account screens.
 fn lien_retour(id: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(id)
@@ -13604,7 +13604,7 @@ fn lien_retour(id: &'static str) -> gpui::Stateful<Div> {
         .child(t("← Retour"))
 }
 
-/// Une erreur dans une carte (accueil, ajout de compte).
+/// An error in a card (welcome, add account).
 fn boite_erreur(e: String) -> Div {
     div()
         .px(px(14.))
@@ -13628,7 +13628,7 @@ fn bouton_texte(id: impl Into<gpui::ElementId>, texte: &'static str, couleur: u3
         .when(!th().ega, |d| {
             d.bg(ca(couleur, 0.1)).text_color(c(couleur)).hover(|s| s.bg(ca(couleur, 0.18)))
         })
-        // En EGA, un bouton DOS : aplat EGA foncé, texte blanc, ombre portée dure.
+        // In EGA, a DOS button: dark EGA fill, white text, hard drop shadow.
         .when(th().ega, |d| {
             d.bg(ega_fond(c(couleur)))
                 .text_color(c(EGA_BLANC))
@@ -13670,7 +13670,7 @@ fn ligne_interrupteur(
         .child(
             div()
                 .flex_1()
-                // Un long détail se replie au lieu de pousser l'interrupteur hors du cadre.
+                // A long detail wraps instead of pushing the switch out of the frame.
                 .min_w(px(0.))
                 .flex()
                 .flex_col()
@@ -13692,7 +13692,7 @@ fn ligne_interrupteur(
         )
 }
 
-/// Un halo de couleur flou derrière le verre.
+/// A blurred color halo behind the glass.
 fn halo(couleur: u32, opacite: f32, x: f32, y: f32, taille: f32) -> impl IntoElement {
     div()
         .absolute()
@@ -13700,7 +13700,7 @@ fn halo(couleur: u32, opacite: f32, x: f32, y: f32, taille: f32) -> impl IntoEle
         .top(px(y))
         .size(px(taille))
         .rounded(rayon(taille))
-        // Pas de fond : seule l'ombre, très floue, dessine un halo sans bord.
+        // No background: only the very blurred shadow draws an edgeless halo.
         .shadow(vec![BoxShadow {
             color: ca(couleur, (opacite * 1.9).min(1.)),
             offset: point(px(0.), px(0.)),
@@ -13710,10 +13710,10 @@ fn halo(couleur: u32, opacite: f32, x: f32, y: f32, taille: f32) -> impl IntoEle
         }])
 }
 
-/// Le rond d'une conversation : la photo du contact, sinon ses initiales sur
-/// la couleur que Google lui donne.
-/// Les photos des membres d'un groupe assemblées dans le rond de l'avatar :
-/// deux en diagonale, trois en triangle, quatre en grille.
+/// A conversation's circle: the contact's photo, otherwise their initials on
+/// the color Google gives them.
+/// The photos of a group's members assembled in the avatar circle:
+/// two diagonally, three in a triangle, four in a grid.
 fn mosaique(membres: &[(String, String, Option<PathBuf>)], taille: f32) -> AnyElement {
     let n = membres.len().min(4);
     let (d, places): (f32, Vec<(f32, f32)>) = match n {
@@ -13744,7 +13744,7 @@ fn mosaique(membres: &[(String, String, Option<PathBuf>)], taille: f32) -> AnyEl
     boite.into_any_element()
 }
 
-/// Un avatar : rond, ou dans le cadre de Live et Sirène (src/retro.rs).
+/// An avatar: round, or in the Live and Sirène frame (src/retro.rs).
 fn avatar(nom: &str, couleur: &str, groupe: bool, photo: Option<&PathBuf>, taille: f32) -> AnyElement {
     if retro::retro() {
         return retro::cadre_avatar(taille, |t| avatar_nu(nom, couleur, groupe, photo, t));
@@ -13753,7 +13753,7 @@ fn avatar(nom: &str, couleur: &str, groupe: bool, photo: Option<&PathBuf>, taill
 }
 
 fn avatar_nu(nom: &str, couleur: &str, groupe: bool, photo: Option<&PathBuf>, taille: f32) -> AnyElement {
-    // Dans un cadre de Live, un carré aux coins à peine arrondis.
+    // In a Live frame, a square with barely rounded corners.
     let r = if retro::retro() { taille * 0.11 } else { taille };
     if let Some(photo) = photo {
         return div()
@@ -13764,7 +13764,7 @@ fn avatar_nu(nom: &str, couleur: &str, groupe: bool, photo: Option<&PathBuf>, ta
             .border_1()
             .border_color(th().bord_avatar)
             .child(
-                // Live et Sirène : la photo pixelisée, comme à l'époque (src/retro.rs).
+                // Live and Sirène: the pixelated photo, like back in the day (src/retro.rs).
                 img(match retro::retro().then(|| retro::photo_pixel(photo)).flatten() {
                     Some(pixel) => gpui::ImageSource::from(pixel),
                     None => gpui::ImageSource::from(photo.clone()),
@@ -13835,7 +13835,7 @@ fn taille(octets: i64) -> String {
     }
 }
 
-/// L'heure actuelle, en millisecondes (comme `time` des messages).
+/// The current time, in milliseconds (like messages' `time`).
 fn maintenant_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -13848,16 +13848,16 @@ const JOURS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "sa
 const MOIS: [&str; 12] =
     ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
-/// L'interface en anglais (Réglages › Langue).
+/// The interface in English (Settings › Language).
 static ANGLAIS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn anglais() -> bool {
     ANGLAIS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// La traduction d'un texte de l'interface (écrit en français dans le code).
+/// The translation of an interface text (written in French in the code).
 fn t(fr: &'static str) -> &'static str {
-    // Windows : quelques textes propres à cette version (src/windows.rs).
+    // Windows: a few texts specific to that version (src/windows.rs).
     #[cfg(target_os = "windows")]
     if let Some(w) = windows::traduire(fr, anglais()) {
         return w;
@@ -14162,7 +14162,7 @@ fn t(fr: &'static str) -> &'static str {
         "Montrer dans la boîte de réception" => "Show in the inbox",
         "Cacher de la boîte de réception" => "Hide from the inbox",
         "Dans la boîte de réception" => "In the inbox",
-        // Le regroupement automatique (src/boite_groupes.rs).
+        // Automatic grouping (src/boite_groupes.rs).
         "Regrouper automatiquement" => "Group automatically",
         "Jasette range les expéditeurs automatiques dans une seule rangée, sur cet appareil, sans rien envoyer ailleurs. Les contacts, les favoris, les épinglées, les groupes et les conversations où vous avez écrit ne sont jamais regroupés." => {
             "Jasette puts automated senders into a single row, on this device, without sending anything anywhere. Contacts, favorites, pinned conversations, groups and conversations you wrote in are never grouped."
@@ -14242,7 +14242,7 @@ fn t(fr: &'static str) -> &'static str {
         "Options" => "Options",
         "Heures" => "Times",
         "Interface" => "Interface",
-        // WhatsApp, Signal et X
+        // WhatsApp, Signal and X
         "Numéro, ex. : +1 514 555 1234" => "Number, e.g. +1 514 555 1234",
         "Code X Chat (4 chiffres)" => "X Chat code (4 digits)",
         "Entrez le numéro complet, avec l'indicatif du pays (ex. : +1 514 555 1234)." => {
@@ -14384,7 +14384,7 @@ fn t(fr: &'static str) -> &'static str {
         "Se connecter à x.com" => "Sign in to x.com",
         "Nouveau code QR" => "New QR code",
         "← Retour" => "← Back",
-        // La mise à jour dans l'app (src/maj.rs).
+        // In-app update (src/maj.rs).
         "Jasette %s est disponible" => "Jasette %s is available",
         "Mettre à jour" => "Update",
         "Plus tard" => "Later",
@@ -14436,7 +14436,7 @@ fn heure(ms: i64, court: bool) -> String {
         if (aujourdhui - t.date_naive()).num_days() < 7 {
             return JOURS[t.weekday().num_days_from_monday() as usize][..3].to_string();
         }
-        // Une autre année que l'année en cours : la date porte aussi l'année.
+        // A year other than the current one: the date also carries the year.
         if t.year() != aujourdhui.year() {
             return format!("{} {} {}", t.day(), MOIS[t.month0() as usize], t.year());
         }
@@ -14464,7 +14464,7 @@ fn statut(s: &str) -> &'static str {
         "ENVOI" => "Envoi…",
         "ÉCHEC" => "Échec",
         s if s.contains("FAILED") => "Échec",
-        // Google dit « DISPLAYED » pour lu.
+        // Google says « DISPLAYED » for read.
         s if s.contains("READ") || s.contains("DISPLAYED") => "Lu",
         s if s.contains("DELIVERED") => "Distribué",
         s if s.contains("COMPLETE") => "Envoyé",
@@ -14476,17 +14476,17 @@ fn statut(s: &str) -> &'static str {
 fn main() {
     #[cfg(target_os = "windows")]
     windows::preparer();
-    // « jasette --version » : la version et son numéro (paquets/empaqueter.sh
-    // le lit pour écrire version-linux.json).
+    // « jasette --version »: the version and its number (paquets/empaqueter.sh
+    // reads it to write version-linux.json).
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("jasette {} {}", maj::nom_installe(), maj::code_installe());
         return;
     }
-    // macOS : les données dans ~/Library/Application Support/Jasette, PATH de Homebrew.
+    // macOS: data in ~/Library/Application Support/Jasette, Homebrew's PATH.
     #[cfg(target_os = "macos")]
     macos::preparer();
-    // Sans fenêtre : faire de cette machine le serveur Jasette (comme le
-    // bouton des réglages), pour une installation à distance.
+    // Without a window: make this machine the Jasette server (like the
+    // settings button), for a remote install.
     if std::env::args().any(|a| a == "--devenir-serveur") {
         match installer_serveur() {
             Ok(cfg) => {
@@ -14545,14 +14545,14 @@ fn main() {
     });
 }
 
-/// Une chaîne JSON, ou `null` (vide).
+/// A JSON string, or `null` (empty).
 fn chaine_ou_nul<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
-/// Les messages d'une page `messages`, un par un : un message illisible est
-/// sauté, il n'efface pas toute la page (une page vide « fait foi » et
-/// viderait le fil).
+/// The messages of a `messages` page, one by one: an unreadable message is
+/// skipped, it does not wipe the whole page (an empty page is « authoritative » and
+/// would empty the thread).
 fn lire_messages(items: &Value) -> Vec<Msg> {
     items
         .as_array()
@@ -14570,36 +14570,36 @@ fn lire_messages(items: &Value) -> Vec<Msg> {
         .unwrap_or_default()
 }
 
-// ---- Les téléchargements de pièces jointes ----
+// ---- Attachment downloads ----
 
-/// La galerie de tous les comptes : au plus tant de conversations chargées,
-/// et tant d'images téléchargées d'elles-mêmes (les premières de la grille).
+/// The all-accounts gallery: at most this many conversations loaded,
+/// and this many images downloaded on their own (the first ones in the grid).
 const GALERIE_CONVS: usize = 40;
 const GALERIE_IMAGES: usize = 48;
 
-/// Sans place connue à l'écran (fil pas encore dessiné), les derniers
-/// messages sont ceux qu'on voit : le fil s'ouvre en bas.
+/// With no known place on screen (thread not drawn yet), the last
+/// messages are the visible ones: the thread opens at the bottom.
 const DERNIERS_SANS_PLACE: usize = 12;
 
-/// Faut-il demander ce média au pont ? Jamais s'il est déjà là ou demandé ;
-/// après un échec, seulement sur un geste (`explicite`) : pas de boucle.
+/// Should this media be requested from the bridge? Never if already there or requested;
+/// after a failure, only on a gesture (`explicite`): no loop.
 fn a_demander(id: &str, deja_la: bool, en_cours: bool, echoue: bool, explicite: bool) -> bool {
     !id.is_empty() && !deja_la && !en_cours && (explicite || !echoue)
 }
 
-/// La clé, dans `demandes`, de l'original d'une pièce (demande `full`).
+/// The key, in `demandes`, of an attachment's original (`full` request).
 fn cle_original(id: &str) -> String {
     format!("{id}\u{0}full")
 }
 
-/// Discord ne donne qu'une vignette de ses images pour l'affichage.
+/// Discord only gives a thumbnail of its images for display.
 fn vignette_possible(p: &Piece) -> bool {
     p.media_id.starts_with("dc:") && p.est_image()
 }
 
-/// Les messages (indices) à l'écran ou presque : leur place (haut, bas) dans
-/// la fenêtre coupe la vue agrandie d'une hauteur de vue en haut et en bas.
-/// Sans aucune place connue, les DERNIERS_SANS_PLACE derniers.
+/// The messages (indices) on screen or nearly: their place (top, bottom) in
+/// the window clips the view enlarged by one view height at top and bottom.
+/// With no known place at all, the last DERNIERS_SANS_PLACE.
 fn messages_visibles(places: &[Option<(f32, f32)>], haut: f32, bas: f32) -> Vec<usize> {
     let n = places.len();
     let marge = (bas - haut).max(0.);
@@ -14611,7 +14611,7 @@ fn messages_visibles(places: &[Option<(f32, f32)>], haut: f32, bas: f32) -> Vec<
         .enumerate()
         .filter(|(i, p)| match p {
             Some((h, b)) => *b >= haut - marge && *h <= bas + marge,
-            // Arrivé depuis le dernier dessin : en bas du fil.
+            // Arrived since the last draw: at the bottom of the thread.
             None => i + DERNIERS_SANS_PLACE >= n,
         })
         .map(|(i, _)| i)
@@ -14622,7 +14622,7 @@ fn messages_visibles(places: &[Option<(f32, f32)>], haut: f32, bas: f32) -> Vec<
 mod essais_medias {
     use super::*;
 
-    // Un média qui a échoué n'est pas redemandé de lui-même, seulement au clic.
+    // A media that failed is not requested again on its own, only on click.
     #[test]
     fn pas_de_boucle_apres_un_echec() {
         assert!(a_demander("dc:1", false, false, false, false));
@@ -14633,26 +14633,26 @@ mod essais_medias {
         assert!(!a_demander("", false, false, false, true));
     }
 
-    // Seuls les messages à l'écran (à une hauteur près) sont téléchargés.
+    // Only messages on screen (within one height) are downloaded.
     #[test]
     fn seulement_le_visible() {
-        // Vue de 100 à 600 ; messages de 100 px empilés, de -2000 à 1500.
+        // View from 100 to 600; 100 px messages stacked, from -2000 to 1500.
         let places: Vec<Option<(f32, f32)>> = (0..35).map(|i| Some((-2000. + 100. * i as f32, -1900. + 100. * i as f32))).collect();
         let v = messages_visibles(&places, 100., 600.);
-        assert_eq!(v.first(), Some(&15)); // -500..-400 touche 100 - 500
-        assert_eq!(v.last(), Some(&31)); // 1100..1200 touche 600 + 500
+        assert_eq!(v.first(), Some(&15)); // -500..-400 touches 100 - 500
+        assert_eq!(v.last(), Some(&31)); // 1100..1200 touches 600 + 500
         assert!(v.len() < 20, "trop : {v:?}");
-        // Rien de dessiné encore : les derniers seulement.
+        // Nothing drawn yet: only the last ones.
         let v = messages_visibles(&vec![None; 50], 0., 0.);
         assert_eq!(v, (38..50).collect::<Vec<_>>());
-        // Un message arrivé depuis le dernier dessin (sans place) : en bas, gardé.
+        // A message arrived since the last draw (no place): at the bottom, kept.
         let mut p = places.clone();
         p.push(None);
         assert!(messages_visibles(&p, 100., 600.).contains(&35));
     }
 
-    // Reddit envoie `"key": null` : la page se lit quand même (avant : tout
-    // le fil vide), et un message illisible ne fait sauter que lui.
+    // Reddit sends `"key": null`: the page is still read (before: the whole
+    // thread empty), and an unreadable message only skips itself.
     #[test]
     fn page_reddit_avec_cle_nulle() {
         let items = json!([
@@ -14681,8 +14681,8 @@ mod essais_medias {
 mod essais_reglages {
     use super::*;
 
-    /// L'ordre des services : par défaut, celui d'avant ; un service absent de
-    /// la liste (ajouté plus tard) va à la fin ; une clé inconnue est ignorée.
+    /// The order of services: by default, the old one; a service missing from
+    /// the list (added later) goes to the end; an unknown key is ignored.
     #[test]
     fn ordre_des_services() {
         let cles = |l: &[Service]| l.iter().map(|s| s.cle()).collect::<Vec<_>>();
@@ -14693,16 +14693,16 @@ mod essais_reglages {
         assert_eq!(l.len(), 11);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
         assert!(*l.last().unwrap() == Service::LinkedIn);
-        // Un ordre complet enregistré avant LinkedIn : LinkedIn va à la fin.
+        // A full order saved before LinkedIn: LinkedIn goes to the end.
         let sans: Vec<String> = defaut.iter().rev().filter(|s| **s != Service::LinkedIn).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&sans);
         assert!(l[0] == Service::Reddit);
         assert!(*l.last().unwrap() == Service::LinkedIn);
-        // Échanger deux services garde les autres à leur place.
+        // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);
         assert_eq!(cles(&r.services_ordonnes()[..3]), ["messenger", "google", "instagram"]);
-        // L'ordre est une marque : il passe par le bloc des marques (et le serveur).
+        // The order is a mark: it goes through the marks block (and the server).
         assert_eq!(r.bloc().copie.listes.ordre_services, r.ordre_services);
         let mut b = r.bloc();
         b.copie.listes.ordre_services = vec!["x".into()];
@@ -14710,8 +14710,8 @@ mod essais_reglages {
         assert_eq!(r.ordre_services, vec!["x".to_string()]);
     }
 
-    /// Le filtre « Cacher les conversations plus anciennes » : l'âge du dernier
-    /// message, les épinglées, les non lues, la valeur 0 (tout afficher).
+    /// The « Cacher les conversations plus anciennes » filter: the age of the last
+    /// message, pinned ones, unread ones, the value 0 (show everything).
     #[test]
     fn cacher_conversations_anciennes() {
         let jour = 86_400_000_i64;
@@ -14722,28 +14722,28 @@ mod essais_reglages {
             }))
             .unwrap()
         };
-        // Plus vieille que la durée : cachée ; plus récente : visible.
+        // Older than the duration: hidden; more recent: visible.
         assert!(trop_ancienne(&conv(31, false), 30, false, maintenant));
         assert!(!trop_ancienne(&conv(29, false), 30, false, maintenant));
         assert!(trop_ancienne(&conv(8, false), 7, false, maintenant));
         assert!(!trop_ancienne(&conv(200, false), 365, false, maintenant));
-        // Épinglée : visible.
+        // Pinned: visible.
         assert!(!trop_ancienne(&conv(400, false), 30, true, maintenant));
-        // Non lue : visible (jamais un message pas encore lu de caché).
+        // Unread: visible (never an unread message hidden).
         assert!(!trop_ancienne(&conv(400, true), 30, false, maintenant));
-        // 0 : tout afficher.
+        // 0: show everything.
         assert!(!trop_ancienne(&conv(4000, false), 0, false, maintenant));
-        // Heure inconnue : visible.
+        // Unknown time: visible.
         let mut inconnue = conv(0, false);
         inconnue.time = 0;
         assert!(!trop_ancienne(&inconnue, 7, false, maintenant));
-        // Les crans et leurs noms.
+        // The notches and their names.
         assert_eq!(CACHER_APRES_JOURS[0], 0);
         assert_eq!(nom_cacher_apres(182), "6 mois");
         assert_eq!(nom_cacher_apres(15), "15 jours");
     }
 
-    /// charger/garder dans un dossier de .cache (JASETTE_DATA), jamais dans les vraies données.
+    /// load/save in a .cache folder (JASETTE_DATA), never in the real data.
     #[test]
     fn colonnes_du_head() {
         let c = |v: &str| Reglages { head_grille: v.into(), ..Reglages::default() }.colonnes_head();
@@ -14760,11 +14760,11 @@ mod essais_reglages {
         let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".cache/essai-reglages");
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        // SAFETY : seul essai de ce binaire qui lit JASETTE_DATA.
+        // SAFETY: the only test of this binary that reads JASETTE_DATA.
         unsafe { std::env::set_var("JASETTE_DATA", &d) };
         let f = d.join("reglages.json");
 
-        // Un fichier d'avant (sans les champs de synchronisation), avec un champ inconnu.
+        // An older file (without the sync fields), with an unknown field.
         std::fs::write(&f, r#"{"theme":"ega","etoiles":["a","m:b"],"favoris":["h"],"futur":{"x":1}}"#).unwrap();
         let mut r = Reglages::charger();
         assert_eq!(r.etoiles, ["a", "m:b"]);
@@ -14775,7 +14775,7 @@ mod essais_reglages {
         assert_eq!(v["futur"]["x"], 1, "champ inconnu gardé");
         assert!(d.join("reglages.json.bak").is_file());
 
-        // Un champ abîmé : les autres se lisent encore.
+        // A damaged field: the others are still read.
         std::fs::write(&f, r#"{"theme":"verre","etoiles":["a","m:b"],"notifications":"oui","epingles":["p"]}"#).unwrap();
         let r = Reglages::charger();
         assert_eq!(r.theme, "verre");
@@ -14784,34 +14784,34 @@ mod essais_reglages {
         assert!(r.notifications, "défaut pour le champ illisible");
         assert!(d.join("reglages.json.illisible").is_file());
 
-        // Pas du JSON du tout : la copie .bak.
+        // Not JSON at all: the .bak copy.
         let mut r = Reglages::charger();
         r.etoiles = vec!["z".into()];
-        r.garder(); // .bak = le fichier abîmé (du JSON valide), puis le bon
-        r.garder(); // .bak = le bon
+        r.garder(); // .bak = the damaged file (valid JSON), then the good one
+        r.garder(); // .bak = the good one
         std::fs::write(&f, "{ tronqué").unwrap();
         let r = Reglages::charger();
         assert_eq!(r.etoiles, ["z"], "repli sur .bak");
 
-        // Deux instances : une fraîchement démarrée (listes vides) n'écrase
-        // pas celles qu'une autre a écrites depuis.
+        // Two instances: a freshly started one (empty lists) does not overwrite
+        // those another one has written since.
         std::fs::write(&f, r#"{"etoiles":[]}"#).unwrap();
         let mut neuve = Reglages::charger();
         let mut autre = Reglages::charger();
         autre.etoiles = vec!["a".into(), "b".into()];
         autre.garder();
-        neuve.theme = "ega".into(); // un réglage sans rapport
+        neuve.theme = "ega".into(); // an unrelated setting
         neuve.garder();
         let r = Reglages::charger();
         assert_eq!(r.etoiles, ["a", "b"], "listes gardées");
         assert_eq!(r.theme, "ega");
         assert_eq!(neuve.etoiles, ["a", "b"], "l'instance suit");
-        // Mais vider exprès une liste, depuis une copie à jour, est permis.
+        // But deliberately emptying a list, from an up-to-date copy, is allowed.
         let mut r = Reglages::charger();
         r.etoiles.clear();
         r.garder();
         assert!(Reglages::charger().etoiles.is_empty());
-        // Les deux ont changé : union.
+        // Both changed: union.
         std::fs::write(&f, r#"{"etoiles":["a"]}"#).unwrap();
         let mut x = Reglages::charger();
         let mut y = Reglages::charger();
@@ -14834,15 +14834,15 @@ mod essais_reglages {
 mod essais_rail {
     use super::tuiles_rail;
 
-    /// Le rail : tout ce qui tient, sinon les tuiles qui tiennent moins une et « ••• ».
+    /// The rail: everything that fits, otherwise the tiles that fit minus one and « ••• ».
     #[test]
     fn debordement_des_services() {
-        // 9 services × 52 px + 12 de marge = 480 px : tout tient, pas de « ••• ».
+        // 9 services × 52 px + 12 of margin = 480 px: everything fits, no « ••• ».
         assert_eq!(tuiles_rail(9, 480., 52., 12.), (9, false));
         assert_eq!(tuiles_rail(9, 2000., 52., 12.), (9, false));
-        // Un pixel de moins : 8 places, 7 services et « ••• » (les deux derniers partent).
+        // One pixel less: 8 slots, 7 services and « ••• » (the last two go).
         assert_eq!(tuiles_rail(9, 479., 52., 12.), (7, true));
-        // Fenêtre très basse : « ••• » seul.
+        // Very short window: « ••• » alone.
         assert_eq!(tuiles_rail(4, 60., 52., 12.), (0, true));
         assert_eq!(tuiles_rail(4, -100., 52., 12.), (0, true));
         assert_eq!(tuiles_rail(0, 10., 52., 12.), (0, false));

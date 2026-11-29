@@ -20,57 +20,57 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Un numéro d'un contact du téléphone. */
+/** A phone contact's number. */
 data class NumeroTel(
-    /** Tel qu'écrit dans le carnet (pour l'affichage). */
+    /** As written in the address book (for display). */
     val brut: String,
-    /** Les chiffres seulement. */
+    /** Digits only. */
     val chiffres: String,
-    /** Les 10 derniers chiffres : la clé pour l'Amérique du Nord. */
+    /** The last 10 digits: the key for North America. */
     val cle: String,
-    /** Le numéro +E.164 du carnet, s'il est connu. */
+    /** The address book's +E.164 number, if known. */
     val e164: String?,
     val mobile: Boolean,
 )
 
-/** Un contact du téléphone : nom, numéros, photos (URI content://, lues par le ContentResolver). */
+/** A phone contact: name, numbers, photos (content:// URIs, read by the ContentResolver). */
 data class ContactTel(
     val id: Long,
     val nom: String,
     val numeros: List<NumeroTel>,
-    /** PHOTO_THUMBNAIL_URI : la petite photo (listes). */
+    /** PHOTO_THUMBNAIL_URI: the small photo (lists). */
     val photo: String?,
-    /** PHOTO_URI : la grande photo (gros avatars). */
+    /** PHOTO_URI: the large photo (big avatars). */
     val grande: String?,
 )
 
-/** Une personne trouvée parmi les contacts du téléphone (une rangée par numéro). */
+/** A person found among the phone's contacts (one row per number). */
 data class ContactTrouve(
     val nom: String,
-    /** Le numéro affiché (« Contact · numéro »). */
+    /** The displayed number (« Contact · numéro »). */
     val numero: String,
-    /** Le numéro envoyé dans la commande `new` de Google Messages. */
+    /** The number sent in Google Messages' `new` command. */
     val envoi: String,
     val cle: String,
     val photo: String?,
 )
 
 /**
- * Les contacts du téléphone (ContactsContract), lus en arrière-plan et gardés
- * en mémoire. Ils ne quittent jamais le téléphone : ni le serveur Jasette ni
- * les ponts ne les reçoivent (seul le numéro choisi part, dans `new`). Rien
- * de personnel (nom, numéro) n'est écrit dans les journaux.
+ * The phone's contacts (ContactsContract), read in the background and kept
+ * in memory. They never leave the phone: neither the Jasette server nor
+ * the bridges receive them (only the chosen number goes out, in `new`). Nothing
+ * personal (name, number) is written to the logs.
  *
- * Les choix (« Utiliser les photos de mes contacts », « Aussi pour Messenger
- * et Instagram ») vivent dans les préférences privées « contacts ».
+ * The choices (« Utiliser les photos de mes contacts », « Aussi pour Messenger
+ * et Instagram ») live in the private "contacts" preferences.
  */
 object Contacts {
     private const val PREFS = "contacts"
     private const val CLE_PHOTOS = "photos"
     private const val CLE_META = "meta"
-    /** La boîte du système a déjà été montrée (pour dire « refusé »). */
+    /** The system dialog has already been shown (to say "refused"). */
     private const val CLE_DEMANDEE = "demandee"
-    /** « Nouveau message » a déjà proposé l'accès une fois. */
+    /** « Nouveau message » has already offered access once. */
     private const val CLE_NOUVEAU = "nouveau_propose"
 
     private var appli: Context? = null
@@ -79,31 +79,31 @@ object Contacts {
     private var chargement: Job? = null
     private var observateur: ContentObserver? = null
 
-    /** La permission READ_CONTACTS est-elle accordée ? */
+    /** Is the READ_CONTACTS permission granted? */
     var permis by mutableStateOf(false)
         private set
     private var demandee by mutableStateOf(false)
     private var prefPhotos by mutableStateOf(true)
     private var prefMeta by mutableStateOf(false)
 
-    /** Tous les contacts, triés par nom. */
+    /** All contacts, sorted by name. */
     var liste by mutableStateOf<List<ContactTel>>(emptyList())
         private set
-    /** Les contacts par clé de numéro (10 derniers chiffres). */
+    /** Contacts by number key (last 10 digits). */
     private var parCle by mutableStateOf<Map<String, List<ContactTel>>>(emptyMap())
-    /** Les contacts par nom plié (sans accents ni casse). */
+    /** Contacts by folded name (no accents or case). */
     private var parNom by mutableStateOf<Map<String, List<ContactTel>>>(emptyMap())
 
-    /** Le système a refusé l'accès (la boîte a été montrée, la permission manque). */
+    /** The system refused access (the dialog was shown, the permission is missing). */
     val refusee: Boolean get() = demandee && !permis
 
-    /** « Utiliser les photos de mes contacts » : activé par défaut une fois la permission accordée. */
+    /** « Utiliser les photos de mes contacts »: on by default once the permission is granted. */
     val photosActives: Boolean get() = permis && prefPhotos
 
-    /** « Aussi pour Messenger et Instagram (par le nom) » : désactivé par défaut. */
+    /** « Aussi pour Messenger et Instagram (par le nom) »: off by default. */
     val metaActives: Boolean get() = photosActives && prefMeta
 
-    /** Au lancement de l'interface : lit les choix ; charge les contacts si permis. Ne demande rien. */
+    /** At UI launch: reads the choices; loads the contacts if allowed. Asks nothing. */
     fun demarrer(ctx: Context) {
         if (appli == null) {
             val a = ctx.applicationContext
@@ -117,13 +117,13 @@ object Contacts {
         verifier()
     }
 
-    /** L'app revient au premier plan : la permission a pu changer, les contacts aussi. */
+    /** The app returns to the foreground: the permission may have changed, the contacts too. */
     fun auPremierPlan(ctx: Context) {
         demarrer(ctx)
         if (permis) recharger(0)
     }
 
-    /** Relit la permission ; branche l'observateur et charge la première fois qu'elle est là. */
+    /** Rereads the permission; attaches the observer and loads the first time it is there. */
     private fun verifier() {
         val a = appli ?: return
         val ok = a.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -150,7 +150,7 @@ object Contacts {
         if (ok && !avant) recharger(0)
     }
 
-    /** La boîte du système a répondu. */
+    /** The system dialog answered. */
     fun apresDemande(ok: Boolean) {
         demandee = true
         prefs?.edit()?.putBoolean(CLE_DEMANDEE, true)?.commit()
@@ -158,7 +158,7 @@ object Contacts {
         if (ok) choisirPhotos(true)
     }
 
-    /** « Nouveau message » doit-il proposer l'accès (une seule fois, jamais au démarrage) ? */
+    /** Should « Nouveau message » offer access (only once, never at startup)? */
     fun proposerAuNouveau(): Boolean {
         if (permis || prefs?.getBoolean(CLE_NOUVEAU, false) != false) return false
         prefs?.edit()?.putBoolean(CLE_NOUVEAU, true)?.commit()
@@ -175,7 +175,7 @@ object Contacts {
         prefs?.edit()?.putBoolean(CLE_META, oui)?.commit()
     }
 
-    /** Relit les contacts en arrière-plan ; [attente] regroupe les avis en rafale. */
+    /** Rereads the contacts in the background; [attente] groups notifications that come in bursts. */
     private fun recharger(attente: Long) {
         val a = appli ?: return
         chargement?.cancel()
@@ -184,7 +184,7 @@ object Contacts {
             val lus = try {
                 lire(a)
             } catch (_: Throwable) {
-                // Permission retirée en route, fournisseur absent… : rien de personnel au journal.
+                // Permission revoked meanwhile, provider missing…: nothing personal in the log.
                 null
             } ?: return@launch
             val cles = HashMap<String, MutableList<ContactTel>>()
@@ -195,7 +195,7 @@ object Contacts {
                 if (p.isNotEmpty()) noms.getOrPut(p) { mutableListOf() }.add(c)
             }
             withContext(Dispatchers.Main) {
-                // Une photo a pu changer derrière la même URI : on oublie les images décodées.
+                // A photo may have changed behind the same URI: forget the decoded images.
                 ca.jasette.android.ui.oublierImagesContenu()
                 liste = lus
                 parCle = cles
@@ -204,7 +204,7 @@ object Contacts {
         }
     }
 
-    /** Lit le carnet : les contacts (nom, photos), puis leurs numéros. */
+    /** Reads the address book: the contacts (name, photos), then their numbers. */
     private fun lire(ctx: Context): List<ContactTel>? {
         if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
         val cr = ctx.contentResolver
@@ -249,34 +249,34 @@ object Contacts {
         }
     }
 
-    /** Le carnet lu tout de suite (hors du fil principal) ; null sans la permission. */
+    /** The address book read right away (off the main thread); null without the permission. */
     fun lireMaintenant(ctx: Context): List<ContactTel>? = try {
         lire(ctx)
     } catch (_: Throwable) {
         null
     }
 
-    /** Le carnet a changé (Jasette vient d'y écrire) : relu tout de suite. */
+    /** The address book changed (Jasette just wrote to it): reread right away. */
     fun relire() {
         if (permis) recharger(0)
     }
 
-    /** Les chiffres seulement. */
+    /** Digits only. */
     fun chiffres(s: String) = s.filter { it.isDigit() }
 
-    /** La clé d'un numéro : ses 10 derniers chiffres (Amérique du Nord), sinon tous. */
+    /** A number's key: its last 10 digits (North America), otherwise all. */
     fun cle(chiffres: String) = if (chiffres.length > 10) chiffres.takeLast(10) else chiffres
 
-    /** La clé d'un numéro écrit n'importe comment ; vide s'il n'y a pas assez de chiffres. */
+    /** The key of a number written any which way; empty if there aren't enough digits. */
     fun cleDe(numero: String): String = chiffres(numero).let { if (it.length < 7) "" else cle(it) }
 
-    /** [numero] est-il dans les contacts du téléphone (par ses 10 derniers chiffres) ? */
+    /** Is [numero] in the phone's contacts (by its last 10 digits)? */
     fun connu(numero: String): Boolean = cleDe(numero).let { it.isNotEmpty() && parCle.containsKey(it) }
 
     /**
-     * La photo de contact à montrer pour [conv], ou null (on garde l'avatar habituel).
-     * Google à deux : par le numéro (10 derniers chiffres). Messenger et Instagram :
-     * par le nom exact (sans accents ni casse), si un seul contact porte ce nom.
+     * The contact photo to show for [conv], or null (the usual avatar is kept).
+     * Google one-to-one: by number (last 10 digits). Messenger and Instagram:
+     * by exact name (no accents or case), if a single contact has that name.
      */
     fun photoPour(conv: Conv, grande: Boolean = false): String? {
         if (!photosActives || conv.group) return null
@@ -297,8 +297,8 @@ object Contacts {
     }
 
     /**
-     * Les contacts du téléphone qui correspondent à [texte] (nom sans accents, ou
-     * numéro) : une rangée par numéro mobile, sinon le premier ; sans doublons de numéro.
+     * The phone contacts matching [texte] (name without accents, or
+     * number): one row per mobile number, otherwise the first; no duplicate numbers.
      */
     fun chercher(texte: String, max: Int = 8): List<ContactTrouve> {
         if (!permis) return emptyList()

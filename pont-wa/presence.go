@@ -1,24 +1,24 @@
 package main
 
-// La présence en ligne des contacts (PROTOCOLE.md, §5.10).
+// Contacts' online presence (PROTOCOLE.md, §5.10).
 //
-// Réglage « Afficher qui est en ligne » : JASETTE_PRESENCE=1 au lancement,
-// puis la commande {"cmd":"presence","on":true|false}. Désactivé (ou absent),
-// le pont n'en fait rien : aucun abonnement, et l'appareil reste
-// « indisponible » hors des moments d'activité (le téléphone garde ses
-// notifications). Activé, l'appareil se déclare « disponible » en permanence
-// (WhatsApp ne transmet la présence des autres qu'à un appareil disponible) et
-// s'abonne à la présence des 50 conversations individuelles les plus récentes,
-// à chaque connexion (un abonnement ne survit pas à une coupure).
+// « Afficher qui est en ligne » (Show who's online) setting: JASETTE_PRESENCE=1 at launch,
+// then the command {"cmd":"presence","on":true|false}. Disabled (or absent),
+// the bridge does nothing with it: no subscription, and the device stays
+// « unavailable » outside moments of activity (the phone keeps its
+// notifications). Enabled, the device declares itself « available » permanently
+// (WhatsApp only passes on others' presence to an available device) and
+// subscribes to the presence of the 50 most recent one-to-one conversations,
+// on each connection (a subscription doesn't survive a disconnect).
 //
-// Les ids : les conversations sont rangées sous le numéro (…@s.whatsapp.net)
-// quand on le connaît (canon), et WhatsApp désigne de plus en plus les
-// personnes par leur LID (…@lid). L'abonnement vise le LID quand on le
-// connaît (comme WhatsApp Web, et c'est sous le LID que whatsmeow garde le
-// jeton de confidentialité « tctoken » joint à la demande), sinon le numéro ;
-// la présence reçue est ramenée au numéro (canon) pour retrouver la
-// conversation. Sans jeton, WhatsApp peut ignorer la demande : le journal
-// compte les abonnements avec et sans jeton.
+// Ids: conversations are filed under the number (…@s.whatsapp.net)
+// when known (canonical), and WhatsApp increasingly refers to
+// people by their LID (…@lid). The subscription targets the LID when
+// known (like WhatsApp Web, and whatsmeow stores the « tctoken » privacy
+// token attached to the request under the LID), otherwise the number;
+// received presence is mapped back to the number (canonical) to find the
+// conversation. Without a token, WhatsApp may ignore the request: the log
+// counts subscriptions with and without a token.
 
 import (
 	"cmp"
@@ -33,24 +33,24 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
-// Combien de conversations individuelles suivre.
+// How many one-to-one conversations to follow.
 const presenceMax = 50
 
 func presenceEnv() bool { return os.Getenv("JASETTE_PRESENCE") == "1" }
 
-// Les compteurs du journal (sous p.mu) : présences reçues depuis le dernier
-// bilan, et combien n'ont pas trouvé leur conversation.
+// Log counters (under p.mu): presences received since the last
+// summary, and how many didn't find their conversation.
 type presenceStats struct {
 	premiere   bool
 	recues     int
 	sansConv   int
-	lidSeul    int // LID sans numéro connu
+	lidSeul    int // LID with no known number
 	depuis     time.Time
-	dispoOK    bool // la dernière déclaration « disponible » a réussi
+	dispoOK    bool // the last « available » declaration succeeded
 	dispoEchec error
 }
 
-// setPresence : la commande « presence ».
+// setPresence: the « presence » command.
 func (p *Pont) setPresence(on bool) {
 	p.mu.Lock()
 	was := p.presenceOn
@@ -67,7 +67,7 @@ func (p *Pont) setPresence(on bool) {
 	if on {
 		p.presenceUp(cli)
 	} else {
-		// Plus de présence : le téléphone retrouve ses notifications.
+		// No more presence: the phone gets its notifications back.
 		p.mu.Lock()
 		p.online = false
 		p.mu.Unlock()
@@ -75,8 +75,8 @@ func (p *Pont) setPresence(on bool) {
 	}
 }
 
-// presenceUp : se déclarer disponible et s'abonner aux conversations récentes.
-// Après chaque connexion (les abonnements ne survivent pas à une coupure).
+// presenceUp: declare ourselves available and subscribe to recent conversations.
+// After each connection (subscriptions don't survive a disconnect).
 func (p *Pont) presenceUp(cli *whatsmeow.Client) {
 	p.mu.Lock()
 	p.online = true
@@ -88,7 +88,7 @@ func (p *Pont) presenceUp(cli *whatsmeow.Client) {
 	p.pstats.dispoOK, p.pstats.dispoEchec = err == nil, err
 	p.mu.Unlock()
 	if err != nil {
-		// Sans « disponible », WhatsApp n'envoie la présence de personne.
+		// Without « available », WhatsApp sends nobody's presence.
 		msg := "présence WhatsApp : impossible de se déclarer disponible, aucune présence ne viendra"
 		if errors.Is(err, whatsmeow.ErrNoPushName) {
 			msg += " (nom de profil pas encore reçu : nouvel essai à sa réception)"
@@ -100,8 +100,8 @@ func (p *Pont) presenceUp(cli *whatsmeow.Client) {
 	p.subscribeRecent(cli)
 }
 
-// presenceNomRecu : le nom de profil vient d'arriver ; si la déclaration
-// « disponible » avait échoué faute de nom, on la refait.
+// presenceNomRecu: the profile name just arrived; if the « available »
+// declaration had failed for lack of a name, redo it.
 func (p *Pont) presenceNomRecu(cli *whatsmeow.Client) {
 	p.mu.Lock()
 	refaire := p.presenceOn && p.ready && !p.pstats.dispoOK && errors.Is(p.pstats.dispoEchec, whatsmeow.ErrNoPushName)
@@ -111,8 +111,8 @@ func (p *Pont) presenceNomRecu(cli *whatsmeow.Client) {
 	}
 }
 
-// subscribeRecent s'abonne aux conversations individuelles les plus récentes
-// qui ne le sont pas encore.
+// subscribeRecent subscribes to the most recent one-to-one conversations
+// not yet subscribed.
 func (p *Pont) subscribeRecent(cli *whatsmeow.Client) {
 	p.mu.Lock()
 	if !p.presenceOn {
@@ -168,7 +168,7 @@ func (p *Pont) subscribeRecent(cli *whatsmeow.Client) {
 	}
 }
 
-// presenceCible : le LID de la personne s'il est connu, sinon son JID.
+// presenceCible: the person's LID if known, otherwise their JID.
 func (p *Pont) presenceCible(cli *whatsmeow.Client, j types.JID) types.JID {
 	if j.Server != types.DefaultUserServer {
 		return j
@@ -180,7 +180,7 @@ func (p *Pont) presenceCible(cli *whatsmeow.Client, j types.JID) types.JID {
 	return lid.ToNonAD()
 }
 
-// handlePresence : un contact est passé en ligne ou hors ligne.
+// handlePresence: a contact went online or offline.
 func (p *Pont) handlePresence(cli *whatsmeow.Client, evt *events.Presence) {
 	p.mu.Lock()
 	on := p.presenceOn
@@ -204,7 +204,7 @@ func (p *Pont) handlePresence(cli *whatsmeow.Client, evt *events.Presence) {
 	emit("presence", map[string]any{"item": presenceItem(conv, evt)})
 }
 
-// presenceItem : l'item de l'événement (conv = user = la conversation).
+// presenceItem: the event's item (conv = user = the conversation).
 func presenceItem(conv string, evt *events.Presence) map[string]any {
 	var last int64
 	if !evt.LastSeen.IsZero() {
@@ -216,7 +216,7 @@ func presenceItem(conv string, evt *events.Presence) map[string]any {
 	return map[string]any{"conv": conv, "user": conv, "online": !evt.Unavailable, "last_active": last}
 }
 
-// presenceCompter : le journal, sans contenu privé. À appeler avec p.mu.
+// presenceCompter: the log, with no private content. Call with p.mu held.
 func (p *Pont) presenceCompter(jid types.JID, rattache bool) {
 	s := &p.pstats
 	s.recues++

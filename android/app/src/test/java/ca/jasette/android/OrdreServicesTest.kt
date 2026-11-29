@@ -3,14 +3,14 @@ package ca.jasette.android
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Les mêmes essais que `ordre_des_services` de src/main.rs (bureau). */
+/** The same test cases as `ordre_des_services` in src/main.rs (desktop). */
 class OrdreServicesTest {
     private fun cles(l: List<Service>) = l.map { it.cle }
 
     @Test
     fun ordreParDefaut() {
         assertEquals(Service.entries.toList(), Service.ordonnes(emptyList()))
-        // Parmi les services présents, sans ordre choisi : leur ordre à eux.
+        // Among the present services, with no chosen order: their own order.
         assertEquals(Service.LOCAUX, Service.ordonnes(emptyList(), Service.LOCAUX))
     }
 
@@ -24,7 +24,7 @@ class OrdreServicesTest {
 
     @Test
     fun nouveauServiceALaFin() {
-        // Un ordre complet enregistré avant LinkedIn : LinkedIn va à la fin.
+        // A full order saved before LinkedIn: LinkedIn goes to the end.
         val sans = Service.entries.reversed().filter { it != Service.LINKEDIN }.map { it.cle }
         val l = Service.ordonnes(sans)
         assertEquals(Service.REDDIT, l.first())

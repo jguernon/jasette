@@ -1,5 +1,5 @@
-// Jasette iOS — l'état de l'app : la connexion au serveur, les conversations,
-// les messages et les marques (comme Depot.kt d'Android, en bien plus petit).
+// Jasette iOS — the app state: the server connection, the conversations,
+// the messages and the marks (like Android's Depot.kt, much smaller).
 
 import Foundation
 import Observation
@@ -12,51 +12,51 @@ enum EtatLien: Equatable {
 @MainActor
 @Observable
 final class Depot {
-    // MARK: Le serveur
+    // MARK: The server
 
     private(set) var config: ConfigServeur?
     private(set) var etatLien: EtatLien = .aucun
-    /// La dernière erreur de connexion (refus, certificat changé, injoignable).
+    /// The last connection error (refused, certificate changed, unreachable).
     private(set) var erreurLien: String?
-    /// Une erreur d'un service à montrer un moment (envoi refusé…).
+    /// An error from a service to show for a moment (send refused…).
     var erreur: String?
-    /// Les services offerts par le serveur (`auth ok`).
+    /// The services offered by the server (`auth ok`).
     private(set) var services: [String] = []
-    /// L'état de chaque service (`state` : ready, connecting, unpaired…).
+    /// Each service's state (`state`: ready, connecting, unpaired…).
     private(set) var etats: [String: String] = [:]
-    /// Le compte de chaque service (`account`).
+    /// Each service's account (`account`).
     private(set) var comptes: [String: String] = [:]
     @ObservationIgnored private var connexion: ConnexionServeur?
 
-    // MARK: Les données
+    // MARK: The data
 
     private(set) var convs: [Service: [Conv]] = [:]
     private(set) var avatars: [String: String] = [:]
     private(set) var messages: [String: [Msg]] = [:]
     private(set) var plusAnciens: [String: Bool] = [:]
-    /// La conversation dont on attend les messages (indicateur de chargement).
+    /// The conversation whose messages we are waiting for (loading indicator).
     private(set) var chargement: String?
-    /// Les pièces reçues : media_id → chemin du serveur ; et celles en échec.
+    /// The received attachments: media_id → server path; and the failed ones.
     private(set) var medias: [String: String] = [:]
     private(set) var echecsMedias: Set<String> = []
     @ObservationIgnored private var demandesMedias: Set<String> = []
 
-    // MARK: Les marques (§5.5), en lecture seule
+    // MARK: The marks (§5.5), read-only
 
     private(set) var epingles: [String] = []
     private(set) var archivesJasette: Set<String> = []
     private(set) var privees: Set<String> = []
     private(set) var cacherApresJours = 0
     private(set) var ordreServices: [String] = []
-    /// La sourdine (marque `sourdine`) : id → échéance (ms), 0 = sans fin.
-    /// iOS n'a pas de notifications : seule la cloche barrée se montre.
+    /// Mute (`sourdine` mark): id → expiry (ms), 0 = forever.
+    /// iOS has no notifications: only the crossed-out bell shows.
     private(set) var sourdine: [String: Int64] = [:]
-    /// Le spam (marque `spam`) : ces conversations n'apparaissent pas dans la
-    /// liste (le dossier Spam est sur le bureau et Android).
+    /// Spam (`spam` mark): these conversations do not appear in the
+    /// list (the Spam folder is on desktop and Android).
     private(set) var spam: Set<String> = []
     private(set) var marquesRecues = false
 
-    /// La conversation ouverte et l'app au premier plan.
+    /// The open conversation and the app in the foreground.
     var ouverte: String?
     private(set) var premierPlan = false
     @ObservationIgnored private var envoiSeq = 0
@@ -65,7 +65,7 @@ final class Depot {
         config = Trousseau.lire()
     }
 
-    // MARK: - Jumelage et connexion
+    // MARK: - Pairing and connection
 
     func jumele(_ c: ConfigServeur) {
         Trousseau.garder(c)
@@ -73,7 +73,7 @@ final class Depot {
         brancher()
     }
 
-    /// « Ne plus utiliser ce serveur » : tout est oublié ici (le serveur garde ses services).
+    /// « Ne plus utiliser ce serveur » (Stop using this server): everything is forgotten here (the server keeps its services).
     func oublierServeur() {
         connexion?.arreter()
         connexion = nil
@@ -102,7 +102,7 @@ final class Depot {
         ouverte = nil
     }
 
-    /// L'app passe au premier plan (branchement) ou le quitte (débranchement).
+    /// The app comes to the foreground (connect) or leaves it (disconnect).
     func passerPremierPlan(_ oui: Bool) {
         premierPlan = oui
         if oui { brancher() } else { debrancher() }
@@ -127,7 +127,7 @@ final class Depot {
         return await cx.fichierLocal(distant)
     }
 
-    // MARK: - Les nouvelles du serveur
+    // MARK: - Events from the server
 
     private func recevoir(_ n: ConnexionServeur.Nouvelle) {
         switch n {
@@ -137,7 +137,7 @@ final class Depot {
             etatLien = .branche
             erreurLien = nil
             services = s
-            // Les fils déjà chargés peuvent avoir manqué des messages : la conversation ouverte est redemandée.
+            // Threads already loaded may have missed messages: the open conversation is requested again.
             if let o = ouverte { demanderFil(o) }
         case .erreur(let texte):
             erreurLien = texte
@@ -174,7 +174,7 @@ final class Depot {
             let apres = v.chaine("state")
             etats[svc] = apres
             if apres == "ready" && avant != "ready" {
-                // Le serveur rejoue sa liste gardée ; on la redemande quand même (lecture seule).
+                // The server replays its kept list; we request it again anyway (read-only).
                 commande(service, ["cmd": "conversations", "count": 50])
                 if let o = ouverte, Service.de(o) == service { demanderFil(o) }
             }
@@ -186,7 +186,7 @@ final class Depot {
             let nom = v.chaine("name").isEmpty ? v.chaine("email") : v.chaine("name")
             if !nom.isEmpty { comptes[svc] = nom }
         case "conversations":
-            // Les archives des services (`folder: archive`) ne sont pas montrées dans cette version.
+            // The services' archives (`folder: archive`) are not shown in this version.
             if v.chaine("folder") == "archive" || v.booleen("archive") { return }
             var vus = Set<String>()
             convs[service] = v.objets("items").map(Conv.init).filter { !$0.id.isEmpty && vus.insert($0.id).inserted }
@@ -252,7 +252,7 @@ final class Depot {
             if chargement == conv { chargement = nil }
             return
         }
-        // Le serveur répond d'abord depuis son cache (`cache:true`), puis le pont fait foi (§5.8).
+        // The server answers first from its cache (`cache:true`), then the bridge is authoritative (§5.8).
         let duCache = v.booleen("cache")
         let fusion = fusionner(liste, items, autorite: !duCache)
         messages[conv] = fusion
@@ -262,7 +262,7 @@ final class Depot {
         if !duCache && premierPlan && ouverte == conv { marquerLu(conv) }
     }
 
-    /// La fusion d'une page (comme `fusionner` d'Android et `fusionner_page` du bureau).
+    /// Merging a page (like Android's `fusionner` and the desktop's `fusionner_page`).
     private func fusionner(_ liste: [Msg], _ items: [Msg], autorite: Bool) -> [Msg] {
         var vus = Set<String>()
         let recus = items.filter { !$0.local && vus.insert($0.id).inserted }
@@ -297,7 +297,7 @@ final class Depot {
             let locaux = liste.filter(\.local)
             messages[m.conv] = liste.filter { !$0.local }.sorted { $0.time < $1.time } + locaux
         }
-        // La liste suit : aperçu, heure, non-lu.
+        // The list follows: preview, time, unread.
         let s = Service.de(m.conv)
         if var l = convs[s], let i = l.firstIndex(where: { $0.id == m.conv }), m.time >= l[i].time {
             if !m.text.isEmpty { l[i].preview = m.text } else if !m.attachments.isEmpty { l[i].preview = apercuPieces(m) }
@@ -310,9 +310,9 @@ final class Depot {
         }
     }
 
-    // MARK: - La liste
+    // MARK: - The list
 
-    /// Les services montrés : ceux du serveur, dans l'ordre choisi (`ordre_services`).
+    /// The services shown: the server's, in the chosen order (`ordre_services`).
     var servicesMontres: [Service] {
         Service.ordonnes(ordreServices, parmi: Service.allCases.filter { services.contains($0.cle) })
     }
@@ -321,7 +321,7 @@ final class Depot {
         case tout, groupes, service(Service)
     }
 
-    /// Les conversations d'une vue (jamais les privées, §5.5 « Règle des privées »).
+    /// A view's conversations (never the private ones, §5.5 « Règle des privées »).
     func liste(_ f: Filtre) -> [Conv] {
         let offerts = Set(services)
         var l = convs.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }
@@ -352,7 +352,7 @@ final class Depot {
 
     func estEpinglee(_ id: String) -> Bool { epingles.contains(id) }
 
-    /// En sourdine maintenant (une échéance passée ne compte plus).
+    /// Muted right now (a past expiry no longer counts).
     func estEnSourdine(_ id: String) -> Bool {
         guard let t = sourdine[id] else { return false }
         return t == 0 || t > Int64(Date().timeIntervalSince1970 * 1000)
@@ -362,7 +362,7 @@ final class Depot {
 
     var aDesGroupes: Bool { convs.values.contains { $0.contains { $0.large && !privees.contains($0.id) } } }
 
-    // MARK: - Commandes
+    // MARK: - Commands
 
     private func commande(_ s: Service, _ cmd: [String: Any]) {
         connexion?.envoyer(svc: s.cle, cmd: s.deprefixer(cmd))
@@ -373,7 +373,7 @@ final class Depot {
         commande(Service.de(conv), cmd)
     }
 
-    /// Ouvre une conversation : ses messages sont demandés, elle est marquée lue.
+    /// Opens a conversation: its messages are requested, it is marked read.
     func ouvrir(_ id: String) {
         ouverte = id
         if messages[id] == nil { chargement = id }
@@ -396,7 +396,7 @@ final class Depot {
         commande(["cmd": "messages", "conv": id, "count": 60, "before": premier.id, "before_time": premier.time])
     }
 
-    /// « Lu » : seulement pour la conversation ouverte et visible.
+    /// « Lu » (read): only for the open, visible conversation.
     func marquerLu(_ id: String) {
         guard let c = conv(id), c.unread || c.mentions > 0 else { return }
         var cmd: [String: Any] = ["cmd": "read", "conv": id]
@@ -410,7 +410,7 @@ final class Depot {
         }
     }
 
-    /// Envoie un texte (seulement sur un geste de l'utilisateur) : une bulle locale le montre tout de suite.
+    /// Sends a text (only on a user action): a local bubble shows it right away.
     func envoyer(_ conv: String, _ texte: String) {
         let t = texte.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -422,7 +422,7 @@ final class Depot {
         commande(["cmd": "send", "conv": conv, "text": t, "tmp_id": tmp])
     }
 
-    /// Demande une image au pont, quand elle paraît à l'écran (§6).
+    /// Requests an image from the bridge, when it appears on screen (§6).
     func demanderMedia(_ p: Piece) {
         let id = p.mediaId
         guard !id.isEmpty, medias[id] == nil, !echecsMedias.contains(id), !demandesMedias.contains(id) else { return }
@@ -430,7 +430,7 @@ final class Depot {
         commande(["cmd": "download", "media_id": id, "key": p.key, "mime": p.mime])
     }
 
-    /// Un nouvel essai sur un geste de l'utilisateur.
+    /// A new attempt on a user action.
     func reessayerMedia(_ p: Piece) {
         echecsMedias.remove(p.mediaId)
         demandesMedias.remove(p.mediaId)

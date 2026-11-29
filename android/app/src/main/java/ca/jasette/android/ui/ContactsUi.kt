@@ -43,9 +43,9 @@ import ca.jasette.android.Service
 import ca.jasette.android.t
 
 /**
- * La demande d'accès aux contacts : une courte explication, puis la boîte du
- * système. Rend la fonction qui la lance ; [resultat] reçoit la réponse
- * (vrai tout de suite si l'accès est déjà accordé).
+ * The contacts access request: a short explanation, then the system
+ * dialog. Returns the function that launches it; [resultat] receives the answer
+ * (true right away if access is already granted).
  */
 @Composable
 fun rememberDemandeContacts(resultat: (Boolean) -> Unit = {}): () -> Unit {
@@ -74,7 +74,7 @@ fun rememberDemandeContacts(resultat: (Boolean) -> Unit = {}): () -> Unit {
     }
 }
 
-/** L'explication montrée avant la boîte du système. */
+/** The explanation shown before the system dialog. */
 @Composable
 private fun ExplicationContacts(continuer: () -> Unit, annuler: () -> Unit) {
     androidx.compose.material3.AlertDialog(
@@ -97,7 +97,7 @@ private fun ExplicationContacts(continuer: () -> Unit, annuler: () -> Unit) {
     )
 }
 
-/** Ouvre la page de Jasette dans les paramètres du système (pour accorder l'accès refusé). */
+/** Opens Jasette's page in the system settings (to grant refused access). */
 fun ouvrirParametresApp(ctx: Context) {
     val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -105,8 +105,8 @@ fun ouvrirParametresApp(ctx: Context) {
 }
 
 /**
- * Réglages → Apparence : « Utiliser les photos de mes contacts » et, en
- * dessous, « Aussi pour Messenger et Instagram (par le nom) ».
+ * Settings → Appearance: « Utiliser les photos de mes contacts » and,
+ * below, « Aussi pour Messenger et Instagram (par le nom) ».
  */
 @Composable
 fun ChoixContacts() {
@@ -172,7 +172,7 @@ private fun LigneInterrupteur(
     }
 }
 
-/** La photo d'un contact du téléphone, ronde, avec le badge Google Messages (ou le logo seul sans photo). */
+/** A phone contact's photo, round, with the Google Messages badge (or the logo alone without a photo). */
 @Composable
 fun PhotoContact(photo: String?, taille: Dp) {
     if (photo == null) {

@@ -1,24 +1,24 @@
-// Un message qui n'est qu'un émoji (notes::emoji_seul) : deux fois plus gros,
-// sans bulle, avec un « pop » élastique (0 → 1,25 → 0,95 → 1, 420 ms) quand
-// il arrive en direct dans le fil ouvert, reçu ou envoyé (l'emoji rapide
-// compris, qui passe par le même envoi). Jamais à l'ouverture du fil ni pour
-// l'historique : seuls l'événement `message` et l'envoi local le déclenchent.
+// A message that is only an emoji (notes::emoji_seul): twice as big,
+// without a bubble, with an elastic “pop” (0 → 1.25 → 0.95 → 1, 420 ms) when
+// it arrives live in the open thread, received or sent (the quick emoji
+// included, which goes through the same send). Never when opening the thread nor for
+// history: only the `message` event and the local send trigger it.
 use super::*;
 use gpui::{Animation, AnimationExt};
 use std::cell::RefCell;
 
-/// La durée du pop.
+/// The pop's duration.
 const DUREE_POP: Duration = Duration::from_millis(420);
 
-/// Le grossissement d'un émoji seul par rapport à la taille du texte.
+/// The scale-up of a lone emoji relative to the text size.
 pub(crate) const ECHELLE_EMOJI_SEUL: f32 = 3.;
 
 thread_local! {
-    /// Les pops en cours : id (ou tmp_id) du message → son départ.
+    /// Pops in progress: message id (or tmp_id) → its start.
     static POPS: RefCell<HashMap<String, Instant>> = RefCell::new(HashMap::new());
 }
 
-/// Un message vient d'arriver dans le fil ouvert : s'il n'est qu'un émoji, il fera son pop.
+/// A message just arrived in the open thread: if it's only an emoji, it will pop.
 pub(crate) fn arrive(cle: &str, texte: &str) {
     if cle.is_empty() || !notes::emoji_seul(texte) {
         return;
@@ -30,12 +30,12 @@ pub(crate) fn arrive(cle: &str, texte: &str) {
     });
 }
 
-/// La clé stable d'un message : son tmp_id (un envoi confirmé garde son pop), sinon son id.
+/// A message's stable key: its tmp_id (a confirmed send keeps its pop), otherwise its id.
 fn cle(m: &Msg) -> &str {
     if m.tmp_id.is_empty() { &m.id } else { &m.tmp_id }
 }
 
-/// Le pop de ce message est-il en cours ?
+/// Is this message's pop in progress?
 fn en_cours(m: &Msg) -> bool {
     POPS.with(|p| {
         let p = p.borrow();
@@ -46,7 +46,7 @@ fn en_cours(m: &Msg) -> bool {
     })
 }
 
-/// L'échelle du pop au temps `t` (0 à 1) : monte à 1,25, redescend à 0,95, se pose à 1.
+/// The pop's scale at time `t` (0 to 1): rises to 1.25, drops to 0.95, settles at 1.
 pub(crate) fn echelle_pop(t: f32) -> f32 {
     let doux = |x: f32| {
         let x = x.clamp(0., 1.);
@@ -54,7 +54,7 @@ pub(crate) fn echelle_pop(t: f32) -> f32 {
     };
     if t < 0.45 {
         let x = t / 0.45;
-        // Sortie rapide (ease-out).
+        // Fast exit (ease-out).
         1.25 * (1. - (1. - x) * (1. - x))
     } else if t < 0.72 {
         1.25 + (0.95 - 1.25) * doux((t - 0.45) / 0.27)
@@ -64,8 +64,8 @@ pub(crate) fn echelle_pop(t: f32) -> f32 {
 }
 
 impl Jasette {
-    /// Un émoji seul, sans bulle ni fond : `taille` fois la taille du texte des
-    /// messages ; la place est réservée, le pop ne pousse pas le fil.
+    /// A lone emoji, with no bubble or background: `taille` times the message text
+    /// size; the space is reserved, the pop doesn't push the thread.
     pub(crate) fn emoji_seul_vue(&self, m: &Msg, flou: bool) -> AnyElement {
         let taille = 16. * self.reglages.taille_messages * ECHELLE_EMOJI_SEUL;
         let texte = m.text.trim().to_string();

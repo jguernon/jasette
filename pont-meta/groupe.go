@@ -14,9 +14,9 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
 
-// createGroup : un groupe Messenger (CreateGroupTask, comme mautrix-meta),
-// puis son nom s'il y en a un (RenameThreadTask). Le pont répond par la
-// conversation (open), ou une erreur create_group.
+// createGroup: a Messenger group (CreateGroupTask, like mautrix-meta),
+// then its name if there is one (RenameThreadTask). The bridge replies with the
+// conversation (open), or a create_group error.
 func (p *Pont) createGroup(cmd Cmd) {
 	membres, err := membresGroupe(cmd.Members)
 	if err != nil {

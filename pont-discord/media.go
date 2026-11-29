@@ -1,6 +1,6 @@
 package main
 
-// Les fichiers : pièces jointes (téléchargement et envoi) et avatars.
+// Files: attachments (download and upload) and avatars.
 
 import (
 	"bytes"
@@ -26,13 +26,13 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// La limite d'envoi d'un compte sans Nitro.
+// The upload limit of an account without Nitro.
 const maxUpload = 10 << 20
 
-// Au plus tant d'octets par pièce jointe téléchargée.
+// At most this many bytes per downloaded attachment.
 const maxDownload = 500 << 20
 
-// cdnGet : un fichier du CDN de Discord, avec les en-têtes du navigateur.
+// cdnGet: a file from Discord's CDN, with the browser's headers.
 func (p *Pont) cdnGet(ctx context.Context, cli *http.Client, url string, limit int64) ([]byte, int, error) {
 	if err := p.cdn.wait(ctx); err != nil {
 		return nil, 0, err
@@ -62,7 +62,7 @@ func (p *Pont) cdnGet(ctx context.Context, cli *http.Client, url string, limit i
 	return data, resp.StatusCode, nil
 }
 
-// httpClient : celui de la session (empreinte de Chrome), sinon un simple.
+// httpClient: the session's (Chrome fingerprint), otherwise a plain one.
 func (p *Pont) httpClient() *http.Client {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -72,25 +72,25 @@ func (p *Pont) httpClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Minute}
 }
 
-// Les téléchargements de pièces jointes en même temps, au plus.
+// Maximum number of simultaneous attachment downloads.
 const dlSimultanes = 3
 
-// La vignette d'affichage : largeur et hauteur au plus, et en deçà de quoi
-// l'original suffit (petit fichier, petite image).
+// The display thumbnail: maximum width and height, and below which
+// the original is enough (small file, small image).
 const (
 	vignetteLargeur = 1024
 	vignetteHauteur = 2048
 	vignetteSeuil   = 300 << 10
 )
 
-// vignetteURL : l'adresse d'un aperçu redimensionné en WebP (proxy
-// media.discordapp.net, comme le client web), ou "" si l'original convient
-// (pas une image fixe, dimensions inconnues, ou déjà petite).
+// vignetteURL: the URL of a resized WebP preview (proxy
+// media.discordapp.net, like the web client), or "" if the original is fine
+// (not a still image, unknown dimensions, or already small).
 func vignetteURL(k mediaKey, mime string) string {
 	switch mime {
 	case "image/jpeg", "image/png", "image/webp", "image/bmp", "image/avif", "":
 	default:
-		return "" // GIF animés, vidéos, sons, documents : l'original
+		return "" // animated GIFs, videos, sounds, documents: the original
 	}
 	if k.W <= 0 || k.H <= 0 {
 		return ""
@@ -120,7 +120,7 @@ func vignetteURL(k mediaKey, mime string) string {
 		h = vignetteHauteur
 	}
 	u.Host = "media.discordapp.net"
-	q := u.Query() // ex, is, hm : la signature de l'adresse, gardée
+	q := u.Query() // ex, is, hm: the URL's signature, kept
 	q.Set("format", "webp")
 	q.Set("width", strconv.Itoa(w))
 	q.Set("height", strconv.Itoa(h))
@@ -128,13 +128,13 @@ func vignetteURL(k mediaKey, mime string) string {
 	return u.String()
 }
 
-// nomVignette : le fichier de la vignette d'une pièce (à côté de l'original,
-// sans le confondre avec lui : « <hash>.* » ne le trouve pas).
+// nomVignette: the thumbnail file of an attachment (next to the original,
+// without mixing it up with it: "<hash>.*" doesn't find it).
 func nomVignette(dir, mediaID string) string {
 	return filepath.Join(dir, hashName(mediaID)+"-v.webp")
 }
 
-// original : la copie déjà gardée de l'original, ou "".
+// original: the already-kept copy of the original, or "".
 func original(dir, mediaID string) string {
 	matches, _ := filepath.Glob(filepath.Join(dir, hashName(mediaID)+".*"))
 	for _, m := range matches {
@@ -145,12 +145,12 @@ func original(dir, mediaID string) string {
 	return ""
 }
 
-// download : une pièce jointe, téléchargée une seule fois. Pour l'affichage,
-// une vignette (WebP, 1024 px de large au plus) ; l'original seulement sur
-// demande (`full` : ouvrir, enregistrer). Au plus dlSimultanes à la fois,
-// une seule fois par fichier en même temps (la réponse `media` sert tous
-// ceux qui l'attendent). Les adresses du CDN de Discord expirent (environ un
-// jour) : une adresse refusée est renouvelée en relisant le message.
+// download: an attachment, downloaded only once. For display,
+// a thumbnail (WebP, 1024 px wide at most); the original only on
+// request (`full`: open, save). At most dlSimultanes at a time,
+// only once per file concurrently (the `media` reply serves all
+// who wait for it). Discord CDN URLs expire (about a
+// day): a refused URL is renewed by re-reading the message.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	ok := func(path string, full bool) {
@@ -175,7 +175,7 @@ func (p *Pont) download(cmd Cmd) {
 			}
 		}
 	}
-	// Un seul téléchargement à la fois par fichier (et par sorte).
+	// Only one download at a time per file (and per kind).
 	cle := cmd.MediaID
 	if vignette != "" {
 		cle += "\x00v"
@@ -228,7 +228,7 @@ func (p *Pont) download(cmd Cmd) {
 		}
 	}
 	if err != nil && vignette != "" && status >= 400 && status < 500 && status != http.StatusForbidden && status != http.StatusNotFound && status != http.StatusTooManyRequests {
-		// Le proxy refuse ce redimensionnement : l'original.
+		// The proxy refuses this resize: the original.
 		vignette = ""
 		data, _, err = p.cdnGet(ctx, cli, k.URL, maxDownload)
 	}
@@ -247,7 +247,7 @@ func (p *Pont) download(cmd Cmd) {
 	ok(path, vignette == "")
 }
 
-// trustedCDN : seulement les hôtes de fichiers de Discord.
+// trustedCDN: only Discord's file hosts.
 func trustedCDN(u string) bool {
 	for _, h := range []string{"https://cdn.discordapp.com/", "https://media.discordapp.net/", "https://images-ext-1.discordapp.net/", "https://images-ext-2.discordapp.net/"} {
 		if strings.HasPrefix(u, h) {
@@ -257,7 +257,7 @@ func trustedCDN(u string) bool {
 	return false
 }
 
-// freshURL relit le message pour une adresse à jour de la pièce jointe.
+// freshURL re-reads the message for an up-to-date attachment URL.
 func (p *Pont) freshURL(ctx context.Context, k mediaKey) string {
 	sess, err := p.api()
 	if err != nil || p.rest.wait(ctx) != nil {
@@ -278,7 +278,7 @@ func (p *Pont) freshURL(ctx context.Context, k mediaKey) string {
 	return ""
 }
 
-// ---- L'envoi d'un fichier ----
+// ---- Sending a file ----
 
 var uploadID atomic.Int64
 
@@ -306,8 +306,8 @@ func readMedia(path, mime string) ([]byte, string, error) {
 	return data, mime, nil
 }
 
-// upload : comme le client web, le fichier part d'abord vers le stockage de
-// Discord (adresse préparée par l'API), puis le message le désigne.
+// upload: like the web client, the file first goes to Discord's
+// storage (URL prepared by the API), then the message points to it.
 func (p *Pont) upload(ctx context.Context, sess *discordgo.Session, conv, path, mime string) (*discordgo.MessageAttachment, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -353,7 +353,7 @@ func (p *Pont) upload(ctx context.Context, sess *discordgo.Session, conv, path, 
 		return nil, nil, fmt.Errorf("envoi du fichier : HTTP %d", resp.StatusCode)
 	}
 	att := &discordgo.MessageAttachment{ID: "0", Filename: name, UploadedFilename: pr.UploadFilename, OriginalContentType: mime}
-	// La copie locale, dans pieces/ : l'interface la trouve sans téléchargement.
+	// The local copy, in pieces/: the UI finds it without downloading.
 	a := Attachment{MediaID: "local:" + hashName(path+time.Now().String()), Mime: mime, Name: name, Size: int64(len(data))}
 	if strings.HasPrefix(mime, "image/") {
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
@@ -366,7 +366,7 @@ func (p *Pont) upload(ctx context.Context, sess *discordgo.Session, conv, path, 
 
 // ---- Avatars ----
 
-// avatarURL : l'image d'une personne (statique, 128 px) ; vide sans avatar.
+// avatarURL: a person's image (static, 128 px); empty without an avatar.
 func avatarURL(u *discordgo.User) string {
 	if u == nil || u.Avatar == "" {
 		return ""
@@ -374,7 +374,7 @@ func avatarURL(u *discordgo.User) string {
 	return discordgo.EndpointUserAvatar(u.ID, u.Avatar) + "?size=128"
 }
 
-// fetchImage : une image du CDN, gardée sous avatars/ (une seule fois par adresse).
+// fetchImage: an image from the CDN, kept under avatars/ (only once per URL).
 func (p *Pont) fetchImage(ctx context.Context, url string) string {
 	path := filepath.Join(mediaDir(), "avatars", hashName(url)+".png")
 	if st, err := os.Stat(path); err == nil && st.Size() > 0 {
@@ -391,8 +391,8 @@ func (p *Pont) fetchImage(ctx context.Context, url string) string {
 	return path
 }
 
-// fetchAvatars : les avatars des conversations (personne, ou image du
-// groupe), un à la fois, seulement ceux qui ont changé.
+// fetchAvatars: the conversations' avatars (person, or group
+// image), one at a time, only those that changed.
 func (p *Pont) fetchAvatars(ids []string) {
 	ctx, annule := context.WithTimeout(p.ctx, 10*time.Minute)
 	defer annule()

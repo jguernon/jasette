@@ -1,20 +1,20 @@
 package main
 
-// « En train d'écrire » dans les fils chiffrés (PROTOCOLE.md, §5.11).
+// "Typing" in encrypted threads (PROTOCOLE.md, §5.11).
 //
-// Les fils chiffrés de Messenger passent par l'infrastructure de WhatsApp
-// (whatsmeow) : comme WhatsApp, elle ne transmet les « en train d'écrire »
-// (ChatPresence) qu'à un appareil qui s'est déclaré **disponible**. Le pont
-// fait comme mautrix-meta (HandleMatrixViewingChat) : il se déclare
-// disponible quand l'utilisateur ouvre un fil chiffré (commande `messages`
-// de la page la plus récente, ou `read`, `send`), et redevient indisponible
-// après ecritFenetre sans nouvelle action. Rien n'est envoyé :
-//   - si le réglage « Afficher qui est en ligne et qui écrit » est désactivé ;
-//   - pour une commande lancée par le serveur lui-même (préchargement, MCP :
-//     champ `auto`) ;
-//   - pour un fil non chiffré (lightspeed pousse LSUpdateTypingIndicator
-//     sans rien demander).
-// Le pont n'envoie jamais son propre « en train d'écrire » (SendChatPresence).
+// Messenger's encrypted threads go through WhatsApp's infrastructure
+// (whatsmeow): like WhatsApp, it only forwards "typing" notices
+// (ChatPresence) to a device that has declared itself **available**. The bridge
+// does as mautrix-meta (HandleMatrixViewingChat): it declares itself
+// available when the user opens an encrypted thread (`messages` command
+// for the most recent page, or `read`, `send`), and becomes unavailable again
+// after ecritFenetre with no new action. Nothing is sent:
+//   - if the « Afficher qui est en ligne et qui écrit » setting is off;
+//   - for a command issued by the server itself (preloading, MCP:
+//     `auto` field);
+//   - for a non-encrypted thread (lightspeed pushes LSUpdateTypingIndicator
+//     without asking for anything).
+// The bridge never sends its own "typing" notice (SendChatPresence).
 
 import (
 	"context"
@@ -23,10 +23,10 @@ import (
 	waTypes "go.mau.fi/whatsmeow/types"
 )
 
-// Combien de temps rester disponible après la dernière action dans un fil chiffré.
+// How long to stay available after the last action in an encrypted thread.
 const ecritFenetre = 5 * time.Minute
 
-// waPresence : déclare l'appareil chiffré disponible ou non.
+// waPresence: declares the encrypted device available or not.
 func (p *Pont) waPresence(pr waTypes.Presence) error {
 	if p.waPresenceTest != nil {
 		return p.waPresenceTest(pr)
@@ -40,7 +40,7 @@ func (p *Pont) waPresence(pr waTypes.Presence) error {
 	return wa.SendPresence(ctx, pr)
 }
 
-// vueChiffree : l'utilisateur regarde (ou agit dans) le fil `conv`.
+// vueChiffree: the user is looking at (or acting in) thread `conv`.
 func (p *Pont) vueChiffree(conv string, auto bool) {
 	if auto || conv == "" {
 		return
@@ -62,7 +62,7 @@ func (p *Pont) vueChiffree(conv string, auto bool) {
 	}
 }
 
-// dispoChiffree envoie la présence et le note au journal.
+// dispoChiffree sends the presence and logs it.
 func (p *Pont) dispoChiffree(on bool) {
 	pr, quoi := waTypes.PresenceUnavailable, "indisponible"
 	if on {
@@ -80,8 +80,8 @@ func (p *Pont) dispoChiffree(on bool) {
 	log.Info().Msg("canal chiffré : " + quoi)
 }
 
-// ecritExpire : listLoop ; plus d'action depuis ecritFenetre, ou réglage
-// désactivé : indisponible.
+// ecritExpire: listLoop; no action since ecritFenetre, or setting
+// off: unavailable.
 func (p *Pont) ecritExpire() {
 	p.mu.Lock()
 	fin := p.e2eeDispo && (!p.presenceOn || time.Since(p.e2eeVue) > ecritFenetre)
@@ -95,9 +95,9 @@ func (p *Pont) ecritExpire() {
 	}
 }
 
-// ecritConnecte : le canal chiffré vient de (re)connecter ; une connexion
-// neuve est indisponible. On rétablit la disponibilité si l'utilisateur
-// était encore dans un fil chiffré.
+// ecritConnecte: the encrypted channel just (re)connected; a fresh
+// connection is unavailable. Availability is restored if the user
+// was still in an encrypted thread.
 func (p *Pont) ecritConnecte() {
 	p.mu.Lock()
 	envoyer := p.presenceOn && !p.e2eeVue.IsZero() && time.Since(p.e2eeVue) <= ecritFenetre
@@ -108,8 +108,8 @@ func (p *Pont) ecritConnecte() {
 	}
 }
 
-// ecritRecu : trace de diagnostic, une fois par sorte (« chiffré » ou
-// « non chiffré ») depuis le lancement ; sans contenu ni identifiant.
+// ecritRecu: diagnostic trace, once per kind ("encrypted" or
+// "not encrypted") since launch; no content or identifier.
 func (p *Pont) ecritRecu(chiffre bool) {
 	p.mu.Lock()
 	vu := &p.ecritVuFB

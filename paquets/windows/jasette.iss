@@ -1,11 +1,11 @@
-; Jasette — l'installateur Windows (Inno Setup 6), compilé par
-; paquets/empaqueter-windows.sh avec ISCC.exe sous wine :
-;   ISCC /DVersion=1.0.1 /DNumero=286 /DArbre=<dossier de l'archive> /DSortie=<dossier> jasette.iss
+; Jasette — the Windows installer (Inno Setup 6), compiled by
+; paquets/empaqueter-windows.sh with ISCC.exe under wine:
+;   ISCC /DVersion=1.0.1 /DNumero=286 /DArbre=<archive folder> /DSortie=<folder> jasette.iss
 ;
-; Installation dans le compte de l'utilisateur, sans droits d'administrateur
-; (%LOCALAPPDATA%\Programs\Jasette) : Jasette peut ensuite se mettre à jour
-; elle-même (src/maj_windows.rs remplace ses fichiers dans ce dossier).
-; Les données (%LOCALAPPDATA%\jasette) restent à la désinstallation.
+; Installs into the user's account, without administrator rights
+; (%LOCALAPPDATA%\Programs\Jasette): Jasette can then update
+; itself (src/maj_windows.rs replaces its files in this folder).
+; The data (%LOCALAPPDATA%\jasette) stays on uninstall.
 
 #ifndef Version
   #define Version "0.0.0"
@@ -41,7 +41,7 @@ UninstallDisplayName=Jasette
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
-; Jasette et ses ponts tournent peut-être : le gestionnaire de redémarrage les ferme.
+; Jasette and its bridges may be running: the Restart Manager closes them.
 CloseApplications=yes
 RestartApplications=no
 
@@ -56,7 +56,7 @@ Name: "bureau"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:Ad
 Source: "{#Arbre}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-; L'AppUserModelID est celui de jasette.exe (src/windows.rs : AUMID).
+; The AppUserModelID is jasette.exe's (src/windows.rs: AUMID).
 Name: "{autoprograms}\Jasette"; Filename: "{app}\jasette.exe"; AppUserModelID: "JonathanGuernon.Jasette"
 Name: "{autodesktop}\Jasette"; Filename: "{app}\jasette.exe"; AppUserModelID: "JonathanGuernon.Jasette"; Tasks: bureau
 
@@ -64,11 +64,11 @@ Name: "{autodesktop}\Jasette"; Filename: "{app}\jasette.exe"; AppUserModelID: "J
 Filename: "{app}\jasette.exe"; Description: "{cm:LaunchProgram,Jasette}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
-; Retirés à la désinstallation : le démarrage avec Windows (Réglages) et
-; l'inscription des notifications (posés par Jasette elle-même).
+; Removed on uninstall: start with Windows (Settings) and
+; the notification registration (both set by Jasette itself).
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Jasette"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\JonathanGuernon.Jasette"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 
 [UninstallDelete]
-; Les anciens fichiers mis de côté par une mise à jour dans l'app.
+; The old files set aside by an in-app update.
 Type: files; Name: "{app}\*.ancien*"

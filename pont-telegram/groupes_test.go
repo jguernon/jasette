@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Le classement de l'onglet Groupes (§5.13).
+// The Groups tab classification (§5.13).
 func TestGrandEspace(t *testing.T) {
 	cas := []struct {
 		nom   string
@@ -28,7 +28,7 @@ func TestGrandEspace(t *testing.T) {
 	}
 }
 
-// Un groupe ordinaire ne change pas : aucun des nouveaux champs dans le JSON.
+// An ordinary group doesn't change: none of the new fields in the JSON.
 func TestConversationSansGrandEspace(t *testing.T) {
 	b, _ := json.Marshal(Conversation{ID: "g1", Group: true})
 	for _, champ := range []string{`"large"`, `"kind"`, `"mentions"`} {

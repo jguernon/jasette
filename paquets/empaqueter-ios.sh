@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Jasette — l'app iOS (version limitée, alpha), construite sur le Mac depuis ce PC :
-#   .cache/paquets/jasette-<version>-ios.ipa   .ipa NON signé, pour AltStore / SideStore
-#                                               (qui le re-signent avec l'Apple ID de l'utilisateur)
+# Jasette — the iOS app (limited version, alpha), built on the Mac from this PC:
+#   .cache/paquets/jasette-<version>-ios.ipa   UNSIGNED .ipa, for AltStore / SideStore
+#                                               (which re-sign it with the user's Apple ID)
 #
-#   paquets/empaqueter-ios.sh               l'.ipa
-#   paquets/empaqueter-ios.sh simulateur    seulement Jasette.app pour le simulateur (essais)
+#   paquets/empaqueter-ios.sh               the .ipa
+#   paquets/empaqueter-ios.sh simulateur    only Jasette.app for the simulator (testing)
 #
-# 1. rsync de ios/ vers le Mac (~/Developer/jasette-ios/src) ;
-# 2. attente : pas de compilation pendant qu'une autre tourne (cargo, rustc,
-#    construire.sh du paquet macOS) — le Mac a déjà planté sous la charge ;
-# 3. ssh : ios/construire-ios.sh sous caffeinate -i (xcodebuild -jobs 4) ;
-# 4. l'.ipa revient dans .cache/paquets/.
-# Variable : JASETTE_MAC, l'hôte ssh (défaut : macminitc). XcodeGen doit être dans
-# ~/Developer/jasette-ios/outils/xcodegen (voir ios/README.md).
+# 1. rsync ios/ to the Mac (~/Developer/jasette-ios/src);
+# 2. wait: no build while another one is running (cargo, rustc,
+#    construire.sh of the macOS package) — the Mac has already crashed under the load;
+# 3. ssh: ios/construire-ios.sh under caffeinate -i (xcodebuild -jobs 4);
+# 4. the .ipa comes back into .cache/paquets/.
+# Variable: JASETTE_MAC, the ssh host (default: macminitc). XcodeGen must be in
+# ~/Developer/jasette-ios/outils/xcodegen (see ios/README.md).
 set -euo pipefail
 umask 022
 

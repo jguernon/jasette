@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# Jasette — le paquet macOS, construit sur le Mac depuis ce PC Linux :
-#   .cache/paquets/jasette-<version>-macos.dmg   Jasette.app à glisser dans Applications
-#   .cache/paquets/version-macos.json            la mise à jour dans l'app (src/maj.rs) :
-#                                                versionCode, versionName, notes, et le
-#                                                .dmg (adresse, SHA-256, taille)
+# Jasette — the macOS package, built on the Mac from this Linux PC:
+#   .cache/paquets/jasette-<version>-macos.dmg   Jasette.app to drag into Applications
+#   .cache/paquets/version-macos.json            the in-app update (src/maj.rs):
+#                                                versionCode, versionName, notes, and the
+#                                                .dmg (URL, SHA-256, size)
 #
 #   paquets/empaqueter-macos.sh                 Apple Silicon (arm64)
-#   paquets/empaqueter-macos.sh --universel     arm64 + x86_64 (Mac Intel aussi)
-#   paquets/empaqueter-macos.sh --sans-signal   sans le pont Signal
+#   paquets/empaqueter-macos.sh --universel     arm64 + x86_64 (Intel Macs too)
+#   paquets/empaqueter-macos.sh --sans-signal   without the Signal bridge
 #
-# 1. rsync des sources vers le Mac (~/Developer/jasette-macos/src, sans .git,
-#    .cache, android ni signing) ;
-# 2. ssh : macos/construire.sh (cargo, go, swiftc, iconutil, codesign, hdiutil) ;
-# 3. le .dmg et version-macos.json reviennent dans .cache/paquets/.
+# 1. rsync the sources to the Mac (~/Developer/jasette-macos/src, without .git,
+#    .cache, android or signing);
+# 2. ssh: macos/construire.sh (cargo, go, swiftc, iconutil, codesign, hdiutil);
+# 3. the .dmg and version-macos.json come back into .cache/paquets/.
 #
-# Variables (transmises au Mac) :
-#   JASETTE_MAC        l'hôte ssh (défaut : macminitc)
-#   JASETTE_IDENTITE   « Developer ID Application: Nom (ÉQUIPE) » : vraie signature
-#                      (sinon ad hoc, pour essais seulement)
-#   JASETTE_NOTARY     profil notarytool du trousseau du Mac (p. ex. jasette-notary) :
-#                      notarisation et agrafage du .dmg
-# Le Mac doit avoir Xcode ; Rust (rustup) et Go sont dans ~/Developer/jasette-macos/outils
-# (installation sans sudo : voir l’en-tête de macos/construire.sh).
+# Variables (passed on to the Mac):
+#   JASETTE_MAC        the ssh host (default: macminitc)
+#   JASETTE_IDENTITE   « Developer ID Application: Name (TEAM) »: real signature
+#                      (otherwise ad hoc, for testing only)
+#   JASETTE_NOTARY     notarytool profile in the Mac's keychain (e.g. jasette-notary):
+#                      notarization and stapling of the .dmg
+# The Mac needs Xcode; Rust (rustup) and Go are in ~/Developer/jasette-macos/outils
+# (installed without sudo: see the header of macos/construire.sh).
 set -euo pipefail
 umask 022
 
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(dirname "$ICI")"
 C="$PROJET/.cache"
-# Le .cache du dépôt principal, même lancé depuis un worktree (.cache/wt-macos).
+# The main repo's .cache, even when run from a worktree (.cache/wt-macos).
 DEPOT="$(dirname "$(git -C "$PROJET" rev-parse --path-format=absolute --git-common-dir)")"
 SORTIE="${JASETTE_PAQUETS:-$DEPOT/.cache/paquets}"
 MAC="${JASETTE_MAC:-macminitc}"
@@ -38,7 +38,7 @@ cd "$PROJET"
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 [[ -n "$VERSION" ]] || { echo "version introuvable dans Cargo.toml" >&2; exit 1; }
-# Le numéro de build (build.rs) : le nombre de commits, compté ici (pas de .git sur le Mac).
+# The build number (build.rs): the number of commits, counted here (no .git on the Mac).
 BUILD="$(git rev-list --count HEAD)"
 echo "== Jasette $VERSION ($BUILD) pour macOS, sur $MAC"
 
@@ -57,7 +57,7 @@ ARGS=""
 for a in "$@"; do ARGS+=" $(q "$a")"; done
 
 echo "== construction sur le Mac"
-# caffeinate -i : le Mac ne s'endort pas pendant la compilation.
+# caffeinate -i: the Mac does not go to sleep during the build.
 ssh "$MAC" "cd ~/$DISTANT/src && env $ENV caffeinate -i bash macos/construire.sh$ARGS"
 
 echo "== rapatriement"

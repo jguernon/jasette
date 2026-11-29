@@ -1,8 +1,8 @@
-// Jasette iOS — l'app : un client du Serveur Jasette (PROTOCOLE.md).
+// Jasette iOS — the app: a client of the Jasette Server (PROTOCOLE.md).
 //
-// iOS ne peut pas faire tourner les ponts (arrière-plan, sessions longues) :
-// tout passe par le serveur de l'utilisateur, comme Android ou le bureau en
-// mode client. L'app se branche au premier plan et se débranche en le quittant.
+// iOS cannot run the bridges (background, long sessions):
+// everything goes through the user's server, like Android or the desktop app in
+// client mode. The app connects in the foreground and disconnects when leaving it.
 
 import SwiftUI
 
@@ -28,7 +28,7 @@ struct Racine: View {
     @Environment(Depot.self) private var depot
 
     var body: some View {
-        // Lu ici : changer la langue redessine tout.
+        // Read here: changing the language redraws everything.
         let _ = Langue.partagee.choix
         Group {
             if depot.config == nil {
@@ -41,7 +41,7 @@ struct Racine: View {
     }
 }
 
-/// Le numéro de version montré : « 1.0.1 alpha (306) ».
+/// The version number shown: « 1.0.1 alpha (306) ».
 var versionAffichee: String {
     let i = Bundle.main.infoDictionary ?? [:]
     let v = i["CFBundleShortVersionString"] as? String ?? "?"
@@ -50,11 +50,11 @@ var versionAffichee: String {
 }
 
 #if DEBUG
-/// Essais dans le simulateur seulement (jamais dans l'.ipa, construit en Release) :
-/// arguments de lancement `-essaiAdresse 127.0.0.1:47900 -essaiCode 123456`
-/// (jumelage sans geste), `-essaiArret verification` (s'arrêter à la
-/// confirmation), `-essaiOuvrir <id>` (ouvrir une conversation),
-/// `-essaiEcran reglages`, `-essaiTexte "…"` (envoyer ce texte dans la conversation ouverte).
+/// Tests in the simulator only (never in the .ipa, built in Release):
+/// launch arguments `-essaiAdresse 127.0.0.1:47900 -essaiCode 123456`
+/// (pairing without user input), `-essaiArret verification` (stop at the
+/// confirmation), `-essaiOuvrir <id>` (open a conversation),
+/// `-essaiEcran reglages`, `-essaiTexte "…"` (send this text in the open conversation).
 enum Essai {
     static func valeur(_ cle: String) -> String? {
         let v = UserDefaults.standard.string(forKey: cle)

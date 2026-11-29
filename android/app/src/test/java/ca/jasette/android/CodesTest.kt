@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Les mêmes essais que src/codes.rs (bureau) : les deux détections doivent s'accorder. */
+/** The same test cases as src/codes.rs (desktop): both detections must agree. */
 class CodesTest {
     @Test
     fun trouveLesCodes() {

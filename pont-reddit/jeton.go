@@ -1,21 +1,21 @@
 package main
 
-// Le jeton de chat : des cookies de reddit.com au JWT qui ouvre le serveur
-// Matrix de Reddit.
+// The chat token: from reddit.com cookies to the JWT that opens Reddit's
+// Matrix server.
 //
-//  1. POST https://www.reddit.com/svc/shreddit/token, formulaire
-//     « csrf_token=<cookie csrf_token> », avec les cookies, l'origine et le
-//     référent de la page /chat/ et l'en-tête X-Reddit-Client-Version ;
-//     réponse {"token": "<JWT>", "expires": …}.
-//  2. À défaut : GET https://www.reddit.com/chat/, et le cookie token_v2 que
-//     la page pose, ou l'attribut « token » de <rs-app> (du JSON échappé
+//  1. POST https://www.reddit.com/svc/shreddit/token, form
+//     « csrf_token=<cookie csrf_token> », with the cookies, the origin and
+//     referer of the /chat/ page and the X-Reddit-Client-Version header;
+//     response {"token": "<JWT>", "expires": …}.
+//  2. Otherwise: GET https://www.reddit.com/chat/, and the token_v2 cookie
+//     the page sets, or the « token » attribute of <rs-app> (escaped JSON
 //     {"token":…,"expires":…}).
 //
-// Le JWT n'est pas vérifié (ce n'est pas notre rôle) : on n'en lit que le
-// compte (« lid », sinon « aid » : « t2_xxx ») et l'échéance (« exp »).
-// L'identifiant Matrix est « @t2_xxx:reddit.com ».
+// The JWT is not verified (not our job): we only read the account from it
+// (« lid », otherwise « aid »: « t2_xxx ») and the expiry (« exp »).
+// The Matrix ID is « @t2_xxx:reddit.com ».
 //
-// Rien de tout cela ne va dans les journaux : ni cookie, ni jeton.
+// None of this goes into the logs: no cookie, no token.
 
 import (
 	"context"
@@ -32,39 +32,39 @@ import (
 	"time"
 )
 
-// Les adresses de Reddit (variables pour les essais, qui les pointent vers
-// un faux serveur local).
+// Reddit's addresses (variables for the tests, which point them at a
+// fake local server).
 var (
 	redditBase = "https://www.reddit.com"
 	matrixBase = "https://matrix.redditspace.com"
 )
 
-// Le serveur Matrix de Reddit nomme ses comptes « @t2_xxx:reddit.com ».
+// Reddit's Matrix server names its accounts « @t2_xxx:reddit.com ».
 const matrixServerName = "reddit.com"
 
-// Le navigateur dont le pont emprunte la voix (celui de la fenêtre de connexion).
+// The browser whose voice the bridge borrows (the login window's).
 const browserUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
-// La version du client web, si la page ne nous l'a pas apprise (Reddit la
-// demande, sans trop la vérifier).
+// The web client version, if the page didn't tell us (Reddit asks for it
+// without checking it much).
 const clientVersionDefaut = "2026-11-01T12:00Z~jasette"
 
-// Les cookies de reddit.com qu'on garde (les autres ne servent à rien).
+// The reddit.com cookies we keep (the others are useless).
 var cookiesVoulus = map[string]bool{
 	"reddit_session": true, "csrf_token": true, "token_v2": true, "loid": true,
 	"session_tracker": true, "edgebucket": true, "rdt": true, "csv": true,
 	"jasette_client_version": true,
 }
 
-// Renouveler le jeton tant de temps avant son échéance.
+// Renew the token this long before it expires.
 const refreshAvant = time.Hour
 
 type jwtInfo struct {
 	Account string    // « t2_xxx »
-	Expires time.Time // zéro si le jeton n'en dit rien
+	Expires time.Time // zero if the token says nothing about it
 }
 
-// decodeJWT lit le compte et l'échéance d'un JWT (sans vérifier la signature).
+// decodeJWT reads the account and expiry of a JWT (without checking the signature).
 func decodeJWT(tok string) (jwtInfo, error) {
 	parts := strings.Split(strings.TrimSpace(tok), ".")
 	if len(parts) != 3 {
@@ -100,12 +100,12 @@ func decodeJWT(tok string) (jwtInfo, error) {
 
 func matrixUserID(account string) string { return "@" + account + ":" + matrixServerName }
 
-// aRenouveler : le jeton expire dans moins d'une heure (ou on n'en sait rien).
+// aRenouveler: the token expires in less than an hour (or we don't know).
 func aRenouveler(exp time.Time, now time.Time) bool {
 	return exp.IsZero() || now.Add(refreshAvant).After(exp)
 }
 
-// cleanCookies : seulement les cookies utiles, sans espaces parasites.
+// cleanCookies: only the useful cookies, without stray spaces.
 func cleanCookies(in map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range in {
@@ -131,7 +131,7 @@ func cookieHeader(c map[string]string) string {
 	return b.String()
 }
 
-// noteSetCookies : les cookies que Reddit renouvelle en chemin (token_v2…).
+// noteSetCookies: the cookies Reddit renews along the way (token_v2…).
 func noteSetCookies(c map[string]string, resp *http.Response) {
 	for _, ck := range resp.Cookies() {
 		if cookiesVoulus[ck.Name] && ck.Value != "" && ck.MaxAge >= 0 {
@@ -140,11 +140,11 @@ func noteSetCookies(c map[string]string, resp *http.Response) {
 	}
 }
 
-// errSession : Reddit ne reconnaît plus les cookies (déconnecté ailleurs,
-// mot de passe changé) : il faut se reconnecter.
+// errSession: Reddit no longer recognizes the cookies (logged out elsewhere,
+// password changed): the user must log in again.
 var errSession = errors.New("Reddit ne reconnaît plus cette session : reconnectez Reddit")
 
-// errBloque : une page de blocage temporaire (« whoa there, pardner »).
+// errBloque: a temporary block page (« whoa there, pardner »).
 var errBloque = errors.New("Reddit bloque temporairement les requêtes de cette adresse : réessai plus tard")
 
 type tokenResult struct {
@@ -153,8 +153,8 @@ type tokenResult struct {
 	Info    jwtInfo
 }
 
-// fetchToken : un jeton de chat neuf. Les cookies sont mis à jour (Reddit en
-// renouvelle certains). La méthode 1, puis la 2.
+// fetchToken: a fresh chat token. The cookies are updated (Reddit renews
+// some of them). Method 1, then method 2.
 func fetchToken(ctx context.Context, cli *http.Client, cookies map[string]string) (tokenResult, error) {
 	if cookies["reddit_session"] == "" && cookies["token_v2"] == "" {
 		return tokenResult{}, errors.New("il manque le cookie reddit_session : connectez-vous d'abord sur reddit.com dans la fenêtre")
@@ -205,7 +205,7 @@ func tokenParShreddit(ctx context.Context, cli *http.Client, cookies map[string]
 	return parseTokenJSON(body)
 }
 
-// parseTokenJSON : {"token": "<JWT>", "expires": <secondes ou millisecondes>}.
+// parseTokenJSON: {"token": "<JWT>", "expires": <seconds or milliseconds>}.
 func parseTokenJSON(body []byte) (tokenResult, error) {
 	var t struct {
 		Token   string          `json:"token"`
@@ -225,7 +225,7 @@ func parseTokenJSON(body []byte) (tokenResult, error) {
 	return tokenResult{Token: t.Token, Expires: exp, Info: info}, nil
 }
 
-// parseExpires : un nombre (secondes ou millisecondes) ou une date ISO.
+// parseExpires: a number (seconds or milliseconds) or an ISO date.
 func parseExpires(raw json.RawMessage) time.Time {
 	if len(raw) == 0 {
 		return time.Time{}
@@ -271,7 +271,7 @@ func tokenParPageChat(ctx context.Context, cli *http.Client, cookies map[string]
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	// Le cookie token_v2 posé par la page : le plus frais.
+	// The token_v2 cookie set by the page: the freshest one.
 	frais := ""
 	for _, ck := range resp.Cookies() {
 		if ck.Name == "token_v2" && ck.Value != "" && ck.MaxAge >= 0 {
@@ -294,7 +294,7 @@ func tokenParPageChat(ctx context.Context, cli *http.Client, cookies map[string]
 	return tokenDePage(body, frais)
 }
 
-// tokenDePage : le jeton tiré de la page /chat/ (cookie neuf, sinon <rs-app>).
+// tokenDePage: the token taken from the /chat/ page (fresh cookie, otherwise <rs-app>).
 func tokenDePage(body []byte, cookieToken string) (tokenResult, error) {
 	if cookieToken != "" {
 		if info, err := decodeJWT(cookieToken); err == nil {

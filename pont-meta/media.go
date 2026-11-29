@@ -1,10 +1,10 @@
 package main
 
-// Pièces jointes (téléchargement / envoi) et avatars.
+// Attachments (download / upload) and avatars.
 //
-// Le champ « key » d'une pièce jointe (base64 dans le JSON) contient un petit
-// JSON (mediaKey) : soit l'URL du CDN de Meta (fils normaux), soit de quoi
-// télécharger et déchiffrer le fichier sur le serveur WhatsApp (fils chiffrés).
+// An attachment's "key" field (base64 in the JSON) holds a small
+// JSON (mediaKey): either the Meta CDN URL (normal threads), or what's needed
+// to download and decrypt the file from the WhatsApp server (encrypted threads).
 
 import (
 	"bytes"
@@ -34,11 +34,11 @@ import (
 )
 
 type mediaKey struct {
-	// Fils normaux : l'URL (signée, elle expire au bout de quelques jours).
+	// Normal threads: the URL (signed, it expires after a few days).
 	URL  string `json:"url,omitempty"`
 	Mime string `json:"mime,omitempty"`
 	Msg  string `json:"msg,omitempty"`
-	// Fils chiffrés : le fichier chiffré sur le serveur WhatsApp.
+	// Encrypted threads: the encrypted file on the WhatsApp server.
 	WA        bool   `json:"wa,omitempty"`
 	Type      string `json:"type,omitempty"`
 	Key       []byte `json:"key,omitempty"`
@@ -55,7 +55,7 @@ func removeFile(path string) error {
 	return err
 }
 
-// Une pièce jointe, téléchargée (et déchiffrée) une seule fois.
+// An attachment, downloaded (and decrypted) only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -152,7 +152,7 @@ func (p *Pont) fetchAvatar(id, url string) (string, error) {
 		return "", fmt.Errorf("avatar : %w", err)
 	}
 	dir := filepath.Join(mediaDir(), "avatars")
-	// Une seule image par personne/fil : on retire les anciennes.
+	// A single image per person/thread: we remove the old ones.
 	old, _ := filepath.Glob(filepath.Join(dir, hashName(id)+".*"))
 	for _, o := range old {
 		_ = os.Remove(o)
@@ -164,11 +164,11 @@ func (p *Pont) fetchAvatar(id, url string) (string, error) {
 	return path, nil
 }
 
-// Le nombre de membres d'une mosaïque (comme les groupes Google).
+// The number of members in a mosaic (like Google groups).
 const mosaiqueMax = 4
 
-// Les membres montrés dans la mosaïque d'un groupe sans image : les
-// premiers autres que moi, ceux qui ont une photo d'abord. À appeler avec p.mu.
+// The members shown in the mosaic of a group without an image: the
+// first ones other than me, those with a photo first. Call with p.mu held.
 func (p *Pont) membresMosaique(c *convState) []int64 {
 	var avec, sans []int64
 	for _, m := range c.Members {
@@ -188,10 +188,10 @@ func (p *Pont) membresMosaique(c *convState) []int64 {
 	return l
 }
 
-// Les avatars des fils : la personne (1-à-1), l'image du groupe, sinon
-// (groupe sans image) la mosaïque de ses premiers membres, événement
-// « avatars_groupe » comme le pont Google. Les photos des membres passent
-// par le même cache que celles des fils à deux (une fois par personne).
+// Thread avatars: the person (1-to-1), the group's image, otherwise
+// (group without an image) the mosaic of its first members, event
+// « avatars_groupe » like the Google bridge. Member photos go
+// through the same cache as those of one-on-one threads (once per person).
 func (p *Pont) avatars(convs []string) {
 	type demande struct{ conv, id, url string }
 	type membre struct {
@@ -285,7 +285,7 @@ func (p *Pont) myAvatarDownload() {
 	emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
 }
 
-// ---- Envoi de fichiers ----
+// ---- Sending files ----
 
 func readMedia(path, mime string) ([]byte, string, error) {
 	data, err := os.ReadFile(path)
@@ -313,7 +313,7 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Fils normaux : envoi sur le serveur de Meta, qui rend un identifiant.
+// Normal threads: upload to Meta's server, which returns an id.
 func (p *Pont) uploadFB(ctx context.Context, cli *messagix.Client, thread int64, path, mime string) (int64, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -335,7 +335,7 @@ func (p *Pont) uploadFB(ctx context.Context, cli *messagix.Client, thread int64,
 	return id, localAttachment(path, mime, data), nil
 }
 
-// La pièce jointe locale d'un envoi (déjà présente : pas besoin de la télécharger).
+// The local attachment of an upload (already present: no need to download it).
 func localAttachment(path, mime string, data []byte) []Attachment {
 	a := Attachment{MediaID: "local:" + hashName(path+time.Now().String()), Mime: mime, Name: filepath.Base(path), Size: int64(len(data))}
 	if strings.HasPrefix(mime, "image/") {
@@ -343,7 +343,7 @@ func localAttachment(path, mime string, data []byte) []Attachment {
 			a.W, a.H = int64(cfg.Width), int64(cfg.Height)
 		}
 	}
-	// Copie dans pieces/ : l'interface la trouve sans téléchargement.
+	// Copy into pieces/: the interface finds it without a download.
 	dst := filepath.Join(mediaDir(), "pieces", hashName(a.MediaID)+extension(mime, data))
 	if writeWhole(dst, data) == nil {
 		key, _ := json.Marshal(mediaKey{Mime: mime})

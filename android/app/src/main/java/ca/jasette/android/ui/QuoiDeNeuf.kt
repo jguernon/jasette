@@ -51,13 +51,13 @@ import ca.jasette.android.longueurNote
 import ca.jasette.android.t
 
 /*
- * « Quoi de neuf ? » (serveur/PROTOCOLE.md §5.12) : la bulle de l'écran
- * « Moi » (ma note, Publier, Effacer), le sélecteur « Publier sur » (marque
- * `notes_services`, le même dans Réglages > Quoi de neuf), la section des
- * Réglages et la petite bulle des notes des contacts dans le Head.
+ * « Quoi de neuf ? » (serveur/PROTOCOLE.md §5.12): the bubble of the
+ * « Moi » screen (my note, Publish, Clear), the « Publier sur » selector (`notes_services`
+ * mark, the same in Settings > Quoi de neuf), the Settings
+ * section and the small bubble of contacts' notes in the Head.
  */
 
-/** La bulle « Quoi de neuf ? » : ma note actuelle, un champ, Publier et Effacer, puis un résultat par service. */
+/** The « Quoi de neuf ? » bubble: my current note, a field, Publish and Clear, then a result per service. */
 @Composable
 fun BulleQuoiDeNeuf() {
     val actuelle = Notes.actuelle()
@@ -74,7 +74,7 @@ fun BulleQuoiDeNeuf() {
     ) {
         Text(t("Quoi de neuf ?"), color = P.texteFort, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         if (actuelle != null) {
-            // La note actuelle, en bulle comme sur Instagram.
+            // The current note, in a bubble as on Instagram.
             Box(
                 Modifier.clip(forme(16.dp)).background(P.surface).border(1.dp, P.bordBulle, forme(16.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -85,7 +85,7 @@ fun BulleQuoiDeNeuf() {
         } else {
             Text(t("Aucune note pour l'instant."), color = P.textePale, fontSize = 13.sp)
         }
-        // Le champ rond commun (champRond, Theme.kt) ; sur trois lignes, il garde son rayon.
+        // The common round field (champRond, Theme.kt); on three lines, it keeps its radius.
         Box(
             Modifier.fillMaxWidth().champSurface()
                 .let { if (reste < 0) it.border(1.dp, P.danger, formeChamp) else it }
@@ -95,7 +95,7 @@ fun BulleQuoiDeNeuf() {
             if (texte.isEmpty()) Text(t("Partage une pensée…"), color = P.textePale, fontSize = 15.sp, maxLines = 1)
             BasicTextField(
                 texte, { texte = it }, maxLines = 3,
-                // Une majuscule au début des phrases, comme les autres messageries.
+                // A capital letter at the start of sentences, like other messaging apps.
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                 textStyle = TextStyle(color = P.texteFort, fontSize = 15.sp, fontFamily = P.police),
                 cursorBrush = SolidColor(P.accent),
@@ -121,7 +121,7 @@ fun BulleQuoiDeNeuf() {
                 Text(t("Effacer"), color = if (actuelle != null) P.danger else P.textePale)
             }
         }
-        // Après la publication : ✓ ou l'erreur, par service.
+        // After publishing: ✓ or the error, per service.
         for ((s, r) in Notes.resultats.toList().sortedBy { it.first.ordinal }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LogoService(s, 16.dp)
@@ -138,7 +138,7 @@ fun BulleQuoiDeNeuf() {
     }
 }
 
-/** Le nom d'une sélection `notes_services` : « Tout », ou les services choisis. */
+/** The name of a `notes_services` selection: « Tout », or the chosen services. */
 private fun nomSelection(): String {
     val sel = Marques.notesServices
     if (sel == listOf("tout")) return t("Tout")
@@ -147,9 +147,9 @@ private fun nomSelection(): String {
 }
 
 /**
- * « Publier sur : Tout ▸ », replié par défaut ; ouvert : la case « Tout »,
- * une case par service compatible connecté, et l'audience Instagram. Écrit
- * la marque `notes_services` (la même dans « Moi » et dans les Réglages).
+ * « Publier sur : Tout ▸ », collapsed by default; open: the « Tout » box,
+ * one box per connected compatible service, and the Instagram audience. Writes
+ * the `notes_services` mark (the same in « Moi » and in Settings).
  */
 @Composable
 fun SelecteurServicesNotes(marge: Dp = 16.dp) {
@@ -203,7 +203,7 @@ fun SelecteurServicesNotes(marge: Dp = 16.dp) {
     }
 }
 
-/** Une ligne repliable : « titre ▸ » (« ▾ » ouverte). */
+/** A collapsible line: "title ▸" ("▾" when open). */
 @Composable
 fun LigneRepliable(titre: String, ouvert: Boolean, marge: Dp = 16.dp, basculer: () -> Unit) {
     Row(
@@ -219,7 +219,7 @@ fun LigneRepliable(titre: String, ouvert: Boolean, marge: Dp = 16.dp, basculer: 
     }
 }
 
-/** Une case à cocher (carrée en EGA), avec le logo du service. */
+/** A checkbox (square in EGA), with the service logo. */
 @Composable
 private fun CaseCochee(titre: String, detail: String, coche: Boolean, marge: Dp, logo: Service? = null, basculer: () -> Unit) {
     Row(
@@ -245,9 +245,9 @@ private fun CaseCochee(titre: String, detail: String, coche: Boolean, marge: Dp,
 }
 
 /**
- * Réglages → Quoi de neuf : les notes des contacts, le partage de Spotify
- * (sur cet appareil, l'accès aux notifications, le format) et le sélecteur
- * « Publier sur ».
+ * Settings → Quoi de neuf: contacts' notes, Spotify sharing
+ * (on this device, notification access, the format) and the
+ * « Publier sur » selector.
  */
 @Composable
 fun SectionQuoiDeNeuf() {
@@ -287,7 +287,7 @@ fun SectionQuoiDeNeuf() {
             Interrupteur(ici) { Musique.activer(it) }
         }
         if (ici) {
-            // Sans l'accès aux notifications, Android ne montre pas la session de Spotify.
+            // Without notification access, Android doesn't expose Spotify's session.
             val acces = remember(Musique.branche) { Musique.accesAccorde(ctx) }
             if (!acces) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -326,7 +326,7 @@ fun SectionQuoiDeNeuf() {
     Groupe { SelecteurServicesNotes() }
 }
 
-/** La note d'un contact au-dessus de son avatar dans le Head : petite bulle, texte tronqué. */
+/** A contact's note above their avatar in the Head: small bubble, truncated text. */
 @Composable
 fun BulleNoteHead(texte: String, largeur: Dp, police: TextUnit, modifier: Modifier = Modifier) {
     Box(

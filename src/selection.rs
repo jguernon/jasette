@@ -1,16 +1,16 @@
-// Le texte des bulles, sélectionnable à la souris : glisser, double-clic (un
-// mot), triple-clic (toute la bulle), puis Ctrl+C.
+// Bubble text, selectable with the mouse: drag, double-click (a
+// word), triple-click (the whole bubble), then Ctrl+C.
 //
-// La sélection est celle de gpui-base (gpui-component 0.11) : la `Root` de la
-// fenêtre dessine un `TextSelectionLayer` qui suit la souris, et répond à
-// Ctrl+C (un champ de saisie sans sélection laisse passer l'action jusqu'à
-// elle). Un texte y prend part en s'inscrivant à chaque image avec sa mise en
-// page (`TextSelectionRun`). Le `SelectableText` de gpui-base ne prend que des
-// surlignages (`HighlightStyle`, sans police) : il perdrait la police couleur
-// des émojis. D'où cet élément-ci, qui enveloppe le texte tel que Jasette le
-// dessine déjà (`StyledText` avec ses morceaux : émojis, passage trouvé,
-// liens), ou l'`InteractiveText` des liens cliquables, et n'ajoute que
-// l'inscription et le fond de la sélection, peint sous le texte.
+// The selection is gpui-base's (gpui-component 0.11): the window's `Root`
+// draws a `TextSelectionLayer` that follows the mouse, and answers
+// Ctrl+C (an input field without a selection lets the action pass through to
+// it). A text takes part by registering on each frame with its
+// layout (`TextSelectionRun`). gpui-base's `SelectableText` only takes
+// highlights (`HighlightStyle`, no font): it would lose the color emoji
+// font. Hence this element, which wraps the text as Jasette already
+// draws it (`StyledText` with its pieces: emojis, found match,
+// links), or the clickable links' `InteractiveText`, and only adds
+// the registration and the selection background, painted under the text.
 
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, Corners, CursorStyle, Edges, Element, ElementId, GlobalElementId, HitboxBehavior,
@@ -19,7 +19,7 @@ use gpui::{
 };
 use gpui_base::{TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
 
-/// Un texte de bulle qui se sélectionne.
+/// A selectable bubble text.
 pub(crate) struct TexteSelectionnable {
     id: ElementId,
     texte: SharedString,
@@ -28,10 +28,10 @@ pub(crate) struct TexteSelectionnable {
     couleur: Hsla,
 }
 
-/// `enfant` dessine `texte` (un `StyledText`, ou l'`InteractiveText` qui
-/// l'enveloppe) ; `disposition` est la mise en page de ce `StyledText`
-/// (`StyledText::layout().clone()`, prise avant de l'envelopper) ; `couleur`,
-/// le fond de la sélection.
+/// `enfant` draws `texte` (a `StyledText`, or the `InteractiveText` that
+/// wraps it); `disposition` is that `StyledText`'s layout
+/// (`StyledText::layout().clone()`, taken before wrapping it); `couleur`,
+/// the selection background.
 pub(crate) fn texte_selectionnable(
     id: impl Into<ElementId>,
     texte: impl Into<SharedString>,
@@ -42,15 +42,15 @@ pub(crate) fn texte_selectionnable(
     TexteSelectionnable { id: id.into(), texte: texte.into(), disposition, enfant, couleur }
 }
 
-/// Ce que l'élément garde d'une image à l'autre : sa sélection.
+/// What the element keeps from one frame to the next: its selection.
 struct Retenu {
     poignee: TextSelectionHandle,
     texte: SharedString,
-    // Un glissement change la sélection sans image à lui : on en redemande une.
+    // A drag changes the selection without a frame of its own: we request one.
     _rafraichir: Subscription,
 }
 
-/// Les rectangles qui couvrent le texte de `debut` à `fin` (lignes pleines entre les deux).
+/// The rectangles covering the text from `debut` to `fin` (full lines in between).
 pub(crate) fn rectangles_selection(
     debut: Point<Pixels>,
     fin: Point<Pixels>,
@@ -93,7 +93,7 @@ impl Element for TexteSelectionnable {
             |retenu: Option<Retenu>, window| {
                 let retenu = match retenu {
                     Some(r) => {
-                        // Un message modifié : Ctrl+C sans sélection partielle copie le nouveau texte.
+                        // An edited message: Ctrl+C without a partial selection copies the new text.
                         if r.texte != texte {
                             r.poignee.set_fallback_copy_text(texte.to_string(), cx);
                         }
@@ -121,8 +121,8 @@ impl Element for TexteSelectionnable {
         cx: &mut App,
     ) -> Self::PrepaintState {
         self.enfant.prepaint(window, cx);
-        // Une zone qui ne bloque rien : les liens, l'appui long et le clic droit
-        // de la bulle restent à qui les écoute.
+        // A zone that blocks nothing: links, long press and right-click
+        // on the bubble stay with whoever listens for them.
         let zone = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         let inscription = TextSelectionRegistration::new(zone.clone(), bounds)
             .with_text_bounds(vec![bounds])
@@ -141,7 +141,7 @@ impl Element for TexteSelectionnable {
         window: &mut Window,
         cx: &mut App,
     ) {
-        // Le curseur de texte ; celui des liens (main), posé après, l'emporte.
+        // The text cursor; the links' one (hand), set afterwards, wins.
         window.set_cursor_style(CursorStyle::IBeam, zone);
         let d = self.disposition.clone();
         let projection = poignee.update_runs(&[TextSelectionRun::new(self.texte.clone(), d.clone(), bounds)], cx);

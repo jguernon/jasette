@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Discord précharge moins que les autres services (anti « self-bot »).
+// Discord preloads less than the other services (anti « self-bot »).
 func TestPrechargeDiscord(t *testing.T) {
 	items := []map[string]any{}
 	for i := 0; i < 40; i++ {
@@ -29,7 +29,7 @@ func TestPrechargeDiscord(t *testing.T) {
 	}
 }
 
-// Un grand espace (§5.13) n'est jamais préchargé, même marqué.
+// A large space (§5.13) is never preloaded, even if marked.
 func TestPrechargeSansGrands(t *testing.T) {
 	liste, _ := json.Marshal(map[string]any{"ev": "conversations", "items": []map[string]any{
 		{"id": "1", "time": 10}, {"id": "g5:11", "time": 20, "large": true}, {"id": "g5:12", "time": 5, "large": true},
@@ -41,7 +41,7 @@ func TestPrechargeSansGrands(t *testing.T) {
 	}
 }
 
-// Reddit : service facultatif, préfixe « r: », préchargement prudent comme Discord.
+// Reddit: optional service, prefix « r: », cautious preloading like Discord.
 func TestServiceReddit(t *testing.T) {
 	if prefixeService["reddit"] != "r:" {
 		t.Fatalf("préfixe de Reddit : %q", prefixeService["reddit"])
@@ -64,7 +64,7 @@ func TestServiceReddit(t *testing.T) {
 	}
 }
 
-// LinkedIn : service facultatif, préfixe « l: », préchargement plus prudent encore.
+// LinkedIn: optional service, prefix « l: », even more cautious preloading.
 func TestServiceLinkedIn(t *testing.T) {
 	if prefixeService["linkedin"] != "l:" {
 		t.Fatalf("préfixe de LinkedIn : %q", prefixeService["linkedin"])

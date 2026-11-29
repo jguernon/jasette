@@ -1,7 +1,7 @@
 package main
 
-// Le direct : le flux « realtime » de linkedin.com (messages, conversations,
-// « écrit », lu, réactions). Aucun accusé de réception n'est renvoyé.
+// The live feed: linkedin.com's « realtime » stream (messages, conversations,
+// « écrit » (typing), read, reactions). No delivery receipt is sent back.
 
 import (
 	"time"
@@ -49,7 +49,7 @@ func (p *Pont) evenement(gen int, de *linkedingo.DecoratedEvent) {
 	}
 }
 
-// messageDirect : un message nouveau, modifié ou retiré.
+// messageDirect: a new, edited or removed message.
 func (p *Pont) messageDirect(gen int, lm linkedingo.Message) {
 	p.mu.Lock()
 	me := p.me
@@ -75,7 +75,7 @@ func (p *Pont) messageDirect(gen int, lm linkedingo.Message) {
 	}
 	neuf := p.trouver(cid, m.ID) == nil
 	if m.FromMe {
-		// Le retour d'un message envoyé d'ici : le même tmp_id.
+		// The echo of a message sent from here: the same tmp_id.
 		l := p.envois[cid]
 		for i, e := range l {
 			if e.texte == m.corps || (e.texte == "" && len(m.Attachments) > 0) {
@@ -92,7 +92,7 @@ func (p *Pont) messageDirect(gen int, lm linkedingo.Message) {
 	p.noteLast(c, m)
 	if neuf && !m.FromMe && m.Kind != "admin" {
 		c.Unread = true
-		// Un nouveau message des autres fait revenir une conversation cachée.
+		// A new message from others brings a hidden conversation back.
 		c.Ignoree = false
 	}
 	if m.FromMe {
@@ -107,8 +107,8 @@ func (p *Pont) messageDirect(gen int, lm linkedingo.Message) {
 	}
 }
 
-// ecrit : quelqu'un écrit (LinkedIn n'envoie pas la fin : le client
-// l'oublie après quelques secondes).
+// ecrit: someone is typing (LinkedIn doesn't send the end: the client
+// forgets it after a few seconds).
 func (p *Pont) ecrit(t linkedingo.RealtimeTypingIndicator) {
 	p.mu.Lock()
 	me := p.me
@@ -130,9 +130,9 @@ func (p *Pont) ecrit(t linkedingo.RealtimeTypingIndicator) {
 	emit("typing", ev)
 }
 
-// vu : un accusé de lecture. Le mien (lu ailleurs) : la conversation est
-// lue. Celui d'un autre : mes messages jusque-là passent à « lu »
-// (conversation à deux), ou son nom s'ajoute aux lecteurs (groupe).
+// vu: a read receipt. Mine (read elsewhere): the conversation is
+// read. Someone else's: my messages up to there become « lu » (read)
+// (one-on-one conversation), or their name joins the readers (group).
 func (p *Pont) vu(r linkedingo.SeenReceipt) {
 	p.mu.Lock()
 	me := p.me
@@ -188,7 +188,7 @@ func (p *Pont) vu(r linkedingo.SeenReceipt) {
 	}
 }
 
-// reactionDirect : une réaction ajoutée ou retirée (LinkedIn dit qui).
+// reactionDirect: a reaction added or removed (LinkedIn says who).
 func (p *Pont) reactionDirect(s linkedingo.RealtimeReactionSummary) {
 	p.mu.Lock()
 	me := p.me
@@ -210,8 +210,8 @@ func (p *Pont) reactionDirect(s linkedingo.RealtimeReactionSummary) {
 	emit("message", map[string]any{"item": out})
 }
 
-// appliquerReaction : une réaction nommée ajoutée ou retirée ; les
-// anonymes de cet émoji complètent jusqu'au compte que LinkedIn donne.
+// appliquerReaction: a named reaction added or removed; anonymous ones
+// for that emoji fill up to the count LinkedIn gives.
 func appliquerReaction(l []Reaction, emoji, qui, nom string, moi, ajout bool, compte int) []Reaction {
 	var r []Reaction
 	for _, x := range l {
@@ -227,7 +227,7 @@ func appliquerReaction(l []Reaction, emoji, qui, nom string, moi, ajout bool, co
 		}
 		r = append(r, x)
 	}
-	// Le compte de cet émoji : les anonymes s'ajustent.
+	// The count for this emoji: anonymous ones adjust.
 	nommes := 0
 	for _, x := range r {
 		if x.Emoji == emoji && (x.FromMe || x.Actor != "") {
@@ -254,7 +254,7 @@ func appliquerReaction(l []Reaction, emoji, qui, nom string, moi, ajout bool, co
 	return fin
 }
 
-// nettoyerEnvois : les envois trop vieux pour revenir (à appeler avec p.mu).
+// nettoyerEnvois: sends too old to come back (call with p.mu held).
 func (p *Pont) nettoyerEnvois(cid string) {
 	l := p.envois[cid][:0]
 	for _, e := range p.envois[cid] {

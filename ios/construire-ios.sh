@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Jasette iOS — construit sur le Mac (lancé par paquets/empaqueter-ios.sh) :
-#   construire-ios.sh ipa          .ipa non signé → ~/Developer/jasette-ios/sortie/
-#   construire-ios.sh simulateur   Jasette.app (Debug) pour le simulateur iOS
-# Variables : JASETTE_VERSION (1.0.1), JASETTE_BUILD (nombre de commits),
-#             JASETTE_IPA (nom du fichier .ipa).
-# Tout reste dans ~/Developer/jasette-ios (XcodeGen dans outils/, DerivedData
-# dans derive/). Compilation ménagée : -jobs 4.
+# Jasette iOS — builds on the Mac (run by paquets/empaqueter-ios.sh):
+#   construire-ios.sh ipa          unsigned .ipa → ~/Developer/jasette-ios/sortie/
+#   construire-ios.sh simulateur   Jasette.app (Debug) for the iOS simulator
+# Variables: JASETTE_VERSION (1.0.1), JASETTE_BUILD (number of commits),
+#             JASETTE_IPA (name of the .ipa file).
+# Everything stays in ~/Developer/jasette-ios (XcodeGen in outils/, DerivedData
+# in derive/). Gentle build: -jobs 4.
 set -euo pipefail
 ICI="$(cd "$(dirname "$0")" && pwd)"
 RACINE="$HOME/Developer/jasette-ios"

@@ -1,16 +1,16 @@
 package main
 
-// La photo des auteurs dans les groupes et la mosaïque des groupes sans
+// Authors' photos in groups and the mosaic for groups without an
 // image (PROTOCOLE.md §5.13).
 //
-//   - Auteurs : chaque message d'un autre dans un groupe porte « sender_id »
-//     (son JID) ; sa photo vient de GetProfilePictureInfo, avec les règles de
-//     photos_auteurs.go (paresseux, une fois par personne et par jour, au
-//     plus 10 par minute et 200 par jour, refus gardé jusqu'au lendemain).
-//     Les fichiers sont ceux des photos des fils à deux (avatars/) : une
-//     photo déjà téléchargée pour un fil à deux sert sans requête.
-//   - Mosaïque : un groupe sans image reçoit « avatars_groupe » avec ses
-//     premiers membres et les photos déjà sur le disque, sans requête de plus.
+//   - Authors: every message from someone else in a group carries « sender_id »
+//     (their JID); their photo comes from GetProfilePictureInfo, with the rules of
+//     photos_auteurs.go (lazy, once per person per day, at most
+//     10 per minute and 200 per day, a refusal kept until the next day).
+//     The files are those of one-to-one thread photos (avatars/): a
+//     photo already downloaded for a one-to-one thread is reused without a request.
+//   - Mosaic: a group without an image gets « avatars_groupe » with its
+//     first members and the photos already on disk, with no extra request.
 
 import (
 	"context"
@@ -33,19 +33,19 @@ func (p *Pont) nouveauxAuteurs() *photosAuteurs {
 			}
 			path, err := p.fetchPic(cli, id)
 			if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, errPasDePhoto) {
-				return "", nil // pas de photo : les initiales jusqu'à demain
+				return "", nil // no photo: initials until tomorrow
 			}
 			return path, err
 		},
-		// Confidentialité, limite de débit : rien avant demain. Le reste
-		// (réseau, pas connecté) est passager.
+		// Privacy, rate limit: nothing until tomorrow. Everything else
+		// (network, not connected) is transient.
 		func(err error) bool {
 			return errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) || errors.Is(err, whatsmeow.ErrIQRateOverLimit) ||
 				errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized)
 		})
 }
 
-// avatarSurDisque : la photo d'un JID déjà téléchargée, quel que soit son âge.
+// avatarSurDisque: a JID's photo already downloaded, however old.
 func avatarSurDisque(id string) string {
 	matches, _ := filepath.Glob(filepath.Join(mediaDir(), "avatars", avatarName(id)+".*"))
 	for _, m := range matches {
@@ -59,11 +59,11 @@ func avatarSurDisque(id string) string {
 	return ""
 }
 
-// Le nombre de membres d'une mosaïque (comme les autres ponts).
+// The number of members in a mosaic (like the other bridges).
 const mosaiqueMax = 4
 
-// choisirMosaique : les membres montrés dans la mosaïque d'un groupe : pas
-// moi, pas de doublon, ceux qui ont une photo d'abord, quatre au plus.
+// choisirMosaique: the members shown in a group's mosaic: not
+// me, no duplicates, those with a photo first, four at most.
 func choisirMosaique(membres []string, moi func(string) bool, photo func(string) string) []string {
 	var avec, sans []string
 	vus := map[string]bool{}
@@ -85,8 +85,8 @@ func choisirMosaique(membres []string, moi func(string) bool, photo func(string)
 	return l
 }
 
-// mosaiques : « avatars_groupe » pour les groupes montrés qui n'ont pas
-// d'image (après p.avatars), avec les photos déjà connues seulement.
+// mosaiques: « avatars_groupe » for shown groups that have no
+// image (after p.avatars), with already-known photos only.
 func (p *Pont) mosaiques(convs []string) {
 	type membre struct{ nom, path string }
 	var envois []map[string]any

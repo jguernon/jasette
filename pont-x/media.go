@@ -1,13 +1,13 @@
 package main
 
-// Pièces jointes (téléchargement / envoi) et avatars.
+// Attachments (download / upload) and avatars.
 //
-// Le champ « key » d'une pièce jointe (base64 dans le JSON) contient un petit
-// JSON (mediaKey) :
-//   - média XChat : le fil, la « media hash key » et la version de la clé du
-//     fil ; le fichier est chiffré (secretstream) sur le serveur de X ;
-//   - média de l'ancienne API : l'URL (ton.twitter.com demande les cookies,
-//     pbs/video.twimg.com sont publics).
+// An attachment's « key » field (base64 in the JSON) holds a small
+// JSON (mediaKey):
+//   - XChat media: the thread, the « media hash key » and the thread key's
+//     version; the file is encrypted (secretstream) on X's server;
+//   - old API media: the URL (ton.twitter.com requires the cookies,
+//     pbs/video.twimg.com are public).
 
 import (
 	"bytes"
@@ -39,13 +39,13 @@ const maxMedia = 200 << 20
 type mediaKey struct {
 	URL  string `json:"url,omitempty"`
 	Mime string `json:"mime,omitempty"`
-	// Média XChat chiffré.
+	// Encrypted XChat media.
 	Conv string `json:"conv,omitempty"`
 	Hash string `json:"hash,omitempty"`
 	Ver  string `json:"ver,omitempty"`
 }
 
-// Une pièce jointe, téléchargée une seule fois.
+// An attachment, downloaded only once.
 func (p *Pont) download(cmd Cmd) {
 	dir := filepath.Join(mediaDir(), "pieces")
 	if matches, _ := filepath.Glob(filepath.Join(dir, hashName(cmd.MediaID)+".*")); len(matches) > 0 {
@@ -98,8 +98,8 @@ func (p *Pont) download(cmd Cmd) {
 	emit("media", map[string]any{"media_id": cmd.MediaID, "path": path})
 }
 
-// Télécharge une adresse de X : avec les cookies pour x.com / ton.twitter.com,
-// sans rien pour les CDN publics.
+// Downloads an X address: with cookies for x.com / ton.twitter.com,
+// with nothing for public CDNs.
 func fetchX(ctx context.Context, cli *twittermeow.Client, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -147,12 +147,12 @@ func forgetAvatar(id string) {
 	}
 }
 
-// Une image de profil, en grand (« _normal » est une vignette de 48 px).
+// A profile picture, full size (« _normal » is a 48 px thumbnail).
 func bigAvatar(url string) string {
 	return strings.Replace(url, "_normal.", "_400x400.", 1)
 }
 
-// Télécharge une image (en clair, ou chiffrée avec la clé d'un fil si « conv »).
+// Downloads an image (plain, or encrypted with a thread's key if « conv »).
 func (p *Pont) fetchAvatar(id, url, conv, keyVersion string) (string, error) {
 	if path, ok := avatarFresh(id); ok {
 		return path, nil
@@ -184,7 +184,7 @@ func (p *Pont) fetchAvatar(id, url, conv, keyVersion string) (string, error) {
 	return path, nil
 }
 
-// Les images de groupe XChat sont chiffrées avec la clé du fil.
+// XChat group images are encrypted with the thread key.
 func (p *Pont) fetchEncryptedImage(ctx context.Context, cli *twittermeow.Client, url, conv, keyVersion string) ([]byte, error) {
 	var key *crypto.ConversationKey
 	if keyVersion != "" {
@@ -211,7 +211,7 @@ func (p *Pont) fetchEncryptedImage(ctx context.Context, cli *twittermeow.Client,
 	return buf.Bytes(), nil
 }
 
-// Les avatars des fils : la personne (1-à-1) ou l'image du groupe.
+// Thread avatars: the person (1-to-1) or the group image.
 func (p *Pont) avatars(convs []string) {
 	type demande struct{ conv, id, url, keyConv, keyVer string }
 	var todo []demande
@@ -272,7 +272,7 @@ func (p *Pont) myAvatarDownload() {
 	emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
 }
 
-// ---- Envoi de fichiers ----
+// ---- Sending files ----
 
 func readMedia(path, mime string) ([]byte, string, error) {
 	st, err := os.Stat(path)
@@ -309,7 +309,7 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Le type XChat d'un fichier.
+// A file's XChat type.
 func xchatMediaType(mime string) payload.MediaType {
 	switch {
 	case mime == "image/gif":
@@ -324,8 +324,8 @@ func xchatMediaType(mime string) payload.MediaType {
 	return payload.MediaTypeFile
 }
 
-// Envoie le fichier sur le serveur de X. Rend la pièce jointe XChat (modes
-// XChat) ou l'identifiant du média (ancienne API).
+// Uploads the file to X's server. Returns the XChat attachment (XChat
+// modes) or the media id (old API).
 func (p *Pont) uploadMedia(ctx context.Context, cli *twittermeow.Client, conv, msgID string, mode sendMode, name, mime string, data []byte, local []Attachment) (*payload.MessageAttachment, string, error) {
 	typ := xchatMediaType(mime)
 	if mode != sendEncrypted && (typ == payload.MediaTypeFile || typ == payload.MediaTypeAudio) {
@@ -375,7 +375,7 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *twittermeow.Client, conv, m
 
 func ptrTo[T any](v T) *T { return &v }
 
-// La pièce jointe locale d'un envoi (déjà présente : pas besoin de la télécharger).
+// The local attachment of an upload (already present: no need to download it).
 func localAttachment(path, mime string, data []byte) []Attachment {
 	a := Attachment{MediaID: "local:" + hashName(path+time.Now().String()), Mime: mime, Name: filepath.Base(path), Size: int64(len(data))}
 	if strings.HasPrefix(mime, "image/") {
@@ -383,7 +383,7 @@ func localAttachment(path, mime string, data []byte) []Attachment {
 			a.W, a.H = int64(cfg.Width), int64(cfg.Height)
 		}
 	}
-	// Copie dans pieces/ : l'interface la trouve sans téléchargement.
+	// Copy into pieces/: the interface finds it without a download.
 	dst := filepath.Join(mediaDir(), "pieces", hashName(a.MediaID)+extension(mime, data))
 	if writeWhole(dst, data) == nil {
 		key, _ := json.Marshal(mediaKey{Mime: mime})

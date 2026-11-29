@@ -3,12 +3,12 @@ target/
 *.tmp
 session.json
 __pycache__/
-# Android (android/) : sorties de compilation
+# Android (android/): build outputs
 android/**/build/
 android/.gradle/
 android/.kotlin/
 android/local.properties
-# Clés de signature (Android release, clé d'importation Google Play) : jamais dans git.
+# Signing keys (Android release, Google Play upload key): never in git.
 signing/
 *.jks
 *.keystore

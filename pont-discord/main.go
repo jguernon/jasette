@@ -1,49 +1,49 @@
-// Jasette — le pont Discord (messages privés et groupes privés).
+// Jasette — the Discord bridge (private messages and private groups).
 //
-// Le frère des ponts WhatsApp, Signal, Telegram et Bluesky : un programme
-// sans fenêtre que l'interface lance et à qui elle parle en JSON, une ligne
-// par message :
-//   - entrée standard : les commandes de l'interface ({"cmd": ...}) ;
-//   - sortie standard : les réponses et les nouvelles ({"ev": ...}).
+// Sibling of the WhatsApp, Signal, Telegram and Bluesky bridges: a
+// windowless program that the UI launches and talks to in JSON, one line
+// per message:
+//   - standard input: the UI's commands ({"cmd": ...});
+//   - standard output: replies and news ({"ev": ...}).
 //
-// Les journaux vont dans la sortie d'erreur.
+// Logs go to standard error.
 //
-// Ce pont repose sur la bibliothèque de mautrix-discord (go.mau.fi/mautrix-
-// discord, AGPL) : sa version modifiée de discordgo (github.com/beeper/
-// discordgo), qui se présente comme le client web de Discord (en-têtes,
-// X-Super-Properties, IDENTIFY d'un navigateur, empreinte TLS de Chrome), et
-// son paquet remoteauth (la connexion par code QR). Jasette est une session
-// de plus du compte, comme un onglet discord.com ouvert.
+// This bridge relies on the mautrix-discord library (go.mau.fi/mautrix-
+// discord, AGPL): its modified discordgo (github.com/beeper/
+// discordgo), which presents itself as Discord's web client (headers,
+// X-Super-Properties, a browser's IDENTIFY, Chrome's TLS fingerprint), and
+// its remoteauth package (QR code login). Jasette is one more session
+// of the account, like an open discord.com tab.
 //
-// Prudence : Discord interdit les « self-bots » (un compte utilisateur piloté
-// par un programme). Ce pont n'agit que sur une action de l'utilisateur
-// (lire, envoyer, réagir, marquer comme lu), ne fait aucune action
-// automatique, espace ses requêtes (voir throttle) et ne précharge que peu
-// d'historique. Le risque reste : voir le README.
+// Caution: Discord forbids "self-bots" (a user account driven
+// by a program). This bridge only acts on a user action
+// (read, send, react, mark as read), performs no automatic
+// action, spaces out its requests (see throttle) and preloads only a little
+// history. The risk remains: see the README.
 //
-// Les événements et les commandes sont ceux des autres ponts : l'interface
-// utilise le même code pour tous. Propre à Discord :
+// Events and commands are those of the other bridges: the UI
+// uses the same code for all. Specific to Discord:
 //
-//   - la connexion :
-//     {"cmd":"pair"} → des {"ev":"qr","code":"https://discord.com/ra/…"}, à
-//     scanner dans l'app Discord du téléphone (Paramètres → Scanner le
-//     code QR) ; renouvelé à l'expiration (au plus quelques fois).
-//     {"cmd":"login","token":"…"} → le jeton du compte, collé à la main.
-//     Réussite : paired, account, state ready. Échec : error (where : pair ou
-//     login) et state unpaired.
-//   - les messages privés et les groupes privés, et les salons texte et
-//     d'annonces des serveurs que je peux voir (serveurs.go), avec l'id
-//     « g<guilde>:<salon> » ; pour ceux-ci, aucun historique tant qu'on
-//     ne les ouvre pas, et aucun abonnement aux serveurs (op 14).
-//   - pas d'archives chez Discord : Jasette les garde elle-même (marques).
+//   - login:
+//     {"cmd":"pair"} → {"ev":"qr","code":"https://discord.com/ra/…"} events, to
+//     scan in the phone's Discord app (Settings → Scan QR
+//     Code); renewed on expiry (at most a few times).
+//     {"cmd":"login","token":"…"} → the account token, pasted by hand.
+//     Success: paired, account, state ready. Failure: error (where: pair or
+//     login) and state unpaired.
+//   - private messages and private groups, and the text and
+//     announcement channels of servers I can see (serveurs.go), with the id
+//     "g<guild>:<channel>"; for those, no history until they are
+//     opened, and no server subscription (op 14).
+//   - no archives on Discord: Jasette keeps them itself (marks).
 //
-// Aucune commande ne marque un message comme lu, sauf « read ».
+// No command marks a message as read, except "read".
 //
-// Tout l'état est gardé dans <données>/discord/ (dossier 700, fichiers 600) :
-//   - session.json : le jeton du compte, son id, et la session de
-//     « heartbeat » du client (comme le client web la garde).
+// All state is kept in <data>/discord/ (folder 700, files 600):
+//   - session.json: the account token, its id, and the client's
+//     "heartbeat" session (as the web client keeps it).
 //
-// Les messages ne sont pas gardés sur le disque : Discord garde l'historique.
+// Messages are not kept on disk: Discord keeps the history.
 package main
 
 import (
@@ -64,14 +64,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ---- Ce qui part vers l'interface (mêmes formats que les autres ponts) ----
+// ---- What goes out to the UI (same formats as the other bridges) ----
 
 type Conversation struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Preview  string   `json:"preview"`
 	FromMe   bool     `json:"from_me"`
-	Time     int64    `json:"time"` // millisecondes
+	Time     int64    `json:"time"` // milliseconds
 	Unread   bool     `json:"unread"`
 	Group    bool     `json:"group"`
 	RCS      bool     `json:"rcs"`
@@ -81,7 +81,7 @@ type Conversation struct {
 	Archived bool     `json:"archived"`
 	E2EE     bool     `json:"e2ee"`
 
-	// Salon de serveur (PROTOCOLE.md, §5.13) : grand espace de l'onglet Groupes.
+	// Server channel (PROTOCOLE.md, §5.13): large space in the Groups tab.
 	Large        bool   `json:"large,omitempty"`
 	Kind         string `json:"kind,omitempty"`
 	Announce     bool   `json:"announce,omitempty"`
@@ -97,38 +97,38 @@ type Message struct {
 	ID   string `json:"id"`
 	Conv string `json:"conv"`
 	Text string `json:"text"`
-	// Un message de service connu (« deleted »…) : le client montre son
-	// texte dans sa langue (PROTOCOLE.md §5.14).
+	// A known service message ("deleted"…): the client shows its
+	// text in its own language (PROTOCOLE.md §5.14).
 	System string `json:"system,omitempty"`
 	Media  string `json:"media,omitempty"`
 	FromMe bool   `json:"from_me"`
 	Sender string `json:"sender"`
-	Time   int64  `json:"time"` // millisecondes
+	Time   int64  `json:"time"` // milliseconds
 	Status string `json:"status"`
-	Kind   string `json:"kind"` // "discord" ou "admin"
+	Kind   string `json:"kind"` // "discord" or "admin"
 	TmpID  string `json:"tmp_id,omitempty"`
 
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reactions   []Reaction   `json:"reactions,omitempty"`
 
-	// Le message cité ; le texte cité est aussi en tête de « text ».
+	// The quoted message; the quoted text is also at the head of "text".
 	ReplyTo   string `json:"reply_to,omitempty"`
 	ReplyText string `json:"reply_text,omitempty"`
 
 	LinkPreview *LinkPreview `json:"link_preview,omitempty"`
 
-	// Le message me mentionne, ou répond à un des miens (§5.13).
+	// The message mentions me, or replies to one of mine (§5.13).
 	MentionsMe bool `json:"mentions_me,omitempty"`
 	ReplyToMe  bool `json:"reply_to_me,omitempty"`
 
-	// L'id Discord de l'auteur (groupes et salons) : sa photo arrive par
-	// « sender_avatar » (avatars_auteurs.go).
+	// The author's Discord id (groups and channels): their photo arrives via
+	// "sender_avatar" (avatars_auteurs.go).
 	SenderID string `json:"sender_id,omitempty"`
 }
 
 type Attachment struct {
 	MediaID string `json:"media_id"`
-	Key     []byte `json:"key"` // en base64 dans le JSON : de quoi retrouver le fichier (voir media.go)
+	Key     []byte `json:"key"` // base64 in the JSON: what's needed to find the file again (see media.go)
 	Mime    string `json:"mime"`
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -140,11 +140,11 @@ type Reaction struct {
 	Emoji  string `json:"emoji"`
 	Sender string `json:"sender"`
 	FromMe bool   `json:"from_me"`
-	// L'id Discord de la personne ; vide quand Discord ne donne que le nombre.
+	// The person's Discord id; empty when Discord only gives the count.
 	Actor string `json:"actor"`
 }
 
-// LinkPreview : le champ « link_preview » d'un message (PROTOCOLE.md, §5.9).
+// LinkPreview: a message's "link_preview" field (PROTOCOLE.md, §5.9).
 type LinkPreview struct {
 	URL         string `json:"url"`
 	Title       string `json:"title,omitempty"`
@@ -158,7 +158,7 @@ type Cmd struct {
 	Conv    string `json:"conv"`
 	Text    string `json:"text"`
 	Count   int64  `json:"count"`
-	Limit   int64  `json:"limit"` // search_messages : nombre de résultats au plus
+	Limit   int64  `json:"limit"` // search_messages: maximum number of results
 	Before  string `json:"before"`
 	BeforeT int64  `json:"before_time"`
 	Msg     string `json:"msg"`
@@ -169,21 +169,21 @@ type Cmd struct {
 	Folder  string `json:"folder"`
 	Key     []byte `json:"key"`
 	Mime    string `json:"mime"`
-	// download : l'original plutôt que la vignette (ouvrir, enregistrer).
+	// download: the original rather than the thumbnail (open, save).
 	Full    bool   `json:"full"`
 	On      bool   `json:"on"`
 	ReplyTo string `json:"reply_to"`
-	// react : le message visé et l'emoji (vide = retirer ma réaction).
+	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
-	// Connexion par jeton (« token », ou « password » comme Bluesky).
+	// Token login ("token", or "password" like Bluesky).
 	Token    string `json:"token"`
 	Password string `json:"password"`
-	// create_group : les personnes (ids Discord) et le nom, facultatif.
+	// create_group: the people (Discord ids) and the name, optional.
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
-	// note_set : la source (« main » ou « musique ») et l'id de la demande
-	// (notes.go). L'audience ne sert qu'à Instagram.
+	// note_set: the source ("main" or "musique") and the request id
+	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`
 	Source   string `json:"source"`
 	Req      string `json:"req"`
@@ -213,7 +213,7 @@ func emitState(state string) {
 	emit("state", map[string]any{"state": state})
 }
 
-// ---- Les dossiers ----
+// ---- Folders ----
 
 func dataDir() string {
 	if d := os.Getenv("JASETTE_DATA"); d != "" {
@@ -227,10 +227,10 @@ func dataDir() string {
 	return filepath.Join(base, "jasette")
 }
 
-// Le service servi par ce pont : toujours Discord.
+// The service served by this bridge: always Discord.
 func serviceName() string { return "discord" }
 
-// Tout ce qui est propre au service : <données>/discord (700).
+// Everything specific to the service: <data>/discord (700).
 func dcDir() string {
 	d := filepath.Join(dataDir(), serviceName())
 	_ = os.MkdirAll(d, 0o700)
@@ -238,7 +238,7 @@ func dcDir() string {
 	return d
 }
 
-// Les photos et avatars téléchargés : JASETTE_MEDIA, sinon <données>/media.
+// Downloaded photos and avatars: JASETTE_MEDIA, otherwise <data>/media.
 func mediaDir() string {
 	if d := os.Getenv("JASETTE_MEDIA"); d != "" {
 		return d
@@ -276,14 +276,14 @@ func extension(mime string, data []byte) string {
 	return ".bin"
 }
 
-// Nom de fichier tiré d'un identifiant. Préfixé « dc: » pour ne jamais
-// croiser les fichiers des autres ponts (même dossier de médias).
+// File name derived from an id. Prefixed "dc:" so it never
+// collides with other bridges' files (same media folder).
 func hashName(id string) string {
 	h := sha256.Sum256([]byte("dc:" + id))
 	return hex.EncodeToString(h[:12])
 }
 
-// Écrit un fichier en entier, puis le renomme : jamais de fichier à moitié écrit.
+// Writes a whole file, then renames it: never a half-written file.
 func writeWhole(path string, data []byte) error {
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
@@ -373,15 +373,15 @@ func main() {
 		case "archive", "delete":
 			emitErr(cmd.Cmd, fmt.Errorf("Discord : pas d'archives ni de suppression de conversation (celles de Jasette s'en chargent)"))
 		case "history_pin":
-			// Propre aux fils chiffrés de Messenger : rien à faire ici (et
-			// surtout pas de réponse, l'interface la prendrait pour Messenger).
+			// Specific to Messenger's encrypted threads: nothing to do here (and
+			// above all no reply, the UI would take it for Messenger).
 		case "unpair", "logout":
 			go p.unpair()
 		default:
 			emitErr("cmd", fmt.Errorf("commande inconnue : %q", cmd.Cmd))
 		}
 	}
-	// « quit » ou l'interface est partie : on ferme proprement.
+	// "quit" or the UI is gone: we shut down cleanly.
 	p.shutdown()
 }
 

@@ -1,9 +1,9 @@
 package main
 
-// La base SQLite (whatsapp.db) : les tables de whatsmeow (clés de l'appareil
-// lié, sessions Signal, contacts, état des applis) et le cache de Jasette
-// (fils et messages). L'interface lit dans ce cache ; le téléphone le remplit
-// (history sync) et le socket le tient à jour.
+// The SQLite database (whatsapp.db): whatsmeow's tables (linked-device
+// keys, Signal sessions, contacts, app state) and Jasette's cache
+// (threads and messages). The interface reads from this cache; the phone fills it
+// (history sync) and the socket keeps it up to date.
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite" // SQLite en pur Go (pilote « sqlite »)
+	_ "modernc.org/sqlite" // pure-Go SQLite (« sqlite » driver)
 
 	waLog "go.mau.fi/whatsmeow/util/log"
 
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS jasette_kv (k TEXT PRIMARY KEY, v BLOB NOT NULL);
 
 func (p *Pont) openStore() error {
 	path := dbPath()
-	// Créé d'avance en 600 : SQLite garde ensuite ces droits (et pour -wal / -shm).
+	// Created up front with mode 600: SQLite then keeps these permissions (also for -wal / -shm).
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 		_ = f.Close()
 	}
@@ -55,27 +55,27 @@ func (p *Pont) openStore() error {
 	return nil
 }
 
-// ---- Le cache en mémoire des fils, écrit aussi dans la base ----
+// ---- The in-memory thread cache, also written to the database ----
 
 type convState struct {
-	JID          string   `json:"jid"` // l'identifiant donné à l'interface
+	JID          string   `json:"jid"` // the identifier given to the interface
 	Group        bool     `json:"group,omitempty"`
-	Name         string   `json:"name,omitempty"` // nom du groupe (ou donné par l'historique)
+	Name         string   `json:"name,omitempty"` // group name (or given by history)
 	Archived     bool     `json:"archived,omitempty"`
 	Unread       int      `json:"unread,omitempty"`
 	MarkedUnread bool     `json:"marked_unread,omitempty"`
-	ReadWM       int64    `json:"read_wm,omitempty"` // jusqu'où j'ai lu (ms)
+	ReadWM       int64    `json:"read_wm,omitempty"` // how far I've read (ms)
 	ReadOnly     bool     `json:"read_only,omitempty"`
 	Hidden       bool     `json:"hidden,omitempty"`
-	Members      []string `json:"members,omitempty"` // JID des membres (groupes)
+	Members      []string `json:"members,omitempty"` // members' JIDs (groups)
 	LastActivity int64    `json:"last_activity,omitempty"`
-	NoMore       bool     `json:"no_more,omitempty"` // le début du fil est atteint
-	// Le dernier message connu (pour l'aperçu).
+	NoMore       bool     `json:"no_more,omitempty"` // the start of the thread has been reached
+	// The last known message (for the preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`
 	LastTime   int64  `json:"last_time,omitempty"`
-	// Communautés (GroupInfo) : le groupe parent lui-même, le JID du parent
-	// d'un groupe rattaché, et « seuls les admins écrivent ».
+	// Communities (GroupInfo): the parent group itself, the parent's JID
+	// for an attached group, and « only admins write ».
 	Community bool   `json:"community,omitempty"`
 	Parent    string `json:"parent,omitempty"`
 	Announce  bool   `json:"announce,omitempty"`
@@ -121,16 +121,16 @@ func (p *Pont) loadKV(k string) []byte {
 	return raw
 }
 
-// ---- Les messages ----
+// ---- Messages ----
 
-// Ce qui est gardé pour un message : le format de l'interface, plus de quoi
-// recalculer l'expéditeur, répondre aux accusés et redemander l'historique.
+// What is stored for a message: the interface's format, plus what's needed to
+// recompute the sender, answer receipts and re-request history.
 type msgRow struct {
 	Message
 	SenderJID string   `json:"sender_jid,omitempty"`
-	ChatJID   string   `json:"chat_jid,omitempty"` // le JID d'origine du fil (peut être un LID)
-	Body      string   `json:"body,omitempty"`     // le texte sans la citation (aperçu)
-	Readers   []string `json:"readers,omitempty"`  // groupes : JID de ceux qui ont lu (mes messages)
+	ChatJID   string   `json:"chat_jid,omitempty"` // the thread's original JID (may be a LID)
+	Body      string   `json:"body,omitempty"`     // the text without the quote (preview)
+	Readers   []string `json:"readers,omitempty"`  // groups: JIDs of those who have read (my messages)
 }
 
 func (p *Pont) putMsg(r *msgRow) {
@@ -168,7 +168,7 @@ func scanRows(rows *sql.Rows) []*msgRow {
 	return res
 }
 
-// Les messages d'un fil, du plus vieux au plus récent, avant « before » (ms) si non nul.
+// A thread's messages, oldest to newest, before « before » (ms) if non-zero.
 func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) []*msgRow {
 	var rows *sql.Rows
 	var err error
@@ -182,14 +182,14 @@ func (p *Pont) queryMsgs(conv string, before int64, beforeID string, count int) 
 		return nil
 	}
 	res := scanRows(rows)
-	// Du plus vieux au plus récent.
+	// Oldest to newest.
 	for i, j := 0, len(res)-1; i < j; i, j = i+1, j-1 {
 		res[i], res[j] = res[j], res[i]
 	}
 	return res
 }
 
-// Le plus vieux message gardé d'un fil (pour redemander l'historique au téléphone).
+// The oldest stored message of a thread (to re-request history from the phone).
 func (p *Pont) oldestMsg(conv string) *msgRow {
 	rows, err := p.db.QueryContext(p.ctx, "SELECT data FROM jasette_msg WHERE conv=$1 AND id NOT LIKE 'tmp_%' ORDER BY time ASC LIMIT 1", conv)
 	if err != nil {

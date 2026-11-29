@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** La fiche de la personne : mêmes cas que src/personne.rs du bureau. */
+/** The person's card: same cases as the desktop's src/personne.rs. */
 class PersonnesTest {
     @Test
     fun numerosQuebecois() {
@@ -74,14 +74,14 @@ class PersonnesTest {
         r = refuser(r, g.ids, "i:42")
         assertEquals(3, r.size)
         assertTrue(regrouper("m:99", base, p, r, emptyList()).suggestions.isEmpty())
-        // Délier WhatsApp : le même numéro ne le ramène plus.
+        // Unlink WhatsApp: the same number no longer brings it back.
         delier(p, r, regrouper("123", base, p, r, emptyList()).ids, wa).let { p = it.first; r = it.second }
         assertEquals(listOf("123", "m:99"), regrouper("123", base, p, r, emptyList()).ids)
-        // Le relier à la main efface ses refus.
+        // Linking it by hand erases its refusals.
         lier(p, r, regrouper("123", base, p, r, emptyList()).ids, wa, "p2").let { p = it.first; r = it.second }
         assertEquals(1, p.size)
         assertEquals(3, regrouper(wa, base, p, r, emptyList()).ids.size)
-        // Nom principal.
+        // Main name.
         g = regrouper("123", base, p, r, emptyList())
         p = choisirPrincipal(p, g.ids, "m:99", "p3")
         assertEquals("m:99", p[0].principal)
@@ -93,10 +93,10 @@ class PersonnesTest {
         val l = Personnes.lire(a)
         assertEquals(listOf(Personne("p1", listOf("123", "m:9"), "m:9")), l)
         assertEquals(listOf("123" to "m:9"), Personnes.lireRefus(JSONArray("""[["m:9","123"],["123","m:9"],["a"]]""")))
-        // Union : même id, la nôtre ; une conversation à une seule personne.
+        // Union: same id, ours; a conversation in only one person.
         val u = Personnes.unir(l, listOf(Personne("p1", listOf("a", "b")), Personne("p3", listOf("m:9", "w:1", "t:2"))))
         assertEquals(listOf(Personne("p1", listOf("123", "m:9"), "m:9"), Personne("p3", listOf("w:1", "t:2"))), u)
-        // Aller-retour JSON.
+        // JSON round trip.
         assertEquals(u, Personnes.lire(Personnes.json(u)))
     }
 
@@ -105,18 +105,18 @@ class PersonnesTest {
         val w = "w:14185551234@s.whatsapp.net"
         val g = listOf("105", w, "m:2005")
         var p = listOf(Personne("p1", g))
-        // Sans principal : chacune garde son nom et sa photo.
+        // No main one: each keeps its name and photo.
         assertEquals(null, principalDe(p, w))
         p = listOf(Personne("p1", g, "105"))
         assertEquals("105", principalDe(p, w))
         assertEquals("105", principalDe(p, "m:2005"))
         assertEquals(null, principalDe(p, "105"))
         assertEquals(null, principalDe(p, "i:3005"))
-        // Délier rend à la conversation les siens.
+        // Unlinking gives the conversation back its own.
         p = delier(p, emptyList(), g, "m:2005").first
         assertEquals(null, principalDe(p, "m:2005"))
         assertEquals("105", principalDe(p, w))
-        // La principale déliée : plus de principal pour les autres.
+        // The main one unlinked: no more main one for the others.
         p = delier(p, emptyList(), g, "105").first
         assertEquals(null, principalDe(p, w))
     }

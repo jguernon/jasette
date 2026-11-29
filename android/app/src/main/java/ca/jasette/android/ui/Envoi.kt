@@ -24,25 +24,25 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * L'envoi de photos, vidéos et fichiers : les URI du sélecteur (ou de
- * l'appareil photo) sont copiées dans le cache de l'app, puis passées aux
- * ponts par `send_media` (voir [Depot.envoyerFichier]). Les vidéos ne sont pas
- * recompressées : au-delà de la limite du service, une erreur claire.
+ * Sending photos, videos and files: the picker's (or the
+ * camera's) URIs are copied into the app cache, then passed to the
+ * bridges via `send_media` (see [Depot.envoyerFichier]). Videos are not
+ * recompressed: beyond the service's limit, a clear error.
  */
 object Envoi {
     private const val JOURNAL = "jasette-envoi"
     private val principal = Handler(Looper.getMainLooper())
-    /** Le serveur Jasette refuse les dépôts de plus de 200 Mio (PROTOCOLE.md §6.2). */
+    /** The Jasette server refuses uploads over 200 MiB (PROTOCOLE.md §6.2). */
     private const val LIMITE_SERVEUR = 200L shl 20
 
-    /** Une URI où l'appareil photo écrira (cache/capture, partagé par le FileProvider). */
+    /** A URI where the camera will write (cache/capture, shared by the FileProvider). */
     fun uriCapture(ctx: Context, extension: String): Uri {
         val dossier = File(ctx.cacheDir, "capture").apply { mkdirs() }
         val f = File(dossier, "capture_${System.currentTimeMillis()}.$extension")
         return FileProvider.getUriForFile(ctx, ctx.packageName + ".fichiers", f)
     }
 
-    /** Le nom affichable d'une URI. */
+    /** A URI's displayable name. */
     fun nom(ctx: Context, u: Uri): String {
         try {
             ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -68,7 +68,7 @@ object Envoi {
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(nom.substringAfterLast('.', "").lowercase())
             ?: "application/octet-stream"
 
-    /** La vignette d'une pièce choisie (image ou vidéo), ou null pour un autre fichier. */
+    /** The thumbnail of a chosen attachment (image or video), or null for another file. */
     suspend fun vignette(ctx: Context, u: Uri): ImageBitmap? = withContext(Dispatchers.IO) {
         try {
             val type = ctx.contentResolver.getType(u).orEmpty()
@@ -95,7 +95,7 @@ object Envoi {
         }
     }
 
-    /** Efface les copies d'envoi et les captures de plus de deux jours. */
+    /** Erases send copies and captures older than two days. */
     private fun menage(ctx: Context) {
         val limite = System.currentTimeMillis() - 2 * 24 * 3600 * 1000L
         for (d in listOf("envoi", "capture")) {
@@ -103,14 +103,14 @@ object Envoi {
         }
     }
 
-    /** Une pièce copiée, prête pour `send_media`. */
+    /** A copied attachment, ready for `send_media`. */
     private class Prete(val fichier: File, val mime: String, val nom: String, val vignette: String?)
 
     /**
-     * Copie les [uris] (hors du fil principal) puis les envoie dans [conv].
-     * [texte] part avec la première pièce si le service le permet (Meta),
-     * sinon en message séparé (Google). [erreur] reçoit les refus (taille, lecture).
-     * [envoyes] reçoit les tmp_id des envois lancés (le partage suit leur état).
+     * Copies the [uris] (off the main thread) then sends them into [conv].
+     * [texte] goes with the first attachment if the service allows it (Meta),
+     * otherwise as a separate message (Google). [erreur] receives the refusals (size, read).
+     * [envoyes] receives the tmp_ids of the sends started (sharing follows their state).
      */
     fun envoyer(
         ctx: Context, conv: String, uris: List<Uri>, texte: String,
@@ -156,7 +156,7 @@ object Envoi {
                         erreurs.add(trop)
                         continue
                     }
-                    // Une vidéo : sa première image sert de vignette dans la bulle d'envoi.
+                    // A video: its first frame serves as the thumbnail in the send bubble.
                     var vignette: String? = null
                     if (mime.startsWith("video/")) {
                         try {
@@ -187,7 +187,7 @@ object Envoi {
                     val avec = if (i == 0 && service.texteAvecFichier) texte else ""
                     tmps.add(Depot.envoyerFichier(conv, p.fichier, p.mime, p.nom, avec, p.vignette))
                 }
-                // Google (ou plus aucune pièce) : le texte part en message séparé.
+                // Google (or no attachment left): the text goes as a separate message.
                 if (!service.texteAvecFichier || pretes.isEmpty()) Depot.envoyer(conv, texte)?.let { tmps.add(it) }
                 envoyes(tmps)
                 if (erreurs.isNotEmpty()) erreur(erreurs.joinToString("\n"))

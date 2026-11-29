@@ -1,7 +1,7 @@
 package main
 
-// Essais sans réseau : conversions, et la session nourrie d'événements
-// inventés (aucune connexion à Discord).
+// Offline tests: conversions, and the session fed with made-up
+// events (no connection to Discord).
 
 import (
 	"bytes"
@@ -23,7 +23,7 @@ func (fakeResolver) channelName(id string) string { return "" }
 func (fakeResolver) meID() string                 { return "1" }
 
 func TestSnowflake(t *testing.T) {
-	// 175928847299117063 : l'exemple de la documentation de Discord (2016-04-30 11:18:25.796 UTC).
+	// 175928847299117063: the example from Discord's documentation (2016-04-30 11:18:25.796 UTC).
 	if got := snowflakeTime("175928847299117063"); got != 1462015105796 {
 		t.Fatalf("snowflakeTime = %d", got)
 	}
@@ -99,7 +99,7 @@ func TestConvertMessage(t *testing.T) {
 	}
 }
 
-// capture : ce que le pont écrit, une ligne JSON par événement.
+// capture: what the bridge writes, one JSON line per event.
 func capture(t *testing.T) (*bytes.Buffer, func() []map[string]any) {
 	var buf bytes.Buffer
 	outMu.Lock()
@@ -148,7 +148,7 @@ func TestSessionEvents(t *testing.T) {
 		PrivateChannels: []*discordgo.Channel{
 			{ID: "1000000000000000050", Type: discordgo.ChannelTypeDM, RecipientIDs: []string{"2"}, LastMessageID: "1300000000000000000"},
 			{ID: "1000000000000000060", Type: discordgo.ChannelTypeGroupDM, RecipientIDs: []string{"2", "3"}, LastMessageID: "1200000000000000000"},
-			{ID: "900", GuildID: "5", Type: discordgo.ChannelTypeGuildText}, // salon d'un serveur : ignoré
+			{ID: "900", GuildID: "5", Type: discordgo.ChannelTypeGuildText}, // a server channel: ignored
 		},
 		Relationships: []*discordgo.Relationship{{ID: "3", Type: discordgo.RelationshipFriend, Nickname: "Samuel"}},
 		ReadState:     &discordgo.ReadStateList{Entries: []*discordgo.ReadState{{ID: "1000000000000000060", LastMessageID: "1200000000000000000"}}},
@@ -179,7 +179,7 @@ func TestSessionEvents(t *testing.T) {
 		t.Fatalf("groupe : %v", grp)
 	}
 
-	// Un message reçu, puis une réaction, puis un retrait.
+	// A received message, then a reaction, then a removal.
 	p.handle(genEvent{evt: &discordgo.TypingStart{UserID: "2", ChannelID: "1000000000000000050"}})
 	p.handle(genEvent{evt: &discordgo.MessageCreate{Message: &discordgo.Message{
 		ID: "1300000000000000001", ChannelID: "1000000000000000050", Content: "Allo !", Author: emma, Timestamp: time.Now(),
@@ -208,20 +208,20 @@ func TestSessionEvents(t *testing.T) {
 		t.Fatalf("retrait : %v", m)
 	}
 
-	// Lu ailleurs (un autre appareil) : plus de non-lu.
+	// Read elsewhere (another device): no more unread.
 	p.handle(genEvent{evt: &discordgo.MessageAck{ChannelID: "1000000000000000050", MessageID: "1300000000000000001"}})
 	evs = lire()
 	if c := find(evs, "conversation"); c == nil || c["item"].(map[string]any)["unread"] != false {
 		t.Fatalf("lu : %v", evs)
 	}
 
-	// Un message d'un salon de serveur : ignoré.
+	// A message from a server channel: ignored.
 	p.handle(genEvent{evt: &discordgo.MessageCreate{Message: &discordgo.Message{ID: "1", ChannelID: "900", GuildID: "5", Content: "x", Author: sam}}})
 	if evs = lire(); len(evs) != 0 {
 		t.Fatalf("salon de serveur : %v", evs)
 	}
 
-	// Recherche de personnes et de messages (en mémoire).
+	// Searching people and messages (in memory).
 	p.search("sam")
 	if it := find(lire(), "search")["items"].([]any); len(it) != 1 || it[0].(map[string]any)["id"] != "3" {
 		t.Fatalf("search : %v", it)
@@ -231,7 +231,7 @@ func TestSessionEvents(t *testing.T) {
 		t.Fatalf("search_messages : %v", it)
 	}
 
-	// Jeton refusé : tout est oublié.
+	// Token refused: everything is forgotten.
 	p.handle(genEvent{evt: &discordgo.InvalidAuth{}})
 	evs = lire()
 	if st := find(evs, "state"); st == nil || st["state"] != "unpaired" {
@@ -242,17 +242,17 @@ func TestSessionEvents(t *testing.T) {
 	}
 }
 
-// create_group : les demandes impossibles sont refusées avant tout appel à Discord.
+// create_group: impossible requests are refused before any call to Discord.
 func TestCreateGroupRefus(t *testing.T) {
 	_, lire := capture(t)
 	ctx, annule := context.WithCancel(context.Background())
 	defer annule()
 	p := newPont(ctx)
 	for _, membres := range [][]string{
-		{"2"},         // une seule personne
-		{"2", "2"},    // la même deux fois
-		{"2", "emma"}, // pas un id Discord
-		{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}, // plus de 9
+		{"2"},         // a single person
+		{"2", "2"},    // the same one twice
+		{"2", "emma"}, // not a Discord id
+		{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}, // more than 9
 	} {
 		p.createGroup(Cmd{Cmd: "create_group", Members: membres})
 		e := find(lire(), "error")
@@ -260,7 +260,7 @@ func TestCreateGroupRefus(t *testing.T) {
 			t.Fatalf("%v : pas d'erreur create_group (%v)", membres, e)
 		}
 	}
-	// Valide, mais pas de session : une erreur aussi, sans réseau.
+	// Valid, but no session: an error too, without network.
 	p.createGroup(Cmd{Cmd: "create_group", Members: []string{"d:2", "3"}, Name: "Les amis"})
 	if e := find(lire(), "error"); e == nil || e["where"] != "create_group" {
 		t.Fatalf("sans session : %v", e)

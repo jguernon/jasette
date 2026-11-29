@@ -1,15 +1,15 @@
-//! Le cache local du bureau : de quoi tout montrer avant que les ponts (ou
-//! le serveur Jasette) aient répondu.
+//! The desktop's local cache: enough to show everything before the bridges (or
+//! the Jasette server) have answered.
 //!
-//! Un seul fichier, `<données>/cache-bureau.json` (0600, écrit par
-//! renommage, hors du fil de l'interface) : la dernière liste de
-//! conversations de chaque service (et des archives), les derniers messages
-//! des conversations ouvertes ou reçues, et où sont déjà les pièces jointes
-//! et les photos téléchargées (seulement les fichiers qui existent encore).
-//! Borné : CONVS_MAX conversations par service dans chaque liste, FILS_MAX
-//! fils de MSGS_MAX messages. Le même cache sert au mode autonome (ponts
-//! locaux) et au mode client ; `source` dit d'où il vient (un cache d'une
-//! autre source est ignoré).
+//! A single file, `<data>/cache-bureau.json` (0600, written by
+//! rename, off the UI thread): the last conversation list of
+//! each service (and of the archives), the latest messages
+//! of opened or received conversations, and where attachments
+//! and downloaded photos already are (only files that still exist).
+//! Bounded: CONVS_MAX conversations per service in each list, FILS_MAX
+//! threads of MSGS_MAX messages. The same cache serves standalone mode (local
+//! bridges) and client mode; `source` says where it comes from (a cache from
+//! another source is ignored).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -19,11 +19,11 @@ use serde::{Deserialize, Serialize};
 
 use super::{Conv, Msg, Service, dossier_donnees, ecrire_atomique, service_de};
 
-/// Conversations gardées par service, dans chaque liste.
+/// Conversations kept per service, in each list.
 pub const CONVS_MAX: usize = 300;
-/// Fils (conversations) dont on garde les messages.
+/// Threads (conversations) whose messages are kept.
 pub const FILS_MAX: usize = 200;
-/// Messages gardés par fil.
+/// Messages kept per thread.
 pub const MSGS_MAX: usize = 60;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -55,8 +55,8 @@ fn chemin() -> PathBuf {
 }
 
 impl CacheLocal {
-    /// Le cache de cette source (vide s'il manque, est illisible ou vient
-    /// d'ailleurs). Les fichiers disparus sont oubliés.
+    /// The cache for this source (empty if missing, unreadable or from
+    /// elsewhere). Files that disappeared are forgotten.
     pub fn charger(source: &str) -> Self {
         let Ok(texte) = std::fs::read_to_string(chemin()) else { return Self::default() };
         let mut c: Self = match serde_json::from_str(&texte) {
@@ -74,7 +74,7 @@ impl CacheLocal {
         c
     }
 
-    /// Fait le cache à partir de l'état de l'interface, borné.
+    /// Builds the cache from the UI state, bounded.
     pub fn faire(
         source: &str,
         convs: &[Conv],
@@ -95,7 +95,7 @@ impl CacheLocal {
                 .cloned()
                 .collect()
         };
-        // Les fils les plus récents (dernier message) d'abord.
+        // Most recent threads (last message) first.
         let mut ids: Vec<(&String, i64)> = messages
             .iter()
             .filter(|(_, l)| l.iter().any(|m| !m.local()))
@@ -132,7 +132,7 @@ impl CacheLocal {
         }
     }
 
-    /// Écrit le cache dans un fil à part (une écriture à la fois).
+    /// Writes the cache on a separate thread (one write at a time).
     pub fn garder(self) {
         let Ok(texte) = serde_json::to_vec(&self) else { return };
         static ECRITURE: Mutex<()> = Mutex::new(());
@@ -148,15 +148,15 @@ impl CacheLocal {
 }
 
 impl Msg {
-    /// Un envoi local pas encore confirmé par le pont.
+    /// A local send not yet confirmed by the bridge.
     pub fn local(&self) -> bool {
         !self.tmp_id.is_empty() && self.id == self.tmp_id
     }
 
-    /// Cet envoi local est-il le même que `m`, le message confirmé ? Par
-    /// tmp_id, sinon (le service ne renvoie pas toujours notre tmp_id, ex. RCS
-    /// par le serveur) : de moi, même texte, même nombre de pièces, à moins de
-    /// 10 minutes d'écart.
+    /// Is this local send the same as `m`, the confirmed message? By
+    /// tmp_id, otherwise (the service doesn't always return our tmp_id, e.g. RCS
+    /// through the server): from me, same text, same number of attachments, less than
+    /// 10 minutes apart.
     pub fn local_pour(&self, m: &Msg) -> bool {
         if !self.local() || m.local() {
             return false;
@@ -171,17 +171,17 @@ impl Msg {
     }
 }
 
-/// L'indice de l'envoi local que `m` confirme, s'il y en a un.
+/// The index of the local send that `m` confirms, if any.
 pub fn local_confirme(liste: &[Msg], m: &Msg) -> Option<usize> {
     liste.iter().position(|x| x.local_pour(m))
 }
 
-/// La page la plus récente d'un fil (`page`, réponse fraîche du pont) fusionnée
-/// avec ce qu'on avait (`anc`) : la page fait foi dans sa plage (un message
-/// qui n'y est plus a été retiré) ; on garde de `anc` les envois locaux pas
-/// encore confirmés, ce qui est plus récent que la page (arrivé entre-temps)
-/// et, si la page touche `anc` (son plus vieux message y est), ce qui est plus
-/// vieux qu'elle (les pages déjà remontées). Sans doublon d'id.
+/// The most recent page of a thread (`page`, fresh answer from the bridge) merged
+/// with what we had (`anc`): the page is authoritative within its range (a message
+/// no longer in it was removed); from `anc` we keep local sends not yet
+/// confirmed, whatever is newer than the page (arrived meanwhile)
+/// and, if the page touches `anc` (its oldest message is in it), whatever is
+/// older than it (pages already loaded upward). No duplicate ids.
 pub fn fusionner_page(anc: &[Msg], page: Vec<Msg>) -> Vec<Msg> {
     let ids: HashSet<&str> = page.iter().map(|m| m.id.as_str()).collect();
     let tmps: HashSet<&str> = page.iter().map(|m| m.tmp_id.as_str()).filter(|t| !t.is_empty()).collect();
@@ -191,7 +191,7 @@ pub fn fusionner_page(anc: &[Msg], page: Vec<Msg>) -> Vec<Msg> {
     let mut garde: Vec<Msg> = anc
         .iter()
         .filter(|m| !ids.contains(m.id.as_str()) && !(!m.tmp_id.is_empty() && tmps.contains(m.tmp_id.as_str())))
-        // Un envoi local que la page confirme (même sans tmp_id) disparaît.
+        // A local send the page confirms (even without tmp_id) disappears.
         .filter(|m| !page.iter().any(|p| m.local_pour(p)))
         .filter(|m| {
             m.local()
@@ -208,8 +208,8 @@ pub fn fusionner_page(anc: &[Msg], page: Vec<Msg>) -> Vec<Msg> {
     r
 }
 
-/// Une copie (la réponse `"cache":true` du serveur) ajoutée à ce qu'on a :
-/// par id, la copie remplace le message qu'on avait ; rien n'est retiré.
+/// A copy (the server's `"cache":true` answer) added to what we have:
+/// by id, the copy replaces the message we had; nothing is removed.
 pub fn fusionner_copie(anc: &[Msg], copie: Vec<Msg>) -> Vec<Msg> {
     let mut r: Vec<Msg> = anc.to_vec();
     for m in copie {
@@ -237,19 +237,19 @@ mod essais {
 
     #[test]
     fn page_puis_copie_sans_doublon() {
-        // Le cache du serveur arrive d'abord, puis la réponse du pont.
+        // The server's cache arrives first, then the bridge's answer.
         let copie = vec![m("a", 1), m("b", 2), m("c", 3)];
         let l = fusionner_copie(&[], copie);
         let l = fusionner_page(&l, vec![m("b", 2), m("c", 3), m("d", 4)]);
         assert_eq!(ids(&l), ["a", "b", "c", "d"]);
-        // La copie, de nouveau : rien ne double.
+        // The copy, again: nothing is duplicated.
         let l = fusionner_copie(&l, vec![m("c", 3), m("d", 4)]);
         assert_eq!(ids(&l), ["a", "b", "c", "d"]);
     }
 
     #[test]
     fn page_fait_foi_dans_sa_plage() {
-        // « b » a été retiré ; « e » est arrivé pendant la requête ; un envoi local attend.
+        // "b" was removed; "e" arrived during the request; a local send is pending.
         let mut local = m("tmp1", 9);
         local.tmp_id = "tmp1".into();
         let anc = vec![m("a", 1), m("b", 2), m("c", 3), m("e", 8), local];
@@ -259,11 +259,11 @@ mod essais {
 
     #[test]
     fn page_sans_lien_remplace() {
-        // Un vieux cache (disque) qui ne touche pas la page : pas de trou.
+        // An old (disk) cache that doesn't touch the page: no gap.
         let anc = vec![m("v1", 1), m("v2", 2)];
         let l = fusionner_page(&anc, vec![m("n1", 100), m("n2", 101)]);
         assert_eq!(ids(&l), ["n1", "n2"]);
-        // Une page qui touche : les messages plus vieux remontés restent.
+        // A page that touches: older messages loaded upward stay.
         let anc = vec![m("v1", 1), m("v2", 2), m("n1", 100)];
         let l = fusionner_page(&anc, vec![m("n1", 100), m("n2", 101)]);
         assert_eq!(ids(&l), ["v1", "v2", "n1", "n2"]);
@@ -288,7 +288,7 @@ mod essais {
         }
         let c = CacheLocal::faire("local", &[], &[], &messages, &HashMap::new(), &HashMap::new(), &HashMap::new());
         assert_eq!(c.fils.len(), FILS_MAX);
-        // Les plus récents sont gardés, chacun borné, avec « plus anciens ».
+        // The most recent are kept, each bounded, with "older ones".
         assert!(c.fils.contains_key(&format!("f{}", FILS_MAX + 9)));
         assert!(!c.fils.contains_key("f0"));
         let f = &c.fils[&format!("f{}", FILS_MAX + 9)];

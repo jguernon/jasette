@@ -60,8 +60,8 @@ import ca.jasette.android.rangerSalons
 import ca.jasette.android.t
 
 /**
- * Les sections repliées de l'onglet Groupes (clés des services). Propre à
- * l'appareil (préférences « affichage »), jamais synchronisé.
+ * The collapsed sections of the Groups tab (service keys). Device-specific
+ * ("affichage" preferences), never synced.
  */
 object GroupesReplies {
     var replies by mutableStateOf(emptySet<String>())
@@ -89,12 +89,12 @@ object GroupesReplies {
 }
 
 /**
- * L'onglet Groupes (PROTOCOLE.md §5.13) : les grands espaces (`large`), une
- * section repliable par service, rangée par les règles génériques (aucune
- * propre à un service) : une ligne par parent (serveur, communauté…), une
- * par espace sans parent. Un parent ([espace], son id préfixé : « d:g81 »,
- * « w:4101@g.us ») ouvre la liste de ses salons, par catégorie. Un espace ou
- * un salon touché s'ouvre dans le fil habituel ([ouvrir]).
+ * The Groups tab (PROTOCOLE.md §5.13): the large spaces (`large`), one
+ * collapsible section per service, ordered by the generic rules (none
+ * specific to a service): one line per parent (server, community…), one
+ * per parentless space. A parent ([espace], its prefixed id: "d:g81",
+ * "w:4101@g.us") opens the list of its rooms, by category. A tapped space or
+ * room opens in the usual thread ([ouvrir]).
  */
 @Composable
 fun Groupes(
@@ -108,9 +108,9 @@ fun Groupes(
     reglages: (SectionReglages?) -> Unit,
 ) {
     val tous = Depot.groupes
-    // Le parent ouvert : retrouvé à chaque fois (ses salons changent).
+    // The open parent: looked up each time (its rooms change).
     val ouvert = espace?.let { parentDe(it, tous) }
-    // « Tout marquer comme lu » : la sélection à confirmer (nom de la section ou du parent, espaces).
+    // « Tout marquer comme lu »: the selection to confirm (section or parent name, spaces).
     var aConfirmer by remember { mutableStateOf<Pair<String, List<Conv>>?>(null) }
     BackHandler(enabled = espace != null) { ouvrirEspace(null) }
     Scaffold(
@@ -150,7 +150,7 @@ fun Groupes(
                             }
                         }
                     }
-                    // Sur grand écran, les réglages sont en bas du rail.
+                    // On a large screen, settings are at the bottom of the rail.
                     if (!large) {
                         IconButton(onClick = { reglages(null) }) { Icon(Icons.Filled.Settings, t("Réglages"), tint = P.iconeBarre) }
                     }
@@ -158,7 +158,7 @@ fun Groupes(
                 colors = barreCouleurs(),
             )
         },
-        // La barre du bas flotte par-dessus la liste, floutée (voir BarreBas).
+        // The bottom bar floats over the list, blurred (see BarreBas).
         bottomBar = { if (!large) BarreBas(Vue.Groupes, choisirVue) },
     ) { marges ->
         val margesHaut = remember(marges) { MargesPartielles(marges, haut = true, bas = false) }
@@ -171,8 +171,8 @@ fun Groupes(
             contentPadding = margesBas,
         ) {
             if (espace != null) {
-                // Les salons d'un parent, par catégorie (sans catégorie en tête) ;
-                // la conversation parente (communauté) d'abord.
+                // A parent's rooms, by category (no category first);
+                // the parent conversation (community) first.
                 val salons = ouvert?.salons.orEmpty()
                 val tete = ouvert?.tete
                 if (tete != null) {
@@ -186,7 +186,7 @@ fun Groupes(
                     items(liste, key = { it.id }) { c -> RangeeSalon(c, c.id == choisie, retiree) { ouvrir(c.id) } }
                 }
             } else {
-                // Les services dans l'ordre de l'app ; ceux sans grand espace n'ont pas de section.
+                // Services in the app's order; those without a large space have no section.
                 val services = (Depot.services + tous.map { it.service }).distinct().filter { s -> tous.any { it.service == s } }
                 if (services.isEmpty()) {
                     item {
@@ -219,7 +219,7 @@ fun Groupes(
                     }
                 }
             }
-            // De la place sous la dernière rangée.
+            // Room under the last row.
             item { Spacer(Modifier.size(24.dp)) }
         }
     }
@@ -231,10 +231,10 @@ fun Groupes(
     }
 }
 
-/** Le nom d'un parent : le sien, sinon « Serveur » ou « Communauté ». */
+/** A parent's name: its own, otherwise « Serveur » or « Communauté ». */
 private fun nomParent(e: EspaceParent): String = e.nom.ifEmpty { t(e.generique) }
 
-/** La confirmation de « Tout marquer comme lu » (§5.13), dans les couleurs du thème. */
+/** The confirmation of « Tout marquer comme lu » (§5.13), in the theme's colors. */
 @Composable
 private fun ConfirmerToutLu(nom: String, n: Int, fermer: () -> Unit, confirmer: () -> Unit) {
     val texte = if (n == 1) {
@@ -254,15 +254,15 @@ private fun ConfirmerToutLu(nom: String, n: Int, fermer: () -> Unit, confirmer: 
     )
 }
 
-/** Une clé stable et unique pour chaque ligne (LazyColumn). */
+/** A stable, unique key for each line (LazyColumn). */
 private fun cleLigne(s: Service, l: LigneGroupes): String = when (l) {
     is LigneGroupes.Espace -> l.c.id
     is LigneGroupes.Parent -> "p:${l.e.id}"
 }
 
 /**
- * L'en-tête repliable d'un service : son logo, son nom, ses espaces non lus,
- * « Tout marquer comme lu » ([marquerLus], absent sans non-lus), la flèche.
+ * A service's collapsible header: its logo, its name, its unread spaces,
+ * « Tout marquer comme lu » ([marquerLus], absent without unread), the arrow.
  */
 @Composable
 private fun EnteteService(s: Service, nonLus: Int, replie: Boolean, marquerLus: (() -> Unit)?, basculer: () -> Unit) {
@@ -293,7 +293,7 @@ private fun EnteteService(s: Service, nonLus: Int, replie: Boolean, marquerLus: 
     }
 }
 
-/** Un sous-titre (catégorie, « Chaînes », nom d'une communauté). */
+/** A subtitle (category, « Chaînes », a community's name). */
 @Composable
 private fun TitreSection(texte: String) {
     Text(
@@ -303,21 +303,21 @@ private fun TitreSection(texte: String) {
     )
 }
 
-/** L'icône d'une sorte d'espace : haut-parleur (diffusion), personnes (supergroupe, communauté), # (salon). */
+/** The icon for a kind of space: speaker (broadcast), people (supergroup, community), # (room). */
 private fun iconeSorte(c: Conv): ImageVector = when {
     c.kind == Sorte.SERVEUR -> if (c.announce) Icones.diffusion else Icones.diese
     c.kind == Sorte.CANAL || c.kind == Sorte.CHAINE || c.kind == Sorte.DIFFUSION || c.announce -> Icones.diffusion
     else -> Icones.groupes
 }
 
-/** Les mentions (« @3 ») ou l'attention (« @ ») d'un espace, en pastille. */
+/** A space's mentions ("@3") or attention ("@"), as a badge. */
 private fun texteMentions(c: Conv): String? = when {
     c.mentions > 0 -> "@" + if (c.mentions > 99) "99+" else "${c.mentions}"
     Depot.attention[c.id] == true -> "@"
     else -> null
 }
 
-/** Le côté droit d'une rangée : l'heure, puis la pastille des mentions ou le point des non-lus. */
+/** A row's right side: the time, then the mentions badge or the unread dot. */
 @Composable
 private fun EtatNonLu(c: Conv, choisie: Boolean) {
     val blanc = choisie && P.sirene
@@ -332,9 +332,9 @@ private fun EtatNonLu(c: Conv, choisie: Boolean) {
 }
 
 /**
- * Un espace (canal, supergroupe, communauté, chaîne…) : son avatar, l'icône
- * de sa sorte, son nom et son dernier message ; [retrait] : un groupe d'une
- * communauté, décalé sous elle. Appui long : le menu de la conversation.
+ * A space (channel, supergroup, community, broadcast channel…): its avatar, the icon
+ * of its kind, its name and its last message; [retrait]: a group of a
+ * community, indented under it. Long press: the conversation menu.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -362,7 +362,7 @@ private fun RangeeEspace(c: Conv, choisie: Boolean, retrait: Boolean, retiree: (
                         fontWeight = if (c.unread) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), fontSize = Taille.liste(15f),
                     )
-                    // En sourdine (Sourdine.kt) : la cloche barrée.
+                    // Muted (Sourdine.kt): the crossed-out bell.
                     IconeSourdine(c.id, 14.dp, if (blanc) P.surSelection else P.textePale, Modifier.padding(start = 4.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -384,7 +384,7 @@ private fun RangeeEspace(c: Conv, choisie: Boolean, retrait: Boolean, retiree: (
     }
 }
 
-/** Un parent (serveur, communauté…) : son icône (ou ses initiales), son nom, ses salons non lus et ses mentions. */
+/** A parent (server, community…): its icon (or initials), its name, its unread rooms and its mentions. */
 @Composable
 private fun RangeeParent(e: EspaceParent, onClick: () -> Unit) {
     Row(
@@ -416,8 +416,8 @@ private fun RangeeParent(e: EspaceParent, onClick: () -> Unit) {
 }
 
 /**
- * La tuile d'un parent : son icône si le pont en a envoyé une (`avatar` du
- * parent, gardé sous son id préfixé « d:g81 »), sinon ses initiales.
+ * A parent's tile: its icon if the bridge sent one (the parent's `avatar`,
+ * kept under its prefixed id "d:g81"), otherwise its initials.
  */
 @Composable
 private fun TuileParent(e: EspaceParent, taille: Dp) {
@@ -434,7 +434,7 @@ private fun TuileParent(e: EspaceParent, taille: Dp) {
     }
 }
 
-/** Un salon d'un parent : l'icône de sa sorte, son nom, ses mentions ou son point de non-lus. Appui long : le menu. */
+/** A parent's room: the icon of its kind, its name, its mentions or its unread dot. Long press: the menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RangeeSalon(c: Conv, choisie: Boolean, retiree: (String) -> Unit, onClick: () -> Unit) {

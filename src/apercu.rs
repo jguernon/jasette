@@ -1,11 +1,11 @@
-//! Les liens des messages : les trouver dans le texte (pour les rendre
-//! cliquables) et en faire un aperçu (titre, description, image, site).
+//! Links in messages: find them in the text (to make them
+//! clickable) and build a preview (title, description, image, site).
 //!
-//! L'aperçu fourni par le service (`link_preview` du message, PROTOCOLE.md
-//! §5.9) passe en premier. Sinon on le demande au serveur Jasette (trame
-//! `apercu`), ou, sans serveur, on lit la page nous-mêmes, avec les mêmes
-//! garde-fous que le serveur : 5 s, 2 Mio de HTML, 5 redirections, jamais
-//! d'adresse privée ou locale (vérifiée après la résolution du nom).
+//! The preview supplied by the service (the message's `link_preview`, PROTOCOLE.md
+//! §5.9) comes first. Otherwise we ask the Jasette server for it (`apercu`
+//! frame), or, without a server, we read the page ourselves, with the same
+//! safeguards as the server: 5 s, 2 MiB of HTML, 5 redirects, never
+//! a private or local address (checked after name resolution).
 
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
@@ -22,9 +22,9 @@ const LARGEUR: u32 = 640;
 const DUREE_OK: i64 = 7 * 24 * 3600 * 1000;
 const DUREE_ECHEC: i64 = 6 * 3600 * 1000;
 const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-/// Facebook et Instagram refusent leurs pages à un navigateur non connecté,
-/// mais donnent leurs balises au robot d'aperçus de Facebook : pour leurs
-/// pages seulement, on se présente comme lui.
+/// Facebook and Instagram refuse their pages to a logged-out browser,
+/// but give their tags to Facebook's preview bot: for their
+/// pages only, we present ourselves as that bot.
 const UA_ROBOT_FB: &str = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
 
 fn ua_pour(url: &str) -> &'static str {
@@ -37,9 +37,9 @@ fn ua_pour(url: &str) -> &'static str {
     if meta { UA_ROBOT_FB } else { UA }
 }
 
-/// L'aperçu d'un lien, tel que le pont l'envoie (`link_preview`) ou tel
-/// qu'on l'a fait. `image` : un fichier local ; `image_url` : une image à
-/// aller chercher ; `image_media` : une pièce à demander au pont.
+/// A link preview, as the bridge sends it (`link_preview`) or as
+/// we built it. `image`: a local file; `image_url`: an image to
+/// fetch; `image_media`: an attachment to request from the bridge.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 pub struct Apercu {
     #[serde(default)]
@@ -59,21 +59,21 @@ pub struct Apercu {
 }
 
 impl Apercu {
-    /// Le domaine à afficher sous la carte : le site, sinon l'hôte de l'adresse.
+    /// The domain shown under the card: the site, otherwise the address's host.
     pub fn domaine(&self) -> String {
         hote(&self.url).map(|h| h.trim_start_matches("www.").to_string()).unwrap_or_default()
     }
 
-    /// Vrai si l'aperçu n'a aucune source d'image (ni fichier, ni adresse, ni
-    /// pièce) : Messenger en envoie ainsi pour un reel Facebook partagé. Jasette
-    /// cherche alors elle-même l'aperçu de `url` pour en prendre l'image.
+    /// True if the preview has no image source at all (no file, no address, no
+    /// attachment): Messenger sends them like that for a shared Facebook reel. Jasette
+    /// then fetches the preview of `url` itself to take its image.
     pub fn sans_image(&self) -> bool {
         self.image.is_empty() && self.image_url.is_empty() && self.image_media.is_none()
     }
 
-    /// L'aperçu du service complété par celui que Jasette a cherché : l'image
-    /// de `cherche`, et ses titre, description et site là où le service n'en
-    /// a pas mis. Sans `cherche` (pas encore trouvé), celui du service tel quel.
+    /// The service's preview completed with the one Jasette fetched: the image
+    /// from `cherche`, plus its title, description and site where the service
+    /// left them empty. Without `cherche` (not found yet), the service's one as is.
     pub fn complete_par(&self, cherche: Option<&Apercu>) -> Apercu {
         let Some(c) = cherche else { return self.clone() };
         let ou = |a: &String, b: &String| if a.trim().is_empty() { b.clone() } else { a.clone() };
@@ -90,11 +90,11 @@ impl Apercu {
 }
 
 // ---------------------------------------------------------------------------
-// Les liens dans le texte
+// Links in the text
 // ---------------------------------------------------------------------------
 
-/// Un caractère qui ne peut pas faire partie d'une adresse écrite dans un
-/// message (espaces, guillemets, emojis…).
+/// A character that cannot be part of an address written in a
+/// message (spaces, quotes, emojis…).
 fn hors_lien(c: char) -> bool {
     c.is_whitespace()
         || c.is_control()
@@ -102,9 +102,9 @@ fn hors_lien(c: char) -> bool {
         || matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F | 0x200D | 0x200B | 0x2060)
 }
 
-/// Les adresses du texte : leur plage (octets) et l'adresse à ouvrir
-/// (`www.…` devient `https://www.…`). La ponctuation finale (`.`, `,`, `!`,
-/// `?`, `:`, `;`, une parenthèse fermante sans ouvrante…) n'en fait pas partie.
+/// The addresses in the text: their range (bytes) and the address to open
+/// (`www.…` becomes `https://www.…`). Trailing punctuation (`.`, `,`, `!`,
+/// `?`, `:`, `;`, a closing parenthesis without an opening one…) is not part of it.
 pub fn liens(texte: &str) -> Vec<(Range<usize>, String)> {
     let mut r = Vec::new();
     let bas = texte.to_ascii_lowercase();
@@ -118,7 +118,7 @@ pub fn liens(texte: &str) -> Vec<(Range<usize>, String)> {
         } else {
             None
         };
-        // Le lien commence à une frontière de mot (pas « abcwww. », pas « x@www. »).
+        // The link starts at a word boundary (not « abcwww. », not « x@www. »).
         let frontiere = texte[..i].chars().next_back().is_none_or(|p| !(p.is_alphanumeric() || matches!(p, '.' | '@' | '/' | '-' | '_')));
         let Some(www) = debut.filter(|_| frontiere) else {
             i += texte[i..].chars().next().map_or(1, char::len_utf8);
@@ -131,7 +131,7 @@ pub fn liens(texte: &str) -> Vec<(Range<usize>, String)> {
             }
             fin = i + k + c.len_utf8();
         }
-        // La ponctuation finale, et les fermantes sans ouvrante.
+        // Trailing punctuation, and closing brackets without an opening one.
         loop {
             let Some(c) = texte[i..fin].chars().next_back() else { break };
             let enlever = match c {
@@ -147,7 +147,7 @@ pub fn liens(texte: &str) -> Vec<(Range<usize>, String)> {
             fin -= c.len_utf8();
         }
         let brut = &texte[i..fin];
-        // Il faut un hôte : « https:// » seul, ou « www.x » sans point, ne comptent pas.
+        // A host is required: « https:// » alone, or « www.x » without a dot, don't count.
         let sans_schema = if www { brut } else { brut.split_once("://").map_or("", |(_, b)| b) };
         let hote_brut = sans_schema.split(['/', '?', '#']).next().unwrap_or("");
         let valide = if www {
@@ -169,7 +169,7 @@ pub fn liens(texte: &str) -> Vec<(Range<usize>, String)> {
     r
 }
 
-/// La première adresse du texte.
+/// The first address in the text.
 pub fn premier_lien(texte: &str) -> Option<String> {
     if !texte.contains("://") && !texte.to_ascii_lowercase().contains("www.") {
         return None;
@@ -177,7 +177,7 @@ pub fn premier_lien(texte: &str) -> Option<String> {
     liens(texte).into_iter().next().map(|(_, u)| u)
 }
 
-/// L'hôte d'une adresse (minuscules, sans port ni identifiants).
+/// The host of an address (lowercase, without port or credentials).
 pub fn hote(url: &str) -> Option<String> {
     let apres = url.split_once("://").map_or(url, |(_, b)| b);
     let autorite = apres.split(['/', '?', '#']).next()?;
@@ -191,11 +191,11 @@ pub fn hote(url: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Les garde-fous du réseau
+// Network safeguards
 // ---------------------------------------------------------------------------
 
-/// Les adresses qu'un aperçu ne joint jamais (réseau local, boucle, lien
-/// local, plages réservées).
+/// Addresses a preview never reaches (local network, loopback, link-
+/// local, reserved ranges).
 pub fn ip_interdite(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
@@ -230,7 +230,7 @@ pub fn ip_interdite(ip: IpAddr) -> bool {
     }
 }
 
-/// Un nom d'hôte qu'on refuse sans même le résoudre.
+/// A host name refused without even resolving it.
 fn nom_interdit(h: &str) -> bool {
     let h = h.trim_end_matches('.');
     h == "localhost"
@@ -241,7 +241,7 @@ fn nom_interdit(h: &str) -> bool {
         || (!h.contains('.') && !h.contains(':'))
 }
 
-/// Résout un nom et refuse s'il mène, même en partie, à une adresse interdite.
+/// Resolves a name and refuses if it leads, even partly, to a forbidden address.
 struct ResolveurSur;
 
 impl ureq::Resolver for ResolveurSur {
@@ -269,7 +269,7 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
-/// http ou https, un vrai nom d'hôte, pas d'identifiants.
+/// http or https, a real host name, no credentials.
 fn adresse_acceptable(url: &str) -> bool {
     let bas = url.to_ascii_lowercase();
     if !(bas.starts_with("http://") || bas.starts_with("https://")) || url.len() > 2048 {
@@ -281,7 +281,7 @@ fn adresse_acceptable(url: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Faire l'aperçu nous-mêmes (sans serveur Jasette)
+// Building the preview ourselves (without a Jasette server)
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize, Deserialize)]
@@ -295,15 +295,15 @@ fn maintenant() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Une clé de fichier pour une adresse (SHA-256, 16 octets en hexadécimal).
+/// A file key for an address (SHA-256, 16 bytes in hex).
 pub fn cle(url: &str) -> String {
     let d = ring::digest::digest(&ring::digest::SHA256, url.as_bytes());
     d.as_ref()[..16].iter().map(|o| format!("{o:02x}")).collect()
 }
 
-/// L'aperçu d'une adresse : du cache (`dossier`), sinon du réseau. None :
-/// pas d'aperçu (site qui refuse, pas de balises, adresse interdite…).
-/// Bloquant (quelques secondes au plus) : hors du fil de l'interface.
+/// The preview of an address: from the cache (`dossier`), otherwise from the network. None:
+/// no preview (site refuses, no tags, forbidden address…).
+/// Blocking (a few seconds at most): off the UI thread.
 pub fn chercher(url: &str, dossier: &Path) -> Option<Apercu> {
     let k = cle(url);
     let fichier = dossier.join(format!("{k}.json"));
@@ -356,9 +356,9 @@ fn lire_page(url: &str, dossier: &Path, k: &str) -> Option<Apercu> {
     Some(a)
 }
 
-/// Télécharge une image (8 Mio au plus) et la garde réduite à 640 px de
-/// large, en JPEG, dans `sortie`. Pour `image_url` (fourni par un service)
-/// comme pour l'image d'une page.
+/// Downloads an image (8 MiB at most) and keeps it shrunk to 640 px
+/// wide, as JPEG, in `sortie`. For `image_url` (supplied by a service)
+/// as well as a page's image.
 pub fn image(url: &str, sortie: &Path) -> Option<PathBuf> {
     if sortie.is_file() {
         return Some(sortie.to_path_buf());
@@ -395,22 +395,22 @@ pub fn image(url: &str, sortie: &Path) -> Option<PathBuf> {
 }
 
 // ---------------------------------------------------------------------------
-// Les recherches en arrière-plan (trois fils au plus)
+// Background fetches (three threads at most)
 // ---------------------------------------------------------------------------
 
-/// Une recherche : l'aperçu d'une page, ou une image `image_url` d'un service.
+/// A fetch: a page's preview, or a service's `image_url` image.
 pub enum Tache {
     Page(String),
     Image(String),
 }
 
-/// Un résultat, que l'interface ramasse.
+/// A result, picked up by the UI.
 pub enum Pret {
     Page(String, Option<Apercu>),
     Image(String, Option<PathBuf>),
 }
 
-/// La file des recherches, ses fils, et les résultats en attente.
+/// The fetch queue, its threads, and the pending results.
 #[derive(Default)]
 pub struct Travaux {
     file: std::sync::Mutex<(std::collections::VecDeque<Tache>, usize)>,
@@ -420,9 +420,9 @@ pub struct Travaux {
 const FILS: usize = 3;
 
 impl Travaux {
-    /// Ajoute une recherche. `serveur` : le serveur Jasette à qui demander
-    /// les pages (sinon, ou s'il ne répond pas, on les lit nous-mêmes) ;
-    /// `dossier` : le cache sur le disque.
+    /// Adds a fetch. `serveur`: the Jasette server to ask for
+    /// pages (otherwise, or if it doesn't answer, we read them ourselves);
+    /// `dossier`: the on-disk cache.
     pub fn lancer(self: &std::sync::Arc<Self>, t: Tache, serveur: Option<crate::pont::ConfigServeur>, dossier: PathBuf) {
         {
             let Ok(mut f) = self.file.lock() else { return };
@@ -463,8 +463,8 @@ impl Travaux {
     }
 }
 
-/// L'aperçu d'une page : par le serveur Jasette s'il y en a un (et qu'il
-/// répond), sinon nous-mêmes.
+/// A page's preview: through the Jasette server if there is one (and it
+/// answers), otherwise ourselves.
 fn page(url: &str, serveur: Option<&crate::pont::ConfigServeur>, dossier: &Path) -> Option<Apercu> {
     if let Some(cfg) = serveur {
         match crate::pont::apercu_lien(cfg, url) {
@@ -482,10 +482,10 @@ fn page(url: &str, serveur: Option<&crate::pont::ConfigServeur>, dossier: &Path)
 }
 
 // ---------------------------------------------------------------------------
-// Les balises OpenGraph et Twitter card
+// OpenGraph and Twitter card tags
 // ---------------------------------------------------------------------------
 
-/// Décode les entités HTML courantes.
+/// Decodes common HTML entities.
 fn entites(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
@@ -527,7 +527,7 @@ fn entites(s: &str) -> String {
     r
 }
 
-/// Les attributs d'une balise (`<meta …>`), noms en minuscules.
+/// The attributes of a tag (`<meta …>`), names in lowercase.
 fn attributs(balise: &str) -> Vec<(String, String)> {
     let mut r = Vec::new();
     let b = balise.as_bytes();
@@ -587,7 +587,7 @@ fn couper(s: &str, n: usize) -> String {
     c
 }
 
-/// Lit les balises d'une page. `base` : l'adresse finale (pour une image relative).
+/// Reads a page's tags. `base`: the final address (for a relative image).
 pub fn balises(html: &str, base: &str) -> Apercu {
     let bas = html.to_ascii_lowercase();
     let mut metas: Vec<(String, String)> = Vec::new();
@@ -639,7 +639,7 @@ pub fn balises(html: &str, base: &str) -> Apercu {
     }
 }
 
-/// Une adresse relative rendue absolue par rapport à `base`.
+/// A relative address made absolute against `base`.
 fn absolue(lien: &str, base: &str) -> String {
     let l = lien.trim();
     if l.starts_with("http://") || l.starts_with("https://") {
@@ -668,8 +668,8 @@ mod essais {
     use super::*;
     use ureq::Resolver;
 
-    /// Un aperçu du service sans image (reel Facebook dans Messenger) : il
-    /// prend l'image de celui que Jasette a cherché et garde son titre.
+    /// A service preview without an image (Facebook reel in Messenger): it
+    /// takes the image from the one Jasette fetched and keeps its title.
     #[test]
     fn apercu_du_service_sans_image() {
         let service = Apercu {
@@ -692,7 +692,7 @@ mod essais {
         assert_eq!(a.description, "Une description");
         assert_eq!(a.site, "facebook.com");
         assert_eq!(a.image, "/medias/apercus/abc.jpg");
-        // Une image du service, sous n'importe quelle forme : rien à chercher.
+        // A service image, in any form: nothing to fetch.
         assert!(!Apercu { image_url: "https://x/y.jpg".into(), ..Default::default() }.sans_image());
         assert!(!Apercu { image_media: Some(serde_json::json!({"media_id": "1"})), ..Default::default() }.sans_image());
     }
@@ -755,7 +755,7 @@ mod essais {
         assert_eq!(b.title, "Seul ét&eacute;");
     }
 
-    /// Avec le réseau : JASETTE_ESSAI_APERCUS=<dossier> cargo test essai_reseau -- --ignored --nocapture
+    /// With network: JASETTE_ESSAI_APERCUS=<dossier> cargo test essai_reseau -- --ignored --nocapture
     #[test]
     #[ignore]
     fn essai_reseau() {

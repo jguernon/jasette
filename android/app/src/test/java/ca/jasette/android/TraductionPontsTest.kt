@@ -5,7 +5,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Les mêmes essais que src/ponts_langue.rs (bureau) : les deux traductions doivent s'accorder. */
+/** The same test cases as src/ponts_langue.rs (desktop): both translations must agree. */
 class TraductionPontsTest {
     private fun en(s: String) = traduirePontEn(s)
     private fun service(s: String) = traduirePontEn(s, service = true)

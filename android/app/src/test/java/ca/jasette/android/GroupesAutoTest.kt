@@ -7,12 +7,12 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Les essais partagés avec le bureau (`essais_partages` de src/groupes_auto.rs) :
- * assets/essais/groupes-auto.txt, lu tel quel des deux côtés.
+ * The test cases shared with desktop (`essais_partages` in src/groupes_auto.rs):
+ * assets/essais/groupes-auto.txt, read as is on both sides.
  */
 class GroupesAutoTest {
     private fun fichier(): File {
-        // Les tests tournent dans android/app ; au cas où, on remonte jusqu'au dépôt.
+        // The tests run in android/app; just in case, walk up to the repository.
         var d: File? = File("").absoluteFile
         while (d != null) {
             val f = File(d, "assets/essais/groupes-auto.txt")

@@ -1,7 +1,7 @@
-// Jasette iOS — la langue de l'interface, comme `t()` du bureau et d'Android :
-// les textes sont écrits en français dans le code, et [t] rend leur
-// traduction anglaise quand l'interface est en anglais. Par défaut
-// (« auto »), la langue du téléphone.
+// Jasette iOS — the UI language, like `t()` on desktop and Android:
+// texts are written in French in the code, and [t] returns their
+// English translation when the UI is in English. By default
+// (« auto »), the phone's language.
 
 import Foundation
 import Observation
@@ -11,7 +11,7 @@ final class Langue {
     static let partagee = Langue()
     private static let cle = "langue"
 
-    /// « auto », « fr » ou « en ».
+    /// « auto », « fr » or « en ».
     var choix: String {
         didSet { UserDefaults.standard.set(choix, forKey: Langue.cle) }
     }
@@ -34,14 +34,14 @@ final class Langue {
     }
 }
 
-/// Le texte [fr] dans la langue de l'interface.
+/// The text [fr] in the UI language.
 func t(_ fr: String) -> String {
     Langue.partagee.anglais ? (ANGLAIS[fr] ?? fr) : fr
 }
 
-// Les textes repris d'Android (Langue.kt) quand ils existent.
+// The texts taken from Android (Langue.kt) when they exist.
 private let ANGLAIS: [String: String] = [
-    // Jumelage et connexion (Serveur.kt).
+    // Pairing and connection (Serveur.kt).
     "Serveur Jasette": "Jasette server",
     "Utiliser mon serveur Jasette": "Use my Jasette server",
     "Adresse du serveur": "Server address",
@@ -78,7 +78,7 @@ private let ANGLAIS: [String: String] = [
     "Version limitée (alpha) : client d'un Serveur Jasette, sans notifications push ni connexion des services.":
         "Limited version (alpha): a client for a Jasette Server, without push notifications or service sign-in.",
 
-    // La liste.
+    // The list.
     "Tout": "All",
     "Groupes": "Groups",
     "Aucune conversation": "No conversations",
@@ -88,7 +88,7 @@ private let ANGLAIS: [String: String] = [
     "Hier": "Yesterday",
     "Épinglée": "Pinned",
 
-    // Le fil.
+    // The thread.
     "Message": "Message",
     "Envoyer": "Send",
     "Envoi…": "Sending…",
@@ -101,7 +101,7 @@ private let ANGLAIS: [String: String] = [
     "Aujourd'hui": "Today",
     "Moi": "Me",
 
-    // Réglages.
+    // Settings.
     "Réglages": "Settings",
     "OK": "OK",
     "Fermer": "Close",
@@ -130,7 +130,7 @@ private let ANGLAIS: [String: String] = [
     "Les notifications push et la connexion des services viendront dans une prochaine version. Jasette se met à jour quand l'app est ouverte.":
         "Push notifications and service sign-in will come in a later version. Jasette refreshes while the app is open.",
 
-    // Messages de service des ponts (§5.14).
+    // Bridge service messages (§5.14).
     "🚫 Message retiré": "🚫 Message removed",
     "📞 Appel": "📞 Call",
     "Historique effacé": "History cleared",

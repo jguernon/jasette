@@ -7,18 +7,18 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /*
- * La sourdine par conversation (comme src/sourdine.rs du bureau) : « Mettre en
- * sourdine » coupe seulement les notifications système de la conversation
- * (aucune notification, aucun son, aucune vibration, rien d'annoncé sur
- * Android Auto) pour 1 h, 8 h, 24 h, 1 semaine ou « jusqu'à ce que je la
- * réactive ». Dans l'app, rien ne change, sauf la cloche barrée
- * (NotificationsOff) dans la liste, l'en-tête du fil et la fiche.
+ * Per-conversation mute (like the desktop's src/sourdine.rs): « Mettre en
+ * sourdine » only silences the conversation's system notifications
+ * (no notification, no sound, no vibration, nothing announced on
+ * Android Auto) for 1 h, 8 h, 24 h, 1 week or "until I turn it back
+ * on". In the app, nothing changes, except the crossed-out bell
+ * (NotificationsOff) in the list, the thread header and the card.
  *
- * Marque partagée `sourdine` (Marques.sourdine, PROTOCOLE.md §5.5) : id →
- * échéance (ms), 0 = sans fin. Une échéance passée ne compte plus.
+ * Shared `sourdine` mark (Marques.sourdine, PROTOCOLE.md §5.5): id →
+ * deadline (ms), 0 = endless. A past deadline no longer counts.
  */
 
-/** Les durées offertes par la fenêtre « Mettre en sourdine ». */
+/** The durations offered by the « Mettre en sourdine » window. */
 enum class DureeSourdine(val libelle: String, private val ms: Long) {
     HEURE("Pendant 1 heure", 3_600_000L),
     HUIT_HEURES("Pendant 8 heures", 8 * 3_600_000L),
@@ -26,21 +26,21 @@ enum class DureeSourdine(val libelle: String, private val ms: Long) {
     SEMAINE("Pendant 1 semaine", 7 * 24 * 3_600_000L),
     TOUJOURS("Jusqu'à ce que je la réactive", 0L);
 
-    /** L'échéance d'une sourdine posée à [maintenant] ; 0 : sans fin. */
+    /** The deadline of a mute set at [maintenant]; 0: endless. */
     fun echeance(maintenant: Long): Long = if (ms == 0L) 0L else maintenant + ms
 }
 
-/** [id] est-elle en sourdine à [maintenant] (ms) ? */
+/** Is [id] muted at [maintenant] (ms)? */
 fun sourdineActive(s: Map<String, Long>, id: String, maintenant: Long): Boolean {
     val t = s[id] ?: return false
     return t == 0L || t > maintenant
 }
 
-/** La sourdine normalisée comme par le serveur : ids propres, rien de négatif ni d'échu. */
+/** The mute normalized as by the server: clean ids, nothing negative or expired. */
 fun nettoyerSourdine(m: Map<String, Long>, maintenant: Long = System.currentTimeMillis()): Map<String, Long> =
     m.filter { (k, v) -> k.isNotEmpty() && k.toByteArray().size <= 512 && (v == 0L || v > maintenant) }
 
-/** {id: échéance} d'un objet JSON ; les valeurs non numériques sont ignorées. */
+/** {id: deadline} from a JSON object; non-numeric values are ignored. */
 fun lireSourdine(o: JSONObject): Map<String, Long> {
     val r = HashMap<String, Long>()
     for (k in o.keys()) {
@@ -50,7 +50,7 @@ fun lireSourdine(o: JSONObject): Map<String, Long> {
     return nettoyerSourdine(r)
 }
 
-/** L'échéance commune de plusieurs conversations (la fiche) : 0 si l'une est sans fin, sinon la plus lointaine ; null : aucune. */
+/** The common deadline of several conversations (the card): 0 if one is endless, otherwise the furthest; null: none. */
 fun echeanceSourdine(s: Map<String, Long>, ids: Collection<String>, maintenant: Long = System.currentTimeMillis()): Long? {
     val l = ids.filter { sourdineActive(s, it, maintenant) }.mapNotNull { s[it] }
     return when {
@@ -61,14 +61,14 @@ fun echeanceSourdine(s: Map<String, Long>, ids: Collection<String>, maintenant: 
 }
 
 /**
- * La notification système d'un message de [conv] a-t-elle lieu ? Non pour une
- * conversation en sourdine (Depot, Android Auto) ; oui dès l'échéance passée.
- * Jamais pour une conversation marquée comme spam (Spam.kt), même sans sourdine.
+ * Does the system notification for a message of [conv] happen? Not for a
+ * muted conversation (Depot, Android Auto); yes once the deadline has passed.
+ * Never for a conversation marked as spam (Spam.kt), even without a mute.
  */
 fun notificationPermise(conv: String, maintenant: Long = System.currentTimeMillis()): Boolean =
     notificationPermiseDans(Marques.spam, Marques.sourdine, conv, maintenant)
 
-/** [notificationPermise] sur des marques données (pour les essais). */
+/** [notificationPermise] on given marks (for the tests). */
 fun notificationPermiseDans(spam: Map<String, Long>, sourdine: Map<String, Long>, conv: String, maintenant: Long): Boolean =
     conv !in spam && !sourdineActive(sourdine, conv, maintenant)
 
@@ -77,7 +77,7 @@ private val JOURS_EN = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Fri
 private val MOIS_FR = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
 private val MOIS_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-/** « En sourdine jusqu'à demain 14 h 00 » (heures locales) ; [fin] null : « En sourdine ». */
+/** « En sourdine jusqu'à demain 14 h 00 » (local times); [fin] null: « En sourdine ». */
 fun libelleSourdineA(fin: LocalDateTime?, maintenant: LocalDateTime, en: Boolean): String {
     if (fin == null) return if (en) "Muted" else "En sourdine"
     val h = fin.hour
@@ -103,7 +103,7 @@ fun libelleSourdineA(fin: LocalDateTime?, maintenant: LocalDateTime, en: Boolean
     }
 }
 
-/** Le libellé d'une échéance (ms ; 0 : sans fin), à l'heure du téléphone. */
+/** A deadline's label (ms; 0: endless), in the phone's time. */
 fun libelleSourdine(echeance: Long): String {
     val zone = ZoneId.systemDefault()
     val fin = if (echeance > 0) LocalDateTime.ofInstant(Instant.ofEpochMilli(echeance), zone) else null

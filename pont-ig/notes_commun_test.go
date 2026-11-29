@@ -1,6 +1,6 @@
 package main
 
-// Tests de notes_commun.go (copié tel quel dans chaque pont qui publie une note).
+// Tests for notes_commun.go (copied as is into every bridge that publishes a note).
 
 import (
 	"context"
@@ -56,11 +56,11 @@ func TestNoteSetLimitesEtDoublons(t *testing.T) {
 		t.Fatalf("publié malgré tout : %v", f.publies)
 	}
 	n.set(ctx, "salut", 0, "", "d", true)
-	n.set(ctx, " salut ", 0, "", "e", true) // la même : rien à republier
+	n.set(ctx, " salut ", 0, "", "e", true) // the same one: nothing to republish
 	if len(f.publies) != 1 || n.etat.Text != "salut" || n.etat.ID != "id-salut" {
 		t.Fatalf("publies %v, état %+v", f.publies, n.etat)
 	}
-	// Relu depuis le disque.
+	// Read back from disk.
 	m := nouvellesNotes(n.ops)
 	m.mu.Lock()
 	m.charger()
@@ -102,8 +102,8 @@ func TestNoteErreurClaire(t *testing.T) {
 	}
 }
 
-// La musique passe par-dessus la note écrite à la main, qui revient quand la
-// musique s'efface (si elle a moins de 24 h) ; sinon, effacement.
+// Music overrides the handwritten note, which comes back when the
+// music is cleared (if it is less than 24 h old); otherwise, cleared.
 func TestNoteMusiqueRemetLaNoteMain(t *testing.T) {
 	f := &fauxService{}
 	n, h := notesEssai(t, f, 24*time.Hour)
@@ -127,12 +127,12 @@ func TestNoteMusiqueRemetLaNoteMain(t *testing.T) {
 		f.publies[len(f.publies)-1] != "chalet" {
 		t.Fatalf("pas remise : %+v %v", n.etat, f.publies)
 	}
-	// Un effacement musical ne touche pas une note écrite à la main.
+	// A music clear does not touch a handwritten note.
 	n.clear(ctx, "musique", "", true)
 	if n.etat.Text != "chalet" {
 		t.Fatal("note main effacée par la musique")
 	}
-	// Note main trop vieille : la musique s'efface pour de bon.
+	// Handwritten note too old: the music is cleared for good.
 	*h = h.Add(2 * time.Hour)
 	n.set(ctx, "🎵 Daft", 0, "musique", "", true)
 	*h = h.Add(23 * time.Hour)
@@ -154,7 +154,7 @@ func TestNoteEffacerRemetLaBio(t *testing.T) {
 	if f.effaces != 1 || n.etat.Ancienne != nil || n.etat.Text != "" {
 		t.Fatalf("après effacement : %+v", n.etat)
 	}
-	n.clear(ctx, "", "", true) // rien à effacer : aucune requête
+	n.clear(ctx, "", "", true) // nothing to clear: no request
 	if f.effaces != 1 {
 		t.Fatal("effacement inutile")
 	}

@@ -62,16 +62,16 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 
 /**
- * L'association de WhatsApp ou de Signal sur cet appareil (mode « Sur cet
- * appareil », pont embarqué) : PROTOCOLE.md §5.4.
+ * Pairing WhatsApp or Signal on this device (« Sur cet
+ * appareil » mode, embedded bridge): PROTOCOLE.md §5.4.
  *
- * - WhatsApp : par défaut « Associer avec un numéro de téléphone »
- *   (`pair_phone`, puis `ev pair_code`, le code à taper dans WhatsApp) ; le
- *   code QR (`pair`, puis `ev qr`) reste offert, pour un autre appareil.
- * - Signal : le code QR seulement (appareil lié).
+ * - WhatsApp: by default « Associer avec un numéro de téléphone »
+ *   (`pair_phone`, then `ev pair_code`, the code to type in WhatsApp); the
+ *   QR code (`pair`, then `ev qr`) is still offered, for another device.
+ * - Signal: the QR code only (linked device).
  *
- * [mode] : « qr » ouvre directement le code QR ; sinon, le numéro (WhatsApp).
- * L'écran se ferme tout seul quand le service est associé.
+ * [mode]: "qr" opens the QR code directly; otherwise, the number (WhatsApp).
+ * The screen closes on its own when the service is paired.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +79,7 @@ fun Association(service: Service, mode: String, fini: () -> Unit) {
     var parQr by rememberSaveable { mutableStateOf(service == Service.SIGNAL || mode == "qr") }
     val etat = Depot.etat(service)
 
-    // Associé : le pont passe à `paired` puis `ready`, on revient aux réglages.
+    // Paired: the bridge goes to `paired` then `ready`, we return to settings.
     LaunchedEffect(etat) { if (etat.associe) fini() }
 
     Scaffold(
@@ -121,7 +121,7 @@ fun Association(service: Service, mode: String, fini: () -> Unit) {
     }
 }
 
-/** Le code QR : `pair` au premier affichage, puis chaque `ev qr` le renouvelle. */
+/** The QR code: `pair` on first display, then each `ev qr` renews it. */
 @Composable
 internal fun EtapeQr(service: Service) {
     LaunchedEffect(service) { Depot.associerQr(service) }
@@ -144,7 +144,7 @@ internal fun EtapeQr(service: Service) {
             color = P.texte, fontSize = 14.sp,
         )
         Box(
-            // Toujours noir sur blanc, avec sa marge blanche : les lecteurs de QR l'exigent.
+            // Always black on white, with its white margin: QR readers require it.
             Modifier.size(260.dp).clip(forme(12.dp)).background(Color.White).padding(14.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -159,14 +159,14 @@ internal fun EtapeQr(service: Service) {
     }
 }
 
-/** Le texte en matrice QR (zxing), ou null s'il ne s'encode pas. */
+/** The text as a QR matrix (zxing), or null if it can't be encoded. */
 private fun matriceQr(texte: String): BitMatrix? = try {
     QRCodeWriter().encode(texte, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
 } catch (_: Exception) {
     null
 }
 
-/** Dessine la matrice : un carré noir par module. */
+/** Draws the matrix: one black square per module. */
 @Composable
 private fun CodeQr(m: BitMatrix, modifier: Modifier) {
     Canvas(modifier) {
@@ -182,14 +182,14 @@ private fun CodeQr(m: BitMatrix, modifier: Modifier) {
     }
 }
 
-/** WhatsApp : le numéro (avec l'indicatif du pays), puis le code à taper dans WhatsApp. */
+/** WhatsApp: the number (with the country code), then the code to type in WhatsApp. */
 @Composable
 private fun EtapeTelephone() {
     val ctx = LocalContext.current
     var numero by rememberSaveable { mutableStateOf("+1") }
     var demande by rememberSaveable { mutableStateOf(false) }
     val code = Depot.codeAssociation[Service.WHATSAPP]
-    // Le numéro au format international : + et 8 à 15 chiffres.
+    // The number in international format: + and 8 to 15 digits.
     val chiffres = numero.count { it.isDigit() }
     val valide = numero.trim().startsWith("+") && chiffres in 8..15
 
@@ -228,7 +228,7 @@ private fun EtapeTelephone() {
                     CircularProgressIndicator(color = P.accent, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
             }
-            // Une erreur (numéro refusé, délai) : on peut redemander.
+            // An error (number refused, timeout): can ask again.
             if (demande && Depot.erreur != null) {
                 TextButton(shape = formeBouton, onClick = { demande = false }) { Text(t("Réessayer"), color = P.accent) }
             }

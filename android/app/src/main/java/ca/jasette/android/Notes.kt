@@ -8,21 +8,21 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
- * « Quoi de neuf ? » (serveur/PROTOCOLE.md §5.12) : ma note (ou mon statut)
- * sur chaque service, les notes Instagram de mes contacts, et le résultat de
- * la dernière publication. Tout se passe sur le fil principal ([Depot] y
- * renvoie les nouvelles des ponts).
+ * « Quoi de neuf ? » (What's new?, serveur/PROTOCOLE.md §5.12): my note (or my status)
+ * on each service, my contacts' Instagram notes, and the result of
+ * the last publication. Everything happens on the main thread ([Depot] posts
+ * the bridges' news back to it).
  */
 object Notes {
-    /** Les services qui ont une note ou un statut, et leur limite (points de code). */
+    /** The services that have a note or a status, and their limit (code points). */
     val LIMITES = mapOf(
         "instagram" to 60, "messenger" to 60, "whatsapp" to 139, "telegram" to 70, "bluesky" to 256, "discord" to 128,
     )
 
-    /** Ceux où la note remplace une bio (le pont remet l'ancienne à l'effacement). */
+    /** Those where the note replaces a bio (the bridge restores the old one on clear). */
     val BIOS = setOf("whatsapp", "telegram", "bluesky", "discord")
 
-    /** Ma note sur un service (`note_moi`) ; [mainText] : la note écrite à la main mise de côté par la musique. */
+    /** My note on a service (`note_moi`); [mainText]: the hand-written note set aside by music. */
     data class NoteMoi(
         val text: String,
         val time: Long,
@@ -35,24 +35,24 @@ object Notes {
         fun active(maintenant: Long) = text.isNotEmpty() && (expires == 0L || expires > maintenant)
     }
 
-    /** La note d'un contact Instagram (événement `notes`). */
+    /** An Instagram contact's note (`notes` event). */
     data class NoteContact(val conv: String, val user: String, val username: String, val text: String, val time: Long)
 
-    /** Le résultat d'une publication, par service : en cours, ✓, ou l'erreur. */
+    /** The result of a publication, per service: in progress, ✓, or the error. */
     data class Resultat(val enCours: Boolean, val erreur: String? = null)
 
     val miennes = mutableStateMapOf<Service, NoteMoi>()
-    /** Les notes des contacts, par conversation (id préfixé, « i:… »). */
+    /** Contacts' notes, per conversation (prefixed id, "i:…"). */
     val contacts = mutableStateMapOf<String, NoteContact>()
     val resultats = mutableStateMapOf<Service, Resultat>()
 
-    /** L'audience Instagram : 0 abonnés que je suis en retour, 1 amis proches. Gardée sur l'appareil. */
+    /** The Instagram audience: 0 followers I follow back, 1 close friends. Kept on the device. */
     var audience by mutableStateOf(0)
         private set
 
     private var prefs: android.content.SharedPreferences? = null
     private var seq = 0L
-    /** La commande manuelle en cours, par service (req), pour ne montrer que son résultat. */
+    /** The manual command in progress, per service (req), to show only its result. */
     private val attentes = HashMap<Service, String>()
     private var derniereListe = 0L
 
@@ -67,25 +67,25 @@ object Notes {
         prefs?.edit()?.putInt("notes_audience", audience)?.apply()
     }
 
-    /** Les services compatibles, offerts et prêts, dans l'ordre de l'app. */
+    /** The compatible services, offered and ready, in the app's order. */
     fun compatibles(): List<Service> = Depot.services.filter { it.cle in LIMITES && Depot.etat(it) == Etat.PRET }
 
-    /** Les services choisis (`notes_services`) parmi les compatibles prêts. */
+    /** The chosen services (`notes_services`) among the ready compatible ones. */
     fun choisis(): List<Service> {
         val sel = Marques.notesServices
         return compatibles().filter { sel == listOf("tout") || it.cle in sel }
     }
 
-    /** La limite du service le plus limitant parmi [services] (60 sans service). */
+    /** The limit of the most limiting service among [services] (60 without a service). */
     fun limite(services: List<Service>): Int = services.mapNotNull { LIMITES[it.cle] }.minOrNull() ?: 60
 
-    /** Ma note actuelle : la plus récente des notes actives, ou null. */
+    /** My current note: the most recent of the active notes, or null. */
     fun actuelle(maintenant: Long = System.currentTimeMillis()): NoteMoi? =
         miennes.values.filter { it.active(maintenant) }.maxByOrNull { it.time }
 
     /**
-     * L'échéance (ms) de ma note actuelle : la plus tardive des services qui la
-     * portent ; null si l'un d'eux la garde sans échéance (une bio), ou sans note.
+     * The expiry (ms) of my current note: the latest of the services carrying
+     * it; null if one of them keeps it without expiry (a bio), or without a note.
      */
     fun echeance(maintenant: Long = System.currentTimeMillis()): Long? {
         val a = actuelle(maintenant) ?: return null
@@ -93,16 +93,16 @@ object Notes {
         return if (memes.any { it.expires == 0L }) null else memes.maxOfOrNull { it.expires }
     }
 
-    /** La note actuelle d'un service au moins vient-elle de la musique ? */
+    /** Does the current note of at least one service come from music? */
     fun musicale(maintenant: Long = System.currentTimeMillis()): Boolean =
         miennes.values.any { it.source == "musique" && it.active(maintenant) }
 
-    /** La note d'un contact à montrer dans le Head (réglage activé), ou null. */
+    /** A contact's note to show in the Head (setting on), or null. */
     fun deContact(conv: String): NoteContact? = if (!Marques.notesContacts) null else contacts[conv]
 
     /**
-     * Publie [texte] : une seule trame `note_set` par service, une fois. [source] :
-     * "main" (écrite à la main) ou "musique". Rend les services visés.
+     * Publishes [texte]: a single `note_set` frame per service, once. [source]:
+     * "main" (hand-written) or "musique". Returns the targeted services.
      */
     fun publier(texte: String, source: String = "main", services: List<Service> = choisis()): List<Service> {
         val t = texte.trim()
@@ -122,9 +122,9 @@ object Notes {
     }
 
     /**
-     * Efface ma note : `note_clear` aux services qui en ont une (sinon aux
-     * choisis). Avec [source] "musique", le pont n'efface que la note musicale
-     * (et remet la note écrite à la main mise de côté, si elle a moins de 24 h).
+     * Clears my note: `note_clear` to the services that have one (otherwise to the
+     * chosen ones). With [source] "musique", the bridge only clears the music note
+     * (and restores the hand-written note set aside, if it is less than 24 h old).
      */
     fun effacer(source: String = "main") {
         val maintenant = System.currentTimeMillis()
@@ -146,12 +146,12 @@ object Notes {
         }
     }
 
-    /** Les résultats de la dernière publication, effacés (l'écran « Moi » se ferme). */
+    /** The last publication's results, cleared (the « Moi » screen closes). */
     fun oublierResultats() {
         resultats.keys.filter { resultats[it]?.enCours != true }.forEach { resultats.remove(it) }
     }
 
-    /** `notes_list` au pont Instagram, au plus toutes les 15 minutes, si le réglage est activé. */
+    /** `notes_list` to the Instagram bridge, at most every 15 minutes, if the setting is on. */
     fun demanderListe(force: Boolean = false) {
         if (!Marques.notesContacts || Depot.etat(Service.INSTAGRAM) != Etat.PRET) return
         val maintenant = System.currentTimeMillis()
@@ -160,7 +160,7 @@ object Notes {
         Depot.commande(Service.INSTAGRAM, JSONObject().put("cmd", "notes_list"))
     }
 
-    /** Un événement `note_moi`, `note_result` ou `notes` d'un pont (ids déjà préfixés). */
+    /** A `note_moi`, `note_result` or `notes` event from a bridge (ids already prefixed). */
     fun recevoir(v: JSONObject, service: Service) {
         when (v.chaine("ev")) {
             "note_moi" -> miennes[service] = NoteMoi(
@@ -170,7 +170,7 @@ object Notes {
             )
             "note_result" -> {
                 val req = v.chaine("req")
-                // Le résultat d'une publication automatique (musique) ne s'affiche pas.
+                // The result of an automatic (music) publication isn't shown.
                 if (req.isEmpty() || attentes[service] != req) return
                 attentes.remove(service)
                 resultats[service] = if (v.optBoolean("ok")) Resultat(false) else
@@ -187,20 +187,20 @@ object Notes {
                     if (conv.isEmpty() || texte.isEmpty()) continue
                     n[conv] = NoteContact(conv, o.chaine("user"), o.chaine("username"), texte, o.optLong("time", 0))
                 }
-                // La liste remplace la précédente.
+                // The list replaces the previous one.
                 contacts.keys.filter { it !in n }.forEach { contacts.remove(it) }
                 contacts.putAll(n)
             }
         }
     }
 
-    /** Le réglage « Afficher les notes de mes contacts » change : désactivé, tout est oublié. */
+    /** The « Afficher les notes de mes contacts » setting changes: when off, everything is forgotten. */
     fun contactsRegles(oui: Boolean) {
         if (!oui) contacts.clear()
         derniereListe = 0
     }
 
-    /** Un service n'est plus associé (ou un autre mode) : ses notes ne valent plus. */
+    /** A service is no longer paired (or another mode): its notes are no longer valid. */
     fun oublier(service: Service) {
         miennes.remove(service)
         resultats.remove(service)
@@ -217,7 +217,7 @@ object Notes {
     }
 }
 
-/** Un point de code qui commence un émoji (Extended_Pictographic, à peu près, et les drapeaux). */
+/** A code point that starts an emoji (Extended_Pictographic, roughly, and flags). */
 private fun debutEmoji(c: Int): Boolean =
     (c in 0x1F000..0x1FAFF || c in 0x2600..0x27BF || c in 0x2300..0x23FF || c in 0x2B05..0x2B55 ||
         c in 0x2190..0x21FF || c == 0x2934 || c == 0x2935 || c in 0x25AA..0x25FE || c == 0x203C || c == 0x2049 ||
@@ -226,12 +226,12 @@ private fun debutEmoji(c: Int): Boolean =
 
 private fun regional(c: Int) = c in 0x1F1E6..0x1F1FF
 
-/** Ce qui prolonge un émoji : variante, teinte de peau, touche, étiquettes. */
+/** What extends an emoji: variation, skin tone, keycap, tags. */
 private fun modificateur(c: Int) = c == 0xFE0F || c == 0xFE0E || c in 0x1F3FB..0x1F3FF || c == 0x20E3 || c in 0xE0020..0xE007F
 
 /**
- * Le premier émoji de [texte], avec ses séquences (ZWJ, variante, peau,
- * drapeaux, touches « 1️⃣ ») ; null s'il n'y en a pas.
+ * The first emoji of [texte], with its sequences (ZWJ, variation, skin,
+ * flags, keycaps "1️⃣"); null if there is none.
  */
 fun premierEmoji(texte: String): String? {
     val v = texte.codePoints().toArray()
@@ -247,7 +247,7 @@ fun premierEmoji(texte: String): String? {
         } else {
             while (true) {
                 while (v.getOrNull(fin)?.let(::modificateur) == true) fin++
-                // ZWJ suivi d'un autre émoji : la séquence continue.
+                // ZWJ followed by another emoji: the sequence continues.
                 if (v.getOrNull(fin) == 0x200D && v.getOrNull(fin + 1)?.let(::debutEmoji) == true) { fin += 2; continue }
                 break
             }
@@ -258,16 +258,16 @@ fun premierEmoji(texte: String): String? {
 }
 
 /**
- * Le message n'est-il qu'un seul émoji (un graphème : ZWJ, peau, drapeau,
- * touche compris), espaces retirés ? Il s'affiche alors en grand, sans bulle.
- * Deux émojis ou plus restent du texte ordinaire.
+ * Is the message only a single emoji (one grapheme: ZWJ, skin, flag,
+ * keycap included), spaces removed? It then shows large, without a bubble.
+ * Two or more emojis stay ordinary text.
  */
 fun emojiSeul(texte: String): Boolean {
     val t = texte.trim()
     if (t.isEmpty()) return false
     val e = premierEmoji(t) ?: return false
     if (e != t) return false
-    // Un symbole de texte seul (©, ®, ™, ↔…) n'est pas un émoji sans sa variante.
+    // A text symbol alone (©, ®, ™, ↔…) is not an emoji without its variation selector.
     val c = e.codePointAt(0)
     return e.codePointCount(0, e.length) > 1 || c >= 0x1F000 || c in 0x2600..0x27BF || c in 0x2B05..0x2B55 || c in 0x2300..0x23FF
 }
