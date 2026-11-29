@@ -20,7 +20,7 @@
     }
   },
   "scripts": {
-    "check": "node --check index.mjs && node --check protocole.mjs && node --check normaliser.mjs && node --check media.mjs && node --check amis.mjs && node --check faux.mjs",
+    "check": "node --check index.mjs && node --check protocole.mjs && node --check normaliser.mjs && node --check media.mjs && node --check amis.mjs && node --check jeton.mjs && node --check faux.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
