@@ -69,7 +69,7 @@ const AUTH = [
   /login|logged.?out|re-?authenticate/i,
 ];
 
-const BUNDLE = [/bundle missing|snap-bundle|kameleon\.wasm is still missing|download-bundle/i];
+const BUNDLE = [/bundle missing|snap-bundle|kameleon\.wasm is still missing|download-bundle|WebAssembly\.|magic word|chat WASM/i];
 
 /** Turns any thrown value into {code, message}. Never leaks a cookie. */
 export function classify(err, { phase } = {}) {

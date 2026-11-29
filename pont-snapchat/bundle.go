@@ -24,6 +24,8 @@ package main
 // downloaded beside the old one, which stays in use if anything fails.
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -39,6 +41,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/andybalholm/brotli"
 )
 
 var (
@@ -301,6 +305,10 @@ func (e *errHTTP) Error() string {
 // entetes: what the login window's browser would send to this host.
 func (c *chargeur) entetes(req *http.Request) {
 	req.Header.Set("User-Agent", c.ua)
+	// Like a browser. Snap's CDN serves Brotli even when it isn't asked for,
+	// so the body is always decoded by lire() (Go's transparent gzip is off
+	// once this header is set).
+	req.Header.Set("Accept-Encoding", "gzip, br")
 	req.Header.Set("Accept-Language", langueNavigateur())
 	req.Header.Del("Cookie")
 	if v := cookiesPour(c.cookies, req.URL); v != "" {
@@ -339,9 +347,12 @@ func (c *chargeur) get(ctx context.Context, u string, entree bool) ([]byte, bund
 	if resp.StatusCode != http.StatusOK {
 		return nil, bundleFichier{}, &errHTTP{resp.StatusCode, u}
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, bundleMaxFichier+1))
+	b, err := lireCorps(resp)
 	if err != nil {
-		return nil, bundleFichier{}, err
+		return nil, bundleFichier{}, fmt.Errorf("%s : %w", path.Base(u), err)
+	}
+	if strings.HasSuffix(u, ".wasm") && !bytes.HasPrefix(b, []byte("\x00asm")) {
+		return nil, bundleFichier{}, fmt.Errorf("WASM illisible (encodage %q) : %s", resp.Header.Get("Content-Encoding"), path.Base(u))
 	}
 	if len(b) > bundleMaxFichier {
 		return nil, bundleFichier{}, fmt.Errorf("fichier trop gros : %s", path.Base(u))
@@ -450,4 +461,25 @@ func langueNavigateur() string {
 		return lang + ",en;q=0.8"
 	}
 	return "en-US,en;q=0.9"
+}
+
+// lireCorps reads a response body, decoded per Content-Encoding (br, gzip),
+// at most bundleMaxFichier+1 bytes once decoded.
+func lireCorps(resp *http.Response) ([]byte, error) {
+	var r io.Reader = resp.Body
+	switch strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))) {
+	case "", "identity":
+	case "br":
+		r = brotli.NewReader(resp.Body)
+	case "gzip", "x-gzip":
+		z, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return nil, err
+		}
+		defer z.Close()
+		r = z
+	default:
+		return nil, fmt.Errorf("encodage inconnu %q", resp.Header.Get("Content-Encoding"))
+	}
+	return io.ReadAll(io.LimitReader(r, bundleMaxFichier+1))
 }
