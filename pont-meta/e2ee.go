@@ -464,6 +464,11 @@ func (p *Pont) waArmadillo(r *msgRow, c *waArmadilloApplication.Armadillo_Conten
 	switch content := c.GetContent().(type) {
 	case *waArmadilloApplication.Armadillo_Content_ExtendedContentMessage:
 		x := content.ExtendedContentMessage
+		// A call (ended, missed, ongoing): Messenger shows « The audio call ended. ».
+		if a := appelXMA(x.GetTargetType()); a != "" {
+			r.Text = a
+			return
+		}
 		text := x.GetMessageText()
 		var extra []string
 		// A shared link: its preview goes into link_preview (apercu.go).
@@ -807,3 +812,23 @@ func (p *Pont) markReadE2EE(conv string, c *convState, ts int64) {
 }
 
 var _ armadillo.RealMessageApplicationSub = (*waConsumerApplication.ConsumerApplication)(nil)
+
+// appelXMA is the line for a Messenger call record (an Armadillo XMA of type
+// RTC_*), or "" if t is not one. The same wording as Telegram's « 📞 Appel ».
+func appelXMA(t waArmadilloXMA.ExtendedContentMessage_ExtendedContentType) string {
+	switch t {
+	case waArmadilloXMA.ExtendedContentMessage_RTC_AUDIO_CALL, waArmadilloXMA.ExtendedContentMessage_RTC_GROUP_AUDIO_CALL:
+		return "📞 Appel audio terminé"
+	case waArmadilloXMA.ExtendedContentMessage_RTC_VIDEO_CALL, waArmadilloXMA.ExtendedContentMessage_RTC_GROUP_VIDEO_CALL:
+		return "📹 Appel vidéo terminé"
+	case waArmadilloXMA.ExtendedContentMessage_RTC_MISSED_AUDIO_CALL, waArmadilloXMA.ExtendedContentMessage_RTC_MISSED_GROUP_AUDIO_CALL:
+		return "📞 Appel audio manqué"
+	case waArmadilloXMA.ExtendedContentMessage_RTC_MISSED_VIDEO_CALL, waArmadilloXMA.ExtendedContentMessage_RTC_MISSED_GROUP_VIDEO_CALL:
+		return "📹 Appel vidéo manqué"
+	case waArmadilloXMA.ExtendedContentMessage_RTC_ONGOING_AUDIO_CALL:
+		return "📞 Appel audio en cours"
+	case waArmadilloXMA.ExtendedContentMessage_RTC_ONGOING_VIDEO_CALL:
+		return "📹 Appel vidéo en cours"
+	}
+	return ""
+}
