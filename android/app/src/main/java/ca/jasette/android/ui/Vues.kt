@@ -633,8 +633,9 @@ fun Rangee(
 /**
  * A conversation's menu (the desktop's `menu_conversation`), the same in the
  * list (long press) and in the thread header ("…"): Head, favorites,
- * pin, mute (SourdineUi.kt), spam (SpamUi.kt), media, archive (depending on `peutArchiver`) and delete
- * (into Jasette's trash, never at the service), then search.
+ * pin, mute (SourdineUi.kt), classify, spam (SpamUi.kt), private, mood, search, media, archive
+ * (depending on `peutArchiver`), then delete (into Jasette's trash, never at the service):
+ * the desktop's order.
  */
 @Composable
 fun MenuConversation(
@@ -684,33 +685,7 @@ fun MenuConversation(
         Item(texteSourdine(ids), if (Marques.enSourdine(c.id)) Icons.Filled.Notifications else Icones.sourdine) {
             basculerSourdine(ids) { sourdine = true }
         }
-        // Private list: only if it is enabled on this device.
-        if (ca.jasette.android.Prive.actif) {
-            val privee = Marques.estPrivee(c.id)
-            Item(if (privee) t("Retirer des privées") else t("Rendre privée"), Icons.Filled.Lock) {
-                Marques.rendrePrivee(c.id, !privee)
-                retiree(c.id)
-            }
-        }
-        Item(t("Médias"), Icones.images, action = medias)
-        // The Mood (bubble colors and thread background, and the quick emoji); EGA
-        // has no mood: its item only chooses the quick emoji.
-        if (P.ega) Item(t("Emoji rapide"), Icones.sourire) { feuilleMood = true }
-        else Item(t("Mood"), Icones.palette) { feuilleMood = true }
-        Item(
-            if (archivee) t("Désarchiver") else t("Archiver"),
-            if (archivee) Icones.desarchiver else Icones.archive,
-            actif = archivable,
-        ) {
-            Depot.archiver(c.id, !archivee)
-            retiree(c.id)
-        }
-        c.refusArchiverSupprimer?.let { refus ->
-            Text(
-                refus, color = P.textePale, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).width(220.dp),
-            )
-        }
+        // The desktop's order (menu_conversation, src/main.rs).
         // Automatic grouping (RegroupementAuto.kt), corrected by hand: the
         // correction always wins and is shared (`groupes_auto` mark). Offered
         // even without grouping: the avatar shows the group in every case.
@@ -732,9 +707,37 @@ fun MenuConversation(
         }
         // « Marquer comme spam » / « Ce n'est pas du spam » (Spam.kt, SpamUi.kt), right under « Classer… ».
         Item(texteSpam(c.id), iconeSpam(c.id)) { basculerSpam(c.id) { spam = true } }
+        // Private list: only if it is enabled on this device.
+        if (ca.jasette.android.Prive.actif) {
+            val privee = Marques.estPrivee(c.id)
+            Item(if (privee) t("Retirer des privées") else t("Rendre privée"), Icons.Filled.Lock) {
+                Marques.rendrePrivee(c.id, !privee)
+                retiree(c.id)
+            }
+        }
+        // The Mood (bubble colors and thread background, and the quick emoji); EGA
+        // has no mood: its item only chooses the quick emoji.
+        if (P.ega) Item(t("Emoji rapide"), Icones.sourire) { feuilleMood = true }
+        else Item(t("Mood"), Icones.palette) { feuilleMood = true }
         // A joined channel (IRC, Matrix, XMPP, Zulip topic): « Quitter le salon » (`quitter_salon`).
         if (c.large && c.service.annuaire && chargee) {
             Item(t("Quitter le salon"), Icons.AutoMirrored.Filled.ExitToApp, couleur = P.danger) { quitter = true }
+        }
+        Item(t("Rechercher"), Icons.Filled.Search, action = rechercher)
+        Item(t("Médias"), Icones.images, action = medias)
+        Item(
+            if (archivee) t("Désarchiver") else t("Archiver"),
+            if (archivee) Icones.desarchiver else Icones.archive,
+            actif = archivable,
+        ) {
+            Depot.archiver(c.id, !archivee)
+            retiree(c.id)
+        }
+        c.refusArchiverSupprimer?.let { refus ->
+            Text(
+                refus, color = P.textePale, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).width(220.dp),
+            )
         }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
         // « Supprimer »: into Jasette's trash (Poubelle.kt, Réglages > Poubelle), never deleted at the service.
@@ -742,8 +745,6 @@ fun MenuConversation(
             Marques.effacer(c.id)
             retiree(c.id)
         }
-        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
-        Item(t("Rechercher"), Icons.Filled.Search, action = rechercher)
     }
 
     if (feuilleMood) FeuilleMood(c.id, nomAffiche(c)) { feuilleMood = false }
