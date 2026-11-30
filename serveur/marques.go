@@ -720,6 +720,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 var prefixeService = map[string]string{
 	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:", "imessage": "a:",
 	"slack": "k:", "groupme": "g:", "irc": "c:", "matrix": "e:", "mastodon": "f:", "xmpp": "j:", "zulip": "z:", "snapchat": "p:",
+	"claude": "y:",
 }
 
 // desarchiverSiRecu: a `message` event from a bridge. A received message (not
