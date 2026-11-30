@@ -50,7 +50,7 @@ fun aViderSpam(l: List<Conv>): Pair<List<Conv>, List<Conv>> = l.partition { it.p
 object Spam {
     /** The Spam folder: inbox and archives (not private ones), most recently marked first. */
     val liste: List<Conv>
-        get() = (Depot.convs + Depot.archives).filter { Marques.estSpam(it.id) && !Marques.estPrivee(it.id) }
+        get() = (Depot.convs + Depot.archives).filter { Marques.estSpam(it.id) && !Marques.estPrivee(it.id) && !Marques.estEnPoubelle(it.id) }
             .distinctBy { it.id }
             .sortedWith(compareByDescending<Conv> { Marques.spam[it.id] ?: 0L }.thenByDescending { it.time })
 

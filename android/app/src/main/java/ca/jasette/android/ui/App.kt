@@ -480,7 +480,7 @@ private fun Liste(
             val cache = f.isEmpty() && vue !is Vue.DuService && vue != Vue.Privees && ServicesCaches.cache(c.service)
             // Private list: nowhere but in its view. Spam (Spam.kt): nowhere
             // in the list (no favorites, pinned, or search); Settings > Spam.
-            !cache && dansVue && Marques.estPrivee(c.id) == (vue == Vue.Privees) && !Marques.estSpam(c.id) && (f.isEmpty() || ca.jasette.android.plier(c.name).contains(f) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(f) ||
+            !cache && dansVue && Marques.estPrivee(c.id) == (vue == Vue.Privees) && !Marques.estEcartee(c.id) && (f.isEmpty() || ca.jasette.android.plier(c.name).contains(f) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(f) ||
                 ca.jasette.android.plier(c.preview).contains(f) ||
                 c.members.any { ca.jasette.android.plier(it).contains(f) })
         }
@@ -518,7 +518,7 @@ private fun Liste(
         val nbTete = if (ouvert != null) 0 else nbEpingles
         // The Head: the grid at the top of the inbox, all its ids (loaded or from the cache).
         val head = if (vue == Vue.Tout && f.isEmpty() && ouvert == null) {
-            Marques.head.filter { !Marques.estPrivee(it) && !Marques.estSpam(it) && !ServicesCaches.cache(Service.de(it)) }.map { convMarquee(it) }
+            Marques.head.filter { !Marques.estPrivee(it) && !Marques.estEcartee(it) && !ServicesCaches.cache(Service.de(it)) }.map { convMarquee(it) }
         } else {
             emptyList()
         }

@@ -31,7 +31,7 @@ object NotifAuto {
     fun peutRepondre(c: Conv?): Boolean = c == null || (!c.readOnly && !c.announce && !c.large)
 
     /** Do the car actions belong? Never for a large space (Channels, §5.13) nor a grouped promotion. */
-    fun pourVoiture(c: Conv?): Boolean = c?.large != true && !RegroupementAuto.promo(c) && (c == null || !Marques.estSpam(c.id))
+    fun pourVoiture(c: Conv?): Boolean = c?.large != true && !RegroupementAuto.promo(c) && (c == null || !Marques.estEcartee(c.id))
 
     private fun intention(ctx: Context, action: String, conv: String): Intent =
         Intent(ctx, AutoRecepteur::class.java)

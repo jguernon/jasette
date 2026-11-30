@@ -88,7 +88,7 @@ object RegroupementAuto {
     /** Never classified: contact, favorite, Head, pinned, group, large space, private, spam. */
     fun exclue(c: Conv): Boolean =
         c.group || c.large || Marques.estFavori(c.id) || Marques.estDansHead(c.id) || Marques.estEpinglee(c.id) ||
-            Marques.estPrivee(c.id) || Marques.estSpam(c.id) || contact(c)
+            Marques.estPrivee(c.id) || Marques.estEcartee(c.id) || contact(c)
 
     /** What detection knows about [c]: its known received messages, otherwise its preview. */
     fun entree(c: Conv, msgs: List<Msg>? = Depot.messages[c.id]): EntreeGroupe {
@@ -107,7 +107,7 @@ object RegroupementAuto {
     /** Never classified, even corrected by hand: group, large space, favorite, Head, pinned, private, spam. */
     fun horsClassement(c: Conv): Boolean =
         c.group || c.large || Marques.estFavori(c.id) || Marques.estDansHead(c.id) || Marques.estEpinglee(c.id) ||
-            Marques.estPrivee(c.id) || Marques.estSpam(c.id)
+            Marques.estPrivee(c.id) || Marques.estEcartee(c.id)
 
     /**
      * Its group, box checked or not: the manual correction, otherwise

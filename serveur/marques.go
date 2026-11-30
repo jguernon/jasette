@@ -98,6 +98,10 @@ type Marques struct {
 	// conversation leaves the clients' inbox and no longer notifies. Absent:
 	// empty.
 	Spam map[string]int64 `json:"spam"`
+	// Poubelle: {conversation id: time (ms)} (poubelle.go). Positive: in
+	// the trash (hidden, listed in Réglages > Poubelle); negative: the
+	// trash was emptied, hidden for good. Absent: empty.
+	Poubelle map[string]int64 `json:"poubelle"`
 	// NotesMusique: the device that publishes « ce que j'écoute » (what I'm listening to; "": nobody).
 	NotesMusique string `json:"notes_musique"`
 	// NotesMusiqueFormat: what the music note says, "artiste" (default),
@@ -156,6 +160,7 @@ func (m *Marques) normaliser() {
 	m.StoriesOuvertes = nettoyerStoriesOuvertes(m.StoriesOuvertes)
 	m.Sourdine = nettoyerSourdine(m.Sourdine)
 	m.Spam = nettoyerSpam(m.Spam)
+	m.Poubelle = nettoyerPoubelle(m.Poubelle)
 	depuis := make(map[string]int64, len(m.Archives))
 	maintenant := time.Now().UnixMilli()
 	for _, id := range m.Archives {
@@ -183,7 +188,8 @@ func (m *Marques) memesListes(n *Marques) bool {
 		egalesPersonnes(m.Personnes, n.Personnes) && egalesRefus(m.PersonnesRefus, n.PersonnesRefus) &&
 		egalesContactsPerso(m.ContactsPerso, n.ContactsPerso) &&
 		m.Stories == n.Stories && egalesStoriesOuvertes(m.StoriesOuvertes, n.StoriesOuvertes) &&
-		egalesSourdine(m.Sourdine, n.Sourdine) && egalesSpam(m.Spam, n.Spam)
+		egalesSourdine(m.Sourdine, n.Sourdine) && egalesSpam(m.Spam, n.Spam) &&
+		egalesPoubelle(m.Poubelle, n.Poubelle)
 }
 
 // cacherApresJoursMax: beyond ten years, might as well show everything.
@@ -430,8 +436,9 @@ func trameMarques(m Marques, id json.RawMessage, refus string) []byte {
 		"ordre_services": nettoyerOrdreServices(m.OrdreServices), "personnes": nettoyerPersonnes(m.Personnes), "personnes_refus": nettoyerRefus(m.PersonnesRefus),
 		"contacts_perso": nettoyerContactsPerso(m.ContactsPerso), "stories": m.Stories,
 		"stories_ouvertes": nettoyerStoriesOuvertes(m.StoriesOuvertes), "sourdine": nettoyerSourdine(m.Sourdine),
-		"spam":    nettoyerSpam(m.Spam),
-		"version": m.Version,
+		"spam":     nettoyerSpam(m.Spam),
+		"poubelle": nettoyerPoubelle(m.Poubelle),
+		"version":  m.Version,
 	}
 	if len(id) > 0 {
 		corps["id"] = id
@@ -479,6 +486,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 		StoriesO json.RawMessage    `json:"stories_ouvertes"`
 		Sourdine json.RawMessage    `json:"sourdine"`
 		Spam     json.RawMessage    `json:"spam"`
+		Poubelle json.RawMessage    `json:"poubelle"`
 		Version  int64              `json:"version"`
 		ID       json.RawMessage    `json:"id"`
 	}
@@ -593,6 +601,13 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 		nouv.Spam = m
 		spamRecu = true
 	}
+	// Trash: same rule (absent, nothing changes; present, the full object,
+	// a missing key: put back in the inbox).
+	poubelleRecue := false
+	if m, ok := lirePoubelle(d.Poubelle); ok {
+		nouv.Poubelle = m
+		poubelleRecue = true
+	}
 	repondre := func(m Marques, refus string) {
 		select {
 		case c.evs <- trameMarques(m, d.ID, refus):
@@ -653,6 +668,9 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 		}
 		if spamRecu {
 			nouv.Spam = unirSpam(nouv.Spam, cur.Spam)
+		}
+		if poubelleRecue {
+			nouv.Poubelle = unirPoubelle(nouv.Poubelle, cur.Poubelle)
 		}
 	}
 	nouv.normaliser()

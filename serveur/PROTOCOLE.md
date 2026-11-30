@@ -1160,6 +1160,20 @@ And settings (optional):
   the client can also send `STOP` through the ordinary `send` command, on
   explicit click only. The server only keeps and shares this
   mark; a client from before spam ignores it.
+- `poubelle` (object, **`{}`** by default): the **trash**, `{conversation
+  id: time (ms since the epoch)}`. « Effacer » (the conversation's menu, or
+  the « Poubelle » swipe on Android) sets a **positive** time: the
+  conversation leaves the inbox, the automatic groups, the Head, favorites
+  and pinned, **never** makes a notification and does not count as unread,
+  exactly like a spam conversation; it is listed in **Réglages >
+  Poubelle**, from where « Remettre » removes the key. « Vider » there
+  turns every positive time into the **negative** of the moment it was
+  emptied: those conversations stay hidden on every device, for good, and
+  are listed nowhere (the server keeps the entries so that they never come
+  back). Nothing is deleted at the service and no command goes to a
+  bridge; a new message in such a conversation does not bring it back.
+  The server only keeps and shares this mark; a client from before the
+  trash ignores it.
 
 It is a separate frame, like `ping`: it does not go through the bridges.
 
@@ -1230,6 +1244,11 @@ not received anything yet (empty lists).
   ones). From a lagging client (other `version`), no refusal:
   union, its entries win and the server's that it does not have remain.
   Always sent (object, never `null`); absent from `marques.json`: `{}`.
+- `poubelle`: absent, `null` or malformed, nothing changes (a client from
+  before the trash never clears it); present, it is the complete object (an
+  absent key = put back). Entries with an empty or oversized id (512 bytes)
+  or a zero time removed; no deadline; at most 5000 entries (the most
+  recent). From a lagging client, no refusal: union by id, its entries win.
 - `spam`: absent, `null` or malformed, nothing changes (a client from before
   spam never clears it); present, it is the complete object (an absent key
   = « Ce n'est pas du spam »). Entries with an empty or oversized id (512 bytes) or

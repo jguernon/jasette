@@ -1422,7 +1422,7 @@ object Depot {
     fun estArchivee(c: Conv) = c.archived || archives.any { it.id == c.id } || archiveeJasette(c.id)
 
     /** The inbox (and the Favorites and per-service views): without Jasette's archives or spam (Spam.kt). */
-    val boite: List<Conv> get() = convs.filter { !archiveeJasette(it.id) && !Marques.estPrivee(it.id) && !Marques.estSpam(it.id) }
+    val boite: List<Conv> get() = convs.filter { !archiveeJasette(it.id) && !Marques.estPrivee(it.id) && !Marques.estEcartee(it.id) }
 
     /**
      * Does the conversation go in the inbox (All view and per-service
@@ -1440,7 +1440,7 @@ object Depot {
     /** The Archives view: the services' and Jasette's, together, most recent first. */
     val toutesArchives: List<Conv>
         get() = (archives + convs.filter { archiveeJasette(it.id) }).distinctBy { it.id }
-            .filter { !Marques.estPrivee(it.id) && !Marques.estSpam(it.id) }.sortedByDescending { it.time }
+            .filter { !Marques.estPrivee(it.id) && !Marques.estEcartee(it.id) }.sortedByDescending { it.time }
 
     /** The Private view: the conversations of the Private list (inbox and archives), most recent first. */
     val privees: List<Conv>

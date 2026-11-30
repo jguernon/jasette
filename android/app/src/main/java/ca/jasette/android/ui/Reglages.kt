@@ -97,6 +97,7 @@ enum class SectionReglages(val nom: String, val couleur: Long, val couleurEga: L
     SERVEUR("Serveur Jasette", 0x8b5cf6, 0xaa00aa),
     PRIVE("Liste privée", 0xf59e0b, 0xaa5500),
     SPAM("Spam", 0xef4444, 0xaa0000),
+    POUBELLE("Poubelle", 0x64748b, 0x555555),
     LANGUE("Langue", 0x0ea5e9, 0x00aaaa),
     APROPOS("À propos", 0x64748b, 0x555555),
 }
@@ -111,6 +112,7 @@ private fun iconeSection(s: SectionReglages): androidx.compose.ui.graphics.vecto
     SectionReglages.SERVEUR -> Icones.serveur
     SectionReglages.PRIVE -> Icons.Filled.Lock
     SectionReglages.SPAM -> Icones.spam
+    SectionReglages.POUBELLE -> Icones.poubelle
     SectionReglages.LANGUE -> Icones.langue
     SectionReglages.APROPOS -> Icons.Filled.Info
 }
@@ -132,6 +134,7 @@ private fun resumeSection(s: SectionReglages): String? = when (s) {
     }
     SectionReglages.APROPOS -> ca.jasette.android.MiseAJour.nomInstalle.takeIf { it.isNotEmpty() }
     SectionReglages.SPAM -> ca.jasette.android.Spam.liste.size.takeIf { it > 0 }?.toString()
+    SectionReglages.POUBELLE -> ca.jasette.android.dansLaPoubelle(ca.jasette.android.Marques.poubelle).size.takeIf { it > 0 }?.toString()
     else -> null
 }
 
@@ -304,6 +307,7 @@ private fun PageSection(
             }
             SectionReglages.PRIVE -> ReglagesPrive()
             SectionReglages.SPAM -> SectionSpam(ouvrirConv)
+            SectionReglages.POUBELLE -> SectionPoubelle()
             SectionReglages.LANGUE -> ChoixLangue()
             SectionReglages.APROPOS -> AProposMiseAJour()
         }
