@@ -896,6 +896,16 @@ object Depot {
     /** The cookies of messenger.com, facebook.com or instagram.com. */
     fun connecterMeta(service: Service, cookies: Map<String, String>, plateforme: String) {
         erreur = null
+        // No bridge to take the cookies (stopped, or killed by Android): said at once,
+        // instead of a login window that closes on nothing.
+        val pont = ponts[service]
+        if (pont == null || !pont.vivant()) {
+            Log.w("jasette", "connexion ${service.court} : pas de pont")
+            erreur = "${service.court} : ${t("le pont ne répond pas. Réessaie dans quelques secondes.")}"
+            return
+        }
+        // As on desktop: « Association » right away, the bridge's own state follows.
+        poserEtat(service, Etat.ASSOCIATION)
         commande(
             service,
             JSONObject().put("cmd", "login").put("cookies", JSONObject(cookies)).put("platform", plateforme),
@@ -912,8 +922,10 @@ object Depot {
         connus.remove(service)
         qr.remove(service)
         codeAssociation.remove(service)
-        // The service is disconnected: its cache (lists and messages) is erased.
+        // The service is disconnected: its cache (lists and messages) is erased, and the
+        // login window's session with it (the next sign-in starts from the login page).
         oublier(service)
+        ca.jasette.android.ui.oublierSessionFenetre(service)
         Ouverts.oublier(service)
         for (k in messages.keys.filter { Service.de(it) == service }) {
             messages.remove(k)
@@ -1142,6 +1154,9 @@ object Depot {
                 // An edit refused: the thread is reloaded (the optimistic text goes back).
                 if (v.chaine("where") == "edit" && v.chaine("conv").isNotEmpty()) demanderFil(v.chaine("conv"))
                 if (texte.isNotEmpty()) erreur = "${service.court} : ${t(texte)}"
+                // A login the service refused: the window's session is dead too. Forgotten,
+                // so that « Se connecter » shows the login page instead of closing on it again.
+                if (v.chaine("where") == "login") ca.jasette.android.ui.oublierSessionFenetre(service)
                 // Telegram: code or password refused, can try again.
                 if (service == Service.TELEGRAM && etapeTelegram == "attente") etapeTelegram = null
             }
@@ -1182,7 +1197,9 @@ object Depot {
             }
             "conversations" -> {
                 val items = v.optJSONArray("items") ?: return
-                erreur = null
+                // A list that arrives clears this service's error, never another's: a login
+                // refused by Instagram must not vanish because Messenger sent its list.
+                if (Service.entries.none { it != service && erreur?.startsWith("${it.court} : ") == true }) erreur = null
                 val vues = HashSet<String>()
                 val nouvelles = (0 until items.length())
                     .map { Conv.de(items.getJSONObject(it)) }

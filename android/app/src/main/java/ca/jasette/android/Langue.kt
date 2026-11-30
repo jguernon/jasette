@@ -260,6 +260,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Rien n'est supprimé chez le service : « Vider » cache ces conversations pour de bon." to "Nothing is deleted at the service: « Empty » hides these conversations for good.",
     "Vider la poubelle ?" to "Empty the trash?",
     "Ces conversations seront cachées pour de bon, sur tous tes appareils. Rien n'est supprimé chez le service." to "These conversations will be hidden for good, on all your devices. Nothing is deleted at the service.",
+    "le pont ne répond pas. Réessaie dans quelques secondes." to "the bridge does not answer. Try again in a few seconds.",
     "Indisponible · réessayer" to "Unavailable · retry",
     "Fichier introuvable" to "File not found",
     "Impossible d'ouvrir ce fichier" to "Can't open this file",

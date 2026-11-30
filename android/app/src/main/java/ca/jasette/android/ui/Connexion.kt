@@ -179,6 +179,37 @@ private object Pages {
 }
 
 /** The cookies wanted for these addresses (the first found wins, as on desktop). */
+/**
+ * Forgets the login window's session for [service] (Messenger or Instagram):
+ * its cookies are expired, for the host and for its whole domain. Otherwise
+ * the window finds the old session again and closes at once on it, with no
+ * way to sign in afresh or with another account. Nothing for the other
+ * services.
+ */
+fun oublierSessionFenetre(service: Service) {
+    val plat = when (service) {
+        Service.INSTAGRAM -> "instagram"
+        Service.MESSENGER -> "messenger"
+        else -> return
+    }
+    try {
+        val cm = CookieManager.getInstance()
+        for (url in Pages.META_DOMAINES.getValue(plat)) {
+            val hote = android.net.Uri.parse(url).host ?: continue
+            val domaine = "." + hote.removePrefix("www.")
+            for (morceau in (cm.getCookie(url) ?: continue).split(";")) {
+                val nom = morceau.substringBefore('=').trim()
+                if (nom.isEmpty()) continue
+                cm.setCookie(url, "$nom=; Max-Age=0; Path=/")
+                cm.setCookie(url, "$nom=; Max-Age=0; Path=/; Domain=$domaine")
+            }
+        }
+        cm.flush()
+    } catch (e: Exception) {
+        android.util.Log.w("jasette", "cookies de ${service.court} : ${e.message}")
+    }
+}
+
 private fun lireCookies(domaines: List<String>, voulus: Set<String>): Map<String, String> {
     val cm = CookieManager.getInstance()
     val trouves = LinkedHashMap<String, String>()
@@ -328,6 +359,8 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
             val plat = Pages.plateformeDe(url) ?: return
             if ((service == Service.INSTAGRAM) != (plat == "instagram")) return
             val c = lireCookies(Pages.META_DOMAINES.getValue(plat), Pages.META_VOULUS)
+            // The names only, never a value: tells in logcat why a window stays open.
+            android.util.Log.i("jasette", "connexion $plat : cookies ${c.keys.sorted()}")
             if (c.keys.containsAll(Pages.META_REQUIS.getValue(plat))) {
                 etat.fini = true
                 Depot.connecterMeta(service, c, plat)

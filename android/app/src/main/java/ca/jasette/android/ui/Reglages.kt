@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -325,6 +326,16 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
     val ctx = LocalContext.current
     val demanderSms = rememberDemandeSms()
     val cfg = Depot.serveur
+    // A login that failed: said first, above the accounts (there can be twenty cards).
+    Depot.erreur?.let { e ->
+        Row(
+            Modifier.fillMaxWidth().carte(14.dp, fond = P.danger.copy(alpha = 0.12f), bord = P.danger.copy(alpha = 0.5f)).padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(e, color = P.danger, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+            IconButton(onClick = { Depot.erreur = null }) { Icon(androidx.compose.material.icons.Icons.Filled.Close, t("Fermer"), tint = P.danger) }
+        }
+    }
     if (cfg != null) {
         // Client mode: services connect on the server, not here.
         CarteServeur(cfg.adresse)
@@ -411,7 +422,6 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
             if (s == Service.MATRIX && Depot.etat(s).associe && ca.jasette.android.Ouverts.matrixBesoinCle) CleMatrix()
         }
     }
-    Depot.erreur?.let { Text(it, color = P.danger, fontSize = 14.sp) }
     ServicesDansLaBoite()
     RegrouperAutomatiquement()
     ChoixStories()
