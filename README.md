@@ -46,6 +46,10 @@ Overview page and downloads: https://jasette.net/
   other devices then enter `<machine>.<tailnet>.ts.net` and need no
   Tailscale (the same address works with Tailscale too: a client tries
   47800, then Funnel's ports). Pairing and the pinned fingerprint still protect it.
+  A server without the desktop app (the Mac that serves iMessage, macOS or
+  Linux): `jasette-serveur --funnel etat|ouvrir|fermer` does the same
+  (`serveur/funnel.go`; on macOS, the standalone Tailscale.app and an admin
+  account).
   It can also open an **MCP connection** for Claude (claude.ai, Claude
   Code): Settings > Serveur Jasette > « Ouvrir ma connexion MCP ». Closed by
   default, protected by a token, read-only (sending messages is a separate
