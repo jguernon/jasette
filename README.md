@@ -40,6 +40,11 @@ Overview page and downloads: https://jasette.net/
   always-on machine, and your other devices (desktop, Android) connect to
   it, over a pinned TLS link and code-based pairing. Protocol:
   `serveur/PROTOCOLE.md`.
+  **Without Tailscale on the other devices** (Linux server, « moins
+  sécuritaire », off by default): Settings > Serveur Jasette can open the
+  server to the Internet through the machine's own Tailscale Funnel; the
+  other devices then enter `<machine>.<tailnet>.ts.net` (with the port shown)
+  and need no Tailscale. Pairing and the pinned fingerprint still protect it.
   It can also open an **MCP connection** for Claude (claude.ai, Claude
   Code): Settings > Serveur Jasette > « Ouvrir ma connexion MCP ». Closed by
   default, protected by a token, read-only (sending messages is a separate

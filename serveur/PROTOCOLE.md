@@ -16,7 +16,22 @@ know. The client-side reference is `src/distant.rs` (Rust).
   **lowercase** hexadecimal (64 characters). Example:
   `468e2bbec1c879a076bf15d769a2dead300b4a4897ec60d7c2f92b50bf2a42f4`.
   `jasette-serveur --empreinte` prints it.
-- SNI: the client may send `jasette-serveur` (the server ignores it).
+- SNI: the client sends the host as typed when it is a DNS name, otherwise
+  `jasette-serveur` (the server ignores it; Tailscale Funnel routes by it).
+- **Without Tailscale on the other devices** (« moins sécuritaire », off by
+  default; desktop app, Réglages > Serveur Jasette): the server machine's own
+  Tailscale forwards a Funnel port (443, 8443 or 10000, the first one free)
+  to the server, as raw TCP: `tailscale funnel --bg --proxy-protocol 1 --tcp
+  PORT tcp://127.0.0.1:47800`. The server is then reachable from the whole
+  Internet at `<machine>.<tailnet>.ts.net:PORT`; TLS is still ended by the
+  server itself, so the pinned fingerprint is unchanged and pairing and
+  tokens protect it as before. Without a port, a client uses **443** for a
+  `….ts.net` name and 47800 otherwise.
+- **PROXY line**: a connection from the server machine itself (loopback) may
+  start with one PROXY protocol v1 line (`PROXY TCP4 <src> <dst> <sport>
+  <dport>\r\n`) before the TLS bytes; its source becomes the client's
+  address for the attempt limiter (§3.1). A local connection that starts
+  with TLS is taken as is.
 - **Frames**: one JSON line (UTF-8) per message, terminated by `\n`, in
   both directions. No other framing. Maximum line size:
   4 MiB towards the server; the client must accept at least 8 MiB.

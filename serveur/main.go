@@ -29,6 +29,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -152,7 +153,7 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS13,
 	}
-	ln, err := tls.Listen("tcp", adresse, config)
+	ln, err := net.Listen("tcp", adresse)
 	if err != nil {
 		return err
 	}
@@ -175,8 +176,78 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		go srv.servir(conn)
+		go func() {
+			c, err := lireMandataire(conn)
+			if err != nil {
+				_ = conn.Close()
+				return
+			}
+			srv.servir(tls.Server(c, config))
+		}()
 	}
+}
+
+// connMandatee: a local connection whose real client address came in a
+// PROXY line; `debut` holds the bytes already read to look for that line.
+type connMandatee struct {
+	net.Conn
+	distant net.Addr
+	debut   []byte
+}
+
+func (c *connMandatee) RemoteAddr() net.Addr { return c.distant }
+
+func (c *connMandatee) Read(b []byte) (int, error) {
+	if len(c.debut) > 0 {
+		n := copy(b, c.debut)
+		c.debut = c.debut[n:]
+		return n, nil
+	}
+	return c.Conn.Read(b)
+}
+
+// lireMandataire: a connection from this machine may start with one PROXY
+// protocol v1 line (« PROXY TCP4 <src> <dst> <sport> <dport>\r\n »), written
+// before the TLS bytes by Tailscale Funnel's TCP forwarder (`tailscale funnel
+// --proxy-protocol 1`, the « sans Tailscale » option of the desktop app).
+// Its source becomes the connection's address, so that the attempt limiter
+// (§3.1) counts per real client and not per « 127.0.0.1 ». A connection from
+// elsewhere, or a local one that starts with TLS (the desktop app on this
+// machine), is taken as is; a line that begins with « P » and is not a
+// readable PROXY line is refused.
+func lireMandataire(conn net.Conn) (net.Conn, error) {
+	ip := net.ParseIP(hoteDe(conn.RemoteAddr()))
+	if ip == nil || !ip.IsLoopback() {
+		return conn, nil
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(delaiAccueil))
+	defer conn.SetReadDeadline(time.Time{})
+	// Byte by byte: nothing of the TLS hello that follows may be swallowed.
+	un := make([]byte, 1)
+	if _, err := io.ReadFull(conn, un); err != nil {
+		return nil, err
+	}
+	if un[0] != 'P' {
+		// A TLS record (0x16): no line, the byte is handed back.
+		return &connMandatee{Conn: conn, distant: conn.RemoteAddr(), debut: []byte{un[0]}}, nil
+	}
+	ligne := []byte{un[0]}
+	for len(ligne) < 108 && un[0] != '\n' {
+		if _, err := io.ReadFull(conn, un); err != nil {
+			return nil, err
+		}
+		ligne = append(ligne, un[0])
+	}
+	champs := strings.Fields(string(ligne))
+	if len(champs) != 6 || champs[0] != "PROXY" || !strings.HasSuffix(string(ligne), "\r\n") {
+		return nil, errors.New("ligne PROXY attendue")
+	}
+	src := net.ParseIP(champs[2])
+	port, err := strconv.Atoi(champs[4])
+	if src == nil || err != nil {
+		return nil, errors.New("ligne PROXY illisible")
+	}
+	return &connMandatee{Conn: conn, distant: &net.TCPAddr{IP: src, Port: port}}, nil
 }
 
 func cmdJumeler() int {

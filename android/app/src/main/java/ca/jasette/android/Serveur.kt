@@ -51,6 +51,8 @@ import javax.net.ssl.X509TrustManager
 private const val ETIQUETTE = "jasette-serveur"
 private const val VERSION_PROTOCOLE = "jasette/1"
 const val PORT_PAR_DEFAUT = 47800
+/** Tailscale Funnel's port: the default for a `.ts.net` address. */
+const val PORT_FUNNEL = 443
 private const val SILENCE_MAX_MS = 90_000
 private const val ACCUEIL_MS = 20_000
 private const val FRAICHEUR_MS = 600_000L
@@ -191,6 +193,26 @@ private fun erreurDe(v: JSONObject): String? {
 // Pinned TLS
 // ---------------------------------------------------------------------------
 
+/** The port when the address gives none: 443 through Tailscale Funnel (`*.ts.net`), 47800 otherwise. */
+fun portParDefaut(hote: String): Int =
+    if (hote.trim().trimEnd('.').endsWith(".ts.net", ignoreCase = true)) PORT_FUNNEL else PORT_PAR_DEFAUT
+
+/** Is the host a literal IP address (v4 or v6), not a name? */
+fun estIp(hote: String): Boolean {
+    val h = hote.trim()
+    if (':' in h) return true
+    val p = h.split('.')
+    return p.size == 4 && p.all { it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) }
+}
+
+/**
+ * The TLS server name (SNI) sent to [hote]. A DNS name is sent as is: a server
+ * opened « sans Tailscale » is reached through Tailscale Funnel, which routes
+ * by SNI. An IP has none to give: the fixed label. The certificate is pinned
+ * by fingerprint either way, its name is never checked.
+ */
+fun nomSni(hote: String): String = if (estIp(hote)) "jasette-serveur" else hote.trim().trimEnd('.').lowercase()
+
 /** Splits "host", "host:port", "[ipv6]:port" or a bare IPv6. */
 fun hotePort(adresse: String): Pair<String, Int> {
     val a = adresse.trim()
@@ -204,7 +226,7 @@ fun hotePort(adresse: String): Pair<String, Int> {
     }
     return when (a.count { it == ':' }) {
         1 -> a.substringBefore(':') to port(a.substringAfter(':'))
-        else -> a to PORT_PAR_DEFAUT
+        else -> a to portParDefaut(a)
     }
 }
 
@@ -289,8 +311,8 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
     try {
         val ctx = SSLContext.getInstance("TLS")
         ctx.init(null, arrayOf(epinglage), SecureRandom())
-        // "jasette-serveur": the SNI name (ignored by the server).
-        sock = ctx.socketFactory.createSocket(brut, "jasette-serveur", port, true) as SSLSocket
+        // The SNI name: the host itself when it is a name (Funnel routes by it).
+        sock = ctx.socketFactory.createSocket(brut, nomSni(hote), port, true) as SSLSocket
         if ("TLSv1.3" in sock.supportedProtocols) sock.enabledProtocols = arrayOf("TLSv1.3")
         sock.startHandshake()
     } catch (e: Exception) {
