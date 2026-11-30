@@ -35,14 +35,14 @@ import ca.jasette.android.t
  */
 @Composable
 fun SectionPoubelle() {
-    val ids = dansLaPoubelle(Marques.poubelle)
-    val caches = Marques.poubelle.size - ids.size
+    val ids = dansLaPoubelle(Marques.poubelle) { Marques.derniereDe(it) }
+    val caches = Marques.poubelle.count { (k, v) -> v < 0 && Marques.estEnPoubelle(k) }
     var vider by remember { mutableStateOf(false) }
     val noteCaches: @Composable () -> Unit = {
         if (caches > 0) {
             Text(
-                if (Langue.anglais) "$caches conversation(s) already emptied: hidden for good, on every device."
-                else "$caches conversation(s) déjà vidée(s) : cachées pour de bon, sur tous les appareils.",
+                if (Langue.anglais) "$caches conversation(s) already emptied: hidden on every device, until the person writes again."
+                else "$caches conversation(s) déjà vidée(s) : cachées sur tous les appareils, jusqu'à ce que la personne réécrive.",
                 color = P.textePale, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             )
         }
@@ -59,7 +59,7 @@ fun SectionPoubelle() {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            t("Rien n'est supprimé chez le service : « Vider » cache ces conversations pour de bon."),
+            t("Rien n'est supprimé chez le service. Une conversation revient si la personne réécrit (pour bloquer pour de bon : Spam)."),
             color = P.textePale, fontSize = 13.sp, modifier = Modifier.weight(1f),
         )
         TextButton(shape = formeBouton, onClick = { vider = true }) { Text(t("Vider"), color = P.danger) }
@@ -98,7 +98,7 @@ fun SectionPoubelle() {
             title = { Text(t("Vider la poubelle ?"), color = P.texteFort) },
             text = {
                 Text(
-                    t("Ces conversations seront cachées pour de bon, sur tous tes appareils. Rien n'est supprimé chez le service."),
+                    t("Ces conversations ne seront plus listées ici. Elles reviennent si la personne réécrit. Rien n'est supprimé chez le service."),
                     color = P.texte,
                 )
             },

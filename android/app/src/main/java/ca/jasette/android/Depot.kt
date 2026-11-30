@@ -1400,7 +1400,7 @@ object Depot {
                 // Not a gesture: Snapchat must not show « Opened » for it.
                 if (Service.de(m.conv) == Service.SNAPCHAT) lu.put("auto", true)
                 commande(lu)
-            } else if (!Marques.estPrivee(m.conv) && notifierMessage(conv, m) && !RegroupementAuto.promo(conv) && notificationPermise(m.conv)) {
+            } else if (!Marques.estPrivee(m.conv) && notifierMessage(conv, m) && !RegroupementAuto.promo(conv) && notificationPermise(m.conv, recu = m.time)) {
                 // Private list: no notification at all, not even neutral (nothing gives the conversation away).
                 // Muted (Sourdine.kt) or spam (Spam.kt): no notification, no sound, no vibration, no car.
                 // A grouped promotion (RegroupementAuto.kt): none either.

@@ -1,49 +1,65 @@
 //! The trash: « Effacer » (the open conversation's « … » menu and the
 //! right-click in the list) hides a conversation without deleting anything
 //! at the service. Like a spam conversation (src/spam.rs), it leaves the
-//! inbox, automatic groups, the Head, favorites, pinned and search; its
-//! new messages don't bring it back, never notify and don't count toward
-//! unread.
+//! inbox, automatic groups, the Head, favorites, pinned and search, and
+//! doesn't notify. Unlike spam, which blocks for good, it only removes the
+//! conversation as it is: a message newer than the moment it was put in
+//! the trash brings it back (the person writes again: it comes back, and
+//! notifies).
 //!
 //! Kept in the settings (`poubelle`: id → time in ms) and shared by the
 //! Jasette server if there is one (mark `poubelle`, serveur/PROTOCOLE.md
 //! §5.5). A positive time: in the trash, listed in Réglages > Poubelle,
-//! where « Remettre » takes it out. « Vider » turns those times negative:
-//! hidden for good on every device, listed nowhere; the server keeps the
-//! entries so that the conversations never come back.
+//! where « Remettre » takes it out. « Vider » turns that time negative (same
+//! moment): listed nowhere any more, still hidden on every device until a
+//! newer message comes. Hidden or not is decided from the conversation's
+//! last message time, the same way on every device.
 
 use super::*;
 use std::collections::BTreeMap;
 
 use crate::ouverts::tr;
 
-/// Is conversation `id` hidden by the trash (in it, or emptied)?
-pub(crate) fn cachee(poubelle: &BTreeMap<String, i64>, id: &str) -> bool {
-    poubelle.contains_key(id)
+/// Is conversation `id`, whose last message is from `derniere` (ms; 0:
+/// unknown), hidden by the trash (in it, or emptied, and nothing newer since)?
+pub(crate) fn cachee(poubelle: &BTreeMap<String, i64>, id: &str, derniere: i64) -> bool {
+    poubelle.get(id).is_some_and(|t| derniere <= t.abs())
 }
 
-/// The ids still in the trash (not emptied), most recently put there first.
-pub(crate) fn dedans(poubelle: &BTreeMap<String, i64>) -> Vec<String> {
-    let mut l: Vec<(&String, i64)> = poubelle.iter().filter(|(_, t)| **t > 0).map(|(k, t)| (k, *t)).collect();
+/// The ids still in the trash (not emptied, not come back), most recently put there first.
+pub(crate) fn dedans(poubelle: &BTreeMap<String, i64>, derniere: impl Fn(&str) -> i64) -> Vec<String> {
+    let mut l: Vec<(&String, i64)> = poubelle.iter().filter(|(k, t)| **t > 0 && cachee(poubelle, k, derniere(k))).map(|(k, t)| (k, *t)).collect();
     l.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
     l.into_iter().map(|(k, _)| k.clone()).collect()
 }
 
-/// « Vider »: what was in the trash becomes hidden for good (the opposite of
-/// `maintenant`); what was already emptied does not move. True if anything changed.
-pub(crate) fn vider(poubelle: &mut BTreeMap<String, i64>, maintenant: i64) -> bool {
-    let mut change = false;
+/// « Vider »: what is in the trash is listed nowhere any more (its time
+/// turns negative, same moment: still hidden until a newer message); what
+/// came back meanwhile leaves the mark. True if anything changed.
+pub(crate) fn vider(poubelle: &mut BTreeMap<String, i64>, derniere: impl Fn(&str) -> i64) -> bool {
+    let avant = poubelle.clone();
+    poubelle.retain(|k, t| *t < 0 || derniere(k) <= *t);
     for t in poubelle.values_mut().filter(|t| **t > 0) {
-        *t = -maintenant.max(1);
-        change = true;
+        *t = -*t;
     }
-    change
+    *poubelle != avant
 }
 
 impl Jasette {
-    /// Conversation `id` is hidden by the trash.
+    /// The time of conversation `id`'s last message, as known here (0: unknown).
+    fn derniere_de(&self, id: &str) -> i64 {
+        self.convs.iter().chain(self.archives.iter()).chain(self.fantomes.iter()).filter(|c| c.id == id).map(|c| c.time).max().unwrap_or(0)
+    }
+
+    /// Conversation `id` is hidden by the trash (nothing newer since « Effacer »).
     pub(crate) fn en_poubelle(&self, id: &str) -> bool {
-        cachee(&self.reglages.poubelle, id)
+        // Looked up only for a conversation in the mark (few of them).
+        self.reglages.poubelle.contains_key(id) && cachee(&self.reglages.poubelle, id, self.derniere_de(id))
+    }
+
+    /// The same for an incoming message of `time` (the list may not have it yet).
+    pub(crate) fn en_poubelle_a(&self, id: &str, time: i64) -> bool {
+        self.reglages.poubelle.contains_key(id) && cachee(&self.reglages.poubelle, id, self.derniere_de(id).max(time))
     }
 
     /// Out of the inbox and silent: spam or trash.
@@ -53,8 +69,11 @@ impl Jasette {
 
     /// « Effacer »: into the trash, out of the Head, favorites and pinned.
     pub(crate) fn effacer_conv(&mut self, id: &str) {
+        // Never before its last message (a clock behind the service's would
+        // let it come right back).
+        let quand = maintenant_ms().max(self.derniere_de(id)).max(1);
         let r = &mut self.reglages;
-        r.poubelle.insert(id.to_string(), maintenant_ms().max(1));
+        r.poubelle.insert(id.to_string(), quand);
         r.head.retain(|x| x != id);
         r.etoiles.retain(|x| x != id);
         r.epingles.retain(|x| x != id);
@@ -74,23 +93,24 @@ impl Jasette {
         }
     }
 
-    /// « Vider »: everything in the trash is hidden for good.
+    /// « Vider »: everything in the trash is listed nowhere any more (it comes back if the person writes again).
     pub(crate) fn vider_poubelle(&mut self) {
-        if vider(&mut self.reglages.poubelle, maintenant_ms()) {
+        let dernieres: HashMap<String, i64> = self.reglages.poubelle.keys().map(|k| (k.clone(), self.derniere_de(k))).collect();
+        if vider(&mut self.reglages.poubelle, |k| dernieres.get(k).copied().unwrap_or(0)) {
             self.marques_changees();
         }
     }
 
     /// Réglages > Poubelle.
     pub(crate) fn reglages_poubelle(&self, cx: &mut Context<Self>) -> AnyElement {
-        let ids = dedans(&self.reglages.poubelle);
-        let caches = self.reglages.poubelle.len() - ids.len();
+        let ids = dedans(&self.reglages.poubelle, |k| self.derniere_de(k));
+        let caches = self.reglages.poubelle.iter().filter(|(k, t)| **t < 0 && cachee(&self.reglages.poubelle, k, self.derniere_de(k))).count();
         let mut carte = carte_section("Poubelle");
         let note_caches = (caches > 0).then(|| {
             div().pt(px(10.)).text_size(px(12.)).text_color(th().texte_pale).child(if anglais() {
-                format!("{caches} conversation(s) already emptied: hidden for good, on every device.")
+                format!("{caches} conversation(s) already emptied: hidden on every device, until the person writes again.")
             } else {
-                format!("{caches} conversation(s) déjà vidée(s) : cachées pour de bon, sur tous les appareils.")
+                format!("{caches} conversation(s) déjà vidée(s) : cachées sur tous les appareils, jusqu'à ce que la personne réécrive.")
             })
         });
         if ids.is_empty() {
@@ -104,7 +124,7 @@ impl Jasette {
         }
         // « Vider »: two clicks, with the count.
         let texte_vider = if self.poubelle_vider {
-            if anglais() { format!("Hide {} conversation(s) for good?", ids.len()) } else { format!("Cacher {} conversation(s) pour de bon ?", ids.len()) }
+            if anglais() { format!("Empty {} conversation(s)?", ids.len()) } else { format!("Vider {} conversation(s) ?", ids.len()) }
         } else {
             tr("Vider", "Empty").to_string()
         };
@@ -115,8 +135,8 @@ impl Jasette {
             .gap(px(8.))
             .pb(px(10.))
             .child(div().flex_1().text_size(px(12.5)).text_color(th().texte_pale).child(tr(
-                "Rien n'est supprimé chez le service : « Vider » cache ces conversations pour de bon.",
-                "Nothing is deleted at the service: « Empty » hides these conversations for good.",
+                "Rien n'est supprimé chez le service. Une conversation revient si la personne réécrit (pour bloquer pour de bon : Spam).",
+                "Nothing is deleted at the service. A conversation comes back if the person writes again (to block for good: Spam).",
             )))
             .child(
                 div()
@@ -200,14 +220,28 @@ mod essais {
     #[test]
     fn poubelle_et_vidage() {
         let mut p = BTreeMap::from([("a".to_string(), 10), ("b".to_string(), 30), ("c".to_string(), -5)]);
-        // In it or emptied: hidden either way; only those in it are listed, newest first.
-        assert!(cachee(&p, "a") && cachee(&p, "c") && !cachee(&p, "z"));
-        assert_eq!(dedans(&p), ["b", "a"]);
-        // « Vider »: hidden for good, still kept; what was already emptied does not move.
-        assert!(vider(&mut p, 100));
-        assert_eq!(p, BTreeMap::from([("a".to_string(), -100), ("b".to_string(), -100), ("c".to_string(), -5)]));
-        assert!(dedans(&p).is_empty());
-        assert!(cachee(&p, "a"));
-        assert!(!vider(&mut p, 200));
+        let vieux = |_: &str| 1;
+        // In it or emptied, nothing newer: hidden; only those in it are listed, newest first.
+        assert!(cachee(&p, "a", 1) && cachee(&p, "c", 5) && !cachee(&p, "z", 0));
+        assert_eq!(dedans(&p, vieux), ["b", "a"]);
+        // « Vider »: listed nowhere, still hidden, same moment kept.
+        assert!(vider(&mut p, vieux));
+        assert_eq!(p, BTreeMap::from([("a".to_string(), -10), ("b".to_string(), -30), ("c".to_string(), -5)]));
+        assert!(dedans(&p, vieux).is_empty());
+        assert!(cachee(&p, "a", 10));
+        assert!(!vider(&mut p, vieux));
+    }
+
+    #[test]
+    fn la_personne_reecrit() {
+        // Unlike spam: a newer message brings it back, in the trash or emptied.
+        let mut p = BTreeMap::from([("a".to_string(), 10), ("b".to_string(), -30)]);
+        assert!(!cachee(&p, "a", 11) && !cachee(&p, "b", 31));
+        assert!(cachee(&p, "b", 30));
+        // Come back: not listed, and « Vider » drops it from the mark.
+        let derniere = |k: &str| if k == "a" { 11 } else { 1 };
+        assert!(dedans(&p, derniere).is_empty());
+        assert!(vider(&mut p, derniere));
+        assert_eq!(p, BTreeMap::from([("b".to_string(), -30)]));
     }
 }

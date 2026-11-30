@@ -135,7 +135,7 @@ private fun resumeSection(s: SectionReglages): String? = when (s) {
     }
     SectionReglages.APROPOS -> ca.jasette.android.MiseAJour.nomInstalle.takeIf { it.isNotEmpty() }
     SectionReglages.SPAM -> ca.jasette.android.Spam.liste.size.takeIf { it > 0 }?.toString()
-    SectionReglages.POUBELLE -> ca.jasette.android.dansLaPoubelle(ca.jasette.android.Marques.poubelle).size.takeIf { it > 0 }?.toString()
+    SectionReglages.POUBELLE -> ca.jasette.android.dansLaPoubelle(ca.jasette.android.Marques.poubelle) { ca.jasette.android.Marques.derniereDe(it) }.size.takeIf { it > 0 }?.toString()
     else -> null
 }
 

@@ -2,9 +2,10 @@
 // (ms since the epoch)}. A positive time: « Effacer » put the conversation
 // in the trash at that moment; it leaves the clients' inbox, no longer
 // notifies, and is listed in Réglages > Poubelle, from where it can be put
-// back. A negative time: the trash was emptied (« Vider ») at that moment
-// (its opposite); the conversation stays hidden on every device and is
-// listed nowhere. The server only keeps and shares the mark: nothing is
+// back. A negative time: the trash was emptied (« Vider »), same moment;
+// listed nowhere. Either way, the clients hide the conversation only while
+// its last message is not newer than that moment: a new message brings it
+// back (unlike spam). The server only keeps and shares the mark: nothing is
 // deleted at the service, and no conversation is touched.
 package main
 
