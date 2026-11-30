@@ -319,6 +319,9 @@ data class Conv(
     }
 }
 
+/** Sound files recognised by their name when the type is missing (as in Resume.kt). */
+private val EXTENSIONS_AUDIO = setOf("mp3", "m4a", "ogg", "oga", "opus", "aac", "wav", "amr")
+
 /** An attachment. The key (base64) is sent back to the bridge as is. */
 data class Piece(
     val mediaId: String,
@@ -330,7 +333,18 @@ data class Piece(
     val h: Long,
 ) {
     val estImage get() = mime.startsWith("image/")
-    val estAudio get() = mime.startsWith("audio/")
+    /**
+     * A voice message or a sound file, played in the thread (ui/Vocal.kt): an
+     * `audio/…` type, or an Ogg file (`application/ogg`), or, when the type
+     * says nothing, a sound file's extension (`.ogg`, `.opus`, `.m4a`…).
+     */
+    val estAudio: Boolean
+        get() {
+            val m = mime.trim().lowercase()
+            if (m.startsWith("audio/") || m == "application/ogg" || m == "application/x-ogg") return true
+            if (m.startsWith("image/") || m.startsWith("video/")) return false
+            return name.substringAfterLast('.', "").lowercase() in EXTENSIONS_AUDIO
+        }
 
     fun json(): JSONObject = JSONObject().put("media_id", mediaId).put("key", key).put("mime", mime)
         .put("name", name).put("size", size).put("w", w).put("h", h)
