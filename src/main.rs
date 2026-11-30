@@ -1537,8 +1537,19 @@ impl Piece {
     fn est_image(&self) -> bool {
         self.mime.starts_with("image/")
     }
+    /// A voice message or a sound file, played in the thread (`lecteur_vocal`):
+    /// an `audio/…` type, or an Ogg file (`application/ogg`), or, when the type
+    /// says nothing, a sound file's extension (`.ogg`, `.opus`, `.m4a`…).
     fn est_audio(&self) -> bool {
-        self.mime.starts_with("audio/")
+        let m = self.mime.trim().to_ascii_lowercase();
+        if m.starts_with("audio/") || m == "application/ogg" || m == "application/x-ogg" {
+            return true;
+        }
+        if m.starts_with("image/") || m.starts_with("video/") {
+            return false;
+        }
+        let ext = self.name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+        matches!(ext.as_str(), "mp3" | "m4a" | "ogg" | "oga" | "opus" | "aac" | "wav" | "amr")
     }
     /// The display size: at most 300 × 340, aspect ratio kept.
     fn cadre(&self) -> (f32, f32) {
@@ -15242,6 +15253,21 @@ mod essais_medias {
         assert_eq!(l.len(), 2);
         assert_eq!(l[1].attachments[0].key, "");
         assert!(lire_messages(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn fichiers_sonores_reconnus() {
+        let piece = |mime: &str, nom: &str| -> Piece { serde_json::from_value(json!({"media_id": "id", "mime": mime, "name": nom})).unwrap() };
+        assert!(piece("audio/ogg; codecs=opus", "").est_audio());
+        assert!(piece("audio/mp4", "").est_audio());
+        // An Ogg file sent as a document, or without a type: its type or its name says it.
+        assert!(piece("application/ogg", "note.ogg").est_audio());
+        assert!(piece("", "vocal-20261130.OGG").est_audio());
+        assert!(piece("application/octet-stream", "memo.opus").est_audio());
+        assert!(!piece("video/ogg", "film.ogg").est_audio());
+        assert!(!piece("image/jpeg", "photo.jpg").est_audio());
+        assert!(!piece("application/pdf", "facture.pdf").est_audio());
+        assert!(!piece("", "").est_audio());
     }
 
     #[test]

@@ -722,7 +722,9 @@ private fun Message(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 for (p in m.attachments) {
-                    if (p.estImage || Depot.vignettes.containsKey(p.mediaId)) {
+                    if (p.estAudio) {
+                        PieceVocale(m.fromMe, p, LocalMood.current, appuiLong)
+                    } else if (p.estImage || Depot.vignettes.containsKey(p.mediaId)) {
                         PieceImage(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong, agrandir = agrandir)
                     } else {
                         PieceAutre(p.name.ifEmpty { p.mime }, p, appuiLong)
