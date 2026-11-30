@@ -399,6 +399,8 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                         Service.IMESSAGE -> Text(t("Se connecte sur le serveur Jasette qui l'offre."), color = P.textePale, fontSize = 13.sp)
                         // Snapchat (experimental): server-only, its login happens on the computer.
                         Service.SNAPCHAT -> Text(t("Nécessite un serveur Jasette"), color = P.textePale, fontSize = 13.sp)
+                        // Claude: written by the MCP connection of a Jasette server, no login.
+                        Service.CLAUDE -> Text(t("Nécessite un serveur Jasette"), color = P.textePale, fontSize = 13.sp)
                         // Slack: the app.slack.com web window, several workspaces (Connexion.kt).
                         Service.SLACK -> BoutonAccent(t("Se connecter")) { connecter(s, "slack") }
                         // GroupMe: the web.groupme.com window, or a token from dev.groupme.com (Ouverts.kt).
