@@ -263,7 +263,9 @@ impl Jasette {
         // The service chips: All, then each connected service, as
         // round icons; the chosen chip also shows its name. They wrap
         // rather than scroll (narrow panel, many services).
-        let services: Vec<Service> = self.reglages.services_ordonnes().into_iter().filter(|s| self.service_connecte(*s)).collect();
+        // Not Claude: one never starts a conversation with it (serveur/claude.go).
+        let services: Vec<Service> =
+            self.reglages.services_ordonnes().into_iter().filter(|s| *s != Service::Claude && self.service_connecte(*s)).collect();
         let lignes = lignes_puces(choix.filtre, &services, LARGEUR_PUCES);
         let mut rangee = div()
             .id("nv-services")
@@ -527,6 +529,7 @@ impl Jasette {
                 .chain(self.archives.iter())
                 .filter(|c| {
                     !c.group
+                        && service_de(&c.id) != Service::Claude
                         && choix.montre(service_de(&c.id))
                         && !self.privee(&c.id)
                         && (plier(&c.name).contains(&q) || plier(&self.nom_affiche(c)).contains(&q) || c.members.iter().any(|m| plier(m).contains(&q)))

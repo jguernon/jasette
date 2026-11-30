@@ -953,7 +953,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // Conversations that already exist (not groups; not in group mode:
                 // they are threads, not people).
                 val existantes = if (groupe) emptyList() else (Depot.convs + Depot.archives).filter { c ->
-                    !c.group && choix.montre(c.service) && !Marques.estPrivee(c.id) &&
+                    // Not Claude: never someone to write to (serveur/claude.go).
+                    !c.group && c.service != Service.CLAUDE && choix.montre(c.service) && !Marques.estPrivee(c.id) &&
                         (ca.jasette.android.plier(c.name).contains(q) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(q) || c.members.any { ca.jasette.android.plier(it).contains(q) })
                 }.distinctBy { it.id }.take(6)
                 items(existantes, key = { "c-" + it.id }) { c ->
@@ -978,7 +979,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // People found by the bridges, with no duplicate of a phone contact;
                 // with no conversation here, except in group mode (never a group, then).
                 val trouvees = personnesPonts(tel, avecConvs = groupe).filter { (id, _) ->
-                    choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id))
+                    Service.de(id) != Service.CLAUDE && choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id))
                 }.take(if (groupe) 12 else 8)
                 items(trouvees, key = { "m-" + it.first }) { (id, nom) ->
                     val s = Service.de(id)
