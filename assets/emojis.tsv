@@ -55,6 +55,7 @@ Smileys	😔	pensive face
 Smileys	😪	sleepy face
 Smileys	🤤	drooling face
 Smileys	😴	sleeping face
+Smileys	🫩	face with bags under eyes
 Smileys	😷	face with medical mask
 Smileys	🤒	face with thermometer
 Smileys	🤕	face with head-bandage
@@ -82,6 +83,7 @@ Smileys	😮	face with open mouth
 Smileys	😯	hushed face
 Smileys	😲	astonished face
 Smileys	😳	flushed face
+Smileys	🫪	distorted face
 Smileys	🥺	pleading face
 Smileys	🥹	face holding back tears
 Smileys	😦	frowning face with open mouth
@@ -155,6 +157,7 @@ Smileys	🤍	white heart
 Smileys	💋	kiss mark
 Smileys	💯	hundred points
 Smileys	💢	anger symbol
+Smileys	🫯	fight cloud
 Smileys	💥	collision
 Smileys	💫	dizzy
 Smileys	💦	sweat droplets
@@ -370,7 +373,7 @@ Personnes	🧑‍🍼	person feeding baby
 Personnes	👼	baby angel
 Personnes	🎅	Santa Claus
 Personnes	🤶	Mrs. Claus
-Personnes	🧑‍🎄	mx claus
+Personnes	🧑‍🎄	Mx Claus
 Personnes	🦸	superhero
 Personnes	🦸‍♂️	man superhero
 Personnes	🦸‍♀️	woman superhero
@@ -399,6 +402,7 @@ Personnes	🧟	zombie
 Personnes	🧟‍♂️	man zombie
 Personnes	🧟‍♀️	woman zombie
 Personnes	🧌	troll
+Personnes	🫈	hairy creature
 Personnes	💆	person getting massage
 Personnes	💆‍♂️	man getting massage
 Personnes	💆‍♀️	woman getting massage
@@ -444,6 +448,7 @@ Personnes	🏃‍♀️	woman running
 Personnes	🏃‍➡️	person running facing right
 Personnes	🏃‍♀️‍➡️	woman running facing right
 Personnes	🏃‍♂️‍➡️	man running facing right
+Personnes	🧑‍🩰	ballet dancer
 Personnes	💃	woman dancing
 Personnes	🕺	man dancing
 Personnes	🕴️	person in suit levitating
@@ -551,6 +556,7 @@ Personnes	🧑‍🧑‍🧒‍🧒	family: adult, adult, child, child
 Personnes	🧑‍🧒	family: adult, child
 Personnes	🧑‍🧒‍🧒	family: adult, child, child
 Personnes	👣	footprints
+Personnes	🫆	fingerprint
 Nature	🐵	monkey face
 Nature	🐒	monkey
 Nature	🦍	gorilla
@@ -651,6 +657,7 @@ Nature	🦖	T-Rex
 Nature	🐳	spouting whale
 Nature	🐋	whale
 Nature	🐬	dolphin
+Nature	🫍	orca
 Nature	🦭	seal
 Nature	🐟	fish
 Nature	🐠	tropical fish
@@ -660,6 +667,11 @@ Nature	🐙	octopus
 Nature	🐚	spiral shell
 Nature	🪸	coral
 Nature	🪼	jellyfish
+Nature	🦀	crab
+Nature	🦞	lobster
+Nature	🦐	shrimp
+Nature	🦑	squid
+Nature	🦪	oyster
 Nature	🐌	snail
 Nature	🦋	butterfly
 Nature	🐛	bug
@@ -704,6 +716,7 @@ Nature	🍃	leaf fluttering in wind
 Nature	🪹	empty nest
 Nature	🪺	nest with eggs
 Nature	🍄	mushroom
+Nature	🪾	leafless tree
 Nourriture	🍇	grapes
 Nourriture	🍈	melon
 Nourriture	🍉	watermelon
@@ -742,6 +755,7 @@ Nourriture	🌰	chestnut
 Nourriture	🫚	ginger root
 Nourriture	🫛	pea pod
 Nourriture	🍄‍🟫	brown mushroom
+Nourriture	🫜	root vegetable
 Nourriture	🍞	bread
 Nourriture	🥐	croissant
 Nourriture	🥖	baguette bread
@@ -793,11 +807,6 @@ Nourriture	🍡	dango
 Nourriture	🥟	dumpling
 Nourriture	🥠	fortune cookie
 Nourriture	🥡	takeout box
-Nourriture	🦀	crab
-Nourriture	🦞	lobster
-Nourriture	🦐	shrimp
-Nourriture	🦑	squid
-Nourriture	🦪	oyster
 Nourriture	🍦	soft ice cream
 Nourriture	🍧	shaved ice
 Nourriture	🍨	ice cream
@@ -848,6 +857,7 @@ Voyages	🗾	map of Japan
 Voyages	🧭	compass
 Voyages	🏔️	snow-capped mountain
 Voyages	⛰️	mountain
+Voyages	🛘	landslide
 Voyages	🌋	volcano
 Voyages	🗻	mount fuji
 Voyages	🏕️	camping
@@ -1208,16 +1218,18 @@ Objets	🎤	microphone
 Objets	🎧	headphone
 Objets	📻	radio
 Objets	🎷	saxophone
+Objets	🎺	trumpet
+Objets	🪊	trombone
 Objets	🪗	accordion
 Objets	🎸	guitar
 Objets	🎹	musical keyboard
-Objets	🎺	trumpet
 Objets	🎻	violin
 Objets	🪕	banjo
 Objets	🥁	drum
 Objets	🪘	long drum
 Objets	🪇	maracas
 Objets	🪈	flute
+Objets	🪉	harp
 Objets	📱	mobile phone
 Objets	📲	mobile phone with arrow
 Objets	☎️	telephone
@@ -1271,8 +1283,9 @@ Objets	🗞️	rolled-up newspaper
 Objets	📑	bookmark tabs
 Objets	🔖	bookmark
 Objets	🏷️	label
-Objets	💰	money bag
 Objets	🪙	coin
+Objets	💰	money bag
+Objets	🪎	treasure chest
 Objets	💴	yen banknote
 Objets	💵	dollar banknote
 Objets	💶	euro banknote
@@ -1356,6 +1369,7 @@ Objets	🪝	hook
 Objets	🧰	toolbox
 Objets	🧲	magnet
 Objets	🪜	ladder
+Objets	🪏	shovel
 Objets	⚗️	alembic
 Objets	🧪	test tube
 Objets	🧫	petri dish
@@ -1541,7 +1555,8 @@ Symboles	❇️	sparkle
 Symboles	©️	copyright
 Symboles	®️	registered
 Symboles	™️	trade mark
-Symboles	️⃣	keycap: #
+Symboles	🫟	splatter
+Symboles	#️⃣	keycap: #
 Symboles	*️⃣	keycap: *
 Symboles	0️⃣	keycap: 0
 Symboles	1️⃣	keycap: 1
@@ -1686,6 +1701,7 @@ Drapeaux	🇨🇲	flag: Cameroon
 Drapeaux	🇨🇳	flag: China
 Drapeaux	🇨🇴	flag: Colombia
 Drapeaux	🇨🇵	flag: Clipperton Island
+Drapeaux	🇨🇶	flag: Sark
 Drapeaux	🇨🇷	flag: Costa Rica
 Drapeaux	🇨🇺	flag: Cuba
 Drapeaux	🇨🇻	flag: Cape Verde
