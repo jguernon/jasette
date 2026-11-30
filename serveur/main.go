@@ -58,6 +58,7 @@ func main() {
 	mcpPort := flag.Int("mcp-port", portMCPDefaut(), "port HTTP du serveur MCP (s'il est ouvert)")
 	mcpAction := flag.String("mcp", "", "connexion MCP : etat, ouvrir, fermer, regenerer, envoi-oui, envoi-non")
 	apercu := flag.String("apercu", "", "essai : afficher l'aperçu (OpenGraph) d'une adresse")
+	funnelAction := flag.String("funnel", "", "sans Tailscale sur les autres appareils (Tailscale Funnel, moins sécuritaire) : etat, ouvrir, fermer")
 	flag.Parse()
 
 	switch {
@@ -65,6 +66,8 @@ func main() {
 		os.Exit(cmdApercu(*apercu))
 	case *mcpAction != "":
 		os.Exit(cmdMCP(*mcpAction, *mcpPort))
+	case *funnelAction != "":
+		os.Exit(cmdFunnel(*funnelAction, *port))
 	case *jumeler:
 		os.Exit(cmdJumeler())
 	case *appareils:
