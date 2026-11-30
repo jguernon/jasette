@@ -259,6 +259,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "La poubelle est vide. « Effacer » est dans le menu d'une conversation, ou par un glissement (Réglages > Conversations)." to "The trash is empty. « Delete » is in a conversation's menu, or a swipe (Settings > Conversations).",
     "Rien n'est supprimé chez le service. Une conversation revient si la personne réécrit (pour bloquer pour de bon : Spam)." to "Nothing is deleted at the service. A conversation comes back if the person writes again (to block for good: Spam).",
     "Vider la poubelle ?" to "Empty the trash?",
+    "Connecté, mais il manque encore : %s. Ouvre ta boîte de messages dans la page, ou réessaie." to "Signed in, but still missing: %s. Open your messages in the page, or try again.",
     "Ces conversations ne seront plus listées ici. Elles reviennent si la personne réécrit. Rien n'est supprimé chez le service." to "These conversations will no longer be listed here. They come back if the person writes again. Nothing is deleted at the service.",
     "le pont ne répond pas. Réessaie dans quelques secondes." to "the bridge does not answer. Try again in a few seconds.",
     "Indisponible · réessayer" to "Unavailable · retry",
