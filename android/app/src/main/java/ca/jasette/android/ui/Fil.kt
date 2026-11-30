@@ -385,10 +385,6 @@ fun Fil(
                 etat.animateScrollToItem(0)
             }
         }
-        // Link previews (PROTOCOLE.md, §5.9): they arrive when they are ready.
-        LaunchedEffect(liste, ca.jasette.android.Apercus.actifs) {
-            ca.jasette.android.Apercus.demander(liste, Depot.connexionServeur())
-        }
         // The messages take the whole screen and scroll under the header and the input: their
         // heights become a contentPadding, read at measure time (the keyboard opening doesn't
         // recompose the thread).
@@ -733,6 +729,11 @@ private fun Message(
                 if (m.attachments.isEmpty() && m.media.isNotEmpty()) PieceAutre(ca.jasette.android.traduirePont(m.media), null, appuiLong)
                 // A card with a title and image already says where the link goes: the address
                 // leaves the text (and the bubble disappears if only it remained).
+                // Link previews (PROTOCOLE.md, §5.9) are asked when the message comes on screen,
+                // as the thread scrolls, and arrive when they are ready.
+                LaunchedEffect(m.id, m.text, m.apercu, ca.jasette.android.Apercus.actifs) {
+                    ca.jasette.android.Apercus.voir(m, Depot.connexionServeur())
+                }
                 val apercuLien = ca.jasette.android.Apercus.de(m)
                 // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
                 val texteMontre = ca.jasette.android.traduirePont(m.text, m.kind == "admin") +

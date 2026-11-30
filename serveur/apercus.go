@@ -48,6 +48,9 @@ const (
 	apercuRedirections = 5
 	apercuDureeOK      = 7 * 24 * time.Hour
 	apercuDureeEchec   = 6 * time.Hour
+	// A failure that may not last (network, timeout, HTTP 408/429/5xx): asked
+	// again soon, when a client sees the link on screen once more.
+	apercuDureePassage = 2 * time.Minute
 	apercuSimultanes   = 4
 	// User-Agent of a common browser: many sites only give their tags
 	// to a browser.
@@ -87,6 +90,8 @@ type Apercu struct {
 	// For the cache: when, and why there is none.
 	Quand  int64  `json:"quand,omitempty"`
 	Erreur string `json:"erreur,omitempty"`
+	// Passager: this failure may not last (kept apercuDureePassage only).
+	Passager bool `json:"passager,omitempty"`
 }
 
 var (
@@ -219,6 +224,9 @@ func apercuEnCache(cle string) *Apercu {
 	duree := apercuDureeOK
 	if a.Erreur != "" {
 		duree = apercuDureeEchec
+		if a.Passager {
+			duree = apercuDureePassage
+		}
 	}
 	if time.Since(time.UnixMilli(a.Quand)) > duree {
 		return nil
@@ -293,11 +301,11 @@ func chercherApercu(u *url.URL, cle string) *Apercu {
 	defer annule()
 	rep, err := requeteApercu(ctx, u.String(), "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
 	if err != nil {
-		return &Apercu{Erreur: resumerErreur(err)}
+		return &Apercu{Erreur: resumerErreur(err), Passager: !errors.Is(err, errAdresseInterdite)}
 	}
 	defer rep.Body.Close()
 	if rep.StatusCode/100 != 2 {
-		return &Apercu{Erreur: fmt.Sprintf("HTTP %d", rep.StatusCode)}
+		return &Apercu{Erreur: fmt.Sprintf("HTTP %d", rep.StatusCode), Passager: statutPassager(rep.StatusCode)}
 	}
 	ct, _, _ := mime.ParseMediaType(rep.Header.Get("Content-Type"))
 	if ct != "" && ct != "text/html" && ct != "application/xhtml+xml" {
@@ -305,7 +313,7 @@ func chercherApercu(u *url.URL, cle string) *Apercu {
 	}
 	corps, err := io.ReadAll(io.LimitReader(rep.Body, apercuHTMLMax))
 	if err != nil && len(corps) == 0 {
-		return &Apercu{Erreur: resumerErreur(err)}
+		return &Apercu{Erreur: resumerErreur(err), Passager: true}
 	}
 	a := lireBalises(corps, rep.Header.Get("Content-Type"), rep.Request.URL)
 	if a.Title == "" && a.Description == "" {
@@ -315,6 +323,11 @@ func chercherApercu(u *url.URL, cle string) *Apercu {
 		a.Image = telechargerImage(a.Image, cle)
 	}
 	return a
+}
+
+// statutPassager: an HTTP refusal that says « later », not « never ».
+func statutPassager(code int) bool {
+	return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code/100 == 5
 }
 
 func resumerErreur(err error) string {
