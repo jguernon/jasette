@@ -829,8 +829,9 @@ private fun Message(
             if (aReactions) {
                 Reactions(
                     m,
+                    // Flush with the bubble's edge: its right for mine, its left for the others.
                     Modifier.align(if (m.fromMe && !ligne) Alignment.BottomEnd else Alignment.BottomStart)
-                        .offset(x = if (m.fromMe && !ligne) (-10).dp else 10.dp, y = 19.dp),
+                        .offset(y = 19.dp),
                 ) { qui = true }
             }
         }
@@ -1033,30 +1034,30 @@ private fun QuiAReagi(m: Msg, fermer: () -> Unit) {
 
 /**
  * The reactions chip, riding on the bottom of the bubble: emojis grouped
- * with their count, mine slightly accented.
+ * with their count. The same in every theme: dark gray, a hairline black
+ * border, nothing behind the emoji (mine is told by a bold count, not a tint).
  */
 @Composable
 private fun Reactions(m: Msg, modifier: Modifier, toucher: () -> Unit) {
     val groupes = m.reactions.groupBy { it.emoji }
     val forme = formePilule
     Row(
-        modifier.clip(forme).background(if (P.clair) P.menu else P.surface)
-            .border(if (P.ega) 1.dp else 1.5.dp, if (P.ega) P.bordBulle else if (P.clair) P.bordCarte else P.fil, forme).clickable(onClick = toucher)
+        modifier.clip(forme).background(Color(if (P.ega) 0xFF555555 else 0xFF2C2C2E))
+            .border(androidx.compose.ui.unit.Dp.Hairline, Color.Black, forme).clickable(onClick = toucher)
             .padding(horizontal = 7.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for ((emoji, quiLaMis) in groupes) {
             val mienne = quiLaMis.any { it.fromMe }
-            Row(
-                Modifier.clip(forme).background(if (mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.30f)) else Color.Transparent)
-                    .padding(horizontal = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(emoji, fontSize = 14.sp)
                 if (quiLaMis.size > 1) {
                     Spacer(Modifier.width(2.dp))
-                    Text(quiLaMis.size.toString(), color = if (mienne) P.texteFort else P.texte, fontSize = 12.sp)
+                    Text(
+                        quiLaMis.size.toString(), color = Color(0xFFEBEBEB), fontSize = 12.sp,
+                        fontWeight = if (mienne) FontWeight.SemiBold else FontWeight.Normal,
+                    )
                 }
             }
         }
