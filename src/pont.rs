@@ -114,6 +114,8 @@ impl Pont {
             // Snapchat (experimental): only through a Jasette server, always on,
             // which keeps the session alive; never a local bridge (any system).
             "snapchat" => return Err("Snapchat : seulement par un serveur Jasette".into()),
+            // Claude writes through the MCP connection of a Jasette server (serveur/claude.go).
+            "claude" => return Err("Claude : seulement par un serveur Jasette".into()),
             _ => {}
         }
         // Instagram changed protocol: its own bridge (instameow), if present.

@@ -486,9 +486,9 @@ mod essais {
         assert_eq!(Service::Snapchat.cle(), "snapchat");
         assert!(service_de("p:0f8e-uuid") == Service::Snapchat);
         assert!(Service::Snapchat.facultatif());
-        // Last in the default order, after Zulip (as the server's ordreServices).
+        // After Zulip in the default order, then only Claude (as the server's ordreServices).
         let o = ordonner_services(&[]);
-        assert!(*o.last().unwrap() == Service::Snapchat);
+        assert!(o[o.len() - 2] == Service::Snapchat && *o.last().unwrap() == Service::Claude);
     }
 
     #[test]

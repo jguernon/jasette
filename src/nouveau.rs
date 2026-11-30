@@ -19,6 +19,7 @@ impl Service {
                 | Service::LinkedIn
                 | Service::Snapchat
                 | Service::IMessage
+                | Service::Claude
                 | Service::Slack
                 | Service::GroupMe
                 | Service::Irc
@@ -661,7 +662,7 @@ mod essais {
         // Nine services as icons, « Tout » chosen: a single line; all twenty
         // (up to Slack, GroupMe and the open protocols) wrap, without scrolling.
         let tous: Vec<Service> = ordonner_services(&[]);
-        assert_eq!(tous.len(), 20);
+        assert_eq!(tous.len(), 21);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
         assert_eq!(lignes_puces(None, &tous[..12], LARGEUR_PUCES), 2);
         assert!((2..=3).contains(&lignes_puces(None, &tous, LARGEUR_PUCES)));
