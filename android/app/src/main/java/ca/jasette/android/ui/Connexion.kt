@@ -254,6 +254,13 @@ internal fun equipesSlack(brut: String): List<org.json.JSONObject> {
 
 private val JETON_GROUPME = Regex("^[A-Za-z0-9_-]{20,200}$")
 
+/** Instagram's account id, at the start of its session cookie (« 123%3Aabc… »), or null. */
+internal fun idDeSessionInstagram(sessionid: String?): String? {
+    val brut = sessionid?.trim()?.trim('"') ?: return null
+    val decode = runCatching { java.net.URLDecoder.decode(brut, "UTF-8") }.getOrDefault(brut)
+    return decode.substringBefore(':').takeIf { it.isNotEmpty() && it.length <= 20 && it.all(Char::isDigit) }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -270,6 +277,9 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
     // Slack: the workspaces opened so far (several allowed), until « Terminer ».
     var equipes by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
     var avisSlack by remember { mutableStateOf<String?>(null) }
+    // Messenger and Instagram: once logged in (session cookie there), what is
+    // still missing, said at the top instead of a window that seems stuck.
+    var manquantsMeta by remember { mutableStateOf<List<String>>(emptyList()) }
 
     fun terminerSlack() {
         if (etat.fini || equipes.isEmpty()) return
@@ -358,10 +368,16 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         } else {
             val plat = Pages.plateformeDe(url) ?: return
             if ((service == Service.INSTAGRAM) != (plat == "instagram")) return
-            val c = lireCookies(Pages.META_DOMAINES.getValue(plat), Pages.META_VOULUS)
+            val c = lireCookies(Pages.META_DOMAINES.getValue(plat), Pages.META_VOULUS).toMutableMap()
+            // Instagram in a WebView may not get ds_user_id: it is the account
+            // id that starts the session cookie (« 123456%3A… »).
+            if (plat == "instagram" && "ds_user_id" !in c) idDeSessionInstagram(c["sessionid"])?.let { c["ds_user_id"] = it }
             // The names only, never a value: tells in logcat why a window stays open.
             android.util.Log.i("jasette", "connexion $plat : cookies ${c.keys.sorted()}")
-            if (c.keys.containsAll(Pages.META_REQUIS.getValue(plat))) {
+            val requis = Pages.META_REQUIS.getValue(plat)
+            val session = if (plat == "instagram") "sessionid" else "c_user"
+            manquantsMeta = if (session in c) requis.filter { it !in c }.sorted() else emptyList()
+            if (c.keys.containsAll(requis)) {
                 etat.fini = true
                 Depot.connecterMeta(service, c, plat)
                 fini()
@@ -419,6 +435,13 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         },
     ) { marges ->
         Column(Modifier.fillMaxSize().padding(marges)) {
+        if (manquantsMeta.isNotEmpty()) {
+            Text(
+                t("Connecté, mais il manque encore : %s. Ouvre ta boîte de messages dans la page, ou réessaie.").replace("%s", manquantsMeta.joinToString(", ")),
+                color = P.danger, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         if (service == Service.SLACK) {
             Text(
                 avisSlack ?: if (equipes.isEmpty()) {
