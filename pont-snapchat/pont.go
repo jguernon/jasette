@@ -450,7 +450,11 @@ func (p *Pont) stopper(gen int, code, msg string) {
 	}
 	p.arreter()
 	_ = writeJSON(p.path("arret.json"), arret{Etat: etat, Raison: code, Quand: time.Now().UnixMilli()})
-	_ = os.Remove(p.path("snapcap.json"))
+	// The session is never reused, but its last state is kept (one copy, 600)
+	// to find out afterwards why Snap refused it.
+	if err := os.Rename(p.path("snapcap.json"), p.path("snapcap.json.arret")); err != nil {
+		_ = os.Remove(p.path("snapcap.json"))
+	}
 	p.emitArret(etat)
 }
 
@@ -556,7 +560,7 @@ func (p *Pont) unpair() {
 
 // forget: everything of this session on this machine (Snap is not told).
 func (p *Pont) forget() {
-	for _, f := range []string{"session.json", "snapcap.json", "cache.json", "arret.json", "demandes.json"} {
+	for _, f := range []string{"session.json", "snapcap.json", "snapcap.json.arret", "cache.json", "arret.json", "demandes.json"} {
 		_ = os.Remove(p.path(f))
 	}
 	p.mu.Lock()
