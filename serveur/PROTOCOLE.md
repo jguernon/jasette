@@ -1782,7 +1782,9 @@ Response, **to this client only** (the same `id`, the `url` as received):
   kept as JPEG in `<media>/apercus/`: a server path, to
   download through `get` (§6.1). Absent if it could not be read.
 - **Cache** on disk: `<data>/serveur/apercus/<key>.json` (0600),
-  7 days for a preview, 6 hours for a failure. Two requests for the same
+  7 days for a preview, 6 hours for a failure, but only 2 minutes for a
+  failure that may not last (network, timeout, HTTP 408, 429 or 5xx): a
+  client that sees the link on screen again gets a fresh try. Two requests for the same
   address at the same time make only one; 4 pages at most at the same time.
 - A server from before this frame does not answer: the client waits 12 s at
   most, then behaves as without a server.
@@ -1794,6 +1796,10 @@ service's preview comes first; otherwise, if the « Aperçus des liens » settin
 enabled (it is by default), the client asks the server for the one of the **first**
 address, or, without a server, fetches the page itself with the
 same safeguards. Nothing waits: the card appears when the preview arrives.
+Previews are asked **as messages come on screen** (the open thread, while
+scrolling), never for a whole history at once. A preview that failed is
+asked again when its message is seen again: at most 3 more times per
+address, 30 s, 2 min then 8 min after the previous failure.
 
 ### 5.10 Online presence
 

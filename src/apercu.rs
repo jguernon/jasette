@@ -410,6 +410,21 @@ pub enum Pret {
     Image(String, Option<PathBuf>),
 }
 
+/// A preview that failed `echecs` times, the last one `depuis` ago: may it
+/// be fetched again (its message is on screen once more)? 30 s, 2 min then
+/// 8 min after a failure, and no more after the fourth: a page that keeps
+/// refusing is left alone (PROTOCOLE.md §5.9).
+pub fn reessai_permis(echecs: u8, depuis: std::time::Duration) -> bool {
+    let attente = match echecs {
+        0 => return true,
+        1 => 30,
+        2 => 120,
+        3 => 480,
+        _ => return false,
+    };
+    depuis.as_secs() >= attente
+}
+
 /// The fetch queue, its threads, and the pending results.
 #[derive(Default)]
 pub struct Travaux {
@@ -667,6 +682,20 @@ fn absolue(lien: &str, base: &str) -> String {
 mod essais {
     use super::*;
     use ureq::Resolver;
+
+    /// A failed preview is tried again when seen again: later each time, then no more.
+    #[test]
+    fn nouveaux_essais_espaces() {
+        let s = std::time::Duration::from_secs;
+        assert!(reessai_permis(0, s(0)));
+        assert!(!reessai_permis(1, s(29)));
+        assert!(reessai_permis(1, s(30)));
+        assert!(!reessai_permis(2, s(119)));
+        assert!(reessai_permis(2, s(120)));
+        assert!(!reessai_permis(3, s(479)));
+        assert!(reessai_permis(3, s(480)));
+        assert!(!reessai_permis(4, s(86_400)));
+    }
 
     /// A service preview without an image (Facebook reel in Messenger): it
     /// takes the image from the one Jasette fetched and keeps its title.

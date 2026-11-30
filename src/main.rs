@@ -2710,7 +2710,10 @@ struct Jasette {
     images_apercu: HashMap<String, Option<PathBuf>>,
     travaux_apercus: Arc<apercu::Travaux>,
     /// What `demander_apercus` saw last time (nothing to redo if nothing moved).
-    apercus_vus: Option<(String, usize, String, bool)>,
+    /// Link previews being fetched (`p` + address for a page, `i` + address for
+    /// an image), and those that failed: how many times, and when last.
+    apercus_en_cours: HashSet<String>,
+    apercus_echecs: HashMap<String, (u8, Instant)>,
     // Attachments: downloaded (id → file), requested, failed, to open as soon as they arrive.
     medias: HashMap<String, PathBuf>,
     demandes: HashSet<String>,
@@ -3633,9 +3636,11 @@ impl Jasette {
                         for a in apercus {
                             match a {
                                 apercu::Pret::Page(u, a) => {
+                                    this.apercu_recu(format!("p{u}"), a.is_some());
                                     this.apercus.insert(u, a);
                                 }
                                 apercu::Pret::Image(u, p) => {
+                                    this.apercu_recu(format!("i{u}"), p.is_some());
                                     this.images_apercu.insert(u, p);
                                 }
                             }
@@ -3898,7 +3903,8 @@ impl Jasette {
             apercus: HashMap::new(),
             images_apercu: HashMap::new(),
             travaux_apercus: Arc::new(apercu::Travaux::default()),
-            apercus_vus: None,
+            apercus_en_cours: HashSet::new(),
+            apercus_echecs: HashMap::new(),
             medias: cache.medias,
             demandes: HashSet::new(),
             echecs: HashSet::new(),
@@ -8196,6 +8202,7 @@ impl Jasette {
                 .into_any_element();
         }
         self.telecharger_visibles();
+        self.demander_apercus();
         let Some(contenu) = self.fil_contenu(false, cx) else {
             return div()
                 .flex()
@@ -8758,20 +8765,33 @@ impl Jasette {
         selection::texte_selectionnable(id_sel, m.text.clone(), d, interactif, fond_selection).into_any_element()
     }
 
-    /// The previews to fetch for the open conversation: the thumbnail of the
-    /// service's previews (attachment to request from the bridge, or image_url), and, if
-    /// the setting allows it, the preview of the first address in the other messages.
+    /// The previews to fetch for the open conversation, only for the messages
+    /// on screen or nearly (as `telecharger_visibles`), so that scrolling
+    /// fetches them as they come: the thumbnail of the service's previews
+    /// (attachment to request from the bridge, or image_url), and, if the
+    /// setting allows it, the preview of the first address in the other
+    /// messages. One that failed is tried again when its message is seen
+    /// again (`apercu::reessai_permis`).
     fn demander_apercus(&mut self) {
         let Some(id) = self.choisie.clone() else { return };
-        let Some(liste) = self.messages.get(&id) else { return };
-        let vu = (id, liste.len(), liste.last().map(|m| format!("{}{}", m.id, m.link_preview.is_some())).unwrap_or_default(), self.reglages.apercus_liens);
-        if self.apercus_vus.as_ref() == Some(&vu) {
-            return;
-        }
-        self.apercus_vus = Some(vu);
+        let visibles: Vec<Msg> = {
+            let Some(liste) = self.messages.get(&id) else { return };
+            let vue = self.defile.bounds();
+            let (haut, bas) = (f32::from(vue.top()), f32::from(vue.bottom()));
+            let positions = self.positions.borrow();
+            let places: Vec<Option<(f32, f32)>> = liste
+                .iter()
+                .map(|m| positions.get(&m.id).map(|b| (f32::from(b.top()), f32::from(b.bottom()))))
+                .collect();
+            messages_visibles(&places, haut, bas)
+                .into_iter()
+                .map(|i| &liste[i])
+                .filter(|m| m.link_preview.is_some() || m.text.contains("://") || m.text.contains("www."))
+                .cloned()
+                .collect()
+        };
         let (mut pieces, mut taches) = (Vec::new(), Vec::new());
-        // Most recent first.
-        for m in liste.iter().rev().take(80) {
+        for m in &visibles {
             if let Some(lp) = &m.link_preview {
                 if !lp.image.is_empty() {
                     continue;
@@ -8781,34 +8801,65 @@ impl Jasette {
                 if lp.sans_image() {
                     if self.reglages.apercus_liens
                         && let Some(u) = Self::adresse_apercu(lp, &m.text)
-                        && !self.apercus.contains_key(&u)
+                        && !matches!(self.apercus.get(&u), Some(Some(_)))
+                        && self.apercu_a_essayer(format!("p{u}"))
                     {
-                        self.apercus.insert(u.clone(), None);
                         taches.push(apercu::Tache::Page(u));
                     }
                     continue;
                 }
                 if let Some(p) = lp.image_media.as_ref().and_then(|v| serde_json::from_value::<Piece>(v.clone()).ok()) {
                     pieces.push(p);
-                } else if !lp.image_url.is_empty() && !self.images_apercu.contains_key(&lp.image_url) {
-                    self.images_apercu.insert(lp.image_url.clone(), None);
+                } else if !lp.image_url.is_empty()
+                    && !matches!(self.images_apercu.get(&lp.image_url), Some(Some(_)))
+                    && self.apercu_a_essayer(format!("i{}", lp.image_url))
+                {
                     taches.push(apercu::Tache::Image(lp.image_url.clone()));
                 }
             } else if self.reglages.apercus_liens
                 && let Some(u) = apercu::premier_lien(&m.text)
-                && !self.apercus.contains_key(&u)
+                && !matches!(self.apercus.get(&u), Some(Some(_)))
+                && self.apercu_a_essayer(format!("p{u}"))
             {
-                self.apercus.insert(u.clone(), None);
                 taches.push(apercu::Tache::Page(u));
             }
         }
         for p in &pieces {
             self.telecharger_auto(p);
         }
+        if taches.is_empty() {
+            return;
+        }
         let serveur = serveur_actif(&self.reglages).cloned();
         let dossier = dossier_medias().join("apercus");
         for t in taches {
             self.travaux_apercus.lancer(t, serveur.clone(), dossier.clone());
+        }
+    }
+
+    /// May this preview be fetched now? Not while it is being fetched, nor
+    /// too soon (or too often) after a failure. Yes: it is now being fetched.
+    fn apercu_a_essayer(&mut self, cle: String) -> bool {
+        if self.apercus_en_cours.contains(&cle) {
+            return false;
+        }
+        if let Some((echecs, quand)) = self.apercus_echecs.get(&cle)
+            && !apercu::reessai_permis(*echecs, quand.elapsed())
+        {
+            return false;
+        }
+        self.apercus_en_cours.insert(cle);
+        true
+    }
+
+    /// A fetch came back: a failure is counted, for the next try.
+    fn apercu_recu(&mut self, cle: String, reussi: bool) {
+        self.apercus_en_cours.remove(&cle);
+        if reussi {
+            self.apercus_echecs.remove(&cle);
+        } else {
+            let e = self.apercus_echecs.entry(cle).or_insert((0, Instant::now()));
+            *e = (e.0.saturating_add(1), Instant::now());
         }
     }
 
@@ -11208,8 +11259,6 @@ impl Jasette {
                         cx.listener(|this, _, _, cx| {
                             this.reglages.apercus_liens = !this.reglages.apercus_liens;
                             this.reglages.garder();
-                            this.apercus_vus = None;
-                            this.demander_apercus();
                             cx.notify();
                         }),
                     )))

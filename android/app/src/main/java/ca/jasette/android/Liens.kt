@@ -404,6 +404,19 @@ object Liens {
 }
 
 /**
+ * A preview that failed [echecs] times, the last one [depuisMs] ago: may it be
+ * fetched again (its message is on screen once more)? 30 s, 2 min then 8 min
+ * after a failure, and no more after the fourth (PROTOCOLE.md §5.9).
+ */
+fun reessaiPermis(echecs: Int, depuisMs: Long): Boolean = when (echecs) {
+    0 -> true
+    1 -> depuisMs >= 30_000
+    2 -> depuisMs >= 120_000
+    3 -> depuisMs >= 480_000
+    else -> false
+}
+
+/**
  * The UI's link previews: those Jasette made (address →
  * preview; null: in progress or none), the services' `image_url` images, and
  * the « Aperçus des liens » setting.
@@ -431,50 +444,71 @@ object Apercus {
         prefs?.edit()?.putBoolean("actifs", oui)?.apply()
     }
 
+    /** Being fetched (`p` + address for a page, `i` + address for an image). */
+    private val enCours = HashSet<String>()
+
+    /** Those that failed: how many times, and when last (elapsedRealtime). */
+    private val echecs = HashMap<String, Pair<Int, Long>>()
+
+    /** May this one be fetched now? Not while it is being fetched, nor too soon (or too often) after a failure. */
+    private fun aEssayer(cle: String): Boolean {
+        if (cle in enCours) return false
+        val e = echecs[cle]
+        if (e != null && !reessaiPermis(e.first, android.os.SystemClock.elapsedRealtime() - e.second)) return false
+        enCours.add(cle)
+        return true
+    }
+
+    private fun recu(cle: String, reussi: Boolean) {
+        enCours.remove(cle)
+        if (reussi) echecs.remove(cle)
+        else echecs[cle] = ((echecs[cle]?.first ?: 0) + 1) to android.os.SystemClock.elapsedRealtime()
+    }
+
     /**
-     * What to fetch for these messages (most recent first): the
-     * thumbnail of the service's previews, and the preview of the first address of the
-     * others (if the setting allows). To be called on the main thread.
+     * This message is on screen (its row of the thread was just composed):
+     * what to fetch for it, if anything. The thumbnail of the service's
+     * preview, or the preview of its first address (if the setting allows).
+     * Never a whole history at once: previews come as the thread scrolls. One
+     * that failed is tried again when its message is seen again
+     * ([reessaiPermis]). To be called on the main thread.
      */
-    fun demander(msgs: List<Msg>, serveur: ConnexionServeur?) {
+    fun voir(m: Msg, serveur: ConnexionServeur?) {
         val d = dossier ?: return
-        for (m in msgs.asReversed().take(80)) {
-            val lp = m.apercu
-            if (lp != null) {
-                if (lp.image.isNotEmpty()) continue
+        val lp = m.apercu
+        if (lp != null) {
+            if (lp.image.isNotEmpty()) return
+            val piece = lp.imageMedia
+            when {
                 // A service preview without any image (a Facebook reel shared in
                 // Messenger): fetch the one for its address, for the image.
-                if (lp.sansImage) {
-                    if (!actifs) continue
-                    val u = adresse(lp, m.text) ?: continue
-                    if (pages.containsKey(u)) continue
-                    pages[u] = null
-                    fils.execute {
-                        val a = page(u, serveur, d)
-                        principal.post { pages[u] = a }
-                    }
-                    continue
-                }
-                val piece = lp.imageMedia
-                if (piece != null) {
-                    Depot.telecharger(piece)
-                } else if (lp.imageUrl.isNotEmpty() && !images.containsKey(lp.imageUrl)) {
+                lp.sansImage -> if (actifs) adresse(lp, m.text)?.let { chercherPage(it, serveur, d) }
+                piece != null -> Depot.telecharger(piece)
+                lp.imageUrl.isNotEmpty() -> {
                     val u = lp.imageUrl
-                    images[u] = null
+                    if (images[u] != null || !aEssayer("i$u")) return
                     fils.execute {
                         val p = Liens.image(u, File(d, "i-${Liens.cle(u)}.jpg"))
-                        principal.post { images[u] = p }
+                        principal.post {
+                            recu("i$u", p != null)
+                            images[u] = p
+                        }
                     }
                 }
-                continue
             }
-            if (!actifs) continue
-            val u = Liens.premier(m.text) ?: continue
-            if (pages.containsKey(u)) continue
-            pages[u] = null
-            fils.execute {
-                val a = page(u, serveur, d)
-                principal.post { pages[u] = a }
+            return
+        }
+        if (!actifs) return
+        Liens.premier(m.text)?.let { chercherPage(it, serveur, d) }
+    }
+
+    private fun chercherPage(u: String, serveur: ConnexionServeur?, d: File) {
+        if (pages[u] != null || !aEssayer("p$u")) return
+        fils.execute {
+            val a = page(u, serveur, d)
+            principal.post {
+                recu("p$u", a != null)
+                pages[u] = a
             }
         }
     }
