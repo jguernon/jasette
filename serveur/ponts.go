@@ -38,6 +38,8 @@ type Pont struct {
 	bin string
 	env []string
 	srv *Serveur
+	// interne: the bridge runs inside the server (claude.go), not as a process.
+	interne bool
 
 	muEntree sync.Mutex
 	entree   io.WriteCloser // nil when the bridge is stopped
@@ -107,7 +109,7 @@ var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_m
 
 // All known services, in the order they are presented to clients.
 var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin",
-	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "imessage"}
+	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "imessage", "claude"}
 
 // servicesSurDemande: services only served when named in --services
 // (iMessage reads the owner's Messages on this Mac: an explicit choice).
@@ -185,6 +187,13 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 		reveil: make(chan []byte, 1),
 	}
 	switch svc {
+	case "claude":
+		// claude.go: inside the server, no binary.
+		p.interne, p.bin = true, "(interne)"
+		if err := os.MkdirAll(dossierClaude(), 0o700); err != nil {
+			return nil, fmt.Errorf("dossier de données de claude : %w", err)
+		}
+		_ = os.Chmod(dossierClaude(), 0o700)
 	case "google":
 		p.bin = trouverPont("jasette-pont", "JASETTE_PONT", binDir)
 	case "messenger":
@@ -291,6 +300,9 @@ func (p *Pont) boucle() {
 }
 
 func (p *Pont) executer() error {
+	if p.interne {
+		return p.executerInterne()
+	}
 	cmd := exec.Command(p.bin)
 	cmd.Env = append(os.Environ(), p.env...)
 	// « Afficher qui est en ligne » (show who's online, mark presence_en_ligne): the

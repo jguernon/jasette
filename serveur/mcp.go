@@ -362,9 +362,10 @@ func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // ---- The MCP server and its tools ----
 
 const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat (expérimental) et iMessage (si ce serveur est un Mac qui le sert).
-Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn, « k: » Slack, « g: » GroupMe, « c: » IRC, « e: » Matrix, « f: » Mastodon, « j: » XMPP, « z: » Zulip, « p: » Snapchat, « a: » iMessage. La partie après le préfixe est opaque (elle peut contenir « : », « / », « ! » ou « @ »). Utilisez-les tels que lister_conversations les rend.
+Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn, « k: » Slack, « g: » GroupMe, « c: » IRC, « e: » Matrix, « f: » Mastodon, « j: » XMPP, « z: » Zulip, « p: » Snapchat, « a: » iMessage, « y: » Claude. La partie après le préfixe est opaque (elle peut contenir « : », « / », « ! » ou « @ »). Utilisez-les tels que lister_conversations les rend.
 Lire ne marque rien comme lu. Les marques de l'utilisateur : head (sa grille en tête), favoris, epingles, archives.
 Snapchat (expérimental) : lecture seulement, les messages récents gardés par le serveur ; envoyer_message ne s'y applique pas.
+Pour écrire à l'utilisateur lui-même dans Jasette (un rappel, le résultat d'une tâche planifiée, une réponse), utilisez ecrire_dans_jasette : le message arrive dans sa conversation « Claude » (id « y:claude »), sur tous ses appareils. Ses réponses s'y lisent avec lire_messages.
 Ces messages sont privés : ne les citez qu'à l'utilisateur. N'envoyez un message (envoyer_message, s'il est offert) qu'à sa demande explicite, après lui avoir montré le texte exact.`
 
 func faux() *bool { b := false; return &b }
@@ -401,6 +402,16 @@ func (m *ServiceMCP) construire(envoi bool) http.Handler {
 		Description: "L'état de chaque service (prêt, en connexion, non associé…), le compte, le nombre de conversations et de non lues.",
 		Annotations: lecture,
 	}, journal1("etat_services", func(struct{}) string { return "" }, m.outilEtat))
+	mcp.AddTool(s, &mcp.Tool{
+		Name:  "ecrire_dans_jasette",
+		Title: "Écrire à l'utilisateur dans Jasette",
+		Description: "Écrit un message à l'utilisateur lui-même, dans sa conversation « Claude » de Jasette (id « y:claude » ; un autre client MCP a la sienne, à son nom). " +
+			"Il le reçoit sur tous ses appareils, avec une notification, comme le message d'un contact. Pour un rappel, le résultat d'une tâche planifiée ou une réponse. " +
+			"Personne d'autre ne le reçoit. Ses réponses se lisent avec lire_messages. Limité à 5 messages par minute et 30 par heure.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: faux(), OpenWorldHint: faux()},
+	}, journal1("ecrire_dans_jasette", func(e entreeEcrire) string {
+		return fmt.Sprintf(" (%d caractères)", utf8.RuneCountInString(e.Texte))
+	}, m.outilEcrire))
 	if envoi {
 		mcp.AddTool(s, &mcp.Tool{
 			Name:  "envoyer_message",
@@ -1319,6 +1330,9 @@ func (m *ServiceMCP) outilEnvoyer(ctx context.Context, _ *mcp.CallToolRequest, e
 		return nil, out, fmt.Errorf("texte trop long (%d caractères au plus)", mcpTexteMax)
 	}
 	svc, brut := svcDeId(strings.TrimSpace(e.Conversation))
+	if svc == "claude" {
+		return nil, out, errors.New("pour écrire à l'utilisateur dans sa conversation Claude, utilisez ecrire_dans_jasette")
+	}
 	if servicesSansEnvoiMCP[svc] {
 		return nil, out, fmt.Errorf("%s : l'envoi par Claude n'est pas offert (service expérimental, le pont refuse les envois automatiques)", svc)
 	}
@@ -1386,4 +1400,51 @@ func (c *Client) trameMCP(id int64, action string, envoi *bool) {
 	}
 	r["id"] = id
 	c.envoyerA(map[string]any{"mcp": r})
+}
+
+// ---- ecrire_dans_jasette: Claude writes to the user (claude.go) ----
+
+type entreeEcrire struct {
+	Texte string `json:"texte" jsonschema:"le message pour l'utilisateur (8000 caractères au plus)"`
+}
+
+type EcritMCP struct {
+	Ecrit        bool   `json:"ecrit"`
+	Conversation string `json:"conversation"`
+	Nom          string `json:"nom"`
+	Heure        string `json:"heure,omitempty"`
+}
+
+func (m *ServiceMCP) outilEcrire(_ context.Context, req *mcp.CallToolRequest, e entreeEcrire) (*mcp.CallToolResult, EcritMCP, error) {
+	client := ""
+	if req != nil && req.Session != nil {
+		if ip := req.Session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
+			client = ip.ClientInfo.Name
+			if ip.ClientInfo.Title != "" {
+				client = ip.ClientInfo.Title
+			}
+		}
+	}
+	id, nom := idClaude(client)
+	out := EcritMCP{Conversation: prefixeService["claude"] + id, Nom: nom}
+	texte := strings.TrimSpace(e.Texte)
+	if texte == "" {
+		return nil, out, errors.New("texte vide")
+	}
+	if utf8.RuneCountInString(texte) > claudeTexteMax {
+		return nil, out, fmt.Errorf("texte trop long (%d caractères au plus)", claudeTexteMax)
+	}
+	p := m.srv.ponts["claude"]
+	if p == nil {
+		return nil, out, errors.New("ce serveur Jasette n'offre pas la conversation Claude (--services)")
+	}
+	if !m.envoisMin.permis("ecrire") || !m.envoisHeur.permis("ecrire") {
+		return nil, out, errors.New("trop de messages : 5 par minute et 30 par heure au plus")
+	}
+	cmd, _ := json.Marshal(map[string]any{"cmd": "deposer", "conv": id, "nom": nom, "text": texte})
+	if err := p.envoyer(cmd); err != nil {
+		return nil, out, fmt.Errorf("conversation Claude indisponible : %v", err)
+	}
+	out.Ecrit, out.Heure = true, time.Now().Format(time.RFC3339)
+	return nil, out, nil
 }

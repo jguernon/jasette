@@ -100,7 +100,8 @@ func TestServiceIMessage(t *testing.T) {
 	if f, ok := pontsFacultatifs["imessage"]; !ok || f.bin != "jasette-imessage" || f.variable != "JASETTE_IMESSAGE" || f.dossier != "imessage" {
 		t.Fatalf("pont facultatif : %+v", f)
 	}
-	if ordreServices[len(ordreServices)-1] != "imessage" {
+	// iMessage last of the messaging services, then Claude (claude.go).
+	if ordreServices[len(ordreServices)-2] != "imessage" || ordreServices[len(ordreServices)-1] != "claude" {
 		t.Fatalf("ordre : %v", ordreServices)
 	}
 	defaut := strings.Split(servicesParDefaut(), ",")
