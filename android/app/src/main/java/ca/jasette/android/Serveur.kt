@@ -51,8 +51,8 @@ import javax.net.ssl.X509TrustManager
 private const val ETIQUETTE = "jasette-serveur"
 private const val VERSION_PROTOCOLE = "jasette/1"
 const val PORT_PAR_DEFAUT = 47800
-/** Tailscale Funnel's port: the default for a `.ts.net` address. */
-const val PORT_FUNNEL = 443
+/** The ports Tailscale Funnel can serve: where a server opened « sans Tailscale » may be, after 47800. */
+val PORTS_FUNNEL = listOf(443, 8443, 10000)
 private const val SILENCE_MAX_MS = 90_000
 private const val ACCUEIL_MS = 20_000
 private const val FRAICHEUR_MS = 600_000L
@@ -193,9 +193,26 @@ private fun erreurDe(v: JSONObject): String? {
 // Pinned TLS
 // ---------------------------------------------------------------------------
 
-/** The port when the address gives none: 443 through Tailscale Funnel (`*.ts.net`), 47800 otherwise. */
-fun portParDefaut(hote: String): Int =
-    if (hote.trim().trimEnd('.').endsWith(".ts.net", ignoreCase = true)) PORT_FUNNEL else PORT_PAR_DEFAUT
+/** The port that answered last, per `….ts.net` name (this run only). */
+private val dernierPort = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+/**
+ * The ports to try, in order. An address with a port, an IP or a name outside
+ * Tailscale: its own port only. A `….ts.net` name without a port: 47800
+ * (through Tailscale), then Funnel's ports (without Tailscale on this phone,
+ * « moins sécuritaire »), so that the same address works both ways; the port
+ * that answered last time goes first. Only a Jasette server is accepted there,
+ * and once paired only the one with the pinned fingerprint.
+ */
+fun portsAEssayer(adresse: String): List<Int> {
+    val (hote, port) = hotePort(adresse)
+    val a = adresse.trim()
+    val nom = nomSni(hote)
+    if (':' in a || estIp(hote) || !nom.endsWith(".ts.net")) return listOf(port)
+    val ports = (listOf(PORT_PAR_DEFAUT) + PORTS_FUNNEL).toMutableList()
+    dernierPort[nom]?.let { if (ports.remove(it)) ports.add(0, it) }
+    return ports
+}
 
 /** Is the host a literal IP address (v4 or v6), not a name? */
 fun estIp(hote: String): Boolean {
@@ -226,7 +243,7 @@ fun hotePort(adresse: String): Pair<String, Int> {
     }
     return when (a.count { it == ':' }) {
         1 -> a.substringBefore(':') to port(a.substringAfter(':'))
-        else -> a to portParDefaut(a)
+        else -> a to PORT_PAR_DEFAUT
     }
 }
 
@@ -266,7 +283,25 @@ private class Accueil(val lien: Lien, val empreinte: String, val nonce: String)
  * null), then reading the server's welcome. Blocking.
  */
 private fun ouvrir(adresse: String, attendue: String?): Accueil {
-    val (hote, port) = hotePort(adresse)
+    val hote = hotePort(adresse).first
+    val ports = portsAEssayer(adresse)
+    var premiere: ErreurLien? = null
+    for (port in ports) {
+        try {
+            val a = ouvrirA(hote, port, attendue, court = ports.size > 1)
+            if (ports.size > 1) dernierPort[nomSni(hote)] = port
+            return a
+        } catch (e: ErreurLien) {
+            // The first error is the one shown: the usual port's. Another program on a
+            // Funnel port (wrong certificate, no greeting) is not this server having changed.
+            if (premiere == null) premiere = e
+        }
+    }
+    throw premiere ?: ErreurLien(t("adresse vide"))
+}
+
+/** One port. [court]: one of several candidates, so shorter waits (a closed port must not hold the others back). */
+private fun ouvrirA(hote: String, port: Int, attendue: String?, court: Boolean): Accueil {
     val ips = try {
         InetAddress.getAllByName(hote).toList()
     } catch (e: Exception) {
@@ -277,7 +312,7 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
     for (ip in ips) {
         val s = Socket()
         try {
-            s.connect(InetSocketAddress(ip, port), 10_000)
+            s.connect(InetSocketAddress(ip, port), if (court) 4_000 else 10_000)
             brut = s
             break
         } catch (e: Exception) {
@@ -290,7 +325,8 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
     }
     if (brut == null) throw ErreurLien("${t("serveur injoignable")} : $derniere")
     brut.tcpNoDelay = true
-    brut.soTimeout = ACCUEIL_MS
+    // The greeting comes at once from a Jasette server; the usual wait comes back after it.
+    brut.soTimeout = if (court) 6_000 else ACCUEIL_MS
 
     var vue: String? = null
     // No certificate authority: only the fingerprint counts.
@@ -344,6 +380,7 @@ private fun ouvrir(adresse: String, attendue: String?): Accueil {
         lien.fermer()
         throw ErreurLien(t("ce n'est pas un serveur Jasette"))
     }
+    if (court) brut.soTimeout = ACCUEIL_MS
     return Accueil(lien, empreinte, bonjour.chaine("nonce"))
 }
 

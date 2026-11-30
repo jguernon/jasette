@@ -25,8 +25,12 @@ know. The client-side reference is `src/distant.rs` (Rust).
   PORT tcp://127.0.0.1:47800`. The server is then reachable from the whole
   Internet at `<machine>.<tailnet>.ts.net:PORT`; TLS is still ended by the
   server itself, so the pinned fingerprint is unchanged and pairing and
-  tokens protect it as before. Without a port, a client uses **443** for a
-  `….ts.net` name and 47800 otherwise.
+  tokens protect it as before. For a `….ts.net` name typed **without a
+  port**, a client tries 47800 (through Tailscale) and then Funnel's ports
+  (443, 8443, 10000), with short waits, so that the same address works with
+  or without Tailscale; it keeps the first one that greets as a Jasette
+  server (§2) and, once paired, shows the pinned fingerprint. Any other
+  address is tried on its own port only (47800 by default).
 - **PROXY line**: a connection from the server machine itself (loopback) may
   start with one PROXY protocol v1 line (`PROXY TCP4 <src> <dst> <sport>
   <dport>\r\n`) before the TLS bytes; its source becomes the client's

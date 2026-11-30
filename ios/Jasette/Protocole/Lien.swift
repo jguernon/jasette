@@ -40,15 +40,40 @@ func hotePort(_ adresse: String) throws -> (String, UInt16) {
     if a.filter({ $0 == ":" }).count == 1, let i = a.firstIndex(of: ":") {
         return (String(a[..<i]), try port(a[a.index(after: i)...]))
     }
-    return (a, portParDefaut(a))
+    return (a, PORT_PAR_DEFAUT)
 }
 
-/// Tailscale Funnel's port: the default for a `.ts.net` address.
-let PORT_FUNNEL: UInt16 = 443
+/// The ports Tailscale Funnel can serve: where a server opened « sans Tailscale » may be, after 47800.
+let PORTS_FUNNEL: [UInt16] = [443, 8443, 10000]
 
-/// The port when the address gives none: 443 through Tailscale Funnel (`*.ts.net`), 47800 otherwise.
-func portParDefaut(_ hote: String) -> UInt16 {
-    nomPropre(hote).hasSuffix(".ts.net") ? PORT_FUNNEL : PORT_PAR_DEFAUT
+/// The port that answered last, per `….ts.net` name (this run only).
+private final class DernierPort: @unchecked Sendable {
+    static let commun = DernierPort()
+    private let verrou = NSLock()
+    private var ports: [String: UInt16] = [:]
+    subscript(nom: String) -> UInt16? {
+        get { verrou.lock(); defer { verrou.unlock() }; return ports[nom] }
+        set { verrou.lock(); defer { verrou.unlock() }; ports[nom] = newValue }
+    }
+}
+
+/// The ports to try, in order. An address with a port, an IP or a name outside
+/// Tailscale: its own port only. A `….ts.net` name without a port: 47800
+/// (through Tailscale), then Funnel's ports (without Tailscale on this phone,
+/// « moins sécuritaire »), so that the same address works both ways; the port
+/// that answered last time goes first. Only a Jasette server is accepted
+/// there, and once paired only the one with the pinned fingerprint.
+func portsAEssayer(_ adresse: String) throws -> [UInt16] {
+    let (hote, port) = try hotePort(adresse)
+    let a = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
+    let nom = nomSni(hote)
+    if a.contains(":") || estIp(hote) || !nom.hasSuffix(".ts.net") { return [port] }
+    var ports = [PORT_PAR_DEFAUT] + PORTS_FUNNEL
+    if let p = DernierPort.commun[nom], let i = ports.firstIndex(of: p) {
+        ports.remove(at: i)
+        ports.insert(p, at: 0)
+    }
+    return ports
 }
 
 private func nomPropre(_ hote: String) -> String {
@@ -183,7 +208,26 @@ final class Lien: @unchecked Sendable {
      * if nil), then reads the server's greeting (§2).
      */
     static func ouvrir(adresse: String, attendue: String?) async throws -> Lien {
-        let (hote, port) = try hotePort(adresse)
+        let hote = try hotePort(adresse).0
+        let ports = try portsAEssayer(adresse)
+        var premiere: Error?
+        for port in ports {
+            do {
+                let lien = try await ouvrirA(hote: hote, port: port, attendue: attendue, court: ports.count > 1)
+                if ports.count > 1 { DernierPort.commun[nomSni(hote)] = port }
+                return lien
+            } catch {
+                // The first error is the one shown: the usual port's. Another program on a
+                // Funnel port (wrong certificate, no greeting) is not this server having changed.
+                if premiere == nil { premiere = error }
+            }
+        }
+        throw premiere ?? ErreurLien(texte: t("adresse vide"))
+    }
+
+    /// One port. `court`: one of several candidates, so shorter waits (a closed
+    /// port must not hold the others back).
+    private static func ouvrirA(hote: String, port: UInt16, attendue: String?, court: Bool) async throws -> Lien {
         let vue = Vue()
         let file = DispatchQueue(label: "ca.jasette.lien")
         let tls = NWProtocolTLS.Options()
@@ -204,7 +248,7 @@ final class Lien: @unchecked Sendable {
         }, file)
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
-        tcp.connectionTimeout = 10
+        tcp.connectionTimeout = court ? 4 : 10
         let params = NWParameters(tls: tls, tcp: tcp)
         guard let p = NWEndpoint.Port(rawValue: port) else { throw ErreurLien(texte: t("port invalide")) }
         let cx = NWConnection(host: NWEndpoint.Host(hote), port: p, using: params)
@@ -225,8 +269,8 @@ final class Lien: @unchecked Sendable {
             throw ErreurLien(texte: t("pas de certificat"))
         }
         let lien = Lien(cx: cx, empreinte: e)
-        // The server speaks first; 20 s at most.
-        let annuler = lien.minuterie(20)
+        // The server speaks first; 20 s at most (6 s when other ports remain to try).
+        let annuler = lien.minuterie(court ? 6 : 20)
         defer { annuler() }
         let bonjour: [String: Any]
         do {
