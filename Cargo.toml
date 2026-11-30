@@ -1,6 +1,6 @@
 [package]
 name = "jasette"
-version = "1.0.1"
+version = "1.0.2"
 authors = ["Jonathan Guernon"]
 edition = "2024"
 description = "Jasette : Google Messages (SMS + RCS) sur le bureau, en EGA, avec GPUI"
