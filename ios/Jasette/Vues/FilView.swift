@@ -202,7 +202,9 @@ struct Bulle: View {
                     Text(m.reactions.map(\.emoji).joined())
                         .font(.caption)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Theme.choisi, in: Capsule())
+                        // Dark gray, a hairline black border, nothing behind the emoji.
+                        .background(Color(hex: 0x2c2c2e), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.black, lineWidth: 1 / UIScreen.main.scale))
                 }
             }
             .contentShape(Rectangle())

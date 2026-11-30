@@ -434,6 +434,8 @@ fn theme() -> Theme {
 }
 
 // The exact EGA palette (IBM EGA adapter, as in ega-theme.css).
+/// The reactions badge's dark gray (`pastille_reactions`), in every theme but EGA.
+const PASTILLE_FOND: u32 = 0x2c2c2e;
 const EGA_NOIR: u32 = 0x000000;
 const EGA_BLEU: u32 = 0x0000aa;
 const EGA_GRIS_CLAIR: u32 = 0xaaaaaa;
@@ -9325,7 +9327,9 @@ impl Jasette {
     }
 
     /// The reactions badge: grouped emojis and their count, half
-    /// over the bottom of the bubble; on hover, who reacted.
+    /// over the bottom of the bubble; on hover, who reacted. The same in
+    /// every theme: dark gray, a hairline black border, nothing behind the
+    /// emoji (mine is told by a bold count, not by a tint).
     fn pastille_reactions(&self, m: &Msg) -> impl IntoElement {
         // Emojis in order of arrival, each with its people.
         let mut groupes: Vec<(String, Vec<String>)> = Vec::new();
@@ -9345,19 +9349,20 @@ impl Jasette {
             .id(SharedString::from(format!("reactions-{}", m.id)))
             .absolute()
             .bottom(px(-15.))
-            .when(m.from_me && !retro::retro(), |d| d.right(px(10.)))
-            .when(!m.from_me && !retro::retro(), |d| d.left(px(10.)))
+            // Flush with the bubble's edge: its right for mine, its left for the others.
+            .when(m.from_me && !retro::retro(), |d| d.right(px(0.)))
+            .when(!m.from_me && !retro::retro(), |d| d.left(px(0.)))
             // Without bubbles: under the start of the text, without overlapping it.
             .when(retro::retro(), |d| d.left(px(0.)).bottom(px(-20.)))
             .px(px(6.))
             .py(px(1.))
             .rounded(rayon(999.))
-            .bg(if mienne { th().choisi } else { th().surface })
+            .bg(c(if th().ega { EGA_GRIS } else { PASTILLE_FOND }))
             .border_1()
-            .border_color(if mienne { alpha(th().accent, 0.7) } else { ton(blanc(0.9), th().fil) })
+            .border_color(c(EGA_NOIR))
             .text_size(px(13.))
-            .text_color(if mienne { th().accent } else { th().texte })
-            .child(texte_emoji(texte, if mienne { th().accent } else { th().texte }, mienne.then_some(FontWeight::SEMIBOLD)))
+            .text_color(blanc(0.92))
+            .child(texte_emoji(texte, blanc(0.92), mienne.then_some(FontWeight::SEMIBOLD)))
             .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(infobulle.clone()).build(w, cx))
     }
 
