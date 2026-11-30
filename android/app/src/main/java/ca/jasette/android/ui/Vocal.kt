@@ -163,6 +163,78 @@ object Vocal {
 }
 
 /**
+ * A voice message being recorded (the microphone of the send bar): one at a
+ * time, into the app's cache (`capture/`, served by the FileProvider like a
+ * photo just taken). Ogg/Opus, what the other apps and the desktop send; on
+ * Android 9 and older, which can't write it, AAC in an `.m4a`.
+ */
+object Enregistrement {
+    private var enregistreur: android.media.MediaRecorder? = null
+    private var fichier: File? = null
+
+    /** Starts recording; false if the microphone can't be opened. */
+    fun commencer(ctx: android.content.Context): Boolean {
+        annuler()
+        val ogg = android.os.Build.VERSION.SDK_INT >= 29
+        val dossier = File(ctx.cacheDir, "capture").apply { mkdirs() }
+        val date = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        val f = File(dossier, "vocal-$date.${if (ogg) "ogg" else "m4a"}")
+        @Suppress("DEPRECATION")
+        val e = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(ctx) else android.media.MediaRecorder()
+        return try {
+            e.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            if (ogg) {
+                e.setOutputFormat(android.media.MediaRecorder.OutputFormat.OGG)
+                e.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.OPUS)
+                e.setAudioSamplingRate(48_000)
+                e.setAudioEncodingBitRate(32_000)
+            } else {
+                e.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+                e.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+                e.setAudioSamplingRate(44_100)
+                e.setAudioEncodingBitRate(64_000)
+            }
+            e.setAudioChannels(1)
+            e.setOutputFile(f.path)
+            e.prepare()
+            e.start()
+            enregistreur = e
+            fichier = f
+            true
+        } catch (_: Exception) {
+            e.release()
+            f.delete()
+            false
+        }
+    }
+
+    /** Stops and gives the file to send; null if nothing usable was recorded (too short). */
+    fun terminer(): File? {
+        val e = enregistreur ?: return null
+        val f = fichier
+        enregistreur = null
+        fichier = null
+        val bon = try {
+            e.stop()
+            true
+        } catch (_: Exception) {
+            false
+        }
+        e.release()
+        if (!bon || f == null || f.length() == 0L) {
+            f?.delete()
+            return null
+        }
+        return f
+    }
+
+    /** Stops and throws the recording away. */
+    fun annuler() {
+        terminer()?.delete()
+    }
+}
+
+/**
  * The waveform and length of a sound file: decoded with Android's codecs
  * (MediaExtractor + MediaCodec, 16-bit PCM), one energy value every 50 ms,
  * then gathered into [BARRES] bars normalised like the desktop's. Null if

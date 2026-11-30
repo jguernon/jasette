@@ -64,9 +64,11 @@ object Envoi {
     }
 
     private fun mime(ctx: Context, u: Uri, nom: String): String =
-        ctx.contentResolver.getType(u)?.takeIf { it.isNotEmpty() && it != "application/octet-stream" }
+        (ctx.contentResolver.getType(u)?.takeIf { it.isNotEmpty() && it != "application/octet-stream" }
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(nom.substringAfterLast('.', "").lowercase())
-            ?: "application/octet-stream"
+            ?: "application/octet-stream")
+            // A voice message (ui/Vocal.kt): the bridges send an `audio/…` type as a voice note.
+            .let { if (it == "application/ogg") "audio/ogg" else it }
 
     /** The thumbnail of a chosen attachment (image or video), or null for another file. */
     suspend fun vignette(ctx: Context, u: Uri): ImageBitmap? = withContext(Dispatchers.IO) {

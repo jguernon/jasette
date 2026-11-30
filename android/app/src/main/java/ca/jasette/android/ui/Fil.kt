@@ -1177,6 +1177,32 @@ private fun Saisie(conv: String, actif: Boolean) {
     var choix by remember { mutableStateOf(false) }
     var erreurEnvoi by remember(conv) { mutableStateOf<String?>(null) }
     var capture by remember { mutableStateOf<Uri?>(null) }
+    // A voice message being recorded (Vocal.kt): since when (elapsedRealtime), 0 = not recording.
+    var debutVocal by remember(conv) { mutableStateOf(0L) }
+    var secondesVocal by remember(conv) { mutableStateOf(0) }
+    fun commencerVocal() {
+        erreurEnvoi = null
+        Vocal.arreter()
+        if (Enregistrement.commencer(ctx)) {
+            secondesVocal = 0
+            debutVocal = android.os.SystemClock.elapsedRealtime()
+        } else {
+            erreurEnvoi = t("Micro indisponible")
+        }
+    }
+    val permissionMicro = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) commencerVocal() else erreurEnvoi = t("Autorise le micro pour envoyer un message vocal.")
+    }
+    LaunchedEffect(debutVocal) {
+        while (debutVocal != 0L) {
+            secondesVocal = ((android.os.SystemClock.elapsedRealtime() - debutVocal) / 1000).toInt()
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    // Leaving the thread while recording: thrown away, never sent by surprise.
+    androidx.compose.runtime.DisposableEffect(conv) {
+        onDispose { Enregistrement.annuler() }
+    }
     fun ajouter(l: List<Uri>) {
         erreurEnvoi = null
         for (u in l) if (u !in pieces) pieces.add(u)
@@ -1226,7 +1252,18 @@ private fun Saisie(conv: String, actif: Boolean) {
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box {
+            if (debutVocal != 0L) {
+                // Recording: the + gives way to « throw away ».
+                IconButton(
+                    onClick = {
+                        debutVocal = 0L
+                        Enregistrement.annuler()
+                    },
+                    modifier = Modifier.size(HAUT_SAISIE).boutonTheme(HAUT_SAISIE / 2),
+                ) {
+                    Icon(Icons.Filled.Delete, t("Annuler le message vocal"), tint = P.danger)
+                }
+            } else Box {
                 // As on desktop: the + in a filled circle.
                 IconButton(
                     onClick = {
@@ -1302,6 +1339,14 @@ private fun Saisie(conv: String, actif: Boolean) {
                     .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (debutVocal != 0L) {
+                    Box(Modifier.size(10.dp).clip(formeRonde).background(P.danger))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "${t("Enregistrement…")} ${dureeVocale(secondesVocal.toFloat())}",
+                        color = P.texteFort, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                } else {
                 LogoService(service, 20.dp)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -1322,8 +1367,45 @@ private fun Saisie(conv: String, actif: Boolean) {
                         modifier = Modifier.fillMaxWidth().focusRequester(focusSaisie),
                     )
                 }
+                }
             }
             val peut = actif && (texte.isNotBlank() || pieces.isNotEmpty())
+            // The microphone: there while the field is empty, replaced by « Envoyer » as
+            // soon as there is something to send, back when the text is erased. Not for
+            // Snapchat (photos only) nor phone SMS (no MMS yet).
+            val vocalPermis = actif && service != Service.SNAPCHAT && !ca.jasette.android.Depot.estSms(conv)
+            if (debutVocal != 0L) {
+                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = {
+                        debutVocal = 0L
+                        val f = Enregistrement.terminer()
+                        if (f == null) {
+                            erreurEnvoi = t("Message vocal trop court")
+                        } else {
+                            erreurEnvoi = null
+                            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fichiers", f)
+                            Envoi.envoyer(ctx, conv, listOf(u), "") { erreurEnvoi = it }
+                        }
+                    },
+                    modifier = Modifier.size(HAUT_SAISIE).boutonEnvoi(),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, t("Envoyer le message vocal"), tint = P.surAccent)
+                }
+                return@Row
+            }
+            val micro: @Composable () -> Unit = {
+                IconButton(
+                    onClick = {
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) commencerVocal() else permissionMicro.launch(android.Manifest.permission.RECORD_AUDIO)
+                    },
+                    modifier = Modifier.size(HAUT_SAISIE).boutonTheme(HAUT_SAISIE / 2),
+                ) {
+                    Icon(Icones.micro, t("Message vocal"), tint = P.texteFort)
+                }
+            }
             // The conversation's quick emoji (Mood.kt), if any: its
             // button takes the send button's place while the field is empty.
             val rapide = Marques.emojiRapide(conv)
@@ -1347,10 +1429,15 @@ private fun Saisie(conv: String, actif: Boolean) {
                 Icon(Icons.AutoMirrored.Filled.Send, t("Envoyer"), tint = if (peut) P.surAccent else P.textePale)
             } }
             if (rapide == null) {
-                // The send button only appears when there is something to send.
-                if (peut) Spacer(Modifier.width(8.dp))
-                if (peut) envoi()
+                // « Envoyer » when there is something to send, otherwise the microphone.
+                if (peut || vocalPermis) Spacer(Modifier.width(8.dp))
+                if (peut) envoi() else if (vocalPermis) micro()
             } else {
+                // The quick emoji keeps its place; the microphone sits before it while the field is empty.
+                if (!peut && vocalPermis) {
+                    Spacer(Modifier.width(8.dp))
+                    micro()
+                }
                 Spacer(Modifier.width(8.dp))
                 // A short fade when the emoji and send buttons swap.
                 androidx.compose.animation.Crossfade(
