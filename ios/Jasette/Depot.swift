@@ -68,10 +68,12 @@ final class Depot {
     /// Spam (`spam` mark): these conversations do not appear in the
     /// list (the Spam folder is on desktop and Android).
     private(set) var spam: Set<String> = []
-    /// The trash (`poubelle` mark): put there by « Effacer » on desktop or
-    /// Android, or emptied since. These conversations do not appear in the
-    /// list either (Réglages > Poubelle is on desktop and Android).
-    private(set) var poubelle: Set<String> = []
+    /// The trash (`poubelle` mark: id → time in ms, negative once emptied):
+    /// put there by « Effacer » on desktop or Android. Such a conversation
+    /// does not appear in the list while its last message is not newer than
+    /// that moment; a new message brings it back, unlike spam (Réglages >
+    /// Poubelle is on desktop and Android).
+    private(set) var poubelle: [String: Int64] = [:]
     private(set) var marquesRecues = false
 
     /// The open conversation and the app in the foreground.
@@ -151,7 +153,7 @@ final class Depot {
         privees = []
         sourdine = [:]
         spam = []
-        poubelle = []
+        poubelle = [:]
         marquesRecues = false
         ouverte = nil
         erreursConnexion = [:]
@@ -366,7 +368,11 @@ final class Depot {
         }
         sourdine = s
         spam = Set((m.objet("spam") ?? [:]).keys)
-        poubelle = Set((m.objet("poubelle") ?? [:]).keys)
+        var p: [String: Int64] = [:]
+        for (id, v) in m.objet("poubelle") ?? [:] {
+            if let n = v as? NSNumber, n.int64Value != 0 { p[id] = abs(n.int64Value) }
+        }
+        poubelle = p
         marquesRecues = true
     }
 
@@ -607,11 +613,17 @@ final class Depot {
         case tout, groupes, service(Service)
     }
 
+    /// Hidden by the trash: nothing newer than the moment it was put there.
+    func enPoubelle(_ c: Conv) -> Bool {
+        guard let t = poubelle[c.id] else { return false }
+        return c.time <= t
+    }
+
     /// A view's conversations (never the private ones, §5.5 « Règle des privées »).
     func liste(_ f: Filtre) -> [Conv] {
         let offerts = Set(services)
         var l = convs.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }
-            .filter { !privees.contains($0.id) && !spam.contains($0.id) && !poubelle.contains($0.id) && !$0.archived && !archivesJasette.contains($0.id) }
+            .filter { !privees.contains($0.id) && !spam.contains($0.id) && !enPoubelle($0) && !$0.archived && !archivesJasette.contains($0.id) }
         switch f {
         case .tout:
             l = l.filter { !$0.large }

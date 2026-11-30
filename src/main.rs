@@ -5153,7 +5153,7 @@ impl Jasette {
         // A muted conversation (src/sourdine.rs): neither bubble nor sound of
         // notification; everything else (unread, list) goes on as usual.
         // Spam (src/spam.rs) never notifies, even if its mute was lifted.
-        if self.en_poubelle(&m.conv) || !spam::notification_permise(&self.reglages.spam, &self.reglages.sourdine, &m.conv, maintenant_ms()) {
+        if self.en_poubelle_a(&m.conv, m.time) || !spam::notification_permise(&self.reglages.spam, &self.reglages.sourdine, &m.conv, maintenant_ms()) {
             return;
         }
         let conv = self.conv(&m.conv);

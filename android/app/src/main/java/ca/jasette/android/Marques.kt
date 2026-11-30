@@ -120,8 +120,8 @@ object Marques {
 
     /**
      * The trash (Poubelle.kt, `poubelle` mark, §5.5): id → time (ms).
-     * Positive: in the trash (Settings > Poubelle); negative: emptied,
-     * hidden for good.
+     * Positive: in the trash (Settings > Poubelle); negative: emptied. Hidden
+     * until a newer message comes (the person writes again).
      */
     val poubelle: SnapshotStateMap<String, Long> = mutableStateMapOf()
     /**
@@ -637,15 +637,23 @@ object Marques {
     /** Is [id] marked as spam? (Spam.kt) */
     fun estSpam(id: String): Boolean = id in spam
 
-    /** Is [id] hidden by the trash (in it, or emptied)? (Poubelle.kt) */
-    fun estEnPoubelle(id: String): Boolean = id in poubelle
+    /** The time of [id]'s last message, as known here (0: unknown). */
+    fun derniereDe(id: String): Long = Depot.conv(id)?.time ?: 0L
+
+    /**
+     * Is [id] hidden by the trash (in it, or emptied, and nothing newer than
+     * [plusRecent] or its last message)? (Poubelle.kt)
+     */
+    fun estEnPoubelle(id: String, plusRecent: Long = 0L): Boolean =
+        id in poubelle && cacheeParPoubelle(poubelle, id, maxOf(derniereDe(id), plusRecent))
 
     /** Out of the inbox and silent: spam or trash. */
-    fun estEcartee(id: String): Boolean = id in spam || id in poubelle
+    fun estEcartee(id: String): Boolean = id in spam || estEnPoubelle(id)
 
     /** « Effacer »: into the trash, out of the Head, favorites and pinned. */
     fun effacer(id: String, maintenant: Long = System.currentTimeMillis()) {
-        poubelle[id] = maxOf(maintenant, 1L)
+        // Never before its last message (a clock behind the service's would let it come right back).
+        poubelle[id] = maxOf(maintenant, derniereDe(id), 1L)
         head.remove(id)
         favoris.remove(id)
         epingles.remove(id)
@@ -658,9 +666,9 @@ object Marques {
         changement()
     }
 
-    /** « Vider »: everything in the trash is hidden for good. */
-    fun viderLaPoubelle(maintenant: Long = System.currentTimeMillis()) {
-        val videe = viderPoubelle(poubelle.toMap(), maintenant)
+    /** « Vider »: everything in the trash is listed nowhere any more (it comes back if the person writes again). */
+    fun viderLaPoubelle() {
+        val videe = viderPoubelle(poubelle.toMap()) { derniereDe(it) }
         if (videe == poubelle.toMap()) return
         poubelle.clear()
         poubelle.putAll(videe)

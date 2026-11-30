@@ -1164,14 +1164,16 @@ And settings (optional):
   id: time (ms since the epoch)}`. « Effacer » (the conversation's menu, or
   the « Poubelle » swipe on Android) sets a **positive** time: the
   conversation leaves the inbox, the automatic groups, the Head, favorites
-  and pinned, **never** makes a notification and does not count as unread,
-  exactly like a spam conversation; it is listed in **Réglages >
-  Poubelle**, from where « Remettre » removes the key. « Vider » there
-  turns every positive time into the **negative** of the moment it was
-  emptied: those conversations stay hidden on every device, for good, and
-  are listed nowhere (the server keeps the entries so that they never come
-  back). Nothing is deleted at the service and no command goes to a
-  bridge; a new message in such a conversation does not bring it back.
+  and pinned, makes no notification and does not count as unread; it is
+  listed in **Réglages > Poubelle**, from where « Remettre » removes the
+  key. « Vider » there turns every positive time into its **negative**
+  (same moment): those conversations are listed nowhere any more. Unlike
+  spam, which blocks for good, the trash only removes the conversation as
+  it is: a conversation is hidden only while its last message is not newer
+  than the absolute value of its time, so **a new message brings it back**
+  (in the trash or emptied) and notifies as usual. A client may drop the
+  entry of a conversation that came back. Nothing is deleted at the
+  service and no command goes to a bridge.
   The server only keeps and shares this mark; a client from before the
   trash ignores it.
 
