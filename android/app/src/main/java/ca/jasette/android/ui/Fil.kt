@@ -632,15 +632,6 @@ private val TITRE_SERRE = TextStyle(
 private val RAPIDES = listOf("❤️", "😂", "😮", "😢", "😡", "👍")
 
 /** The "+" grid: common emojis. */
-private val EMOJIS = (
-    "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 " +
-        "😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 " +
-        "😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 👽 🤖 😺 🙈 🙉 🙊 💋 💌 💘 💝 💖 💗 💓 💞 " +
-        "💕 💟 ❣️ 💔 ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💯 💢 💥 💫 💦 💨 👋 🤚 ✋ 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 " +
-        "👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🙏 💪 🔥 ✨ 🎉 🎊 🎂 🎁 ⭐ 🌟 ☀️ 🌈 ⚡ ❄️ 🍕 🍔 🍟 🍺 🍷 ☕ ✅ ❌ ❓ ❗"
-    ).split(" ").filter { it.isNotBlank() }
-
-
 /** The size of a message author's photo (groups and spaces). */
 private val PHOTO_AUTEUR = 28.dp
 
@@ -982,16 +973,39 @@ private fun BarreReactions(
     }
 }
 
-/** The reactions "+" (and the quick emoji's « Autre… »): a simple emoji grid. */
+/**
+ * The reactions "+" (and the quick emoji's « Autre… »): every emoji (Emojis.kt,
+ * the desktop's catalogue), by group, with a search by (English) name.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GrilleEmojis(fermer: () -> Unit, choisir: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val tous = remember { ca.jasette.android.Emojis.catalogue(ctx) }
+    var groupe by remember { mutableStateOf(ca.jasette.android.Emojis.GROUPES.first().first) }
+    var filtre by remember { mutableStateOf("") }
+    val choix = remember(groupe, filtre) { ca.jasette.android.Emojis.choix(tous, groupe, filtre) }
     ModalBottomSheet(onDismissRequest = fermer, containerColor = P.menu) {
+        ChampFiltre(filtre, focaliser = false, surSurface = true) { filtre = it }
+        LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            items(ca.jasette.android.Emojis.GROUPES) { (g, icone) ->
+                val actif = filtre.isEmpty() && g == groupe
+                Box(
+                    Modifier.size(42.dp).clip(formeRonde)
+                        .background(if (actif) P.champ else Color.Transparent)
+                        .clickable { groupe = g; filtre = "" },
+                    contentAlignment = Alignment.Center,
+                ) { Text(icone, fontSize = 22.sp, modifier = Modifier.graphicsLayer { alpha = if (actif) 1f else 0.7f }) }
+            }
+        }
+        if (choix.isEmpty()) {
+            Text(t("Aucun emoji"), color = P.textePale, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+        }
         LazyVerticalGrid(
             GridCells.Adaptive(48.dp),
             Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(horizontal = 8.dp),
         ) {
-            items(EMOJIS) { e ->
+            items(choix) { e ->
                 Box(
                     Modifier.size(48.dp).clip(formeRonde).clickable { choisir(e) },
                     contentAlignment = Alignment.Center,
