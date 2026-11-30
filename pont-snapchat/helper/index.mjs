@@ -22,6 +22,7 @@
 //   - every snapchat.com request spaced by at least 1.5 s (snapcap throttle);
 //   - no stories, no snaps, no friend actions; presence set to "Away".
 
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -103,6 +104,7 @@ async function mintFresh(reason) {
   }
   const t = getAuthToken(ctx);
   if (t) globalThis.__jasetteDuplexBearer = t;
+  log("cookie de session enregistré après renouvellement / saved session cookie after renewal →", texteCookie(etatCookie(sessionDs)));
 }
 const jeton = new Jeton({ mint: mintFresh, log });
 const LOGIN_CMDS = new Set(["hello", "login", "start", "shutdown"]);
@@ -218,6 +220,28 @@ function hasStoredCookies(ds) {
   return !!b && b.byteLength > 2;
 }
 
+// What snapcap.json holds of the session cookie, for the log (never its value):
+// a fingerprint, and when Snap set it. Tells, after a stop, whether the cookie
+// was missing, or there and refused; after a renewal, whether Snap replaced it
+// and the replacement reached the disk.
+let sessionDs; // the DataStore of the open session
+function etatCookie(ds) {
+  try {
+    const b = ds?.getSync("cookie_jar");
+    if (!b || b.byteLength <= 2) return { present: false };
+    const jar = JSON.parse(new TextDecoder().decode(b));
+    const c = (jar.cookies ?? []).find((x) => x.key === "__Host-sc-a-auth-session" && x.value);
+    if (!c) return { present: false };
+    return { present: true, empreinte: createHash("sha256").update(String(c.value)).digest("hex").slice(0, 12), cree: c.creation ?? "?" };
+  } catch {
+    return { present: false, illisible: true };
+  }
+}
+function texteCookie(e) {
+  if (e.illisible) return "illisible / unreadable";
+  return e.present ? `présent / present (${e.empreinte}, ${e.cree})` : "absent / missing";
+}
+
 async function open(req, fresh) {
   if (stopped) throw new HelperError("locked", "session arrêtée / session stopped");
   if (client) throw new HelperError("bad_request", "une session est déjà ouverte (une seule par compte) / a session is already open (one per account)");
@@ -237,6 +261,8 @@ async function open(req, fresh) {
     } else if (!hasStoredCookies(ds)) {
       throw new HelperError("not_logged_in", "aucune session enregistrée / no saved session");
     }
+    const avant = etatCookie(ds);
+    log("cookie de session enregistré / saved session cookie →", texteCookie(avant));
     const c = new lib.SnapcapClient({
       dataStore: ds,
       credentials: NO_PASSWORD,
@@ -252,8 +278,19 @@ async function open(req, fresh) {
       await c.authenticate();
     } catch (e) {
       const err = classify(e);
+      // snapcap's warm path (the cookie) failed silently, then it fell to the
+      // password login we never give: say which of the two it was.
+      if (/Credentials require exactly one of/i.test(err.message)) {
+        throw new HelperError(
+          "auth",
+          avant.present
+            ? `Snap a refusé le cookie de session enregistré (${avant.empreinte}, ${avant.cree}) / Snap refused the saved session cookie`
+            : "aucun cookie de session enregistré / no saved session cookie",
+        );
+      }
       throw new HelperError(err.code, err.message);
     }
+    sessionDs = ds;
     // authenticate() always mints a fresh bearer from the cookies (never a
     // saved one): its age starts now.
     jeton.issued();
