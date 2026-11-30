@@ -86,7 +86,7 @@ impl Jasette {
             .iter()
             .chain(self.archives.iter())
             .chain(self.fantomes.iter())
-            .filter(|c| self.en_spam(&c.id) && !self.privee(&c.id) && vues.insert(c.id.as_str()))
+            .filter(|c| self.en_spam(&c.id) && !self.privee(&c.id) && !self.en_poubelle(&c.id) && vues.insert(c.id.as_str()))
             .collect();
         let quand = |c: &Conv| self.reglages.spam.get(&c.id).copied().unwrap_or(0);
         l.sort_by(|a, b| quand(b).cmp(&quand(a)).then(b.time.cmp(&a.time)));

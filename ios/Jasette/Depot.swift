@@ -68,6 +68,10 @@ final class Depot {
     /// Spam (`spam` mark): these conversations do not appear in the
     /// list (the Spam folder is on desktop and Android).
     private(set) var spam: Set<String> = []
+    /// The trash (`poubelle` mark): put there by « Effacer » on desktop or
+    /// Android, or emptied since. These conversations do not appear in the
+    /// list either (Réglages > Poubelle is on desktop and Android).
+    private(set) var poubelle: Set<String> = []
     private(set) var marquesRecues = false
 
     /// The open conversation and the app in the foreground.
@@ -147,6 +151,7 @@ final class Depot {
         privees = []
         sourdine = [:]
         spam = []
+        poubelle = []
         marquesRecues = false
         ouverte = nil
         erreursConnexion = [:]
@@ -361,6 +366,7 @@ final class Depot {
         }
         sourdine = s
         spam = Set((m.objet("spam") ?? [:]).keys)
+        poubelle = Set((m.objet("poubelle") ?? [:]).keys)
         marquesRecues = true
     }
 
@@ -605,7 +611,7 @@ final class Depot {
     func liste(_ f: Filtre) -> [Conv] {
         let offerts = Set(services)
         var l = convs.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }
-            .filter { !privees.contains($0.id) && !spam.contains($0.id) && !$0.archived && !archivesJasette.contains($0.id) }
+            .filter { !privees.contains($0.id) && !spam.contains($0.id) && !poubelle.contains($0.id) && !$0.archived && !archivesJasette.contains($0.id) }
         switch f {
         case .tout:
             l = l.filter { !$0.large }

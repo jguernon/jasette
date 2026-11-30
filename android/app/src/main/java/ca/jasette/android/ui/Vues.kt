@@ -117,7 +117,7 @@ fun nonLus(v: Vue): Int = when (v) {
     // Grouped promotions (RegroupementAuto.kt) don't count.
     Vue.Tout -> Depot.inbox.count { it.unread && !ServicesCaches.cache(it.service) && !ca.jasette.android.RegroupementAuto.promo(it) }
     Vue.Favoris -> Marques.favoris.count { id ->
-        !Marques.estPrivee(id) && !Marques.estSpam(id) && !ServicesCaches.cache(Service.de(id)) && Depot.conv(id)?.unread == true
+        !Marques.estPrivee(id) && !Marques.estEcartee(id) && !ServicesCaches.cache(Service.de(id)) && Depot.conv(id)?.unread == true
     }
     // « Pastille sur l'onglet Archives » / « … Canaux » unchecked (Settings → Appearance): none.
     Vue.Archives -> if (!Pastilles.archives) 0 else Depot.toutesArchives.count { it.unread && !ServicesCaches.cache(it.service) }
@@ -736,6 +736,11 @@ fun MenuConversation(
         }
         // « Marquer comme spam » / « Ce n'est pas du spam » (Spam.kt, SpamUi.kt), right under « Classer… ».
         Item(texteSpam(c.id), iconeSpam(c.id)) { basculerSpam(c.id) { spam = true } }
+        // « Effacer » (Poubelle.kt): into the trash, nothing deleted at the service.
+        Item(t("Effacer"), Icones.poubelle) {
+            Marques.effacer(c.id)
+            retiree(c.id)
+        }
         // A joined channel (IRC, Matrix, XMPP, Zulip topic): « Quitter le salon » (`quitter_salon`).
         if (c.large && c.service.annuaire && chargee) {
             Item(t("Quitter le salon"), Icons.AutoMirrored.Filled.ExitToApp, couleur = P.danger) { quitter = true }

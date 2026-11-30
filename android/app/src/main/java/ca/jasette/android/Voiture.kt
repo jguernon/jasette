@@ -106,7 +106,7 @@ object ConvVoiture {
     /** The Head (`head` mark), or favorites if the Head is empty. */
     fun visages(): List<Conv> {
         val ids = Marques.head.toList().ifEmpty { Marques.favoris.toList() }
-        return ids.filter { !Marques.estPrivee(it) && !Marques.estSpam(it) }.mapNotNull { Depot.conv(it) }.filter { !it.large }
+        return ids.filter { !Marques.estPrivee(it) && !Marques.estEcartee(it) }.mapNotNull { Depot.conv(it) }.filter { !it.large }
     }
 
     /** Messages for the car, oldest to newest; the list preview if they aren't loaded. */

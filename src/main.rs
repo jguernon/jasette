@@ -46,6 +46,7 @@ mod boite_groupes;
 mod ponts_langue;
 mod sourdine;
 mod spam;
+mod poubelle;
 mod annexes;
 mod ouverts;
 mod snapchat;
@@ -1767,6 +1768,8 @@ enum Section {
     Prive,
     /// The Spam folder (src/spam.rs).
     Spam,
+    /// The trash (src/poubelle.rs).
+    Poubelle,
     /// The « Moi » (Me) screen: « Quoi de neuf ? », the avatar (src/notes.rs).
     Moi,
     /// Settings > Quoi de neuf (src/notes.rs).
@@ -1922,6 +1925,11 @@ struct Reglages {
     /// is one (mark `spam`).
     #[serde(default)]
     spam: std::collections::BTreeMap<String, i64>,
+    /// The trash (src/poubelle.rs): id → time (ms). Positive: « Effacer »,
+    /// listed in Réglages > Poubelle; negative: emptied, hidden for good.
+    /// Kept here, and shared by the Jasette server if there is one (mark `poubelle`).
+    #[serde(default)]
+    poubelle: std::collections::BTreeMap<String, i64>,
     /// The Instagram notes audience: 0 mutual followers, 1 close friends.
     /// Specific to this device.
     #[serde(default)]
@@ -2113,6 +2121,7 @@ impl Default for Reglages {
             stories_ouvertes: Default::default(),
             sourdine: Default::default(),
             spam: Default::default(),
+            poubelle: Default::default(),
             notes_audience: 0,
             head_grille: String::new(),
             marques_cache: HashMap::new(),
@@ -2261,6 +2270,7 @@ impl Reglages {
                     stories_ouvertes: self.stories_ouvertes.clone(),
                     sourdine: self.sourdine.clone(),
                     spam: self.spam.clone(),
+                    poubelle: self.poubelle.clone(),
                 },
                 version: self.marques_version,
                 a_envoyer: self.marques_a_envoyer,
@@ -2294,6 +2304,7 @@ impl Reglages {
         self.stories_ouvertes = b.copie.listes.stories_ouvertes;
         self.sourdine = b.copie.listes.sourdine;
         self.spam = b.copie.listes.spam;
+        self.poubelle = b.copie.listes.poubelle;
         self.marques_version = b.copie.version;
         self.marques_a_envoyer = b.copie.a_envoyer;
         self.marques_serveur = b.serveur;
@@ -2664,6 +2675,8 @@ struct Jasette {
     /// Spam (src/spam.rs): the « Marquer comme spam » window and the
     /// Spam folder confirmations.
     spam: spam::EtatSpam,
+    /// Réglages > Poubelle: « Vider » clicked once (src/poubelle.rs).
+    poubelle_vider: bool,
     /// The last run of `sourdine_tic`.
     dernier_tic_sourdine: Option<Instant>,
     /// The Codes row is at the top (last draw), and when it was last seen.
@@ -3898,6 +3911,7 @@ impl Jasette {
             modale_classer: None,
             modale_sourdine: None,
             spam: Default::default(),
+            poubelle_vider: false,
             dernier_tic_sourdine: None,
             codes_en_haut: Default::default(),
             codes_verifies: Instant::now(),
@@ -4792,7 +4806,7 @@ impl Jasette {
                 c.unread
                     && !self.reglages.archivee_jasette(&c.id)
                     && !self.privee(&c.id)
-                    && !self.en_spam(&c.id)
+                    && !self.ecartee(&c.id)
                     && !self.reglages.service_cache(service_de(&c.id))
                     && !self.hors_boite(c)
                     // Promotions (automatic grouping) don't count.
@@ -4817,7 +4831,7 @@ impl Jasette {
 
     /// An unread mention or reply to me in a large space.
     fn mentions_groupes(&self) -> bool {
-        self.convs.iter().any(|c| c.large && c.unread && !self.privee(&c.id) && !self.en_spam(&c.id) && (c.mentions > 0 || self.attention.contains(&c.id)))
+        self.convs.iter().any(|c| c.large && c.unread && !self.privee(&c.id) && !self.ecartee(&c.id) && (c.mentions > 0 || self.attention.contains(&c.id)))
     }
 
     /// Unread large spaces (the Groups tab badge); 0 without
@@ -4826,7 +4840,7 @@ impl Jasette {
         if !self.reglages.pastille_canaux {
             return 0;
         }
-        self.convs.iter().filter(|c| c.large && c.unread && !self.privee(&c.id) && !self.en_spam(&c.id)).count()
+        self.convs.iter().filter(|c| c.large && c.unread && !self.privee(&c.id) && !self.ecartee(&c.id)).count()
     }
 
     /// Unread archives (the Archives tab badge, as on
@@ -4850,7 +4864,7 @@ impl Jasette {
                     && service_de(&c.id) == s
                     && !self.reglages.archivee_jasette(&c.id)
                     && !self.privee(&c.id)
-                    && !self.en_spam(&c.id)
+                    && !self.ecartee(&c.id)
                     && !self.hors_boite(c)
                     && !self.en_promotions(c)
             })
@@ -4863,11 +4877,11 @@ impl Jasette {
     fn boite(&self) -> Vec<&Conv> {
         let r = &self.reglages;
         let mut l: Vec<&Conv> =
-            self.convs.iter().filter(|c| !r.archivee_jasette(&c.id) && !self.privee(&c.id) && !self.en_spam(&c.id)).collect();
+            self.convs.iter().filter(|c| !r.archivee_jasette(&c.id) && !self.privee(&c.id) && !self.ecartee(&c.id)).collect();
         l.extend(self.fantomes.iter().filter(|c| {
             !r.archivee_jasette(&c.id)
                 && !self.privee(&c.id)
-                && !self.en_spam(&c.id)
+                && !self.ecartee(&c.id)
                 && (r.epingles.contains(&c.id) || (self.vue == Vue::Favoris && r.etoiles.contains(&c.id)))
         }));
         l
@@ -4891,7 +4905,7 @@ impl Jasette {
             .archives
             .iter()
             .chain(self.convs.iter().chain(self.fantomes.iter()).filter(|c| self.reglages.archivee_jasette(&c.id)))
-            .filter(|c| !self.privee(&c.id) && !self.en_spam(&c.id) && vues.insert(c.id.as_str()))
+            .filter(|c| !self.privee(&c.id) && !self.ecartee(&c.id) && vues.insert(c.id.as_str()))
             .collect();
         l.sort_by(|a, b| b.time.cmp(&a.time));
         l
@@ -5139,7 +5153,7 @@ impl Jasette {
         // A muted conversation (src/sourdine.rs): neither bubble nor sound of
         // notification; everything else (unread, list) goes on as usual.
         // Spam (src/spam.rs) never notifies, even if its mute was lifted.
-        if !spam::notification_permise(&self.reglages.spam, &self.reglages.sourdine, &m.conv, maintenant_ms()) {
+        if self.en_poubelle(&m.conv) || !spam::notification_permise(&self.reglages.spam, &self.reglages.sourdine, &m.conv, maintenant_ms()) {
             return;
         }
         let conv = self.conv(&m.conv);
@@ -7218,6 +7232,10 @@ impl Jasette {
         if self.privee(&conv.id) != (self.vue == Vue::Privees) || (self.vue == Vue::Privees && !self.prive.deverrouille) {
             return false;
         }
+        // The trash: in no list at all (Réglages > Poubelle shows it).
+        if self.en_poubelle(&conv.id) {
+            return false;
+        }
         // Spam only in the Spam folder (not inbox, Head or search).
         if self.vue != Vue::Privees && self.en_spam(&conv.id) != (self.vue == Vue::Spam) {
             return false;
@@ -7976,8 +7994,8 @@ impl Jasette {
             .resultats_msgs
             .iter()
             .filter(|r| match self.vue {
-                Vue::Service(s) => service_de(&r.conv) == s && !self.en_spam(&r.conv),
-                _ => !self.privee(&r.conv) && !self.en_spam(&r.conv),
+                Vue::Service(s) => service_de(&r.conv) == s && !self.ecartee(&r.conv),
+                _ => !self.privee(&r.conv) && !self.ecartee(&r.conv),
             })
             .take(100)
             .collect();
@@ -10409,6 +10427,15 @@ impl Jasette {
                     cx.notify();
                 }))
             })
+            // « Effacer » (src/poubelle.rs): into the trash, nothing deleted at the service.
+            .child({
+                let id_p = id.clone();
+                item("menu-effacer", "trash", ouverts::tr("Effacer", "Delete").into(), th().danger, true).on_click(cx.listener(move |this, _, _, cx| {
+                    this.menu_conv = false;
+                    this.effacer_conv(&id_p);
+                    cx.notify();
+                }))
+            })
             .children(self.item_menu_prive(&id, cx))
             .children(self.item_menu_mood(&id, cx))
             .children(self.item_menu_quitter(&id, cx))
@@ -10977,6 +11004,13 @@ impl Jasette {
                     cx.notify();
                 },
             )))
+            .child(item("s-poubelle", Section::Poubelle, ouverts::tr("Poubelle", "Trash"), "trash", 0x64748b, None).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.section = Some(Section::Poubelle);
+                    this.poubelle_vider = false;
+                    cx.notify();
+                },
+            )))
             .child(item("s-langue", Section::Langue, t("Langue"), "languages", 0x0ea5e9, None).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.section = Some(Section::Langue);
@@ -11005,6 +11039,7 @@ impl Jasette {
             Section::Serveur => self.serveur_vue(cx),
             Section::Prive => self.reglages_prive(cx),
             Section::Spam => self.reglages_spam(cx),
+            Section::Poubelle => self.reglages_poubelle(cx),
             Section::Sons => self.reglages_sons(cx),
             Section::Moi => self.moi_vue(cx),
             Section::QuoiDeNeuf => self.reglages_quoi_de_neuf(cx),

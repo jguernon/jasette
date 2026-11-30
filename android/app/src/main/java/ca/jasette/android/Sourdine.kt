@@ -66,7 +66,7 @@ fun echeanceSourdine(s: Map<String, Long>, ids: Collection<String>, maintenant: 
  * Never for a conversation marked as spam (Spam.kt), even without a mute.
  */
 fun notificationPermise(conv: String, maintenant: Long = System.currentTimeMillis()): Boolean =
-    notificationPermiseDans(Marques.spam, Marques.sourdine, conv, maintenant)
+    !Marques.estEnPoubelle(conv) && notificationPermiseDans(Marques.spam, Marques.sourdine, conv, maintenant)
 
 /** [notificationPermise] on given marks (for the tests). */
 fun notificationPermiseDans(spam: Map<String, Long>, sourdine: Map<String, Long>, conv: String, maintenant: Long): Boolean =

@@ -117,6 +117,13 @@ object Marques {
      * Spam folder is in Settings.
      */
     val spam: SnapshotStateMap<String, Long> = mutableStateMapOf()
+
+    /**
+     * The trash (Poubelle.kt, `poubelle` mark, §5.5): id → time (ms).
+     * Positive: in the trash (Settings > Poubelle); negative: emptied,
+     * hidden for good.
+     */
+    val poubelle: SnapshotStateMap<String, Long> = mutableStateMapOf()
     /**
      * Since when (ms, phone clock) each id has been in [archives], here:
      * only a message received after that time unarchives it (not a reaction
@@ -445,6 +452,10 @@ object Marques {
         try {
             spam.putAll(lireSpam(JSONObject(p.getString("spam", "{}") ?: "{}")))
         } catch (_: Exception) {}
+        poubelle.clear()
+        try {
+            poubelle.putAll(lirePoubelle(JSONObject(p.getString("poubelle", "{}") ?: "{}")))
+        } catch (_: Exception) {}
         notesMusique = p.getString("notes_musique", "") ?: ""
         notesMusiqueFormat = formatMusique(p.getString("notes_musique_format", "artiste"))
         notesServices = try {
@@ -544,6 +555,7 @@ object Marques {
             ?.putString("stories_ouvertes", JSONObject(storiesOuvertes.toMap() as Map<*, *>).toString())
             ?.putString("sourdine", JSONObject(sourdine.toMap() as Map<*, *>).toString())
             ?.putString("spam", JSONObject(spam.toMap() as Map<*, *>).toString())
+            ?.putString("poubelle", JSONObject(poubelle.toMap() as Map<*, *>).toString())
             ?.putString("notes_musique", notesMusique)
             ?.putString("notes_musique_format", notesMusiqueFormat)
             ?.putString("notes_services", JSONArray(notesServices).toString())
@@ -624,6 +636,36 @@ object Marques {
 
     /** Is [id] marked as spam? (Spam.kt) */
     fun estSpam(id: String): Boolean = id in spam
+
+    /** Is [id] hidden by the trash (in it, or emptied)? (Poubelle.kt) */
+    fun estEnPoubelle(id: String): Boolean = id in poubelle
+
+    /** Out of the inbox and silent: spam or trash. */
+    fun estEcartee(id: String): Boolean = id in spam || id in poubelle
+
+    /** « Effacer »: into the trash, out of the Head, favorites and pinned. */
+    fun effacer(id: String, maintenant: Long = System.currentTimeMillis()) {
+        poubelle[id] = maxOf(maintenant, 1L)
+        head.remove(id)
+        favoris.remove(id)
+        epingles.remove(id)
+        changement()
+    }
+
+    /** « Remettre »: back where it was. */
+    fun remettre(id: String) {
+        if (poubelle.remove(id) == null) return
+        changement()
+    }
+
+    /** « Vider »: everything in the trash is hidden for good. */
+    fun viderLaPoubelle(maintenant: Long = System.currentTimeMillis()) {
+        val videe = viderPoubelle(poubelle.toMap(), maintenant)
+        if (videe == poubelle.toMap()) return
+        poubelle.clear()
+        poubelle.putAll(videe)
+        changement()
+    }
 
     /**
      * « Marquer comme spam »: the mark (time of marking), an endless
@@ -759,12 +801,13 @@ object Marques {
         val storiesOuvertes: Map<String, Long> = emptyMap(),
         val sourdine: Map<String, Long> = emptyMap(),
         val spam: Map<String, Long> = emptyMap(),
+        val poubelle: Map<String, Long> = emptyMap(),
     ) {
         fun vide() = head.isEmpty() && favoris.isEmpty() && epingles.isEmpty() && archives.isEmpty() && privees.isEmpty() &&
             moods.isEmpty() && emojis.isEmpty() && !garderArchives && cacherApresJours == 0 && presenceEnLigne &&
             sons == "bulle" && notesContacts && notesMusique.isEmpty() && notesMusiqueFormat == "artiste" && notesServices == listOf("tout") &&
             personnes.isEmpty() && personnesRefus.isEmpty() && contactsPerso.isEmpty() && ordreServices.isEmpty() && groupesAuto.isEmpty() &&
-            !stories && storiesOuvertes.isEmpty() && sourdine.isEmpty() && spam.isEmpty()
+            !stories && storiesOuvertes.isEmpty() && sourdine.isEmpty() && spam.isEmpty() && poubelle.isEmpty()
 
         /** Each list of this, in its order, then the ids of [b] not in it. */
         fun union(b: Listes) = Listes(
@@ -804,6 +847,8 @@ object Marques {
             nettoyerSourdine(b.sourdine + sourdine),
             // Spam: likewise, ours win.
             nettoyerSpam(b.spam + spam),
+            // The trash: likewise, ours win.
+            nettoyerPoubelle(b.poubelle + poubelle),
         )
 
         /** This's ids absent from [b], list by list. */
@@ -829,6 +874,7 @@ object Marques {
             storiesOuvertes.filter { (k, v) -> (b.storiesOuvertes[k] ?: 0L) < v },
             sourdine.filter { (k, v) -> b.sourdine[k] != v },
             spam.filter { (k, v) -> b.spam[k] != v },
+            poubelle.filter { (k, v) -> b.poubelle[k] != v },
         )
     }
 
@@ -838,7 +884,7 @@ object Marques {
             garderArchives, cacherApresJours, presenceEnLigne, sonsConversation,
             notesContacts, notesMusique, notesMusiqueFormat, notesServices,
             personnes, personnesRefus, contactsPerso, ordreServices, groupesAuto.toMap(),
-            stories, storiesOuvertes.toMap(), sourdine.toMap(), spam.toMap(),
+            stories, storiesOuvertes.toMap(), sourdine.toMap(), spam.toMap(), poubelle.toMap(),
         )
 
     private fun poser(l: Listes) {
@@ -872,6 +918,7 @@ object Marques {
         if (storiesOuvertes.toMap() != l.storiesOuvertes) { storiesOuvertes.clear(); storiesOuvertes.putAll(l.storiesOuvertes) }
         if (sourdine.toMap() != l.sourdine) { sourdine.clear(); sourdine.putAll(l.sourdine) }
         if (spam.toMap() != l.spam) { spam.clear(); spam.putAll(l.spam) }
+        if (poubelle.toMap() != l.poubelle) { poubelle.clear(); poubelle.putAll(l.poubelle) }
         notesMusique = l.notesMusique
         notesMusiqueFormat = l.notesMusiqueFormat
         notesServices = l.notesServices
@@ -934,6 +981,7 @@ object Marques {
             .put("stories_ouvertes", JSONObject(l.storiesOuvertes as Map<*, *>))
             .put("sourdine", JSONObject(l.sourdine as Map<*, *>))
             .put("spam", JSONObject(l.spam as Map<*, *>))
+            .put("poubelle", JSONObject(l.poubelle as Map<*, *>))
             .put("version", version).put("id", prochain)
         if (!envoi(JSONObject().put("marques", corps))) {
             // The connection drops: the next replay will decide.
@@ -995,6 +1043,8 @@ object Marques {
             m.optJSONObject("sourdine")?.let { lireSourdine(it) } ?: nettoyerSourdine(sourdine.toMap()),
             // And for spam (server older than it): ours stays.
             m.optJSONObject("spam")?.let { lireSpam(it) } ?: spam.toMap(),
+            // And for the trash (server older than it): ours stays.
+            m.optJSONObject("poubelle")?.let { lirePoubelle(it) } ?: poubelle.toMap(),
         )
         val v = m.optLong("version", -1)
         if (v < 0) return

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import ca.jasette.android.ActionGeste
 import ca.jasette.android.Conv
 import ca.jasette.android.Depot
+import ca.jasette.android.Marques
 import ca.jasette.android.Gestes
 import ca.jasette.android.peutArchiver
 import ca.jasette.android.peutSupprimer
@@ -155,6 +156,15 @@ fun RangeeGlissable(
                 // The row leaves the list; if it stays (refused), it comes back in place.
                 remettre()
             }
+            ActionGeste.POUBELLE -> {
+                Marques.effacer(c.id)
+                retiree(c.id)
+                annoncer(t("Conversation effacée")) {
+                    // Undo: out of the trash.
+                    Marques.remettre(c.id)
+                }
+                remettre()
+            }
             ActionGeste.SUPPRIMER -> {
                 if (!c.peutSupprimer) {
                     annoncer(c.refusArchiverSupprimer ?: "", null)
@@ -236,6 +246,7 @@ private fun apparence(a: ActionGeste, archivee: Boolean, ok: Boolean): Triple<Co
             if (ok && P.ega) Color.Black else Color.White,
         )
         ActionGeste.SUPPRIMER -> Triple(if (ok) P.danger else gris, Icons.Filled.Delete, Color.White)
+        ActionGeste.POUBELLE -> Triple(if (P.ega) Color(0xFF555555) else Color(0xFF64748B), Icones.poubelle, Color.White)
         ActionGeste.RIEN -> Triple(Color.Transparent, Icons.Filled.Close, Color.Transparent)
     }
 }
@@ -318,5 +329,6 @@ private fun nomGeste(a: ActionGeste) = when (a) {
     ActionGeste.REPONDRE -> t("Répondre")
     ActionGeste.ARCHIVER -> t("Archiver")
     ActionGeste.SUPPRIMER -> t("Supprimer")
+    ActionGeste.POUBELLE -> t("Poubelle")
     ActionGeste.RIEN -> t("Rien")
 }

@@ -201,7 +201,7 @@ impl Jasette {
     /// pinned, groups, big spaces, private and spam.
     pub(crate) fn hors_classement(&self, c: &Conv) -> bool {
         let r = &self.reglages;
-        c.group || c.large || self.privee(&c.id) || self.en_spam(&c.id) || r.head.contains(&c.id) || r.etoiles.contains(&c.id) || r.epingles.contains(&c.id)
+        c.group || c.large || self.privee(&c.id) || self.ecartee(&c.id) || r.head.contains(&c.id) || r.etoiles.contains(&c.id) || r.epingles.contains(&c.id)
     }
 
     /// A conversation's group, its box checked or not: the manual correction
@@ -588,8 +588,18 @@ impl Jasette {
                 cx.notify();
             },
         ));
+        // « Effacer » (src/poubelle.rs), last: into the trash.
+        let id_p = m.id.clone();
+        let effacer = ligne("menu-groupe-effacer", icone("trash", 16., th().danger).into_any_element(), crate::ouverts::tr("Effacer", "Delete")).on_click(
+            cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.menu_groupe = None;
+                this.effacer_conv(&id_p);
+                cx.notify();
+            }),
+        );
         if self.hors_classement(conv) {
-            menu = menu.child(spam);
+            menu = menu.child(spam).child(effacer);
             return Some(gpui::deferred(gpui::anchored().position(m.pos).snap_to_window_with_margin(px(8.)).child(menu)).with_priority(1));
         }
         if let Some(g) = actuel {
@@ -613,7 +623,7 @@ impl Jasette {
                 cx.notify();
             }),
         ));
-        menu = menu.child(spam);
+        menu = menu.child(spam).child(effacer);
         Some(gpui::deferred(gpui::anchored().position(m.pos).snap_to_window_with_margin(px(8.)).child(menu)).with_priority(1))
     }
 

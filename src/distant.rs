@@ -1562,6 +1562,14 @@ pub struct Marques {
     /// Conversations marked as spam (`spam` mark, PROTOCOLE.md
     /// §5.5): id → time (ms) of marking.
     pub spam: BTreeMap<String, i64>,
+    /// The trash (`poubelle` mark, PROTOCOLE.md §5.5): id → time (ms).
+    /// Positive: in the trash; negative: the trash was emptied (hidden for good).
+    pub poubelle: BTreeMap<String, i64>,
+}
+
+/// The trash without empty or oversized ids nor zero times (like the server).
+pub fn nettoyer_poubelle(m: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
+    m.iter().filter(|(k, t)| !k.is_empty() && k.len() <= 512 && **t != 0 && **t != i64::MIN).map(|(k, t)| (k.clone(), *t)).collect()
 }
 
 /// The spam without empty, oversized or negative entries (like the server).
@@ -1679,6 +1687,7 @@ impl Marques {
             && self.stories_ouvertes.is_empty()
             && self.sourdine.is_empty()
             && self.spam.is_empty()
+            && self.poubelle.is_empty()
     }
 
     /// Each list of `dabord`, in its order, then the ids of `ensuite` not in it.
@@ -1734,6 +1743,7 @@ impl Marques {
             ),
             // Like the mute: the entries of `dabord` win.
             spam: nettoyer_spam(&ensuite.spam.iter().chain(dabord.spam.iter()).map(|(k, v)| (k.clone(), *v)).collect()),
+            poubelle: nettoyer_poubelle(&ensuite.poubelle.iter().chain(dabord.poubelle.iter()).map(|(k, v)| (k.clone(), *v)).collect()),
         }
     }
 
@@ -1781,6 +1791,7 @@ impl Marques {
                 .collect(),
             sourdine: self.sourdine.iter().filter(|(k, v)| autre.sourdine.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), *v)).collect(),
             spam: self.spam.iter().filter(|(k, v)| autre.spam.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), *v)).collect(),
+            poubelle: self.poubelle.iter().filter(|(k, v)| autre.poubelle.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), *v)).collect(),
         }
     }
 }
@@ -1806,6 +1817,7 @@ pub enum NouvelleMarques {
     /// `avec_stories`: same for a server older than `stories`.
     /// `avec_sourdine`: same for a server older than `sourdine`.
     /// `avec_spam`: same for a server older than `spam`.
+    /// `avec_poubelle`: same for a server older than `poubelle`.
     Recues {
         marques: Marques,
         version: u64,
@@ -1827,6 +1839,7 @@ pub enum NouvelleMarques {
         avec_stories: bool,
         avec_sourdine: bool,
         avec_spam: bool,
+        avec_poubelle: bool,
     },
     /// The connection dropped: nothing is in flight anymore.
     Coupure,
@@ -1917,6 +1930,12 @@ impl NouvelleMarques {
                         .map(|o| o.iter().filter_map(|(k, t)| Some((k.clone(), t.as_i64()?))).collect())
                         .unwrap_or_default(),
                 ),
+                poubelle: nettoyer_poubelle(
+                    &v.get("poubelle")
+                        .and_then(Value::as_object)
+                        .map(|o| o.iter().filter_map(|(k, t)| Some((k.clone(), t.as_i64()?))).collect())
+                        .unwrap_or_default(),
+                ),
             },
             version: v.get("version")?.as_u64()?,
             id: v.get("id").and_then(Value::as_u64),
@@ -1937,6 +1956,7 @@ impl NouvelleMarques {
             avec_stories: v.get("stories").is_some_and(Value::is_boolean),
             avec_sourdine: v.get("sourdine").is_some_and(Value::is_object),
             avec_spam: v.get("spam").is_some_and(Value::is_object),
+            avec_poubelle: v.get("poubelle").is_some_and(Value::is_object),
         })
     }
 }
@@ -2055,6 +2075,7 @@ impl SuiviMarques {
             "stories_ouvertes": c.listes.stories_ouvertes,
             "sourdine": c.listes.sourdine,
             "spam": c.listes.spam,
+            "poubelle": c.listes.poubelle,
             "version": c.version,
             "id": id,
         }}))
@@ -2089,6 +2110,7 @@ impl SuiviMarques {
                 avec_stories,
                 avec_sourdine,
                 avec_spam,
+                avec_poubelle,
             } => {
                 // A server older than `archives`: our archives stay ours, never emptied.
                 let mut marques = marques;
@@ -2159,6 +2181,10 @@ impl SuiviMarques {
                 // And for the spam (server older than it): ours stays.
                 if !avec_spam {
                     marques.spam = c.listes.spam.clone();
+                }
+                // And for the trash (server older than it): ours stays.
+                if !avec_poubelle {
+                    marques.poubelle = c.listes.poubelle.clone();
                 }
                 (marques, version, id, refus)
             }
@@ -2511,6 +2537,7 @@ mod essais {
             avec_stories: true,
             avec_sourdine: true,
             avec_spam: true,
+            avec_poubelle: true,
         }
     }
 
@@ -2981,6 +3008,7 @@ mod essais {
             avec_stories: true,
             avec_sourdine: true,
             avec_spam: true,
+            avec_poubelle: true,
         };
         let t = s.recu(r, &mut c).expect("renvoi");
         assert_eq!(t["marques"]["favoris"], json!(["z", "a", "y", "x"]));
@@ -3048,6 +3076,21 @@ mod essais {
         let Some(n) = NouvelleMarques::lire(&json!({"head": [], "favoris": ["a"], "epingles": [], "version": 2})) else { panic!("non lue") };
         s.recu(n, &mut c);
         assert_eq!(c.listes.sourdine.get("k"), Some(&0));
+    }
+
+    /// The trash: read (positive: in it; negative: emptied), sent, put back
+    /// (the key goes away), merged; a server older than it leaves ours alone.
+    #[test]
+    fn marques_poubelle() {
+        let v = json!({"head": [], "favoris": ["a"], "epingles": [], "version": 3,
+            "poubelle": {"15145550000": 1_764_370_800_000_i64, "m:1": -5, "": 1, "w:2": 0}});
+        let Some(NouvelleMarques::Recues { marques, avec_poubelle: true, .. }) = NouvelleMarques::lire(&v) else { panic!("non lue") };
+        assert_eq!(marques.poubelle, BTreeMap::from([("15145550000".to_string(), 1_764_370_800_000), ("m:1".to_string(), -5)]));
+        let a = Marques { poubelle: BTreeMap::from([("k".to_string(), -9)]), ..Default::default() };
+        let b = Marques { poubelle: BTreeMap::from([("k".to_string(), 1), ("j".to_string(), 2)]), ..Default::default() };
+        assert_eq!(Marques::union(&a, &b).poubelle, BTreeMap::from([("k".to_string(), -9), ("j".to_string(), 2)]));
+        let vieux = json!({"head": [], "favoris": ["a"], "epingles": [], "version": 3});
+        assert!(matches!(NouvelleMarques::lire(&vieux), Some(NouvelleMarques::Recues { avec_poubelle: false, .. })));
     }
 
     /// The spam: read, sent, removed (« Ce n'est pas du spam »: the key goes away),

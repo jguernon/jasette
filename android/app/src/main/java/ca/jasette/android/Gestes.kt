@@ -10,6 +10,9 @@ enum class ActionGeste(val cle: String) {
     REPONDRE("repondre"),
     ARCHIVER("archiver"),
     SUPPRIMER("supprimer"),
+
+    /** « Effacer »: into Jasette's trash (Poubelle.kt), nothing deleted at the service. */
+    POUBELLE("poubelle"),
     RIEN("rien");
 
     companion object {
