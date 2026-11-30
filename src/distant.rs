@@ -257,15 +257,39 @@ fn nom_dns(adresse: &str) -> Option<String> {
     Some(h)
 }
 
-/// Without a port: 443 for a Tailscale name (`….ts.net`, Funnel), else 47800.
-fn port_par_defaut(adresse: &str) -> u16 {
-    match nom_dns(adresse) {
-        Some(h) if h.ends_with(".ts.net") => 443,
-        _ => PORT_PAR_DEFAUT,
+/// The ports Tailscale Funnel can serve: where a server opened « sans
+/// Tailscale » may be, after the usual 47800.
+const PORTS_FUNNEL: [u16; 3] = [443, 8443, 10000];
+
+/// The addresses to try, in order. An address with a port, an IP or a name
+/// outside Tailscale: itself only. A `….ts.net` name without a port: 47800
+/// (through Tailscale), then Funnel's ports (without Tailscale on this
+/// device, « moins sécuritaire »), so that the same address works both ways;
+/// the port that answered last time goes first. Only a Jasette server is
+/// accepted there, and once paired only the one with the pinned fingerprint.
+fn candidates(adresse: &str) -> Vec<String> {
+    let a = adresse.trim();
+    let sans_port = !a.contains(':');
+    match nom_dns(a) {
+        Some(h) if sans_port && h.ends_with(".ts.net") => {
+            let mut ports = vec![PORT_PAR_DEFAUT];
+            ports.extend(PORTS_FUNNEL);
+            if let Some(p) = verrou(&DERNIER_PORT).get(&h).copied()
+                && let Some(i) = ports.iter().position(|x| *x == p)
+            {
+                ports.remove(i);
+                ports.insert(0, p);
+            }
+            ports.into_iter().map(|p| format!("{h}:{p}")).collect()
+        }
+        _ => vec![a.to_string()],
     }
 }
 
-/// Splits « hôte:port » (host:port); without a port, `port_par_defaut`.
+/// The port that answered last, per `….ts.net` name (this run only).
+static DERNIER_PORT: std::sync::LazyLock<Mutex<HashMap<String, u16>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Splits « hôte:port » (host:port); without a port, 47800.
 fn adresses(adresse: &str) -> Result<Vec<SocketAddr>, String> {
     let a = adresse.trim();
     if let Ok(s) = a.parse::<SocketAddr>() {
@@ -280,7 +304,7 @@ fn adresses(adresse: &str) -> Result<Vec<SocketAddr>, String> {
             }
         }
         Some(_) => format!("[{a}]:{PORT_PAR_DEFAUT}"), // IPv6 without brackets
-        None => format!("{a}:{}", port_par_defaut(a)),
+        None => format!("{a}:{PORT_PAR_DEFAUT}"),
     };
     avec_port.to_socket_addrs().map(Iterator::collect).map_err(|e| format!("{a} : {e}"))
 }
@@ -401,10 +425,35 @@ struct Accueil {
 /// TCP + TLS connection (pinned if `attendue`), then reading the server's
 /// greeting.
 fn accueillir(adresse: &str, attendue: Option<&str>) -> Result<Accueil, ErreurLien> {
+    let essais = candidates(adresse);
+    let plusieurs = essais.len() > 1;
+    let mut premiere = None;
+    for essai in &essais {
+        match accueillir_a(essai, attendue, plusieurs) {
+            Ok(a) => {
+                if plusieurs
+                    && let (Some(h), Some(p)) = (nom_dns(essai), essai.rsplit_once(':').and_then(|(_, p)| p.parse().ok()))
+                {
+                    verrou(&DERNIER_PORT).insert(h, p);
+                }
+                return Ok(a);
+            }
+            // The first error is the one shown: the usual port's. Another
+            // program on a Funnel port (wrong certificate, no greeting) is
+            // not this server having changed.
+            Err(e) => premiere = premiere.or(Some(e)),
+        }
+    }
+    Err(premiere.unwrap_or(ErreurLien::Reseau("adresse vide".into())))
+}
+
+/// One address (with its port). `court`: one of several candidates, so
+/// shorter waits (a closed port must not hold the others back).
+fn accueillir_a(adresse: &str, attendue: Option<&str>, court: bool) -> Result<Accueil, ErreurLien> {
     let mut sock = None;
     let mut derniere = String::from("adresse vide");
     for a in adresses(adresse).map_err(ErreurLien::Reseau)? {
-        match TcpStream::connect_timeout(&a, Duration::from_secs(10)) {
+        match TcpStream::connect_timeout(&a, Duration::from_secs(if court { 4 } else { 10 })) {
             Ok(s) => {
                 sock = Some(s);
                 break;
@@ -415,7 +464,8 @@ fn accueillir(adresse: &str, attendue: Option<&str>) -> Result<Accueil, ErreurLi
     let mut sock = sock.ok_or(ErreurLien::Reseau(derniere))?;
     let reseau = |e: io::Error| ErreurLien::Reseau(e.to_string());
     let _ = sock.set_nodelay(true);
-    sock.set_read_timeout(Some(Duration::from_secs(20))).map_err(reseau)?;
+    // The greeting comes at once from a Jasette server; the usual waits come back after it.
+    sock.set_read_timeout(Some(Duration::from_secs(if court { 6 } else { 20 }))).map_err(reseau)?;
     sock.set_write_timeout(Some(Duration::from_secs(30))).map_err(reseau)?;
 
     let fournisseur = Arc::new(rustls::crypto::ring::default_provider());
@@ -459,6 +509,10 @@ fn accueillir(adresse: &str, attendue: Option<&str>) -> Result<Accueil, ErreurLi
         return Err(ErreurLien::Reseau("ce n'est pas un serveur Jasette".into()));
     }
     let nonce = bonjour.get("nonce").and_then(Value::as_str).unwrap_or_default().to_string();
+    if court {
+        let _ = verrou(&canal.sock).set_read_timeout(Some(Duration::from_secs(20)));
+        let _ = lecteur.sock.set_read_timeout(Some(Duration::from_secs(20)));
+    }
     Ok(Accueil { canal, lecteur, empreinte, nonce })
 }
 
@@ -2252,9 +2306,43 @@ mod essais {
         assert_eq!(nom_dns("100.64.0.1:47800"), None);
         assert_eq!(nom_dns("[fd7a::1]:47800"), None);
         assert_eq!(nom_dns("fd7a::1"), None);
-        assert_eq!(port_par_defaut("maison.tail1234.ts.net"), 443);
-        assert_eq!(port_par_defaut("serveur.maison"), PORT_PAR_DEFAUT);
-        assert_eq!(port_par_defaut("100.64.0.1"), PORT_PAR_DEFAUT);
+    }
+
+    /// Against a real server opened « sans Tailscale » (TLS and greeting only, nothing sent):
+    /// JASETTE_ESSAI_NOM=maison.tail1234.ts.net JASETTE_ESSAI_EMPREINTE=… JASETTE_ESSAI_PORT_FUNNEL=8443 \
+    /// cargo test essai_ports_funnel -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn essai_ports_funnel() {
+        let nom = std::env::var("JASETTE_ESSAI_NOM").expect("JASETTE_ESSAI_NOM");
+        let pin = std::env::var("JASETTE_ESSAI_EMPREINTE").expect("JASETTE_ESSAI_EMPREINTE");
+        let port: u16 = std::env::var("JASETTE_ESSAI_PORT_FUNNEL").expect("JASETTE_ESSAI_PORT_FUNNEL").parse().unwrap();
+        // Each Funnel port on its own: only the server's is accepted.
+        for p in PORTS_FUNNEL {
+            let r = accueillir_a(&format!("{nom}:{p}"), Some(&pin), true);
+            println!("{p} : {}", r.as_ref().map(|a| a.empreinte.clone()).unwrap_or_else(|e| e.to_string()));
+            assert_eq!(r.is_ok(), p == port, "port {p}");
+        }
+        // The usual port made unreachable: the name alone still finds the server.
+        verrou(&DERNIER_PORT).insert(nom.clone(), 443);
+        let a = accueillir(&nom, Some(&pin)).map_err(|e| e.to_string()).expect("par le nom seul");
+        assert_eq!(a.empreinte, pin);
+    }
+
+    #[test]
+    fn ports_essayes() {
+        // A Tailscale name without a port: 47800 (through Tailscale), then Funnel's ports.
+        assert_eq!(
+            candidates(" Maison.tail1234.ts.net. "),
+            ["maison.tail1234.ts.net:47800", "maison.tail1234.ts.net:443", "maison.tail1234.ts.net:8443", "maison.tail1234.ts.net:10000"]
+        );
+        // The port that answered last goes first.
+        verrou(&DERNIER_PORT).insert("essai.tail1234.ts.net".into(), 8443);
+        assert_eq!(candidates("essai.tail1234.ts.net")[..2], ["essai.tail1234.ts.net:8443", "essai.tail1234.ts.net:47800"]);
+        // Anything else: itself only.
+        for a in ["maison.tail1234.ts.net:8443", "serveur.maison", "100.64.0.1", "100.64.0.1:47800", "[fd7a::1]:47800", "fd7a::1"] {
+            assert_eq!(candidates(a), [a]);
+        }
     }
 
     /// JASETTE_ESSAI_ADRESSE=127.0.0.1:47899 JASETTE_ESSAI_CODE=123456 \
