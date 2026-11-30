@@ -9,14 +9,14 @@ import androidx.compose.runtime.setValue
 enum class ActionGeste(val cle: String) {
     REPONDRE("repondre"),
     ARCHIVER("archiver"),
+    /** « Supprimer »: into Jasette's trash (Poubelle.kt); nothing is ever deleted at the service. */
     SUPPRIMER("supprimer"),
-
-    /** « Effacer »: into Jasette's trash (Poubelle.kt), nothing deleted at the service. */
-    POUBELLE("poubelle"),
     RIEN("rien");
 
     companion object {
-        fun de(cle: String?, defaut: ActionGeste) = entries.firstOrNull { it.cle == cle } ?: defaut
+        // « poubelle »: the separate trash gesture of build 403, now « Supprimer ».
+        fun de(cle: String?, defaut: ActionGeste) =
+            if (cle == "poubelle") SUPPRIMER else entries.firstOrNull { it.cle == cle } ?: defaut
     }
 }
 
