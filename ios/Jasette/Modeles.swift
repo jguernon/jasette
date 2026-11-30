@@ -12,7 +12,8 @@ import Foundation
 enum Service: String, CaseIterable, Identifiable {
     case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
          imessage, slack, groupme, irc, matrix, mastodon, xmpp, zulip,
-         snapchat  // after Zulip, as in the server's ordreServices
+         snapchat,  // after Zulip, as in the server's ordreServices
+         claude  // serveur/claude.go: what Claude (an MCP client) writes to the user; server-only, last
 
     var id: String { rawValue }
     var cle: String { rawValue }
@@ -39,6 +40,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .mastodon: return "Mastodon"
         case .xmpp: return "XMPP"
         case .zulip: return "Zulip"
+        case .claude: return "Claude"
         }
     }
 
@@ -64,6 +66,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .mastodon: return "f:"
         case .xmpp: return "j:"
         case .zulip: return "z:"
+        case .claude: return "y:"
         }
     }
 
@@ -90,6 +93,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .mastodon: return 0x6364FF
         case .xmpp: return 0x1D63ED
         case .zulip: return 0x6492FE
+        case .claude: return 0xD97757
         }
     }
 
@@ -106,6 +110,10 @@ enum Service: String, CaseIterable, Identifiable {
         case .snapchat:
             return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
                     "note_set", "note_clear", "stories", "ignore"]
+        // Claude (serveur/claude.go): reading and text replies only.
+        case .claude:
+            return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing", "new",
+                    "send_media", "note_set", "note_clear", "stories", "search"]
         case .slack: return ["create_group"]
         case .groupme: return ["create_group"]
         case .irc: return ["send_media", "download"]
