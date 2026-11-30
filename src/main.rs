@@ -14639,7 +14639,6 @@ fn t(fr: &'static str) -> &'static str {
         "Point vert sur les contacts actifs et « … » quand on vous écrit." => "Green dot on active contacts and “…” when someone is typing.",
         "écrit…" => "typing…",
         "Écrit…" => "Typing…",
-        "écrit" => "typing",
         "Écrit" => "Typing",
         "Actif maintenant" => "Active now",
         "Cacher les conversations plus anciennes de la boîte de réception" => "Hide older conversations from the inbox",
