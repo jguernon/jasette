@@ -1,5 +1,8 @@
-//! « Sans Tailscale sur les autres appareils » (moins sécuritaire), Linux,
-//! server mode (Réglages > Serveur Jasette; serveur/PROTOCOLE.md §1).
+//! « Sans Tailscale sur les autres appareils » (moins sécuritaire), Linux
+//! and macOS, server mode (Réglages > Serveur Jasette; serveur/PROTOCOLE.md §1).
+//! macOS: the server's own `jasette-serveur --funnel etat|ouvrir|fermer`
+//! (serveur/funnel.go: Tailscale.app's local API) does the work, through the
+//! LaunchAgent's program (macos::commande_serveur).
 //!
 //! The server machine's own Tailscale forwards one Funnel port to the Jasette
 //! server, as raw TCP: `tailscale funnel --bg --proxy-protocol 1 --tcp PORT
@@ -150,8 +153,31 @@ fn lire_json(args: &[&str]) -> Result<Value, String> {
     serde_json::from_str(&sortie).map_err(|e| format!("Tailscale : {e}"))
 }
 
+/// macOS: `jasette-serveur --funnel <action>`, its answer read back
+/// (« Adresse à entrer sur les autres appareils : nom[:port] »).
+#[cfg(target_os = "macos")]
+fn par_le_serveur(action: &str, port_serveur: u16) -> Result<EtatFunnel, String> {
+    let sortie = commande_serveur(&["--port", &port_serveur.to_string(), "--funnel", action])?;
+    Ok(lire_reponse_serveur(&sortie))
+}
+
+/// The answer of `jasette-serveur --funnel`: no address line when it is off.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn lire_reponse_serveur(sortie: &str) -> EtatFunnel {
+    let adresse = sortie.lines().find_map(|l| l.strip_prefix("Adresse à entrer sur les autres appareils :")).map(str::trim).unwrap_or_default();
+    if adresse.is_empty() {
+        return EtatFunnel::default();
+    }
+    match adresse.rsplit_once(':').and_then(|(n, p)| Some((n, p.parse::<u16>().ok()?))) {
+        Some((nom, port)) => EtatFunnel { nom: nom.to_string(), port: Some(port) },
+        None => EtatFunnel { nom: adresse.to_string(), port: Some(443) },
+    }
+}
+
 /// Where the option stands.
 pub(crate) fn etat(port_serveur: u16) -> Result<EtatFunnel, String> {
+    #[cfg(target_os = "macos")]
+    return par_le_serveur("etat", port_serveur);
     let (nom, _) = lire_statut(&lire_json(&["status", "--json", "--peers=false"])?)?;
     let serve = lire_json(&["funnel", "status", "--json"])?;
     Ok(EtatFunnel { port: port_actif(&serve, &nom, port_serveur), nom })
@@ -159,6 +185,8 @@ pub(crate) fn etat(port_serveur: u16) -> Result<EtatFunnel, String> {
 
 /// Opens a Funnel port to the Jasette server.
 pub(crate) fn activer(port_serveur: u16) -> Result<EtatFunnel, String> {
+    #[cfg(target_os = "macos")]
+    return par_le_serveur("ouvrir", port_serveur);
     let (nom, permis) = lire_statut(&lire_json(&["status", "--json", "--peers=false"])?)?;
     let serve = lire_json(&["funnel", "status", "--json"])?;
     if let Some(port) = port_actif(&serve, &nom, port_serveur) {
@@ -254,6 +282,8 @@ fn api_serve(_methode: &str, _corps: Option<(&Value, &str)>) -> Result<(String, 
 /// served there next. The ETag refuses the write if the configuration
 /// changed meanwhile.
 pub(crate) fn desactiver(port_serveur: u16) -> Result<EtatFunnel, String> {
+    #[cfg(target_os = "macos")]
+    return par_le_serveur("fermer", port_serveur);
     let (corps, etag) = api_serve("GET", None)?;
     let serve: Value = if corps.trim().is_empty() { json!({}) } else { serde_json::from_str(&corps).map_err(|e| format!("Tailscale : {e}"))? };
     if let Some(neuf) = sans_nous(&serve, port_serveur) {
@@ -268,6 +298,8 @@ pub(crate) fn desactiver(port_serveur: u16) -> Result<EtatFunnel, String> {
 
 /// This machine stops being the server: no port stays open to the Internet
 /// for it (silently: without Tailscale, or with the option off, nothing to do).
+/// (Linux only: on macOS the LaunchAgent's server keeps running for the other
+/// devices, and its Funnel with it; `--funnel fermer` closes it.)
 pub(crate) fn fermer_avec_le_serveur() {
     if cfg!(target_os = "linux") {
         let _ = desactiver(pont::PORT_PAR_DEFAUT);
@@ -277,7 +309,7 @@ pub(crate) fn fermer_avec_le_serveur() {
 impl Jasette {
     /// Reads the option's state (section opened, in server mode).
     pub(crate) fn lire_funnel(&mut self, cx: &mut Context<Self>) {
-        if !cfg!(target_os = "linux") {
+        if !cfg!(any(target_os = "linux", target_os = "macos")) {
             return;
         }
         self.tache_funnel(cx, || etat(pont::PORT_PAR_DEFAUT), false);
@@ -483,6 +515,15 @@ mod essais {
         // Only ours: the emptied maps go away.
         let seul = json!({"TCP": {"443": {"TCPForward": "127.0.0.1:47800"}}, "AllowFunnel": {"m.t.ts.net:443": true}});
         assert_eq!(sans_nous(&seul, 47800), Some(json!({})));
+    }
+
+    #[test]
+    fn reponse_du_serveur() {
+        let ouvert = "Sans Tailscale sur les autres appareils : ACTIVÉ (moins sécuritaire : …)\nAdresse à entrer sur les autres appareils : mac.t.ts.net\n";
+        assert_eq!(lire_reponse_serveur(ouvert), EtatFunnel { nom: "mac.t.ts.net".into(), port: Some(443) });
+        let p = "Adresse à entrer sur les autres appareils : mac.t.ts.net:8443\n";
+        assert_eq!(lire_reponse_serveur(p), EtatFunnel { nom: "mac.t.ts.net".into(), port: Some(8443) });
+        assert_eq!(lire_reponse_serveur("Sans Tailscale sur les autres appareils : désactivé\n").port, None);
     }
 
     #[test]
