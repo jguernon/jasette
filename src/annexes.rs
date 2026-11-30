@@ -115,6 +115,10 @@ impl Service {
         if self == Service::Snapchat {
             return crate::snapchat::accepte(cmd);
         }
+        // Claude (serveur/claude.go): only reading and replying.
+        if self == Service::Claude {
+            return matches!(cmd, "conversations" | "messages" | "send" | "read");
+        }
         !(self == Service::IMessage
             && matches!(
                 cmd,
@@ -138,7 +142,7 @@ impl Service {
 
     /// Can a reaction be sent from Jasette? (iMessage: shown only.)
     pub(super) fn reactions_envoyables(self) -> bool {
-        !matches!(self, Service::IMessage | Service::Snapchat)
+        !matches!(self, Service::IMessage | Service::Snapchat | Service::Claude)
     }
 }
 
@@ -571,6 +575,9 @@ mod essais {
         assert!(!Service::IMessage.accepte("delete"));
         assert!(Service::IMessage.accepte("send"));
         assert!(Service::IMessage.accepte("read"));
+        assert!(Service::Claude.accepte("send") && Service::Claude.accepte("read"));
+        assert!(!Service::Claude.accepte("react") && !Service::Claude.accepte("delete") && !Service::Claude.accepte("login"));
+        assert!(service_de("y:claude") == Service::Claude && service_de_cle("claude") == Some(Service::Claude));
         assert!(Service::WhatsApp.accepte("react"));
         assert!(!Service::IMessage.reactions_envoyables());
         assert!(service_de_cle("imessage") == Some(Service::IMessage));

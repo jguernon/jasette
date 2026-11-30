@@ -997,6 +997,9 @@ enum Service {
     Mastodon,
     Xmpp,
     Zulip,
+    /// Only through a Jasette server (serveur/claude.go): what Claude, or
+    /// another MCP client, writes to the user (`ecrire_dans_jasette`).
+    Claude,
 }
 
 impl Service {
@@ -1022,6 +1025,7 @@ impl Service {
             Service::Mastodon => "Mastodon",
             Service::Xmpp => "XMPP",
             Service::Zulip => "Zulip",
+            Service::Claude => "Claude",
         }
     }
 
@@ -1048,6 +1052,7 @@ impl Service {
             Service::Mastodon => "Mastodon",
             Service::Xmpp => "XMPP",
             Service::Zulip => "Zulip",
+            Service::Claude => "Claude",
         }
     }
 
@@ -1074,6 +1079,7 @@ impl Service {
             Service::Mastodon => "f:",
             Service::Xmpp => "j:",
             Service::Zulip => "z:",
+            Service::Claude => "y:",
         }
     }
 
@@ -1112,13 +1118,14 @@ impl Service {
             Service::Mastodon => "mastodon",
             Service::Xmpp => "xmpp",
             Service::Zulip => "zulip",
+            Service::Claude => "claude",
         }
     }
 
     /// An optional service: its bridge only exists if its binary is present
     /// (or if the Jasette server offers it); otherwise it's absent from the interface.
     fn facultatif(self) -> bool {
-        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::LinkedIn | Service::Snapchat | Service::IMessage) || self.ouvert()
+        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Claude) || self.ouvert()
     }
 
     /// Element ids specific to this service (sidebar, badges).
@@ -1144,6 +1151,7 @@ impl Service {
             Service::Mastodon => "r-mastodon",
             Service::Xmpp => "r-xmpp",
             Service::Zulip => "r-zulip",
+            Service::Claude => "r-claude",
         }
     }
 
@@ -1169,6 +1177,7 @@ impl Service {
             Service::Mastodon => "chargement-mastodon",
             Service::Xmpp => "chargement-xmpp",
             Service::Zulip => "chargement-zulip",
+            Service::Claude => "chargement-claude",
         }
     }
 }
@@ -1215,7 +1224,7 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
 /// Services other than Google, all handled like a Meta account: the Meta
 /// bridge (one copy per service) for Messenger and Instagram, one bridge each
 /// (same protocol) for WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn.
-const SERVICES_META: [Service; 19] = [
+const SERVICES_META: [Service; 20] = [
     Service::Messenger,
     Service::Instagram,
     Service::WhatsApp,
@@ -1236,6 +1245,8 @@ const SERVICES_META: [Service; 19] = [
     Service::Zulip,
     // After Zulip, as in the server's ordreServices (serveur/ponts.go).
     Service::Snapchat,
+    // Last, as on the server.
+    Service::Claude,
 ];
 
 /// All services in the order chosen by the user (`ordre`, their
@@ -1364,6 +1375,9 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         // EGA, Live and Sirène: the bubble in pixels, EGA green.
         Service::IMessage if th().ega || retro::retro() => (15u8, variantes!("imessage-ega")),
         Service::IMessage => (14u8, variantes!("imessage")),
+        // EGA, Live and Sirène: the spark in pixels on EGA brown.
+        Service::Claude if th().ega || retro::retro() => (33u8, variantes!("claude-ega")),
+        Service::Claude => (32u8, variantes!("claude")),
         // EGA, Live and Sirène: each glyph in pixels, in EGA colors.
         Service::Slack if th().ega || retro::retro() => (17u8, variantes!("slack-ega")),
         Service::Slack => (16u8, variantes!("slack")),
@@ -2530,6 +2544,8 @@ struct Jasette {
     /// Snapchat (experimental): warning sheet and blocking state (src/snapchat.rs).
     snap: snapchat::EtatSnap,
     imessage: CompteMeta,
+    /// serveur/claude.go: through a Jasette server only.
+    claude: CompteMeta,
     slack: CompteMeta,
     groupme: CompteMeta,
     irc: CompteMeta,
@@ -3838,6 +3854,7 @@ impl Jasette {
             snapchat: CompteMeta::lancer(Service::Snapchat, &reglages),
             snap: Default::default(),
             imessage: CompteMeta::lancer(Service::IMessage, &reglages),
+            claude: CompteMeta::lancer(Service::Claude, &reglages),
             slack: CompteMeta::lancer(Service::Slack, &reglages),
             groupme: CompteMeta::lancer(Service::GroupMe, &reglages),
             irc: CompteMeta::lancer(Service::Irc, &reglages),
@@ -4073,6 +4090,7 @@ impl Jasette {
             Service::LinkedIn => &self.linkedin,
             Service::Snapchat => &self.snapchat,
             Service::IMessage => &self.imessage,
+            Service::Claude => &self.claude,
             Service::Slack => &self.slack,
             Service::GroupMe => &self.groupme,
             Service::Irc => &self.irc,
@@ -4097,6 +4115,7 @@ impl Jasette {
             Service::LinkedIn => &mut self.linkedin,
             Service::Snapchat => &mut self.snapchat,
             Service::IMessage => &mut self.imessage,
+            Service::Claude => &mut self.claude,
             Service::Slack => &mut self.slack,
             Service::GroupMe => &mut self.groupme,
             Service::Irc => &mut self.irc,
@@ -15384,18 +15403,18 @@ mod essais_reglages {
         assert_eq!(cles(&ordonner_services(&[])), cles(&defaut));
         let ordre: Vec<String> = ["signal", "inconnu", "google", "signal", "x"].iter().map(|s| s.to_string()).collect();
         let l = ordonner_services(&ordre);
-        assert_eq!(l.len(), 20);
+        assert_eq!(l.len(), 21);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
-        assert!(*l.last().unwrap() == Service::Snapchat);
+        assert!(*l.last().unwrap() == Service::Claude);
         // A full order saved before Zulip: Zulip goes to the end.
         let sans: Vec<String> = defaut.iter().rev().filter(|s| **s != Service::Zulip).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&sans);
-        assert!(l[0] == Service::Snapchat);
+        assert!(l[0] == Service::Claude);
         assert!(*l.last().unwrap() == Service::Zulip);
         // Saved before the new bridges: they come after, in the default order.
         let ancien: Vec<String> = defaut.iter().take(12).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&ancien);
-        assert_eq!(cles(&l[12..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat"]);
+        assert_eq!(cles(&l[12..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
         // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);
