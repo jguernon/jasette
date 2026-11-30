@@ -11,7 +11,9 @@
 //!   - start with the computer: a LaunchAgent instead of the XDG launcher;
 //!   - login windows: jasette-connexion (WKWebView, macos/connexion)
 //!     instead of the Python GTK scripts;
-//!   - Jasette server (systemd): not offered, client mode works.
+//!   - Jasette server: no systemd; « Je suis le serveur Jasette » takes over
+//!     the LaunchAgent that already runs jasette-serveur (ca.jasette.serveur,
+//!     its own program and data folder) and pairs with it.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -208,8 +210,52 @@ pub fn nom_machine() -> String {
 }
 
 /// The « Je suis le serveur Jasette » mode (systemd service) doesn't exist on macOS.
-pub const SERVEUR_NON_OFFERT: &str =
-    "Le mode serveur n'est pas offert sur macOS. Choisissez « Utiliser mon serveur Jasette » pour vous brancher à un serveur Linux.";
+pub const SERVEUR_NON_OFFERT: &str = "Aucun serveur Jasette n'est installé sur ce Mac (agent launchd ca.jasette.serveur). Installez-le, ou choisissez « Utiliser mon serveur Jasette » pour vous brancher à un autre serveur.";
+
+/// The LaunchAgent that runs jasette-serveur on this Mac.
+const AGENT_SERVEUR: &str = "ca.jasette.serveur";
+
+/// The Jasette server this Mac already runs (LaunchAgent ca.jasette.serveur):
+/// its program and its data folder (JASETTE_DATA, if the agent sets one).
+/// `plutil` reads the plist (XML or binary) as JSON.
+pub fn agent_serveur() -> Option<(PathBuf, Option<String>)> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let plist = home.join("Library/LaunchAgents").join(format!("{AGENT_SERVEUR}.plist"));
+    let out = Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-"]).arg(&plist).stderr(Stdio::null()).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let programme = v.get("ProgramArguments").and_then(|a| a.get(0)).or_else(|| v.get("Program")).and_then(|p| p.as_str())?;
+    let donnees = v.get("EnvironmentVariables").and_then(|e| e.get("JASETTE_DATA")).and_then(|d| d.as_str()).map(str::to_string);
+    Some((PathBuf::from(programme), donnees))
+}
+
+/// `jasette-serveur <args>` as the agent runs it (same program, same data folder).
+pub fn commande_serveur(args: &[&str]) -> Result<std::process::Output, String> {
+    let (programme, donnees) = agent_serveur().ok_or(SERVEUR_NON_OFFERT)?;
+    let mut c = Command::new(&programme);
+    c.args(args).stdin(Stdio::null());
+    match donnees {
+        Some(d) => c.env("JASETTE_DATA", d),
+        // Not the app's own folder (main() set it): the server's default.
+        None => c.env_remove("JASETTE_DATA"),
+    };
+    c.output().map_err(|e| format!("{}: {e}", programme.display()))
+}
+
+/// Starts the agent if it isn't running (nothing if it is: it keeps serving).
+pub fn demarrer_agent_serveur() {
+    let uid = Command::new("/usr/bin/id").arg("-u").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    if uid.is_empty() {
+        return;
+    }
+    let _ = Command::new("/bin/launchctl")
+        .args(["kickstart", &format!("gui/{uid}/{AGENT_SERVEUR}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
 
 gpui::actions!(jasette_macos, [Quitter, Masquer, MasquerAutres]);
 

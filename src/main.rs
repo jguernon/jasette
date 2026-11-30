@@ -3192,8 +3192,14 @@ fn systemctl(args: &[&str]) -> bool {
 
 /// `jasette-serveur <args>`: its standard output, or its error.
 fn commande_serveur(args: &[&str]) -> Result<String, String> {
-    let bin = pont::chemin("jasette-serveur", "JASETTE_SERVEUR").ok_or("jasette-serveur introuvable")?;
-    let out = std::process::Command::new(&bin).args(args).stdin(std::process::Stdio::null()).output().map_err(|e| e.to_string())?;
+    // macOS: the server the LaunchAgent runs, with its data folder.
+    #[cfg(target_os = "macos")]
+    let out = macos::commande_serveur(args)?;
+    #[cfg(not(target_os = "macos"))]
+    let out = {
+        let bin = pont::chemin("jasette-serveur", "JASETTE_SERVEUR").ok_or("jasette-serveur introuvable")?;
+        std::process::Command::new(&bin).args(args).stdin(std::process::Stdio::null()).output().map_err(|e| e.to_string())?
+    };
     let texte = String::from_utf8_lossy(&out.stdout).to_string();
     if out.status.success() {
         Ok(texte)
@@ -3208,9 +3214,16 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     // Windows: no Jasette server (nor systemd); client mode works.
     #[cfg(target_os = "windows")]
     return Err(t("Le serveur Jasette n'est pas offert sous Windows : installez-le sur une machine Linux, puis branchez-vous-y.").into());
-    // macOS: no systemd; client mode (a Linux server) works.
+    // macOS: no systemd; the LaunchAgent that already runs jasette-serveur
+    // (ca.jasette.serveur, e.g. the Mac that serves iMessage) is taken over.
     #[cfg(target_os = "macos")]
-    return Err(macos::SERVEUR_NON_OFFERT.into());
+    {
+        if macos::agent_serveur().is_none() {
+            return Err(macos::SERVEUR_NON_OFFERT.into());
+        }
+        macos::demarrer_agent_serveur();
+        return jumeler_serveur_local();
+    }
     let bin = pont::chemin("jasette-serveur", "JASETTE_SERVEUR").ok_or("jasette-serveur introuvable")?;
     let ponts = pont::chemin("jasette-pont", "JASETTE_PONT")
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
@@ -3236,6 +3249,12 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     }
     // Let it run without a logged-in session too (no effect if already allowed).
     let _ = std::process::Command::new("loginctl").arg("enable-linger").status();
+    jumeler_serveur_local()
+}
+
+/// Waits for the server on this machine, then pairs this interface with it
+/// (code read locally, fingerprint checked).
+fn jumeler_serveur_local() -> Result<pont::ConfigServeur, String> {
     let adresse = format!("127.0.0.1:{}", pont::PORT_PAR_DEFAUT);
     let mut pret = false;
     for _ in 0..40 {
@@ -12402,8 +12421,8 @@ impl Jasette {
                         })),
                 );
                 carte = carte.child(titre("Jumeler un appareil")).child(groupe().child(jumeler));
-                // Linux: the option needs this machine's own Tailscale (src/funnel.rs).
-                if cfg!(target_os = "linux") {
+                // Linux and macOS: the option needs this machine's own Tailscale (src/funnel.rs).
+                if cfg!(any(target_os = "linux", target_os = "macos")) {
                     carte = carte.child(self.funnel_vue(cx));
                 }
                 let mut liste = groupe();
