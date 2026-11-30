@@ -588,9 +588,9 @@ impl Jasette {
                 cx.notify();
             },
         ));
-        // « Effacer » (src/poubelle.rs), last: into the trash.
+        // « Supprimer » (src/poubelle.rs), last: into Jasette's trash, never at the service.
         let id_p = m.id.clone();
-        let effacer = ligne("menu-groupe-effacer", icone("trash", 16., th().danger).into_any_element(), crate::ouverts::tr("Effacer", "Delete")).on_click(
+        let effacer = ligne("menu-groupe-effacer", icone("trash", 16., th().danger).into_any_element(), crate::ouverts::tr("Supprimer", "Delete")).on_click(
             cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.menu_groupe = None;

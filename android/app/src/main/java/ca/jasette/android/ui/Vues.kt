@@ -82,9 +82,7 @@ import ca.jasette.android.Marques
 import ca.jasette.android.Service
 import ca.jasette.android.t
 import ca.jasette.android.peutArchiver
-import ca.jasette.android.peutSupprimer
 import ca.jasette.android.refusArchiverSupprimer
-import ca.jasette.android.texteSuppression
 
 /**
  * An action to do in the thread being opened, requested by the menu of a
@@ -635,8 +633,8 @@ fun Rangee(
 /**
  * A conversation's menu (the desktop's `menu_conversation`), the same in the
  * list (long press) and in the thread header ("…"): Head, favorites,
- * pin, mute (SourdineUi.kt), spam (SpamUi.kt), media, archive and delete (depending on `peutArchiver` and
- * `peutSupprimer`; delete asks for confirmation), then search.
+ * pin, mute (SourdineUi.kt), spam (SpamUi.kt), media, archive (depending on `peutArchiver`) and delete
+ * (into Jasette's trash, never at the service), then search.
  */
 @Composable
 fun MenuConversation(
@@ -647,7 +645,6 @@ fun MenuConversation(
     medias: () -> Unit,
     rechercher: () -> Unit,
 ) {
-    var confirmer by remember { mutableStateOf(false) }
     var feuilleMood by remember { mutableStateOf(false) }
     var classer by remember { mutableStateOf(false) }
     var sourdine by remember { mutableStateOf(false) }
@@ -657,7 +654,6 @@ fun MenuConversation(
     // marks change; archiving or deleting waits for its service to load it.
     val chargee = Depot.conv(c.id) != null
     val archivable = c.peutArchiver && chargee
-    val supprimable = c.peutSupprimer && chargee
     val archivee = Depot.estArchivee(c)
     val epinglee = Marques.estEpinglee(c.id)
     val favori = Marques.estFavori(c.id)
@@ -736,17 +732,16 @@ fun MenuConversation(
         }
         // « Marquer comme spam » / « Ce n'est pas du spam » (Spam.kt, SpamUi.kt), right under « Classer… ».
         Item(texteSpam(c.id), iconeSpam(c.id)) { basculerSpam(c.id) { spam = true } }
-        // « Effacer » (Poubelle.kt): into the trash, nothing deleted at the service.
-        Item(t("Effacer"), Icones.poubelle) {
-            Marques.effacer(c.id)
-            retiree(c.id)
-        }
         // A joined channel (IRC, Matrix, XMPP, Zulip topic): « Quitter le salon » (`quitter_salon`).
         if (c.large && c.service.annuaire && chargee) {
             Item(t("Quitter le salon"), Icons.AutoMirrored.Filled.ExitToApp, couleur = P.danger) { quitter = true }
         }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
-        Item(t("Supprimer"), Icons.Filled.Delete, couleur = P.danger, actif = supprimable) { confirmer = true }
+        // « Supprimer »: into Jasette's trash (Poubelle.kt, Réglages > Poubelle), never deleted at the service.
+        Item(t("Supprimer"), Icons.Filled.Delete, couleur = P.danger) {
+            Marques.effacer(c.id)
+            retiree(c.id)
+        }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
         Item(t("Rechercher"), Icons.Filled.Search, action = rechercher)
     }
@@ -762,27 +757,6 @@ fun MenuConversation(
         retiree(c.id)
     }
 
-    if (confirmer) {
-        AlertDialog(
-            onDismissRequest = { confirmer = false },
-            containerColor = P.menu,
-            title = { Text(t("Supprimer la conversation ?"), color = P.texteFort) },
-            text = {
-                Text(
-                    c.texteSuppression,
-                    color = P.texte,
-                )
-            },
-            confirmButton = {
-                TextButton(shape = formeBouton, onClick = {
-                    confirmer = false
-                    Depot.supprimer(c.id)
-                    retiree(c.id)
-                }) { Text(t("Supprimer"), color = P.danger) }
-            },
-            dismissButton = { TextButton(shape = formeBouton, onClick = { confirmer = false }) { Text(t("Annuler"), color = P.texte) } },
-        )
-    }
 }
 
 /** « Quitter le salon ? » (a channel, or a Zulip stream: its topics all go). */

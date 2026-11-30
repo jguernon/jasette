@@ -55,9 +55,7 @@ import ca.jasette.android.Depot
 import ca.jasette.android.Marques
 import ca.jasette.android.Gestes
 import ca.jasette.android.peutArchiver
-import ca.jasette.android.peutSupprimer
 import ca.jasette.android.refusArchiverSupprimer
-import ca.jasette.android.texteSuppression
 import ca.jasette.android.t
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -72,7 +70,6 @@ private val iconeRepondre: ImageVector by lazy {
 /** What an action allows for this conversation (otherwise: grayed, message in the bar). */
 private fun possible(a: ActionGeste, c: Conv) = when (a) {
     ActionGeste.ARCHIVER -> c.peutArchiver
-    ActionGeste.SUPPRIMER -> c.peutSupprimer
     else -> true
 }
 
@@ -107,7 +104,6 @@ fun RangeeGlissable(
     val scope = rememberCoroutineScope()
     val haptique = LocalHapticFeedback.current
     val densite = LocalDensity.current
-    var confirmer by remember { mutableStateOf(false) }
     // The threshold: a good third of the width, so nothing triggers by accident.
     // No rememberSwipeToDismissBoxState: it is "saveable", and the list
     // restored it in the "swiped" position when the row came back (archived
@@ -156,20 +152,13 @@ fun RangeeGlissable(
                 // The row leaves the list; if it stays (refused), it comes back in place.
                 remettre()
             }
-            ActionGeste.POUBELLE -> {
+            // Into Jasette's trash (Réglages > Poubelle), never deleted at the service.
+            ActionGeste.SUPPRIMER -> {
                 Marques.effacer(c.id)
                 retiree(c.id)
                 annoncer(t("Conversation effacée")) {
                     // Undo: out of the trash.
                     Marques.remettre(c.id)
-                }
-                remettre()
-            }
-            ActionGeste.SUPPRIMER -> {
-                if (!c.peutSupprimer) {
-                    annoncer(c.refusArchiverSupprimer ?: "", null)
-                } else {
-                    confirmer = true
                 }
                 remettre()
             }
@@ -230,7 +219,6 @@ fun RangeeGlissable(
         contenu()
     }
 
-    if (confirmer) ConfirmerSuppression(c, fermer = { confirmer = false }, retiree = retiree)
 }
 
 /** An action's background color, icon and its tint; gray if the action is impossible here. */
@@ -245,36 +233,12 @@ private fun apparence(a: ActionGeste, archivee: Boolean, ok: Boolean): Triple<Co
             // EGA's bright green carries a black icon better.
             if (ok && P.ega) Color.Black else Color.White,
         )
-        ActionGeste.SUPPRIMER -> Triple(if (ok) P.danger else gris, Icons.Filled.Delete, Color.White)
-        ActionGeste.POUBELLE -> Triple(if (P.ega) Color(0xFF555555) else Color(0xFF64748B), Icones.poubelle, Color.White)
+        ActionGeste.SUPPRIMER -> Triple(P.danger, Icons.Filled.Delete, Color.White)
         ActionGeste.RIEN -> Triple(Color.Transparent, Icons.Filled.Close, Color.Transparent)
     }
 }
 
 /** The same confirmation as the menu's « Supprimer la conversation ». */
-@Composable
-private fun ConfirmerSuppression(c: Conv, fermer: () -> Unit, retiree: (String) -> Unit) {
-    AlertDialog(
-        onDismissRequest = fermer,
-        containerColor = P.menu,
-        title = { Text(t("Supprimer la conversation ?"), color = P.texteFort) },
-        text = {
-            Text(
-                c.texteSuppression,
-                color = P.texte,
-            )
-        },
-        confirmButton = {
-            TextButton(shape = formeBouton, onClick = {
-                fermer()
-                Depot.supprimer(c.id)
-                retiree(c.id)
-            }) { Text(t("Supprimer"), color = P.danger) }
-        },
-        dismissButton = { TextButton(shape = formeBouton, onClick = fermer) { Text(t("Annuler"), color = P.texte) } },
-    )
-}
-
 // ---- Settings → Gestures ----
 
 /** Settings → Gestures: the action for each side, four choices per side. */
@@ -329,6 +293,5 @@ private fun nomGeste(a: ActionGeste) = when (a) {
     ActionGeste.REPONDRE -> t("Répondre")
     ActionGeste.ARCHIVER -> t("Archiver")
     ActionGeste.SUPPRIMER -> t("Supprimer")
-    ActionGeste.POUBELLE -> t("Poubelle")
     ActionGeste.RIEN -> t("Rien")
 }

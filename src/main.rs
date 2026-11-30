@@ -10301,7 +10301,6 @@ impl Jasette {
         let archivee_service = self.archives.iter().any(|c| c.id == id);
         let archivable = svc.archive_native() || !archivee_service;
         let archivee = if svc.archive_native() { archivee_service } else { self.reglages.archivee_jasette(&id) };
-        let supprimable = svc.supprimable();
         let item = |cle: &'static str, ic: &'static str, texte: String, couleur: Hsla, actif: bool| {
             div()
                 .id(cle)
@@ -10427,15 +10426,6 @@ impl Jasette {
                     cx.notify();
                 }))
             })
-            // « Effacer » (src/poubelle.rs): into the trash, nothing deleted at the service.
-            .child({
-                let id_p = id.clone();
-                item("menu-effacer", "trash", ouverts::tr("Effacer", "Delete").into(), th().danger, true).on_click(cx.listener(move |this, _, _, cx| {
-                    this.menu_conv = false;
-                    this.effacer_conv(&id_p);
-                    cx.notify();
-                }))
-            })
             .children(self.item_menu_prive(&id, cx))
             .children(self.item_menu_mood(&id, cx))
             .children(self.item_menu_quitter(&id, cx))
@@ -10469,39 +10459,19 @@ impl Jasette {
                     }))
                 }),
             );
-        let note = if !archivable {
-            Some(t("Archivée par le service : désarchive-la dans son app."))
-        } else if !supprimable {
-            Some(t("Supprimer : pas encore pour ce service."))
-        } else {
-            None
-        };
+        let note = (!archivable).then(|| t("Archivée par le service : désarchive-la dans son app."));
         if let Some(note) = note {
             menu = menu.child(div().px(px(12.)).py(px(6.)).text_size(px(12.)).text_color(th().texte_pale).child(note));
         }
+        // « Supprimer »: into Jasette's trash (src/poubelle.rs, Réglages > Poubelle),
+        // never deleted at the service.
         let id_s = id.clone();
         menu.child(div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(th().survol)).child(
-            item(
-                "menu-supprimer",
-                "trash",
-                if self.confirmer_suppression { t("Confirmer la suppression") } else { t("Supprimer la conversation") }.into(),
-                th().danger,
-                supprimable,
-            )
-            .when(self.confirmer_suppression, |d| d.bg(alpha(th().danger, 0.12)))
-            .when(supprimable, |d| {
-                d.on_click(cx.listener(move |this, _, _, cx| {
-                    if !this.confirmer_suppression {
-                        this.confirmer_suppression = true;
-                    } else {
-                        this.supprimer_conversation(&id_s);
-                        this.choisie = None;
-                        this.menu_conv = false;
-                        this.confirmer_suppression = false;
-                    }
-                    cx.notify();
-                }))
-            }),
+            item("menu-supprimer", "trash", t("Supprimer la conversation").into(), th().danger, true).on_click(cx.listener(move |this, _, _, cx| {
+                this.menu_conv = false;
+                this.effacer_conv(&id_s);
+                cx.notify();
+            })),
         )
     }
 
