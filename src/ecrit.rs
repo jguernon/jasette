@@ -147,6 +147,7 @@ pub(crate) fn apercu_ecrit(taille: f32) -> Div {
         .text_color(th().accent)
         .font_weight(FontWeight::SEMIBOLD)
         // Without « … »: the animated dots replace it.
-        .child(t("écrit"))
+        // Alone in the preview's place: a capital, like a sentence (« Écrit… », « Typing… »).
+        .child(t("Écrit"))
         .child(points)
 }

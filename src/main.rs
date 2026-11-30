@@ -14640,6 +14640,7 @@ fn t(fr: &'static str) -> &'static str {
         "écrit…" => "typing…",
         "Écrit…" => "Typing…",
         "écrit" => "typing",
+        "Écrit" => "Typing",
         "Actif maintenant" => "Active now",
         "Cacher les conversations plus anciennes de la boîte de réception" => "Hide older conversations from the inbox",
         "Selon leur dernier message. Les épinglées et les non lues restent ; Favoris, Archives et la recherche les montrent toujours." => "Based on their last message. Pinned and unread ones stay; Favorites, Archives and search always show them.",
