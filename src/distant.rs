@@ -236,7 +236,36 @@ impl fmt::Display for ErreurLien {
     }
 }
 
-/// Splits « hôte:port » (host:port); without a port, 47800.
+/// The host of an address when it is a DNS name (not an IP): lower case, no
+/// final dot. Sent as the TLS server name: a server reached without Tailscale
+/// (Tailscale Funnel, « moins sécuritaire ») is routed by that name. The
+/// pinning by fingerprint does not change, the name is never verified.
+fn nom_dns(adresse: &str) -> Option<String> {
+    let a = adresse.trim();
+    if a.parse::<SocketAddr>().is_ok() {
+        return None;
+    }
+    let h = match a.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') && p.parse::<u16>().is_ok() => h,
+        Some(_) => return None,
+        None => a,
+    };
+    let h = h.trim_end_matches('.').to_ascii_lowercase();
+    if h.is_empty() || h.parse::<std::net::IpAddr>().is_ok() {
+        return None;
+    }
+    Some(h)
+}
+
+/// Without a port: 443 for a Tailscale name (`….ts.net`, Funnel), else 47800.
+fn port_par_defaut(adresse: &str) -> u16 {
+    match nom_dns(adresse) {
+        Some(h) if h.ends_with(".ts.net") => 443,
+        _ => PORT_PAR_DEFAUT,
+    }
+}
+
+/// Splits « hôte:port » (host:port); without a port, `port_par_defaut`.
 fn adresses(adresse: &str) -> Result<Vec<SocketAddr>, String> {
     let a = adresse.trim();
     if let Ok(s) = a.parse::<SocketAddr>() {
@@ -251,7 +280,7 @@ fn adresses(adresse: &str) -> Result<Vec<SocketAddr>, String> {
             }
         }
         Some(_) => format!("[{a}]:{PORT_PAR_DEFAUT}"), // IPv6 without brackets
-        None => format!("{a}:{PORT_PAR_DEFAUT}"),
+        None => format!("{a}:{}", port_par_defaut(a)),
     };
     avec_port.to_socket_addrs().map(Iterator::collect).map_err(|e| format!("{a} : {e}"))
 }
@@ -401,7 +430,10 @@ fn accueillir(adresse: &str, attendue: Option<&str>) -> Result<Accueil, ErreurLi
         .dangerous()
         .with_custom_certificate_verifier(verif.clone())
         .with_no_client_auth();
-    let nom = ServerName::try_from("jasette-serveur").map_err(|e| ErreurLien::Reseau(e.to_string()))?;
+    let nom = nom_dns(adresse)
+        .and_then(|h| ServerName::try_from(h).ok())
+        .map_or_else(|| ServerName::try_from("jasette-serveur"), Ok)
+        .map_err(|e| ErreurLien::Reseau(e.to_string()))?;
     let mut conn = ClientConnection::new(Arc::new(config), nom).map_err(|e| ErreurLien::Reseau(e.to_string()))?;
     while conn.is_handshaking() {
         if let Err(e) = conn.complete_io(&mut sock) {
@@ -2210,6 +2242,20 @@ fn de_hex(s: &str) -> Vec<u8> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn nom_et_port_pour_funnel() {
+        assert_eq!(nom_dns("Maison.tail1234.ts.net."), Some("maison.tail1234.ts.net".into()));
+        assert_eq!(nom_dns("maison.tail1234.ts.net:10000"), Some("maison.tail1234.ts.net".into()));
+        assert_eq!(nom_dns("serveur.maison:47800"), Some("serveur.maison".into()));
+        assert_eq!(nom_dns("100.64.0.1"), None);
+        assert_eq!(nom_dns("100.64.0.1:47800"), None);
+        assert_eq!(nom_dns("[fd7a::1]:47800"), None);
+        assert_eq!(nom_dns("fd7a::1"), None);
+        assert_eq!(port_par_defaut("maison.tail1234.ts.net"), 443);
+        assert_eq!(port_par_defaut("serveur.maison"), PORT_PAR_DEFAUT);
+        assert_eq!(port_par_defaut("100.64.0.1"), PORT_PAR_DEFAUT);
+    }
 
     /// JASETTE_ESSAI_ADRESSE=127.0.0.1:47899 JASETTE_ESSAI_CODE=123456 \
     /// cargo test essai_serveur -- --ignored --nocapture

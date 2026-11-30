@@ -40,7 +40,37 @@ func hotePort(_ adresse: String) throws -> (String, UInt16) {
     if a.filter({ $0 == ":" }).count == 1, let i = a.firstIndex(of: ":") {
         return (String(a[..<i]), try port(a[a.index(after: i)...]))
     }
-    return (a, PORT_PAR_DEFAUT)
+    return (a, portParDefaut(a))
+}
+
+/// Tailscale Funnel's port: the default for a `.ts.net` address.
+let PORT_FUNNEL: UInt16 = 443
+
+/// The port when the address gives none: 443 through Tailscale Funnel (`*.ts.net`), 47800 otherwise.
+func portParDefaut(_ hote: String) -> UInt16 {
+    nomPropre(hote).hasSuffix(".ts.net") ? PORT_FUNNEL : PORT_PAR_DEFAUT
+}
+
+private func nomPropre(_ hote: String) -> String {
+    var h = hote.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    while h.hasSuffix(".") { h.removeLast() }
+    return h
+}
+
+/// Is the host a literal IP address (v4 or v6), not a name?
+func estIp(_ hote: String) -> Bool {
+    let h = hote.trimmingCharacters(in: .whitespacesAndNewlines)
+    if h.contains(":") { return true }
+    let p = h.split(separator: ".", omittingEmptySubsequences: false)
+    return p.count == 4 && p.allSatisfy { !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isNumber) }
+}
+
+/// The TLS server name (SNI) sent to `hote`. A DNS name is sent as is: a
+/// server opened « sans Tailscale » is reached through Tailscale Funnel, which
+/// routes by SNI. An IP has none to give: the fixed label. The certificate is
+/// pinned by fingerprint either way, its name is never checked.
+func nomSni(_ hote: String) -> String {
+    estIp(hote) ? "jasette-serveur" : nomPropre(hote)
 }
 
 // MARK: - JSON
@@ -159,8 +189,8 @@ final class Lien: @unchecked Sendable {
         let tls = NWProtocolTLS.Options()
         let sp = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(sp, .TLSv13)
-        // « jasette-serveur »: the SNI name (ignored by the server).
-        sec_protocol_options_set_tls_server_name(sp, "jasette-serveur")
+        // The SNI name: the host itself when it is a name (Funnel routes by it).
+        sec_protocol_options_set_tls_server_name(sp, nomSni(hote))
         // No certificate authority: only the fingerprint counts.
         sec_protocol_options_set_verify_block(sp, { _, confiance, fini in
             let t = sec_trust_copy_ref(confiance).takeRetainedValue()

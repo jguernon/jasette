@@ -49,6 +49,7 @@ mod spam;
 mod annexes;
 mod ouverts;
 mod snapchat;
+mod funnel;
 #[cfg(target_os = "linux")]
 mod portail;
 #[cfg(target_os = "windows")]
@@ -2597,6 +2598,11 @@ struct Jasette {
     mcp_occupe: bool,
     mcp_erreur: Option<String>,
     code_jumelage: Option<(String, String)>,
+    /// « Sans Tailscale sur les autres appareils » (src/funnel.rs): Tailscale's
+    /// state, a request in progress, the last error.
+    funnel: Option<funnel::EtatFunnel>,
+    funnel_occupe: bool,
+    funnel_erreur: Option<String>,
     appareils: Vec<String>,
     verif_client: Option<(String, String, pont::Verification)>,
     /// « Autres serveurs » (src/annexes.rs): the pairing form, its verification, and the connections' states.
@@ -3920,6 +3926,9 @@ impl Jasette {
             choix_client: false,
             copie: None,
             code_jumelage: None,
+            funnel: None,
+            funnel_occupe: false,
+            funnel_erreur: None,
             appareils: Vec::new(),
             verif_client: None,
             adresse_serveur,
@@ -10848,6 +10857,7 @@ impl Jasette {
                     this.section = Some(Section::Serveur);
                     if this.reglages.mode_serveur == "serveur" {
                         this.lister_appareils(cx);
+                        this.lire_funnel(cx);
                     }
                     if !this.reglages.mode_serveur.is_empty() {
                         this.action_mcp("etat", None, cx);
@@ -11826,6 +11836,7 @@ impl Jasette {
             this.rebrancher();
         });
         self.lister_appareils(cx);
+        self.lire_funnel(cx);
     }
 
     /// « Sur cet appareil » (on this device): no more server. If this machine was it, it stops.
@@ -11843,9 +11854,13 @@ impl Jasette {
                 cx,
                 || {
                     systemctl(&["disable", "--now", "jasette-serveur"]);
+                    funnel::fermer_avec_le_serveur();
                     Ok(())
                 },
-                |this, _, _| this.rebrancher(),
+                |this, _, _| {
+                    this.funnel = None;
+                    this.rebrancher();
+                },
             );
         } else {
             self.rebrancher();
@@ -11920,6 +11935,7 @@ impl Jasette {
                 // server, hence a single Google Messages session.
                 if etait_serveur {
                     systemctl(&["disable", "--now", "jasette-serveur"]);
+                    funnel::fermer_avec_le_serveur();
                 }
                 Ok(cfg)
             },
@@ -12321,6 +12337,10 @@ impl Jasette {
                         })),
                 );
                 carte = carte.child(titre("Jumeler un appareil")).child(groupe().child(jumeler));
+                // Linux: the option needs this machine's own Tailscale (src/funnel.rs).
+                if cfg!(target_os = "linux") {
+                    carte = carte.child(self.funnel_vue(cx));
+                }
                 let mut liste = groupe();
                 let autres: Vec<&String> = self.appareils.iter().filter(|a| !a.starts_with(&format!("{}\t", nom_machine()))).collect();
                 if autres.is_empty() {
