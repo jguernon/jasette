@@ -162,6 +162,10 @@ object Envoi {
                         erreurs.add(trop)
                         continue
                     }
+                    // A camera photo turned by its EXIF only: its pixels upright (Redresser.kt).
+                    if (mime == "image/jpeg" && ca.jasette.android.Redresser.jpeg(f)) {
+                        Log.i(JOURNAL, "photo redressée avant l'envoi")
+                    }
                     // A video: its first frame serves as the thumbnail in the send bubble.
                     var vignette: String? = null
                     if (mime.startsWith("video/")) {
