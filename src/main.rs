@@ -2769,6 +2769,9 @@ struct Jasette {
     /// answering, the last summary shown, and "Details" open.
     etats_depuis: HashMap<Service, (Etat, Instant)>,
     services_connus: HashSet<Service>,
+    /// The Jasette server doesn't offer Google Messages (e.g. the Mac that
+    /// serves iMessage only): Google is absent, without its banner or error.
+    google_absent: bool,
     serveur_perdu: Option<Instant>,
     resume_vu: Option<Resume>,
     details_serveur: bool,
@@ -3855,6 +3858,7 @@ impl Jasette {
             plus_anciens: cache.fils.iter().map(|(k, f)| (k.clone(), f.more)).collect(),
             messages: cache.fils.into_iter().map(|(k, f)| (k, f.items)).collect(),
             services_connus: cache.convs.iter().chain(&cache.archives).map(|c| service_de(&c.id)).collect(),
+            google_absent: false,
             convs: cache.convs,
             archives: cache.archives,
             archives_chargees: false,
@@ -4350,10 +4354,10 @@ impl Jasette {
             "hello" | "e2ee" => {}
             // A bridge from before global search: it doesn't know it, that's not a failure.
             "error" if v.get("text").and_then(Value::as_str).is_some_and(|t| t.contains("search_messages")) => {}
-            // The Jasette server doesn't offer this service: it is absent, without error.
+            // The Jasette server doesn't offer this service: it is absent, without error
+            // (Messenger and Instagram too: a server may serve iMessage only).
             "error"
-                if svc.facultatif()
-                    && v.get("where").and_then(Value::as_str) == Some("serveur")
+                if v.get("where").and_then(Value::as_str) == Some("serveur")
                     && v.get("text").and_then(Value::as_str).is_some_and(|t| t.contains("n'offre pas") || t.contains("non offert")) =>
             {
                 let m = self.meta_mut(svc);
@@ -5543,6 +5547,14 @@ impl Jasette {
                         }
                     }
                 }
+            }
+            // The Jasette server doesn't offer Google Messages: absent, without error.
+            "error"
+                if v.get("where").and_then(Value::as_str) == Some("serveur")
+                    && v.get("text").and_then(Value::as_str).is_some_and(|t| t.contains("n'offre pas") || t.contains("non offert")) =>
+            {
+                self.google_absent = true;
+                self.etat = Etat::NonAssocie;
             }
             "error" => {
                 let texte = v.get("text").and_then(Value::as_str).unwrap_or_default();
@@ -7001,7 +7013,7 @@ impl Jasette {
     /// The left column's services, in its order: Google, then
     /// the other known accounts.
     fn services_rail(&self) -> Vec<Service> {
-        let google = self.etat != Etat::NonAssocie;
+        let google = self.etat != Etat::NonAssocie && !self.google_absent;
         self.reglages
             .services_ordonnes()
             .into_iter()
@@ -7364,7 +7376,7 @@ impl Jasette {
             haut += 46.;
         }
         // The service's status banner.
-        if self.etat != Etat::Pret && self.etat != Etat::Demarrage && !self.banniere_fermee {
+        if self.etat != Etat::Pret && self.etat != Etat::Demarrage && !self.banniere_fermee && !self.google_absent {
             let texte = match self.etat {
                 Etat::NonAssocie => "Google Messages déconnecté".to_string(),
                 e => format!("Google Messages · {}", e.texte()),
@@ -11747,7 +11759,7 @@ impl Jasette {
     /// « Dans la boîte de réception » (Settings → Accounts): one checkbox per
     /// service; unchecked, the service is hidden (like its right click in the rail).
     fn boite_services(&self, cx: &mut Context<Self>) -> Div {
-        let google = self.etat != Etat::NonAssocie || self.reglages.mode_serveur == "client";
+        let google = (self.etat != Etat::NonAssocie || self.reglages.mode_serveur == "client") && !self.google_absent;
         let services: Vec<Service> = self
             .reglages
             .services_ordonnes()
@@ -11855,6 +11867,7 @@ impl Jasette {
         self.cache_sale = true;
         self.choisie = None;
         self.etat = Etat::Demarrage;
+        self.google_absent = false;
         match lancer_pont(&self.reglages, Service::GoogleMessages) {
             Ok(p) => self.pont = Some(p),
             Err(e) => self.erreur = Some(format!("Pont introuvable : {e}")),
