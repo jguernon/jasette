@@ -209,6 +209,7 @@ fn sans_nous(serve: &Value, port_serveur: u16) -> Option<Value> {
 /// tailscaled's local API (the socket the `tailscale` command talks to):
 /// `methode /localapi/v0/serve-config`; the body and the ETag of the answer.
 /// HTTP/1.0: one request per connection, an answer that is never chunked.
+#[cfg(unix)]
 fn api_serve(methode: &str, corps: Option<(&Value, &str)>) -> Result<(String, String), String> {
     use std::io::{Read, Write};
     let muet = || tr("Tailscale ne répond pas.", "Tailscale does not answer.").to_string();
@@ -238,6 +239,13 @@ fn api_serve(methode: &str, corps: Option<(&Value, &str)>) -> Result<(String, St
         .map(|(_, v)| v.trim().to_string())
         .unwrap_or_default();
     Ok((corps.to_string(), etag))
+}
+
+/// Windows: tailscaled has no Unix socket there, and the option is offered
+/// on Linux only (the machine that is the server).
+#[cfg(not(unix))]
+fn api_serve(_methode: &str, _corps: Option<(&Value, &str)>) -> Result<(String, String), String> {
+    Err(tr("Tailscale ne répond pas.", "Tailscale does not answer.").into())
 }
 
 /// Closes it again: only what leads to the Jasette server, in one write.
