@@ -104,7 +104,29 @@ async function mintFresh(reason) {
   }
   const t = getAuthToken(ctx);
   if (t) globalThis.__jasetteDuplexBearer = t;
-  log("cookie de session enregistré après renouvellement / saved session cookie after renewal →", texteCookie(etatCookie(sessionDs)));
+  await garderCookie();
+}
+
+// After a renewal: the session cookie Snap may have just replaced (it does at
+// every mint) lives in snapcap's shared in-memory jar; make sure the copy on
+// disk is that one, or a restart would present an old, refused cookie.
+async function garderCookie() {
+  if (!sessionDs) return;
+  const disque = etatCookie(sessionDs);
+  try {
+    const { getOrCreateJar, persistJar } = await import(join(SNAPCAP, "dist", "shims", "cookie-jar.js"));
+    const jar = getOrCreateJar(sessionDs);
+    const c = (await jar.getCookies("https://accounts.snapchat.com")).find((x) => x.key === "__Host-sc-a-auth-session");
+    const memoire = c ? createHash("sha256").update(String(c.value)).digest("hex").slice(0, 12) : "";
+    if (memoire && memoire !== disque.empreinte) {
+      persistJar(jar, sessionDs);
+      log(`cookie de session remplacé par Snap / session cookie replaced by Snap → ${disque.empreinte ?? "absent"} → ${memoire}, enregistré / saved (${texteCookie(etatCookie(sessionDs))})`);
+    } else {
+      log("cookie de session après renouvellement / session cookie after renewal →", memoire ? `inchangé / unchanged (${memoire})` : "absent en mémoire / missing in memory", "; disque / disk", texteCookie(disque));
+    }
+  } catch (e) {
+    log("cookie de session après renouvellement / session cookie after renewal → vérification impossible / check failed:", classify(e).message);
+  }
 }
 const jeton = new Jeton({ mint: mintFresh, log });
 const LOGIN_CMDS = new Set(["hello", "login", "start", "shutdown"]);
