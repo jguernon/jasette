@@ -705,6 +705,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "écrit…" to "typing…",
     "Écrit…" to "Typing…",
     "écrit" to "typing",
+    "Écrit" to "Typing",
     "Sons" to "Sounds",
     "Bulle" to "Bubble",
     "Bois" to "Wood",
