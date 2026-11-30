@@ -407,7 +407,8 @@ func (m *ServiceMCP) construire(envoi bool) http.Handler {
 		Title: "Écrire à l'utilisateur dans Jasette",
 		Description: "Écrit un message à l'utilisateur lui-même, dans sa conversation « Claude » de Jasette (id « y:claude » ; un autre client MCP a la sienne, à son nom). " +
 			"Il le reçoit sur tous ses appareils, avec une notification, comme le message d'un contact. Pour un rappel, le résultat d'une tâche planifiée ou une réponse. " +
-			"Personne d'autre ne le reçoit. Ses réponses se lisent avec lire_messages. Limité à 5 messages par minute et 30 par heure.",
+			"Personne d'autre ne le reçoit. Le résultat rend aussi les réponses qu'il a écrites depuis votre message précédent ; à tout moment, lire_messages sur cette conversation les montre. " +
+			"Jasette ne vous prévient pas de ses réponses : relisez la conversation quand il vous le demande. Limité à 5 messages par minute et 30 par heure.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: faux(), OpenWorldHint: faux()},
 	}, journal1("ecrire_dans_jasette", func(e entreeEcrire) string {
 		return fmt.Sprintf(" (%d caractères)", utf8.RuneCountInString(e.Texte))
@@ -1413,9 +1414,11 @@ type EcritMCP struct {
 	Conversation string `json:"conversation"`
 	Nom          string `json:"nom"`
 	Heure        string `json:"heure,omitempty"`
+	// The user's replies since this client's previous message, oldest first.
+	Reponses []reponseClaude `json:"reponses_depuis_votre_dernier_message"`
 }
 
-func (m *ServiceMCP) outilEcrire(_ context.Context, req *mcp.CallToolRequest, e entreeEcrire) (*mcp.CallToolResult, EcritMCP, error) {
+func (m *ServiceMCP) outilEcrire(ctx context.Context, req *mcp.CallToolRequest, e entreeEcrire) (*mcp.CallToolResult, EcritMCP, error) {
 	client := ""
 	if req != nil && req.Session != nil {
 		if ip := req.Session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
@@ -1441,10 +1444,22 @@ func (m *ServiceMCP) outilEcrire(_ context.Context, req *mcp.CallToolRequest, e 
 	if !m.envoisMin.permis("ecrire") || !m.envoisHeur.permis("ecrire") {
 		return nil, out, errors.New("trop de messages : 5 par minute et 30 par heure au plus")
 	}
-	cmd, _ := json.Marshal(map[string]any{"cmd": "deposer", "conv": id, "nom": nom, "text": texte})
-	if err := p.envoyer(cmd); err != nil {
+	tmp := "mcp_" + hex.EncodeToString([]byte(aleatoireBrut(8)))
+	r, err := m.demanderPont(ctx, p, "sent", tmp, map[string]any{"cmd": "deposer", "conv": id, "nom": nom, "text": texte, "tmp_id": tmp}, 10*time.Second)
+	if err != nil {
 		return nil, out, fmt.Errorf("conversation Claude indisponible : %v", err)
 	}
-	out.Ecrit, out.Heure = true, time.Now().Format(time.RFC3339)
+	var ev struct {
+		OK       bool            `json:"ok"`
+		Reponses []reponseClaude `json:"reponses"`
+	}
+	_ = json.Unmarshal(r.ligne, &ev)
+	if !ev.OK {
+		return nil, out, errors.New("conversation Claude : message refusé")
+	}
+	out.Ecrit, out.Heure, out.Reponses = true, time.Now().Format(time.RFC3339), ev.Reponses
+	if out.Reponses == nil {
+		out.Reponses = []reponseClaude{}
+	}
 	return nil, out, nil
 }

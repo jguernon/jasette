@@ -50,9 +50,15 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     /**
      * Snapchat: EXPERIMENTAL (pont-snapchat/INTEGRATION.md), server-only
      * (no Node.js on the phone); its login happens on the computer. See Snapchat.kt.
-     * Last, as in the server's ordreServices.
      */
-    SNAPCHAT("Snapchat", "Snapchat", "p:", "snapchat");
+    SNAPCHAT("Snapchat", "Snapchat", "p:", "snapchat"),
+
+    /**
+     * Claude: what Claude (or another MCP client) writes to the user through
+     * a Jasette server (serveur/claude.go, `ecrire_dans_jasette`). Server-only,
+     * no login; one reads and replies. Last, as in the server's ordreServices.
+     */
+    CLAUDE("Claude", "Claude", "y:", "claude");
 
     /** Marked « Expérimental » (Snapchat). */
     val experimental get() = this == SNAPCHAT
@@ -77,6 +83,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     /** The brand colour (ARGB), as on desktop and iOS; 0 when the icon alone says it. */
     val couleur: Long get() = when (this) {
         SNAPCHAT -> 0xFFFFFC00
+        CLAUDE -> 0xFFD97757
         SLACK -> 0xFF4A154B
         GROUPME -> 0xFF00AFF0
         IRC -> 0xFF4E6E58
@@ -149,7 +156,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * Does the service take files? Bluesky refuses attachments in
      * direct messages; the phone's SMS doesn't send MMS yet.
      */
-    val fichiers get() = this != BLUESKY && this != IRC && !(this == GOOGLE && Depot.smsActif)
+    val fichiers get() = this != BLUESKY && this != IRC && this != CLAUDE && !(this == GOOGLE && Depot.smsActif)
 
     /** Can the text go with a file (`text` field of `send_media`)? */
     val texteAvecFichier get() = meta
@@ -171,6 +178,11 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
                 SNAPCHAT to setOf(
                     "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
                     "note_set", "note_clear", "stories", "ignore",
+                ),
+                // Claude (serveur/claude.go): reading and text replies only.
+                CLAUDE to setOf(
+                    "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing", "new",
+                    "send_media", "note_set", "note_clear", "stories", "search",
                 ),
                 SLACK to setOf("new", "create_group", "archive", "delete", "typing"),
                 GROUPME to setOf("new", "create_group", "archive", "delete", "edit", "typing"),

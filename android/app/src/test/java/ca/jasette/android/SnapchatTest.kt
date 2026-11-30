@@ -12,8 +12,10 @@ class SnapchatTest {
         assertEquals(Service.SNAPCHAT, Service.de("p:0f8e-uuid"))
         assertEquals(Service.SNAPCHAT, Service.deCle("snapchat"))
         assertTrue(Service.SNAPCHAT.serveurSeulement && Service.SNAPCHAT.experimental)
-        // Last in the default order, after Zulip (as on desktop and the server's ordreServices).
-        assertEquals(Service.SNAPCHAT, Service.entries.last())
+        // After Zulip in the default order, then only Claude (as on desktop and the server's ordreServices).
+        assertEquals(listOf(Service.SNAPCHAT, Service.CLAUDE), Service.entries.takeLast(2))
+        assertEquals(Service.CLAUDE, Service.de("y:claude"))
+        assertTrue(Service.CLAUDE.serveurSeulement && !Service.CLAUDE.reactions && !Service.CLAUDE.fichiers)
     }
 
     @Test

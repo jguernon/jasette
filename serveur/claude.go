@@ -340,13 +340,42 @@ func (f *filClaude) envoyer(c cmdClaude) {
 	f.emit("conversation", map[string]any{"item": it})
 }
 
-// deposer: a message from the MCP client (« ecrire_dans_jasette »).
+// reponseClaude: a reply of the user, handed back to the MCP client.
+type reponseClaude struct {
+	Texte string `json:"texte"`
+	Heure string `json:"heure"`
+}
+
+// reponsesDepuis: the user's replies after the client's last message
+// (what it has not seen yet). Under f.mu.
+func (f *filClaude) reponsesDepuis(id string) []reponseClaude {
+	r := []reponseClaude{}
+	cv := f.conv[id]
+	if cv == nil {
+		return r
+	}
+	i := len(cv.Messages)
+	for i > 0 && cv.Messages[i-1].FromMe {
+		i--
+	}
+	for _, m := range cv.Messages[i:] {
+		r = append(r, reponseClaude{Texte: m.Text, Heure: time.UnixMilli(m.Time).Format(time.RFC3339)})
+	}
+	return r
+}
+
+// deposer: a message from the MCP client (« ecrire_dans_jasette »). With a
+// tmp_id, a `sent` answers it first, with the user's replies it had not seen.
 func (f *filClaude) deposer(c cmdClaude) {
 	texte := strings.TrimSpace(c.Text)
 	if texte == "" || c.Conv == "" {
+		if c.TmpID != "" {
+			f.emit("sent", map[string]any{"conv": c.Conv, "tmp_id": c.TmpID, "ok": false})
+		}
 		return
 	}
 	f.mu.Lock()
+	reponses := f.reponsesDepuis(c.Conv)
 	t := f.horodater()
 	nom := c.Nom
 	if nom == "" {
@@ -357,6 +386,9 @@ func (f *filClaude) deposer(c cmdClaude) {
 	f.sauver()
 	it := f.item(c.Conv)
 	f.mu.Unlock()
+	if c.TmpID != "" {
+		f.emit("sent", map[string]any{"conv": c.Conv, "tmp_id": c.TmpID, "ok": true, "reponses": reponses})
+	}
 	f.emit("message", map[string]any{"item": m})
 	f.emit("conversation", map[string]any{"item": it})
 }

@@ -82,6 +82,18 @@ func TestPontClaude(t *testing.T) {
 	if s := attendre(sc, "sent"); s["ok"] != true || s["tmp_id"] != "t1" {
 		t.Fatalf("sent : %v", s)
 	}
+	// Claude writes again: the reply it had not seen comes back with the `sent`.
+	ecrire(e, map[string]any{"cmd": "deposer", "conv": "claude", "nom": "Claude", "text": "Suite", "tmp_id": "d1"})
+	s := attendre(sc, "sent")
+	if r, _ := s["reponses"].([]any); s["tmp_id"] != "d1" || len(r) != 1 || r[0].(map[string]any)["texte"] != "Merci" {
+		t.Fatalf("réponses : %v", s)
+	}
+	ecrire(e, map[string]any{"cmd": "deposer", "conv": "claude", "nom": "Claude", "text": "Encore", "tmp_id": "d2"})
+	if r, _ := attendre(sc, "sent")["reponses"].([]any); len(r) != 0 {
+		t.Fatalf("réponses déjà vues : %v", r)
+	}
+	ecrire(e, map[string]any{"cmd": "send", "conv": "claude", "text": "Merci", "tmp_id": "t3"})
+	attendre(sc, "sent")
 	ecrire(e, map[string]any{"cmd": "send", "conv": "inconnue", "text": "x", "tmp_id": "t2"})
 	if s := attendre(sc, "sent"); s["ok"] != false {
 		t.Fatalf("envoi dans une conversation inconnue : %v", s)
@@ -97,7 +109,7 @@ func TestPontClaude(t *testing.T) {
 	}
 	ecrire(e, map[string]any{"cmd": "messages", "conv": "claude", "count": 30})
 	ms := attendre(sc, "messages")["items"].([]any)
-	if len(ms) != 2 || ms[0].(map[string]any)["text"] != "Bonjour !" || ms[1].(map[string]any)["text"] != "Merci" {
+	if len(ms) != 4+1 || ms[0].(map[string]any)["text"] != "Bonjour !" || ms[4].(map[string]any)["text"] != "Merci" {
 		t.Fatalf("messages gardés : %v", ms)
 	}
 	_ = e.Close()
