@@ -10,7 +10,7 @@ options:
 settings:
   base:
     # Replaced by construire.sh: version from Cargo.toml, number of commits.
-    MARKETING_VERSION: "1.0.1"
+    MARKETING_VERSION: "1.0.2"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Jasette:
