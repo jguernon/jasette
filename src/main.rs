@@ -5231,10 +5231,11 @@ impl Jasette {
             #[cfg(target_os = "windows")]
             return windows::notifier(&titre, &corps, photo.as_deref());
             let sortie = std::process::Command::new("notify-send")
-                // No `desktop-entry` hint: GNOME 50 swallows a notification that
-                // names jasette.desktop (accepted, never shown, even with its
-                // banners allowed); without it, the banner shows.
-                .args(["-a", "Jasette", "-i", &icone])
+                // `desktop-entry`: GNOME shows Jasette's logo and name in the header.
+                // But GNOME 50 destroys an app's notification as soon as its sender
+                // leaves D-Bus (FdoNotificationDaemonSource._onNameVanished): hence
+                // `--wait`, notify-send stays until the notification is closed.
+                .args(["--wait", "-a", "Jasette", "-i", &icone, "-h", "string:desktop-entry:jasette"])
                 .args(photo.iter().flat_map(|p| ["-h".to_string(), format!("string:image-path:{p}")]))
                 .args(["-A", "default=Ouvrir"])
                 .arg(&titre)
