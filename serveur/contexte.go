@@ -16,6 +16,8 @@ package main
 //   analyser {conv, personne}   → pertinent, points [{texte, conversation, heure}]
 //   marquer {conv, texte, etat} → points (etat: fait, plus_tard, annuler)
 //   repondre {conv}             → brouillon
+//   resumer {conv}              → msg, resume (a group's current topic;
+//                                 garde: only what is already computed)
 //
 // The messages sent to Claude: the conversation's last ones, and what
 // Claude itself asks for through two read-only tools (the MCP's
@@ -41,6 +43,7 @@ const (
 	contexteTours        = 6   // tool rounds at most per analysis
 	contexteCacheMax     = 300 // analyses kept (by conversation and last message)
 	contexteMessagesConv = 30
+	resumeMessages       = 60 // a group's last messages, for its summary
 )
 
 type ConfigContexte struct {
@@ -106,6 +109,7 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 		Etat     string   `json:"etat"`
 		Flux     bool     `json:"flux"`
 		Langue   string   `json:"langue"`
+		Garde    bool     `json:"garde"`
 	}
 	if json.Unmarshal(brut, &t) != nil {
 		return
@@ -156,6 +160,20 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 		}
 		b, err = c.srv.brouillonContexte(ctx, t.Conv, t.Langue, partiel)
 		r["brouillon"] = b
+	case "resumer":
+		// A group's current topic, on demand. garde: only a summary already
+		// computed at the last message (never a call to Claude).
+		r["conv"] = t.Conv
+		var partiel func(string)
+		if t.Flux && !t.Garde {
+			partiel = func(x string) {
+				c.envoyerA(map[string]any{"contexte": map[string]any{"id": t.ID, "action": "resumer", "conv": t.Conv, "partiel": x}})
+			}
+		}
+		var res, dernier string
+		res, dernier, err = c.srv.resumerContexte(ctx, t.Conv, t.Langue, t.Garde, partiel)
+		r["msg"] = dernier
+		r["resume"] = res
 	default:
 		err = fmt.Errorf("action inconnue : %q", t.Action)
 	}
@@ -613,44 +631,50 @@ func (s *Serveur) brouillonContexte(ctx context.Context, conv string, langue str
 	p := paramsContexte(systemeBrouillon, anthropic.BetaOutputConfigEffortLow)
 	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
 	debut := time.Now()
-	var resp *anthropic.BetaMessage
-	if partiel == nil {
-		r, err := cl.Beta.Messages.New(ctx, p)
-		if err != nil {
-			return "", erreurClaude(err)
-		}
-		resp = r
-	} else {
-		// Streamed: the text so far, at most every 120 ms.
-		flux := cl.Beta.Messages.NewStreaming(ctx, p)
-		var msg anthropic.BetaMessage
-		var texte strings.Builder
-		var envoye time.Time
-		for flux.Next() {
-			ev := flux.Current()
-			if err := msg.Accumulate(ev); err != nil {
-				return "", erreurClaude(err)
-			}
-			if ev.Type == "content_block_delta" {
-				if d := ev.AsContentBlockDelta().Delta; d.Type == "text_delta" {
-					texte.WriteString(d.Text)
-					if time.Since(envoye) > 120*time.Millisecond {
-						partiel(texte.String())
-						envoye = time.Now()
-					}
-				}
-			}
-		}
-		if err := flux.Err(); err != nil {
-			return "", erreurClaude(err)
-		}
-		resp = &msg
+	resp, err := ecrire(ctx, cl, p, partiel)
+	if err != nil {
+		return "", err
 	}
 	if resp.StopReason == anthropic.BetaStopReasonRefusal {
 		return "", errors.New("Claude n'a pas voulu écrire ce brouillon")
 	}
 	logf("contexte : brouillon %s (%d ms)", fil.Service, time.Since(debut).Milliseconds())
 	return texteDe(resp), nil
+}
+
+// ecrire: one call to Claude, plain text; with `partiel`, streamed (the
+// text so far, at most every 120 ms).
+func ecrire(ctx context.Context, cl anthropic.Client, p anthropic.BetaMessageNewParams, partiel func(string)) (*anthropic.BetaMessage, error) {
+	if partiel == nil {
+		r, err := cl.Beta.Messages.New(ctx, p)
+		if err != nil {
+			return nil, erreurClaude(err)
+		}
+		return r, nil
+	}
+	flux := cl.Beta.Messages.NewStreaming(ctx, p)
+	var msg anthropic.BetaMessage
+	var texte strings.Builder
+	var envoye time.Time
+	for flux.Next() {
+		ev := flux.Current()
+		if err := msg.Accumulate(ev); err != nil {
+			return nil, erreurClaude(err)
+		}
+		if ev.Type == "content_block_delta" {
+			if d := ev.AsContentBlockDelta().Delta; d.Type == "text_delta" {
+				texte.WriteString(d.Text)
+				if time.Since(envoye) > 120*time.Millisecond {
+					partiel(texte.String())
+					envoye = time.Now()
+				}
+			}
+		}
+	}
+	if err := flux.Err(); err != nil {
+		return nil, erreurClaude(err)
+	}
+	return &msg, nil
 }
 
 // erreurClaude: a short, readable reason (never the key).

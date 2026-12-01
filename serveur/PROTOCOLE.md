@@ -2960,6 +2960,7 @@ Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 | `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`), `texte`, `conversation`, `heure`}] |
 | `marquer` | `conv`, `texte` (a point's text), `etat` (`fait`, `plus_tard` for 3 h, `annuler`) | `conv`, `points` (the last analysis without it) |
 | `repondre` | `conv`, `langue`, `flux` (optional: true) | `conv`, `brouillon`; with `flux`, `partiel` frames first (same `id`, the text so far) |
+| `resumer` | `conv` (a group), `langue`, `flux` (optional), `garde` (optional: true) | `conv`, `msg` (last message summarized), `resume` (plain text: the topic in a line, then `•` lines, maybe a `→` line for what's expected of the user); with `flux`, `partiel` frames first. With `garde`, never calls Claude: the summary already kept for `conv` in that language (`msg` tells at which message), or empty |
 
 Claude reads through the MCP's read-only `lire_messages` and
 `chercher_messages` (§9.2), six rounds at most. An analysis is computed once
@@ -2968,3 +2969,11 @@ recent questions are followed both ways, across the person's networks.
 Points marked `fait` (kept 30 days) or `plus_tard` (until due) are left out of
 `analyser`'s answers, on every device, and Claude is told about them so it
 doesn't bring them back reworded (`contexte_points.json`). Nothing is sent or marked read.
+
+`resumer` (« Résumé du sujet en cours », `serveur/resume.go`) is for groups
+and is never asked by itself: clients ask it when the ✨ button is touched
+(and with `garde` on opening the group, which costs nothing). Claude gets the
+group's last 60 messages (one line each, 1000 characters at most) and no
+tools. The summary is kept per conversation, last message and language:
+devices share it, asking again without a new message costs nothing, and
+concurrent requests share one call.

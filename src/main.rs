@@ -49,6 +49,7 @@ mod spam;
 mod poubelle;
 mod annexes;
 mod contexte;
+mod sujet;
 mod ouverts;
 mod snapchat;
 mod funnel;
@@ -2642,7 +2643,8 @@ struct Jasette {
     /// and a draft to put in the send field (at the next render).
     contexte: contexte::Contexte,
     contexte_cle: Entity<InputState>,
-    brouillon_contexte: Option<String>,
+    /// A finished draft (conversation, text), put in the send field when that conversation is open.
+    brouillon_contexte: Option<(String, String)>,
     code_jumelage: Option<(String, String)>,
     /// « Sans Tailscale sur les autres appareils » (src/funnel.rs): Tailscale's
     /// state, a request in progress, the last error.
@@ -10256,6 +10258,14 @@ impl Jasette {
             })
             .when(ega, |d| d.pt(px(14.)).bg(th().givre_fil).border_t_1().border_color(th().trait_fin))
             .child(self.composeur(choisie.as_ref(), cx));
+        // The continuity's box open (src/contexte.rs): the send bar fades out, then back in.
+        let cachee = self.saisie_cachee();
+        let composeur = gpui::AnimationExt::with_animation(
+            composeur,
+            if cachee { "saisie-cachee" } else { "saisie-visible" },
+            gpui::Animation::new(Duration::from_millis(260)),
+            move |d, t| d.opacity(if cachee { 1. - t } else { t }),
+        );
 
         let fil = self.fil(cx);
         panneau(th().fil, th().rayon_fil)
@@ -10303,12 +10313,15 @@ impl Jasette {
                     ),
                 )
             })
-            // « Continuité de conversation » (src/contexte.rs): under the header.
+            // « Continuité de conversation » (src/contexte.rs, src/sujet.rs): under the
+            // header; its box open, the thread veiled and the send bar faded out.
+            .when_some(self.voile_contexte(cx).filter(|_| !self.fil_cherche_ouvert && !self.menu_conv), |d, v| d.child(v))
             .when_some(self.bouton_contexte(cx).filter(|_| !self.fil_cherche_ouvert && !self.menu_conv), |d, b| {
                 d.child(div().absolute().right(px(16.)).top(px(HAUT_ENTETE + 8.)).child(b))
             })
+            // Down to the send field: where a finished draft flies.
             .when_some(self.bande_contexte(cx).filter(|_| !self.fil_cherche_ouvert && !self.menu_conv), |d, b| {
-                d.child(div().absolute().right(px(16.)).left(px(16.)).top(px(HAUT_ENTETE + 60.)).flex().flex_row().justify_end().child(b))
+                d.child(div().absolute().right(px(16.)).left(px(16.)).top(px(HAUT_ENTETE + 60.)).bottom(px(16.)).child(b))
             })
             .when(self.menu_conv && choisie.is_some(), |d| {
                 d.child(div().absolute().right(px(16.)).top(px(HAUT_ENTETE - 4.)).child(self.menu_conversation(cx)))
@@ -13510,8 +13523,14 @@ impl Render for Jasette {
     /// The window draws its own title bar (GNOME does not draw it
     /// for an app that asks for client-side decorations) and its border.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(b) = self.brouillon_contexte.take() {
-            self.saisie.update(cx, |s, cx| s.set_value(b, window, cx));
+        // A draft from « Répondre avec le contexte », once its conversation is open:
+        // in the field, focused, the cursor at its end.
+        if let Some((_, b)) = self.brouillon_contexte.take_if(|(c, _)| self.choisie.as_deref() == Some(c.as_str())) {
+            let derniere = b.split('\n').count().saturating_sub(1) as u32;
+            self.saisie.update(cx, |s, cx| {
+                s.set_value(b, window, cx);
+                s.set_cursor_position(gpui_base::input::Position::new(derniere, u32::MAX), window, cx);
+            });
         }
         // Leaving the inbox hides the older conversations again.
         if self.vue != Vue::Tout || self.section.is_some() {

@@ -1174,10 +1174,18 @@ pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -
 }
 
 /// « Continuité de conversation » (serveur/contexte.go): a `contexte` frame
-/// (`etat`, `cle`, `retirer`, `analyser`, `repondre`) on the connection already
-/// open with this server; its reply as is. Blocking (`delai` at most): off the
-/// interface thread.
-pub fn commande_contexte(config: &ConfigServeur, mut m: Value, delai: Duration) -> Result<Value, &'static str> {
+/// (`etat`, `cle`, `retirer`, `analyser`, `repondre`, `resumer`) on the
+/// connection already open with this server; its reply as is. Blocking
+/// (`delai` at most): off the interface thread.
+pub fn commande_contexte(config: &ConfigServeur, m: Value, delai: Duration) -> Result<Value, &'static str> {
+    commande_contexte_flux(config, m, delai, None)
+}
+
+/// [`commande_contexte`], streamed when `partiel` is given: the request goes
+/// with `flux`, and each `partiel` frame (the text so far, same `id`) is
+/// handed to it before the reply.
+pub fn commande_contexte_flux(config: &ConfigServeur, mut m: Value, delai: Duration, mut partiel: Option<&mut dyn FnMut(&str)>) -> Result<Value, &'static str> {
+    const MUET: &str = "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour.";
     let cx = {
         let liste = verrou(&CONNEXIONS);
         liste
@@ -1188,8 +1196,21 @@ pub fn commande_contexte(config: &ConfigServeur, mut m: Value, delai: Duration) 
     let Some(cx) = cx else { return Err("Pas de connexion au serveur Jasette.") };
     let (id, rx) = cx.attendre();
     m["id"] = json!(id);
+    if partiel.is_some() {
+        m["flux"] = json!(true);
+    }
+    let fin = Instant::now() + delai;
     let r = if cx.envoyer_direct(&json!({ "contexte": m }).to_string()) {
-        rx.recv_timeout(delai).map_err(|_| "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour.")
+        loop {
+            match rx.recv_timeout(fin.saturating_duration_since(Instant::now())) {
+                Ok(v) => match (v.get("partiel").and_then(Value::as_str), partiel.as_mut()) {
+                    (Some(x), Some(f)) => f(x),
+                    (Some(_), None) => {}
+                    (None, _) => break Ok(v),
+                },
+                Err(_) => break Err(MUET),
+            }
+        }
     } else {
         Err("Pas de connexion au serveur Jasette.")
     };

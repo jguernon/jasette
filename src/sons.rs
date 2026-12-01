@@ -156,6 +156,8 @@ pub(crate) struct Memoire {
     ecrit_parti: HashMap<String, Instant>,
     /// The volume slider's knob is held (the preview plays on release).
     volume_tenu: bool,
+    /// The last typing sound for Claude's live text (src/contexte.rs, src/sujet.rs).
+    derniere_frappe: Option<Instant>,
 }
 
 impl Jasette {
@@ -193,6 +195,18 @@ impl Jasette {
     pub(crate) fn son_ecrit(&mut self, conv: &str) {
         let recent = self.memoire_sons.ecrit_parti.get(conv).is_some_and(|t| t.elapsed() < ECART_ECRIT);
         if self.sons_ici(conv) && !recent {
+            jouer(self.jeu_sons(), Son::Ecrit, self.reglages.volume_sons);
+        }
+    }
+
+    /// Claude writes in `conv` (a draft, a summary): the typing sound as the
+    /// text arrives, at most every 420 ms, only if `conv` is open.
+    pub(crate) fn son_redaction(&mut self, conv: &str) {
+        if self.memoire_sons.derniere_frappe.is_some_and(|t| t.elapsed() < Duration::from_millis(420)) {
+            return;
+        }
+        self.memoire_sons.derniere_frappe = Some(Instant::now());
+        if self.sons_ici(conv) {
             jouer(self.jeu_sons(), Son::Ecrit, self.reglages.volume_sons);
         }
     }
