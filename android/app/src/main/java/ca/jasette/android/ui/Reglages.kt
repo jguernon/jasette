@@ -1047,6 +1047,7 @@ fun ServeurJasette(retour: () -> Unit) {
                     }
                     BoutonQuitterServeur()
                     ConnexionMcp(cfg.adresse)
+                    ReglageContinuite(cfg.adresse)
                 }
                 Depot.choixClient -> FormulaireClient(occupe)
             }
