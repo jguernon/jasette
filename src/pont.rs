@@ -24,7 +24,7 @@ pub mod distant;
 pub use distant::{ConfigServeur, PORT_PAR_DEFAUT, Verification, code_verification, jumeler, verifier_serveur};
 pub use distant::{CopieMarques, Marques, NouvelleMarques, Personne, SuiviMarques, nettoyer_personnes, nettoyer_refus};
 pub use distant::{ContactPerso, nettoyer_contacts_perso};
-pub use distant::{EtatMcp, commande_mcp, hote_de};
+pub use distant::{EtatMcp, commande_contexte, commande_mcp, hote_de};
 pub use distant::apercu_lien;
 pub use distant::{EtatLien, etat_lien, services_offerts};
 

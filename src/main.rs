@@ -48,6 +48,7 @@ mod sourdine;
 mod spam;
 mod poubelle;
 mod annexes;
+mod contexte;
 mod ouverts;
 mod snapchat;
 mod funnel;
@@ -2637,6 +2638,11 @@ struct Jasette {
     mcp: Option<pont::EtatMcp>,
     mcp_occupe: bool,
     mcp_erreur: Option<String>,
+    /// « Continuité de conversation » (src/contexte.rs): its state, the key field,
+    /// and a draft to put in the send field (at the next render).
+    contexte: contexte::Contexte,
+    contexte_cle: Entity<InputState>,
+    brouillon_contexte: Option<String>,
     code_jumelage: Option<(String, String)>,
     /// « Sans Tailscale sur les autres appareils » (src/funnel.rs): Tailscale's
     /// state, a request in progress, the last error.
@@ -3611,6 +3617,14 @@ impl Jasette {
             }
         })
         .detach();
+        let contexte_cle = cx.new(|cx| InputState::new(window, cx).placeholder("sk-ant-…").masked(true));
+        cx.subscribe_in(&contexte_cle, window, |this, _state, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.action_contexte("cle", window, cx);
+                cx.notify();
+            }
+        })
+        .detach();
         let adresse_serveur = cx.new(|cx| InputState::new(window, cx).placeholder(t("Adresse du serveur (ex. : thinkcentretc)")));
         let code_serveur = cx.new(|cx| InputState::new(window, cx).placeholder(t("Code de jumelage (6 chiffres)")));
         let adresse_annexe = cx.new(|cx| InputState::new(window, cx).placeholder(t("Adresse du serveur (ex. : thinkcentretc)")));
@@ -4001,6 +4015,9 @@ impl Jasette {
             mcp: None,
             mcp_occupe: false,
             mcp_erreur: None,
+            contexte: Default::default(),
+            contexte_cle,
+            brouillon_contexte: None,
             accueil_google: false,
             accueil_autonome: false,
             choix_client: false,
@@ -8325,6 +8342,7 @@ impl Jasette {
         }
         self.telecharger_visibles();
         self.demander_apercus();
+        self.contexte_au_besoin(cx);
         let Some(contenu) = self.fil_contenu(false, cx) else {
             return div()
                 .flex()
@@ -10285,6 +10303,10 @@ impl Jasette {
                     ),
                 )
             })
+            // « Continuité de conversation » (src/contexte.rs): under the header.
+            .when_some(self.bande_contexte(cx).filter(|_| !self.fil_cherche_ouvert && !self.menu_conv), |d, b| {
+                d.child(div().absolute().left(px(16.)).right(px(16.)).top(px(HAUT_ENTETE + 4.)).flex().flex_row().justify_center().child(b))
+            })
             .when(self.menu_conv && choisie.is_some(), |d| {
                 d.child(div().absolute().right(px(16.)).top(px(HAUT_ENTETE - 4.)).child(self.menu_conversation(cx)))
             })
@@ -11019,7 +11041,7 @@ impl Jasette {
                 }),
             ))
             .child(item("s-serveur", Section::Serveur, t("Serveur Jasette"), "server", 0x8b5cf6, None).on_click(cx.listener(
-                |this, _, _, cx| {
+                |this, _, window, cx| {
                     this.section = Some(Section::Serveur);
                     if this.reglages.mode_serveur == "serveur" {
                         this.lister_appareils(cx);
@@ -11027,6 +11049,7 @@ impl Jasette {
                     }
                     if !this.reglages.mode_serveur.is_empty() {
                         this.action_mcp("etat", None, cx);
+                        this.action_contexte("etat", window, cx);
                     }
                     cx.notify();
                 },
@@ -12577,7 +12600,7 @@ impl Jasette {
             _ => {}
         }
         if (mode == "serveur" || mode == "client") && !self.choix_client {
-            carte = carte.child(self.mcp_vue(cx));
+            carte = carte.child(self.mcp_vue(cx)).child(self.contexte_vue(cx));
         }
         if !self.choix_client {
             carte = carte.child(self.annexes_vue(cx));
@@ -13484,6 +13507,9 @@ impl Render for Jasette {
     /// The window draws its own title bar (GNOME does not draw it
     /// for an app that asks for client-side decorations) and its border.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(b) = self.brouillon_contexte.take() {
+            self.saisie.update(cx, |s, cx| s.set_value(b, window, cx));
+        }
         // Leaving the inbox hides the older conversations again.
         if self.vue != Vue::Tout || self.section.is_some() {
             self.anciennes_montrees = false;

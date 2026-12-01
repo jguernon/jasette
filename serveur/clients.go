@@ -342,7 +342,9 @@ type trame struct {
 		Action string `json:"action"`
 		Envoi  *bool  `json:"envoi"`
 	} `json:"mcp"`
-	Apercu *struct {
+	// « Continuité de conversation » (contexte.go).
+	Contexte json.RawMessage `json:"contexte"`
+	Apercu   *struct {
 		ID  int64  `json:"id"`
 		URL string `json:"url"`
 	} `json:"apercu"`
@@ -379,6 +381,8 @@ func (c *Client) trame(ligne []byte) {
 	case t.Mcp != nil:
 		m := *t.Mcp
 		go c.trameMCP(m.ID, m.Action, m.Envoi)
+	case t.Contexte != nil:
+		go c.trameContexte(t.Contexte)
 	case t.Apercu != nil:
 		a := *t.Apercu
 		go c.trameApercu(a.ID, a.URL)
