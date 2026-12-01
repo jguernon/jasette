@@ -1,5 +1,21 @@
 package ca.jasette.android.ui
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
+import androidx.compose.ui.zIndex
+
+import androidx.compose.ui.draw.blur
+
+import androidx.compose.ui.input.pointer.positionChanged
+
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
 import ca.jasette.android.nomAffiche
 import ca.jasette.android.t
 import android.app.Activity
@@ -356,7 +372,10 @@ fun Fil(
                     ),
                 ),
             ) {
-                Column {
+                val voile = (Continuite.ouvert == id || Continuite.redaction == id) && !recherche
+                // The list of « Continuité » open: the bottom too, blurred and out of reach.
+                if (voile) Box(Modifier.matchParentSize().zIndex(1f).background(Color.Black.copy(alpha = if (P.clair) 0.12f else 0.28f)).bloqueContinuite())
+                Column(if (voile) Modifier.blur(14.dp) else Modifier) {
                     // A message request (Reddit, LinkedIn): accept it (the sender sees it)
                     // or ignore it. Replying also accepts it.
                     if (conv?.request == true) DemandeMessage(id)
@@ -449,6 +468,33 @@ fun Fil(
         }
         // « Continuité de conversation » (Continuite.kt): under the header, for me only.
         if (!recherche) {
+            // Its list open: the thread behind blurred, and neither scroll nor touch
+            // reaches it (a touch there closes the list).
+            if (Continuite.ouvert == id || Continuite.redaction == id) {
+                Box(Modifier.fillMaxSize().voileFlou().bloqueContinuite(), contentAlignment = Alignment.Center) {
+                    // « Répondre avec le contexte »: Claude is writing the draft.
+                    if (Continuite.redaction == id) {
+                        Column(
+                            Modifier.padding(horizontal = 20.dp).fillMaxWidth().carte(20.dp).padding(horizontal = 22.dp, vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(Modifier.size(22.dp), color = P.accent, strokeWidth = 2.5.dp)
+                                Text(t("Rédaction en cours…"), color = P.texteFort, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            // The draft as it is written; then it goes into the field below.
+                            val ecrit = Continuite.enCours
+                            if (ecrit.isNotEmpty()) {
+                                Text(
+                                    "$ecrit▍", color = P.texteFort, fontSize = 16.sp, lineHeight = 23.sp,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             Box(Modifier.fillMaxWidth().padding(top = marges.calculateTopPadding())) {
                 BandeContinuite(id) { cible -> Depot.aOuvrir = cible }
             }

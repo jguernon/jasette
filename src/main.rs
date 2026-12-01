@@ -10304,8 +10304,11 @@ impl Jasette {
                 )
             })
             // « Continuité de conversation » (src/contexte.rs): under the header.
+            .when_some(self.bouton_contexte(cx).filter(|_| !self.fil_cherche_ouvert && !self.menu_conv), |d, b| {
+                d.child(div().absolute().right(px(16.)).top(px(HAUT_ENTETE + 8.)).child(b))
+            })
             .when_some(self.bande_contexte(cx).filter(|_| !self.fil_cherche_ouvert && !self.menu_conv), |d, b| {
-                d.child(div().absolute().left(px(16.)).right(px(16.)).top(px(HAUT_ENTETE + 4.)).flex().flex_row().justify_center().child(b))
+                d.child(div().absolute().right(px(16.)).left(px(16.)).top(px(HAUT_ENTETE + 60.)).flex().flex_row().justify_end().child(b))
             })
             .when(self.menu_conv && choisie.is_some(), |d| {
                 d.child(div().absolute().right(px(16.)).top(px(HAUT_ENTETE - 4.)).child(self.menu_conversation(cx)))

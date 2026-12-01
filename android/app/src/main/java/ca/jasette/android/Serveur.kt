@@ -415,6 +415,8 @@ class ConnexionServeur(
     private val enAttente = ArrayList<String>()
     /** Expected replies (files, uploads), by request id. */
     private val attentes = ConcurrentHashMap<Long, LinkedBlockingQueue<JSONObject>>()
+    /** Partial replies by id (contexte `repondre` with `flux`). */
+    private val partiels = ConcurrentHashMap<Long, (String) -> Unit>()
     private val prochain = AtomicLong(1)
     @Volatile var ferme = false
         private set
@@ -720,6 +722,11 @@ class ConnexionServeur(
             v.has("fichier") || v.has("depose") || v.has("mcp") || v.has("apercu") || v.has("contexte") -> {
                 val r = v.optJSONObject("fichier") ?: v.optJSONObject("depose") ?: v.optJSONObject("mcp")
                     ?: v.optJSONObject("apercu") ?: v.optJSONObject("contexte") ?: return
+                // A draft as it is written (contexte `repondre` with `flux`): not the reply yet.
+                if (r.has("partiel")) {
+                    partiels[r.optLong("id", -1)]?.invoke(r.optString("partiel"))
+                    return
+                }
                 attentes[r.optLong("id", -1)]?.offer(r)
             }
         }
@@ -797,11 +804,15 @@ class ConnexionServeur(
      * (`etat`, `cle`, `retirer`, `analyser`, `repondre`); its reply as is.
      * Blocking ([secondes] at most): off the main thread.
      */
-    fun commandeContexte(m: JSONObject, secondes: Long): JSONObject {
+    fun commandeContexte(m: JSONObject, secondes: Long, partiel: ((String) -> Unit)? = null): JSONObject {
         val l = lienCourant() ?: throw IOException(t("Pas de connexion au serveur Jasette."))
         val (id, q) = attendre()
         try {
             m.put("id", id)
+            if (partiel != null) {
+                m.put("flux", true)
+                partiels[id] = partiel
+            }
             val ligne = JSONObject().put("contexte", m).toString()
             executer(ecrivain) {
                 try {
@@ -814,6 +825,7 @@ class ConnexionServeur(
                 ?: throw IOException(t("Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour."))
         } finally {
             attentes.remove(id)
+            partiels.remove(id)
         }
     }
 

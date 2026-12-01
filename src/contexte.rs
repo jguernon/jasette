@@ -9,6 +9,7 @@
 //! Only with a Jasette server (Server or Client mode).
 
 use super::*;
+use gpui::{Animation, AnimationExt};
 use std::time::Duration;
 
 fn tr(fr: &'static str, en: &'static str) -> &'static str {
@@ -43,8 +44,12 @@ pub(super) struct Contexte {
     pub analyses: HashMap<String, Analyse>,
     /// Requests in flight (conversation + message).
     pub demandes: HashSet<String>,
-    /// Bands closed by the user (conversation + message).
-    pub fermes: HashSet<String>,
+    /// The conversation whose list is open (from the ✨ button).
+    pub ouvert: Option<String>,
+    /// Analyses already looked at (conversation + message): the button stops shining.
+    pub vus: HashSet<String>,
+    /// Points dealt with (conversation + text): done (None) or later (until).
+    pub masques: HashMap<String, Option<std::time::Instant>>,
     /// The conversation whose draft is being written.
     pub redaction: Option<String>,
     pub erreur_fil: Option<(String, String)>,
@@ -68,7 +73,50 @@ fn genre_libelle(genre: &str) -> &'static str {
     }
 }
 
+/// « Plus tard »: the point comes back after this long.
+const PLUS_TARD: Duration = Duration::from_secs(3 * 3600);
+
+impl Contexte {
+    /// The analysis' points not done, nor put off and not yet due.
+    pub fn visibles(&self, id: &str) -> Vec<Point> {
+        let Some(a) = self.analyses.get(id) else { return Vec::new() };
+        a.points
+            .iter()
+            .filter(|p| match self.masques.get(&format!("{id}\u{0}{}", p.texte)) {
+                None => true,
+                Some(None) => false,
+                Some(Some(jusqua)) => std::time::Instant::now() >= *jusqua,
+            })
+            .cloned()
+            .collect()
+    }
+}
+
 impl Jasette {
+    /// A point « Fait » (done) or « Plus tard » (later): hidden here at once, and
+    /// kept by the server (every device, and Claude won't bring it back reworded).
+    fn marquer_point(&mut self, id: String, texte: String, etat: &'static str, cx: &mut Context<Self>) {
+        let jusqua = (etat == "plus_tard").then(|| std::time::Instant::now() + PLUS_TARD);
+        self.contexte.masques.insert(format!("{id}\u{0}{texte}"), jusqua);
+        if jusqua.is_some() {
+            // Shown again when due.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(PLUS_TARD + Duration::from_secs(1)).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }
+        let Some(cfg) = self.serveur_contexte() else { return };
+        let m = json!({"action": "marquer", "conv": id, "texte": texte, "etat": etat});
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(e) = pont::commande_contexte(&cfg, m, Duration::from_secs(10)) {
+                    eprintln!("jasette : continuité : {e}");
+                }
+            })
+            .detach();
+    }
+
     fn serveur_contexte(&self) -> Option<pont::ConfigServeur> {
         self.reglages.serveur.clone().filter(|_| !self.reglages.mode_serveur.is_empty())
     }
@@ -225,15 +273,106 @@ impl Jasette {
         .detach();
     }
 
-    /// The band at the top of the open conversation, when something relevant was found.
-    pub(super) fn bande_contexte(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The ✨ button, floating at the top right of the thread (like the home
+    /// screen's +, in glass): it shines while there's something not yet looked at;
+    /// a click opens the list.
+    pub(super) fn bouton_contexte(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.choisie.clone()?;
         let a = self.contexte.analyses.get(&id)?;
-        let erreur = self.contexte.erreur_fil.as_ref().filter(|(c, _)| *c == id).map(|(_, e)| e.clone());
-        if a.points.is_empty() || self.contexte.fermes.contains(&format!("{id}\u{0}{}", a.msg)) {
+        if self.contexte.visibles(&id).is_empty() {
             return None;
         }
-        let ferme = format!("{id}\u{0}{}", a.msg);
+        let cle = format!("{id}\u{0}{}", a.msg);
+        let neuf = !self.contexte.vus.contains(&cle);
+        let ouvert = self.contexte.ouvert.as_deref() == Some(id.as_str());
+        // Liquid glass (like the home screen's +): a see-through tinted veil,
+        // a shiny crescent on the top edge, a light rim, a soft shadow.
+        let r = 16.;
+        let bouton = div()
+            .id("contexte-bouton")
+            .relative()
+            .size(px(46.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(rayon(r))
+            .bg(if ouvert { alpha(th().accent, 0.45) } else { hsla(0., 0., 1., 0.10) })
+            .border_1()
+            .border_color(hsla(0., 0., 1., 0.35))
+            .shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.35),
+                offset: point(px(0.), px(4.)),
+                blur_radius: px(14.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .cursor_pointer()
+            .hover(|s| s.bg(hsla(0., 0., 1., 0.18)))
+            .on_click({
+                let cle = cle.clone();
+                cx.listener(move |this, _, _, cx| {
+                    this.contexte.vus.insert(cle.clone());
+                    this.contexte.ouvert = if this.contexte.ouvert.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+                    cx.notify();
+                })
+            })
+            // The highlight: a band at the top, fading toward the middle.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(20.))
+                    .rounded_t(rayon(r))
+                    .bg(linear_gradient(180., linear_color_stop(hsla(0., 0., 1., 0.28), 0.), linear_color_stop(hsla(0., 0., 1., 0.), 1.))),
+            );
+        let etoile = |o: f32| div().flex().items_center().justify_center().opacity(o).child(icone("sparkles", 22., hsla(0., 0., 1., 1.)));
+        let bouton = if neuf {
+            // Shines while not looked at: only the intensity changes (the star
+            // and a white halo), nothing moves.
+            let rythme = || Animation::new(Duration::from_millis(1600)).repeat();
+            let vague = |t: f32| (t * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+            bouton
+                .child(div().absolute().top_0().left_0().size_full().rounded(rayon(r)).with_animation("contexte-halo", rythme(), move |d, t| {
+                    let v = vague(t);
+                    d.shadow(vec![BoxShadow {
+                        color: hsla(0., 0., 1., 0.10 + 0.35 * v),
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(6. + 12. * v),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                }))
+                .child(etoile(1.).with_animation("contexte-brille", rythme(), move |d, t| d.opacity(0.45 + 0.55 * vague(t))))
+        } else {
+            bouton.child(etoile(0.95))
+        };
+        // It pops in (once per analysis), like a lone emoji (src/pop.rs); the space is reserved.
+        let pop = SharedString::from(format!("contexte-pop-{cle}"));
+        Some(
+            div()
+                .size(px(46.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(bouton.with_animation(pop, Animation::new(Duration::from_millis(420)), |d, t| {
+                    let s = pop::echelle_pop(t);
+                    d.size(px(46. * s))
+                }))
+                .into_any_element(),
+        )
+    }
+
+    /// The list, under the ✨ button, once opened.
+    pub(super) fn bande_contexte(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let id = self.choisie.clone()?;
+        self.contexte.analyses.get(&id)?;
+        let erreur = self.contexte.erreur_fil.as_ref().filter(|(c, _)| *c == id).map(|(_, e)| e.clone());
+        let points = self.contexte.visibles(&id);
+        if points.is_empty() || self.contexte.ouvert.as_deref() != Some(id.as_str()) {
+            return None;
+        }
         let redige = self.contexte.redaction.as_deref() == Some(id.as_str());
         let mut boite = div().flex().flex_col().gap(px(6.)).child(
             div()
@@ -252,15 +391,34 @@ impl Jasette {
                         .cursor_pointer()
                         .rounded(rayon(6.))
                         .hover(|s| s.bg(th().survol))
-                        .p(px(2.))
-                        .child(icone("x", 13., th().texte_pale))
+                        .size(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icone("x", 18., th().texte_pale))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.contexte.fermes.insert(ferme.clone());
+                            this.contexte.ouvert = None;
                             cx.notify();
                         })),
                 ),
         );
-        for (i, p) in a.points.iter().enumerate() {
+        // A small round action on each point: ✓ done, 🕒 later.
+        let action = |id_el: String, ic: &'static str, aide: &'static str| {
+            div()
+                .id(gpui::ElementId::Name(id_el.into()))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .px(px(8.))
+                .py(px(3.))
+                .rounded(rayon(999.))
+                .cursor_pointer()
+                .hover(|s| s.bg(th().survol))
+                .child(icone(ic, 15., th().texte_pale))
+                .child(div().text_size(px(12.)).text_color(th().texte_pale).child(aide))
+        };
+        for (i, p) in points.iter().enumerate() {
             let cible = p.conv.clone();
             let connue = !cible.is_empty() && cible != id && self.conv(&cible).is_some();
             let mut ligne = div()
@@ -280,7 +438,22 @@ impl Jasette {
                     cx.notify();
                 }));
             }
-            boite = boite.child(ligne);
+            let (conv_f, texte_f) = (id.clone(), p.texte.clone());
+            let (conv_t, texte_t) = (id.clone(), p.texte.clone());
+            let actions = div()
+                .flex()
+                .flex_row()
+                .flex_none()
+                .gap(px(2.))
+                .child(action(format!("contexte-fait-{i}"), "check", tr("Fait", "Done")).on_click(cx.listener(move |this, _, _, cx| {
+                    this.marquer_point(conv_f.clone(), texte_f.clone(), "fait", cx);
+                    cx.notify();
+                })))
+                .child(action(format!("contexte-tard-{i}"), "clock", tr("Plus tard", "Later")).on_click(cx.listener(move |this, _, _, cx| {
+                    this.marquer_point(conv_t.clone(), texte_t.clone(), "plus_tard", cx);
+                    cx.notify();
+                })));
+            boite = boite.child(div().flex().flex_row().items_start().gap(px(4.)).child(ligne.flex_1().min_w(px(0.))).child(actions));
         }
         let conv = id.clone();
         boite = boite.child(
