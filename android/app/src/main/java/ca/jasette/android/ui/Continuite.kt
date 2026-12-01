@@ -119,6 +119,8 @@ object Continuite {
     /** The draft as Claude writes it (« Rédaction en cours… »). */
     var enCours by mutableStateOf("")
         private set
+    /** The finished draft flying into the send field (Depose.kt). */
+    var atterrissage by mutableStateOf<String?>(null)
     /** A draft for this conversation, taken by its send field. */
     var brouillon by mutableStateOf<Pair<String, String>?>(null)
 
@@ -236,12 +238,21 @@ object Continuite {
         Thread({
             try {
                 val v = cx.commandeContexte(JSONObject().put("action", "repondre").put("conv", id).put("langue", langue()), 120) { x ->
-                    principal.post { if (redaction == id) enCours = x }
+                    principal.post {
+                        if (redaction == id) {
+                            if (x.length > enCours.length) ca.jasette.android.Sons.redaction(id)
+                            enCours = x
+                        }
+                    }
                 }
                 val b = v.optString("brouillon").trim()
                 val e = v.optString("erreur").ifEmpty { null }
                 principal.post {
-                    if (b.isNotEmpty()) brouillon = id to b else if (e != null) {
+                    if (b.isNotEmpty()) {
+                        // Shown whole, then it lands in the field (Depose.kt).
+                        enCours = b
+                        atterrissage = id
+                    } else if (e != null) {
                         // The list again, with the error.
                         erreurFil = id to e
                         ouvert = id
@@ -295,7 +306,12 @@ private fun genreLibelle(genre: String): String = when (genre) {
  * at all when the conversation has nothing.
  */
 @Composable
-fun BandeContinuite(id: String, ouvrir: (String) -> Unit) {
+fun BandeContinuite(id: String, cible: Float, ouvrir: (String) -> Unit) {
+    // A group or a large space: its current topic, on demand (Sujet.kt).
+    if (Depot.conv(id)?.let { it.group || it.large } == true) {
+        BandeSujet(id)
+        return
+    }
     val dernier = Depot.messages[id]?.lastOrNull()?.id
     LaunchedEffect(id, dernier, Continuite.actif) { Continuite.auBesoin(id) }
     val a = Continuite.analyses[id] ?: return
@@ -307,21 +323,28 @@ fun BandeContinuite(id: String, ouvrir: (String) -> Unit) {
     val cle = "$id\u0000${a.msg}"
     val neuf = Continuite.vus[cle] != true
     val ouvert = Continuite.ouvert == id
+    val clavier = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
         BoutonBrillant(cle, neuf, ouvert) {
+            // The keyboard closes (the list needs the room).
+            clavier?.hide()
+            focus.clearFocus()
             Continuite.vus[cle] = true
             Continuite.ouvert = if (ouvert) null else id
         }
         if (ouvert) {
             Spacer(Modifier.height(8.dp))
-            ListeContinuite(id, points, ouvrir)
+            // The same box writes the draft, then flies into the field (Depose.kt).
+            if (Continuite.redaction == id || Continuite.atterrissage == id) CarteRedaction(id, cible)
+            else ListeContinuite(id, points, ouvrir)
         }
     }
 }
 
 /** The see-through glass button: pops in (once per analysis), then shines while [neuf]. */
 @Composable
-private fun BoutonBrillant(cle: String, neuf: Boolean, ouvert: Boolean, onClick: () -> Unit) {
+internal fun BoutonBrillant(cle: String, neuf: Boolean, ouvert: Boolean, onClick: () -> Unit) {
     val pop = remember(cle) { Animatable(if (P.sec) 1f else 0f) }
     LaunchedEffect(cle) {
         pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
@@ -339,7 +362,11 @@ private fun BoutonBrillant(cle: String, neuf: Boolean, ouvert: Boolean, onClick:
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "appui",
     )
-    val forme = RoundedCornerShape(16.dp)
+    // EGA, Live, Sirène (no liquid glass, nor on their +): a plain bordered
+    // button in the theme's shape and colors; elsewhere the clear liquid glass.
+    val plein = P.plein
+    val forme = if (plein) forme(16.dp) else RoundedCornerShape(16.dp)
+    val teinte = if (plein) P.accent else Color.White
     Box(
         Modifier
             // The pop and the touch; the shine never moves anything.
@@ -349,14 +376,21 @@ private fun BoutonBrillant(cle: String, neuf: Boolean, ouvert: Boolean, onClick:
             }
             .size(52.dp)
             // A white halo whose intensity breathes while new.
-            .shadow((2f + 12f * v).dp, forme, ambientColor = Color.White, spotColor = Color.White.copy(alpha = 0.2f + 0.6f * v))
-            .verreClair(LocalFlou.current, forme)
+            .then(
+                if (plein) {
+                    Modifier.background(P.surface, forme).border(if (P.ega) 2.dp else 1.dp, P.accent.copy(alpha = 0.55f + 0.45f * v), forme)
+                } else {
+                    Modifier
+                        .shadow((2f + 12f * v).dp, forme, ambientColor = Color.White, spotColor = Color.White.copy(alpha = 0.2f + 0.6f * v))
+                        .verreClair(LocalFlou.current, forme)
+                },
+            )
             .then(if (ouvert) Modifier.background(P.accent.copy(alpha = 0.35f)) else Modifier)
-            .clickable(interactionSource = interactions, indication = ripple(color = Color.White), onClick = onClick),
+            .clickable(interactionSource = interactions, indication = ripple(color = teinte), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            iconeEtincelles, t("À retenir (vous seul le voyez)"), tint = Color.White,
+            iconeEtincelles, t("À retenir (vous seul le voyez)"), tint = teinte,
             modifier = Modifier.size(26.dp).graphicsLayer { alpha = if (neuf) 0.45f + 0.55f * v else 0.95f },
         )
     }
@@ -398,7 +432,7 @@ private fun ListeContinuite(id: String, points: List<Continuite.Point>, ouvrir: 
         for (p in points) {
             key("$id\u0000${p.texte}") { PointGlissable(id, p, ouvrir) }
         }
-        OutlinedButton(onClick = { Continuite.ouvert = null; Continuite.rediger(id) }, enabled = !redige, shape = formeBouton, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { Continuite.rediger(id) }, enabled = !redige, shape = formeBouton, modifier = Modifier.fillMaxWidth()) {
             Text(if (redige) t("Rédaction…") else t("Répondre avec le contexte"), color = P.accent, fontSize = 15.sp)
         }
         Continuite.erreurFil?.takeIf { it.first == id }?.let { Text(it.second, color = P.danger, fontSize = 13.sp) }
