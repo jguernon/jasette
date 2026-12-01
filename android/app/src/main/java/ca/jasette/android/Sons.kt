@@ -150,6 +150,19 @@ object Sons {
         if (ici(conv)) jouer(Marques.sonsConversation, Son.ECRIT)
     }
 
+    private var derniereFrappe = 0L
+
+    /**
+     * Claude writes a draft (« Répondre avec le contexte »): the typing sound
+     * as the text arrives, at most every 420 ms (the sound lasts 0.36 s).
+     */
+    fun redaction(conv: String) {
+        val t = SystemClock.elapsedRealtime()
+        if (t - derniereFrappe < 420) return
+        derniereFrappe = t
+        if (ici(conv)) jouer(Marques.sonsConversation, Son.ECRIT)
+    }
+
     /** The "…" just disappeared. */
     fun ecritParti(conv: String) {
         val t = SystemClock.elapsedRealtime()

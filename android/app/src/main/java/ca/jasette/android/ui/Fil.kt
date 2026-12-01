@@ -1,5 +1,13 @@
 package ca.jasette.android.ui
 
+import androidx.compose.animation.core.tween
+
+import androidx.compose.ui.layout.positionInRoot
+
+import androidx.compose.ui.text.input.TextFieldValue
+
+import androidx.compose.ui.text.TextRange
+
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.verticalScroll
@@ -268,6 +276,12 @@ fun Fil(
     // With two panes, App sets it under both the list and the thread (not here).
     if (mood != null && !volet) Box(Modifier.matchParentSize().fondMood(mood, P.clair).sourceFlou(flou, FLOU_MOOD, z = 0.5f))
     CompositionLocalProvider(LocalMood provides mood) {
+    // Where the draft lands (Depose.kt): the middle of the input bar, in the root.
+    var ciblePose by remember { mutableStateOf(0f) }
+    // The list of « Continuité » open or writing: the input bar fades out, then back in
+    // (the landing draft finds it there).
+    val voileBas = (Continuite.ouvert == id || Continuite.redaction == id) && Continuite.atterrissage != id
+    val fonduBas = animateFloatAsState(if (voileBas) 0f else 1f, tween(if (P.sec) 0 else 260), label = "fonduBas")
     Scaffold(
         // With two panes, the pane background is already set (no double glass veil).
         // With a Mood, its background is drawn underneath.
@@ -363,6 +377,8 @@ fun Fil(
         // their bottom panel (pale blue gradient, embossed gray).
         bottomBar = {
             Box(
+                Modifier.onGloballyPositioned { ciblePose = it.positionInRoot().y + it.size.height * 0.45f }
+                    .graphicsLayer { alpha = fonduBas.value }.then(
                 if (P.ega) Modifier.background(P.fil)
                 else if (P.retro) Modifier.fondPanneauBas()
                 else Modifier.background(
@@ -371,11 +387,11 @@ fun Fil(
                         1f to (mood?.bas(P.clair) ?: P.fil),
                     ),
                 ),
+                ),
             ) {
-                val voile = (Continuite.ouvert == id || Continuite.redaction == id) && !recherche
-                // The list of « Continuité » open: the bottom too, blurred and out of reach.
-                if (voile) Box(Modifier.matchParentSize().zIndex(1f).background(Color.Black.copy(alpha = if (P.clair) 0.12f else 0.28f)).bloqueContinuite())
-                Column(if (voile) Modifier.blur(14.dp) else Modifier) {
+                // The list of « Continuité » open: the bottom fades out (and back in), out of reach.
+                if (voileBas) Box(Modifier.matchParentSize().zIndex(1f).bloqueContinuite())
+                Column {
                     // A message request (Reddit, LinkedIn): accept it (the sender sees it)
                     // or ignore it. Replying also accepts it.
                     if (conv?.request == true) DemandeMessage(id)
@@ -470,33 +486,12 @@ fun Fil(
         if (!recherche) {
             // Its list open: the thread behind blurred, and neither scroll nor touch
             // reaches it (a touch there closes the list).
-            if (Continuite.ouvert == id || Continuite.redaction == id) {
+            if (Continuite.ouvert == id || Continuite.redaction == id || Continuite.atterrissage == id) {
                 Box(Modifier.fillMaxSize().voileFlou().bloqueContinuite(), contentAlignment = Alignment.Center) {
-                    // « Répondre avec le contexte »: Claude is writing the draft.
-                    if (Continuite.redaction == id) {
-                        Column(
-                            Modifier.padding(horizontal = 20.dp).fillMaxWidth().carte(20.dp).padding(horizontal = 22.dp, vertical = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                CircularProgressIndicator(Modifier.size(22.dp), color = P.accent, strokeWidth = 2.5.dp)
-                                Text(t("Rédaction en cours…"), color = P.texteFort, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            // The draft as it is written; then it goes into the field below.
-                            val ecrit = Continuite.enCours
-                            if (ecrit.isNotEmpty()) {
-                                Text(
-                                    "$ecrit▍", color = P.texteFort, fontSize = 16.sp, lineHeight = 23.sp,
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
-                                )
-                            }
-                        }
-                    }
                 }
             }
             Box(Modifier.fillMaxWidth().padding(top = marges.calculateTopPadding())) {
-                BandeContinuite(id) { cible -> Depot.aOuvrir = cible }
+                BandeContinuite(id, ciblePose) { cible -> Depot.aOuvrir = cible }
             }
         }
         // The reactions bar is placed in the visible area, between the header and the input.
@@ -1241,12 +1236,15 @@ private fun DemandeMessage(conv: String) {
 private fun Saisie(conv: String, actif: Boolean) {
     val ctx = LocalContext.current
     var texte by remember(conv) { mutableStateOf("") }
+    var champ by remember(conv) { mutableStateOf(TextFieldValue("")) }
     // A draft from « Répondre avec le contexte » (Continuite.kt).
     val brouillon = Continuite.brouillon
     LaunchedEffect(brouillon) {
         if (brouillon != null && brouillon.first == conv) {
             texte = brouillon.second
             Continuite.brouillon = null
+            // The keyboard opens, the cursor at the end of the text.
+            ca.jasette.android.Gestes.clavierPour = conv
         }
     }
     val pieces = remember(conv) { mutableStateListOf<Uri>() }
@@ -1432,8 +1430,10 @@ private fun Saisie(conv: String, actif: Boolean) {
                             color = P.textePale, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    // Text set from outside (a draft, cleared after sending): the cursor at its end.
+                    if (champ.text != texte) champ = TextFieldValue(texte, TextRange(texte.length))
                     BasicTextField(
-                        texte, { texte = it },
+                        champ, { champ = it; texte = it.text },
                         // A capital letter at the start of sentences, like other messaging apps.
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                         enabled = actif,

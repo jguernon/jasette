@@ -150,6 +150,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Activer" to "Turn on",
     "À retenir (vous seul le voyez)" to "Worth remembering (only you see this)",
     "Rédaction en cours…" to "Writing…",
+    "Brouillon prêt" to "Draft ready",
     "Glissez : → fait, ← plus tard" to "Swipe: → done, ← later",
     "Fait" to "Done",
     "❓ À répondre :" to "❓ To answer:",
@@ -157,6 +158,11 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "✅ Répondu :" to "✅ Answered:",
     "Rédaction…" to "Writing…",
     "Répondre avec le contexte" to "Reply with context",
+    // « Résumé du sujet en cours », in groups (ui/Sujet.kt).
+    "Résumé en cours…" to "Summarizing…",
+    "Sujet en cours (vous seul le voyez)" to "Current topic (only you see this)",
+    "Nouveaux messages depuis ce résumé." to "New messages since this summary.",
+    "Rien à résumer pour l'instant." to "Nothing to summarize yet.",
     "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour." to "The Jasette server isn't answering. If its version has no conversation continuity, update it.",
     "Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." to
         "Connect Claude (claude.ai or Claude Code) to this server's messaging: it can list your conversations, read them and search them. Reading marks nothing as read.",
