@@ -2,6 +2,41 @@ package ca.jasette.android.ui
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ripple
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +46,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -28,6 +62,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -68,10 +106,18 @@ object Continuite {
         private set
     val analyses = mutableStateMapOf<String, Analyse>()
     private val demandes = HashSet<String>()
-    val fermes = mutableStateMapOf<String, Boolean>()
+    /** The conversation whose list is open (from the ✨ button). */
+    var ouvert by mutableStateOf<String?>(null)
+    /** Analyses already looked at (conversation + message): the button stops shining. */
+    val vus = mutableStateMapOf<String, Boolean>()
+    /** Points dealt with (conversation + text): 0 = done, otherwise hidden until (ms). */
+    val masques = mutableStateMapOf<String, Long>()
     var redaction by mutableStateOf<String?>(null)
         private set
     var erreurFil by mutableStateOf<Pair<String, String>?>(null)
+        private set
+    /** The draft as Claude writes it (« Rédaction en cours… »). */
+    var enCours by mutableStateOf("")
         private set
     /** A draft for this conversation, taken by its send field. */
     var brouillon by mutableStateOf<Pair<String, String>?>(null)
@@ -150,27 +196,87 @@ object Continuite {
         }, "serveur-contexte").start()
     }
 
+    /** The analysis' points not done, nor put off and not yet due. */
+    fun visibles(id: String): List<Point> {
+        val a = analyses[id] ?: return emptyList()
+        val maintenant = System.currentTimeMillis()
+        return a.points.filter { p ->
+            val m = masques["$id\u0000${p.texte}"]
+            m == null || (m != 0L && maintenant >= m)
+        }
+    }
+
+    /**
+     * A point swiped: « fait » (done) or « plus_tard » (later, 3 h). Hidden here
+     * at once, and kept by the server (every device, and Claude won't bring it
+     * back reworded); « annuler » brings it back.
+     */
+    fun marquer(id: String, texte: String, etat: String) {
+        val cle = "$id\u0000$texte"
+        when (etat) {
+            "fait" -> masques[cle] = 0L
+            "plus_tard" -> masques[cle] = System.currentTimeMillis() + 3 * 3600_000L
+            else -> masques.remove(cle)
+        }
+        val cx = Depot.connexionServeur() ?: return
+        Thread({
+            runCatching {
+                cx.commandeContexte(JSONObject().put("action", "marquer").put("conv", id).put("texte", texte).put("etat", etat), 15)
+            }
+        }, "serveur-contexte").start()
+    }
+
     /** « Répondre avec le contexte »: the draft goes into the send field. */
     fun rediger(id: String) {
         val cx = Depot.connexionServeur() ?: return
         if (redaction != null) return
         redaction = id
+        enCours = ""
         erreurFil = null
         Thread({
             try {
-                val v = cx.commandeContexte(JSONObject().put("action", "repondre").put("conv", id).put("langue", langue()), 120)
+                val v = cx.commandeContexte(JSONObject().put("action", "repondre").put("conv", id).put("langue", langue()), 120) { x ->
+                    principal.post { if (redaction == id) enCours = x }
+                }
                 val b = v.optString("brouillon").trim()
                 val e = v.optString("erreur").ifEmpty { null }
                 principal.post {
-                    if (b.isNotEmpty()) brouillon = id to b else if (e != null) erreurFil = id to e
+                    if (b.isNotEmpty()) brouillon = id to b else if (e != null) {
+                        // The list again, with the error.
+                        erreurFil = id to e
+                        ouvert = id
+                    }
                 }
             } catch (e: Exception) {
                 val texte = e.message ?: e.toString()
-                principal.post { erreurFil = id to texte }
+                principal.post {
+                    erreurFil = id to texte
+                    ouvert = id
+                }
             } finally {
                 principal.post { redaction = null }
             }
         }, "serveur-contexte").start()
+    }
+}
+
+/**
+ * Over what is behind the open list: neither scroll nor touch reaches it; a
+ * touch (not a swipe) closes the list.
+ */
+fun Modifier.bloqueContinuite(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false).consume()
+        var glisse = false
+        while (true) {
+            val e = awaitPointerEvent()
+            e.changes.forEach {
+                if (it.positionChanged()) glisse = true
+                it.consume()
+            }
+            if (e.changes.all { !it.pressed }) break
+        }
+        if (!glisse) Continuite.ouvert = null
     }
 }
 
@@ -182,44 +288,171 @@ private fun genreLibelle(genre: String): String = when (genre) {
     else -> "💬"
 }
 
-/** The band at the top of the open conversation, when something relevant was found. */
+/**
+ * The ✨ button floating at the top right of the thread (like the home
+ * screen's +, but see-through), then, once touched, the list under it.
+ * It pops in and shines while there's something not yet looked at; nothing
+ * at all when the conversation has nothing.
+ */
 @Composable
 fun BandeContinuite(id: String, ouvrir: (String) -> Unit) {
     val dernier = Depot.messages[id]?.lastOrNull()?.id
     LaunchedEffect(id, dernier, Continuite.actif) { Continuite.auBesoin(id) }
     val a = Continuite.analyses[id] ?: return
+    // « Plus tard » points come back when due: a look every minute.
+    var horloge by remember { mutableStateOf(0) }
+    LaunchedEffect(id) { while (true) { kotlinx.coroutines.delay(60_000); horloge++ } }
+    val points = remember(a, Continuite.masques.toMap(), horloge) { Continuite.visibles(id) }
+    if (points.isEmpty()) return
     val cle = "$id\u0000${a.msg}"
-    if (a.points.isEmpty() || Continuite.fermes[cle] == true) return
+    val neuf = Continuite.vus[cle] != true
+    val ouvert = Continuite.ouvert == id
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
+        BoutonBrillant(cle, neuf, ouvert) {
+            Continuite.vus[cle] = true
+            Continuite.ouvert = if (ouvert) null else id
+        }
+        if (ouvert) {
+            Spacer(Modifier.height(8.dp))
+            ListeContinuite(id, points, ouvrir)
+        }
+    }
+}
+
+/** The see-through glass button: pops in (once per analysis), then shines while [neuf]. */
+@Composable
+private fun BoutonBrillant(cle: String, neuf: Boolean, ouvert: Boolean, onClick: () -> Unit) {
+    val pop = remember(cle) { Animatable(if (P.sec) 1f else 0f) }
+    LaunchedEffect(cle) {
+        pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+    }
+    val infini = rememberInfiniteTransition(label = "brille")
+    val vague by infini.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "vague",
+    )
+    val v = if (neuf && !P.sec) vague else 0f
+    // A touch: shrinks with a bounce, like the home screen's + (Flou.kt).
+    val interactions = remember { MutableInteractionSource() }
+    val presse by interactions.collectIsPressedAsState()
+    val appui by animateFloatAsState(
+        if (presse) 0.9f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "appui",
+    )
+    val forme = RoundedCornerShape(16.dp)
+    Box(
+        Modifier
+            // The pop and the touch; the shine never moves anything.
+            .graphicsLayer {
+                scaleX = pop.value * appui
+                scaleY = pop.value * appui
+            }
+            .size(52.dp)
+            // A white halo whose intensity breathes while new.
+            .shadow((2f + 12f * v).dp, forme, ambientColor = Color.White, spotColor = Color.White.copy(alpha = 0.2f + 0.6f * v))
+            .verreClair(LocalFlou.current, forme)
+            .then(if (ouvert) Modifier.background(P.accent.copy(alpha = 0.35f)) else Modifier)
+            .clickable(interactionSource = interactions, indication = ripple(color = Color.White), onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            iconeEtincelles, t("À retenir (vous seul le voyez)"), tint = Color.White,
+            modifier = Modifier.size(26.dp).graphicsLayer { alpha = if (neuf) 0.45f + 0.55f * v else 0.95f },
+        )
+    }
+}
+
+/** Sparkles: a big four-pointed star and two small ones, filled. */
+private val iconeEtincelles: ImageVector by lazy {
+    ImageVector.Builder("etincelles", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            addPathNodes(
+                "M11,2C11.6,7.6 13.4,9.4 19,10C13.4,10.6 11.6,12.4 11,18C10.4,12.4 8.6,10.6 3,10C8.6,9.4 10.4,7.6 11,2Z" +
+                    "M19,14C19.3,16 20,16.7 22,17C20,17.3 19.3,18 19,20C18.7,18 18,17.3 16,17C18,16.7 18.7,16 19,14Z" +
+                    "M5,17C5.2,18.3 5.7,18.8 7,19C5.7,19.2 5.2,19.7 5,21C4.8,19.7 4.3,19.2 3,19C4.3,18.8 4.8,18.3 5,17Z",
+            ),
+            fill = SolidColor(Color.Black),
+        )
+        .build()
+}
+
+/** The list: each point swipes, right « Fait », left « Plus tard ». */
+@Composable
+private fun ListeContinuite(id: String, points: List<Continuite.Point>, ouvrir: (String) -> Unit) {
     val redige = Continuite.redaction == id
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).carte(16.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().carte(18.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Star, null, tint = P.accent, modifier = Modifier.size(16.dp))
             Text(
                 t("À retenir (vous seul le voyez)"),
-                color = P.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).padding(start = 6.dp),
+                color = P.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { Continuite.fermes[cle] = true }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Filled.Close, t("Fermer"), tint = P.textePale, modifier = Modifier.size(16.dp))
+            IconButton(onClick = { Continuite.ouvert = null }, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.Close, t("Fermer"), tint = P.textePale, modifier = Modifier.size(26.dp))
             }
         }
-        for (p in a.points) {
-            val connue = p.conv.isNotEmpty() && p.conv != id && Depot.conv(p.conv) != null
-            Row(
-                Modifier.fillMaxWidth().then(if (connue) Modifier.clickable { ouvrir(p.conv) } else Modifier).padding(vertical = 3.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                LogoService(Service.de(p.conv.ifEmpty { id }), 16.dp, Modifier.padding(top = 2.dp))
-                Text("${genreLibelle(p.genre)} ${p.texte}", color = P.texteFort, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        Text(t("Glissez : → fait, ← plus tard"), color = P.textePale, fontSize = 12.sp)
+        for (p in points) {
+            key("$id\u0000${p.texte}") { PointGlissable(id, p, ouvrir) }
+        }
+        OutlinedButton(onClick = { Continuite.ouvert = null; Continuite.rediger(id) }, enabled = !redige, shape = formeBouton, modifier = Modifier.fillMaxWidth()) {
+            Text(if (redige) t("Rédaction…") else t("Répondre avec le contexte"), color = P.accent, fontSize = 15.sp)
+        }
+        Continuite.erreurFil?.takeIf { it.first == id }?.let { Text(it.second, color = P.danger, fontSize = 13.sp) }
+    }
+}
+
+@Composable
+private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> Unit) {
+    val densite = LocalDensity.current
+    val haptique = LocalHapticFeedback.current
+    // A fresh state each time (see Glisser.kt: a saveable one swiped again on its own).
+    val etat = remember(p.texte) {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, densite, positionalThreshold = { it * 0.35f })
+    }
+    LaunchedEffect(etat) {
+        snapshotFlow { etat.targetValue }.collect {
+            if (it != SwipeToDismissBoxValue.Settled) haptique.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
+    }
+    val connue = p.conv.isNotEmpty() && p.conv != id && Depot.conv(p.conv) != null
+    val forme = RoundedCornerShape(12.dp)
+    SwipeToDismissBox(
+        state = etat,
+        onDismiss = { v ->
+            when (v) {
+                SwipeToDismissBoxValue.StartToEnd -> Continuite.marquer(id, p.texte, "fait")
+                SwipeToDismissBoxValue.EndToStart -> Continuite.marquer(id, p.texte, "plus_tard")
+                SwipeToDismissBoxValue.Settled -> {}
             }
+        },
+        backgroundContent = {
+            val sens = etat.dismissDirection
+            val (couleur, libelle, align) = when (sens) {
+                SwipeToDismissBoxValue.StartToEnd -> Triple(P.succes, "✓ " + t("Fait"), Alignment.CenterStart)
+                SwipeToDismissBoxValue.EndToStart -> Triple(P.averti, t("Plus tard") + " 🕒", Alignment.CenterEnd)
+                SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, "", Alignment.Center)
+            }
+            Box(Modifier.fillMaxSize().clip(forme).background(couleur).padding(horizontal = 16.dp), contentAlignment = align) {
+                Text(libelle, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(forme).background(P.surface)
+                .then(if (connue) Modifier.clickable { ouvrir(p.conv) } else Modifier)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            LogoService(Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
+            Text(
+                "${genreLibelle(p.genre)} ${p.texte}", color = P.texteFort, fontSize = 16.sp, lineHeight = 22.sp,
+                modifier = Modifier.weight(1f).padding(start = 10.dp),
+            )
         }
-        OutlinedButton(onClick = { Continuite.rediger(id) }, enabled = !redige, shape = formeBouton) {
-            Text(if (redige) t("Rédaction…") else t("Répondre avec le contexte"), color = P.accent)
-        }
-        Continuite.erreurFil?.takeIf { it.first == id }?.let { Text(it.second, color = P.danger, fontSize = 12.sp) }
     }
 }
 

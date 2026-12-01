@@ -136,6 +136,21 @@ fun Modifier.barreFloutee(selection: HazeSourceSelection, opaque: Color, voile: 
     return hazeBlur(HazeInput.Sources(etat, selection), style)
 }
 
+/** Behind an open popup (Continuite.kt): the thread blurred and a little darkened. */
+private val STYLE_VOILE = HazeBlurStyle {
+    blurRadius(18.dp)
+    noiseFactor(0.04f)
+    colorEffects(listOf(HazeColorEffect.tint(Color.Black.copy(alpha = if (P.clair) 0.12f else 0.28f))))
+    fallbackColorEffect(HazeColorEffect.tint(Color.Black.copy(alpha = 0.55f)))
+}
+
+@Composable
+fun Modifier.voileFlou(): Modifier {
+    val etat = LocalFlou.current
+    if (P.plein || etat == null) return background(Color.Black.copy(alpha = 0.55f))
+    return hazeBlur(HazeInput.Sources(etat, SELECTION_FIL), STYLE_VOILE)
+}
+
 /**
  * A value from 0 to 1 that follows [condition] with a short animation, without ever
  * recomposing the caller: [condition] is read in a snapshotFlow, and the value
@@ -271,6 +286,50 @@ private val STYLE_PASTILLE = GlassStyle.regular.then {
     specularIntensity(0.28f)
     edgeShadow(Color.Black.copy(alpha = 0.18f))
 }
+
+/** The ✨ button's clear liquid glass (Continuite.kt): no tint, just the glass. */
+private val STYLE_CLAIR = GlassStyle.regular.then {
+    shape(RoundedCornerShape(16.dp))
+    tint(Color.White.copy(alpha = 0.10f))
+    specularIntensity(0.45f)
+    edgeShadow(Color.Black.copy(alpha = 0.22f))
+}
+
+/**
+ * A clear liquid glass chip over the thread, like the + but see-through:
+ * haze-glass where available (API 31+), otherwise a light veil; on top, the
+ * top edge highlight and a light rim (as on the +).
+ */
+fun Modifier.verreClair(etat: dev.chrisbanes.haze.HazeState?, forme: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp)): Modifier =
+    this
+        .shadow(8.dp, forme, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.4f))
+        .then(
+            if (etat != null && Build.VERSION.SDK_INT >= 31) {
+                Modifier.hazeGlass(HazeInput.Sources(etat, SELECTION_FIL), STYLE_CLAIR)
+            } else {
+                Modifier.background(Color.White.copy(alpha = 0.16f), forme)
+            },
+        )
+        .clip(forme)
+        .drawWithCache {
+            val trait = 1.dp.toPx()
+            val lisere = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.45f),
+                0.5f to Color.White.copy(alpha = 0.08f),
+                1f to Color.White.copy(alpha = 0.18f),
+            )
+            val reflet = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent), startY = 0f, endY = size.height * 0.45f)
+            onDrawWithContent {
+                drawRect(reflet, size = Size(size.width, size.height * 0.45f))
+                val r = 16.dp.toPx() - trait / 2f
+                drawRoundRect(
+                    lisere, topLeft = Offset(trait / 2f, trait / 2f),
+                    size = Size(size.width - trait, size.height - trait),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(trait),
+                )
+                drawContent()
+            }
+        }
 
 /**
  * The « Nouveau message » floating button: a liquid glass chip.

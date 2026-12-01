@@ -2958,9 +2958,13 @@ Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 | `cle` | `cle` | the key is checked with Anthropic before being kept |
 | `retirer` | | |
 | `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`), `texte`, `conversation`, `heure`}] |
-| `repondre` | `conv`, `langue` | `conv`, `brouillon` |
+| `marquer` | `conv`, `texte` (a point's text), `etat` (`fait`, `plus_tard` for 3 h, `annuler`) | `conv`, `points` (the last analysis without it) |
+| `repondre` | `conv`, `langue`, `flux` (optional: true) | `conv`, `brouillon`; with `flux`, `partiel` frames first (same `id`, the text so far) |
 
 Claude reads through the MCP's read-only `lire_messages` and
 `chercher_messages` (§9.2), six rounds at most. An analysis is computed once
 per conversation and last message (devices share it), whoever wrote it: the
-recent questions are followed both ways, across the person's networks. Nothing is sent or marked read.
+recent questions are followed both ways, across the person's networks.
+Points marked `fait` (kept 30 days) or `plus_tard` (until due) are left out of
+`analyser`'s answers, on every device, and Claude is told about them so it
+doesn't bring them back reworded (`contexte_points.json`). Nothing is sent or marked read.
