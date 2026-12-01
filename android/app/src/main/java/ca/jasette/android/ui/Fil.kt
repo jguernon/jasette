@@ -447,6 +447,12 @@ fun Fil(
                 }
             }
         }
+        // « Continuité de conversation » (Continuite.kt): under the header, for me only.
+        if (!recherche) {
+            Box(Modifier.fillMaxWidth().padding(top = marges.calculateTopPadding())) {
+                BandeContinuite(id) { cible -> Depot.aOuvrir = cible }
+            }
+        }
         // The reactions bar is placed in the visible area, between the header and the input.
         Box(Modifier.fillMaxSize().padding(marges).onGloballyPositioned { conteneur = it }) {
         reaction?.let { (m, bulle) ->
@@ -1189,6 +1195,14 @@ private fun DemandeMessage(conv: String) {
 private fun Saisie(conv: String, actif: Boolean) {
     val ctx = LocalContext.current
     var texte by remember(conv) { mutableStateOf("") }
+    // A draft from « Répondre avec le contexte » (Continuite.kt).
+    val brouillon = Continuite.brouillon
+    LaunchedEffect(brouillon) {
+        if (brouillon != null && brouillon.first == conv) {
+            texte = brouillon.second
+            Continuite.brouillon = null
+        }
+    }
     val pieces = remember(conv) { mutableStateListOf<Uri>() }
     var choix by remember { mutableStateOf(false) }
     var erreurEnvoi by remember(conv) { mutableStateOf<String?>(null) }

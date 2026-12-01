@@ -717,9 +717,9 @@ class ConnexionServeur(
                     }
                 }
             }
-            v.has("fichier") || v.has("depose") || v.has("mcp") || v.has("apercu") -> {
+            v.has("fichier") || v.has("depose") || v.has("mcp") || v.has("apercu") || v.has("contexte") -> {
                 val r = v.optJSONObject("fichier") ?: v.optJSONObject("depose") ?: v.optJSONObject("mcp")
-                    ?: v.optJSONObject("apercu") ?: return
+                    ?: v.optJSONObject("apercu") ?: v.optJSONObject("contexte") ?: return
                 attentes[r.optLong("id", -1)]?.offer(r)
             }
         }
@@ -787,6 +787,31 @@ class ConnexionServeur(
                 throw IOException(t("Le serveur Jasette ne répond pas. S'il est d'une version sans connexion MCP, mettez-le à jour."))
             }
             return EtatMcp.lire(r)
+        } finally {
+            attentes.remove(id)
+        }
+    }
+
+    /**
+     * « Continuité de conversation » (serveur/contexte.go): a `contexte` frame
+     * (`etat`, `cle`, `retirer`, `analyser`, `repondre`); its reply as is.
+     * Blocking ([secondes] at most): off the main thread.
+     */
+    fun commandeContexte(m: JSONObject, secondes: Long): JSONObject {
+        val l = lienCourant() ?: throw IOException(t("Pas de connexion au serveur Jasette."))
+        val (id, q) = attendre()
+        try {
+            m.put("id", id)
+            val ligne = JSONObject().put("contexte", m).toString()
+            executer(ecrivain) {
+                try {
+                    l.ecrire(ligne)
+                } catch (_: Exception) {
+                    l.fermer()
+                }
+            }
+            return q.poll(secondes, java.util.concurrent.TimeUnit.SECONDS)
+                ?: throw IOException(t("Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour."))
         } finally {
             attentes.remove(id)
         }

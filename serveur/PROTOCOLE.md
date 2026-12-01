@@ -2939,3 +2939,28 @@ by Jasette): `tailscale funnel 47810` (`*.ts.net` name), Cloudflare Tunnel
 (`cloudflared tunnel --url http://localhost:47810`, or a named tunnel), or
 a reverse proxy (Caddy, nginx) with a certificate, in front of
 `http://127.0.0.1:47810`. Regenerating the token changes the secret URL.
+
+## 10. Conversation continuity (Claude)
+
+When someone writes, the server asks Claude (Claude API, the user's key)
+what was already said elsewhere that helps answer: the same person on
+another network, a promise, an open question, someone else's answer on the
+same subject. Clients show it in a band at the top of the conversation, for
+the user only. Off until a key is given (`<data>/serveur/contexte.json`, 0600).
+Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
+`android/…/ui/Continuite.kt`.
+
+`contexte` frame, client → server, reply with the same `id`:
+
+| `action` | Fields | Reply (besides `id`, `action`, `actif`, `cle` masked, `erreur`) |
+|---|---|---|
+| `etat` | | |
+| `cle` | `cle` | the key is checked with Anthropic before being kept |
+| `retirer` | | |
+| `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`texte`, `conversation`, `heure`}] |
+| `repondre` | `conv`, `langue` | `conv`, `brouillon` |
+
+Claude reads through the MCP's read-only `lire_messages` and
+`chercher_messages` (§9.2), six rounds at most. An analysis is computed once
+per conversation and last message (devices share it); nothing is analyzed
+when the last message is mine. Nothing is sent or marked read.
