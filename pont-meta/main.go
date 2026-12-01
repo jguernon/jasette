@@ -126,9 +126,11 @@ type Cmd struct {
 	Key      []byte            `json:"key"`
 	Mime     string            `json:"mime"`
 	Pin      string            `json:"pin"`
-	// create_group: the members' Facebook ids and the name (optional).
+	// create_group: the members' Facebook ids, the name (optional) and the
+	// photo (optional, Messenger only: an upload's path, groupe_photo.go).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
+	Photo   string   `json:"photo"`
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`

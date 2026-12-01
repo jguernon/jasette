@@ -63,6 +63,19 @@ func (p *Pont) createGroup(cmd Cmd) {
 		emitErr("create_group", fmt.Errorf("nouveau groupe : %w", err))
 		return
 	}
+	// The photo goes with the creation (encrypted with the group key, like
+	// mautrix-signal): uploaded first, the group is created without it if that fails.
+	var photo []byte
+	var errPhoto error
+	if cmd.Photo != "" {
+		photo, errPhoto = photoGroupe(cmd.Photo, cotePhotoSignal, maxOctetsPhotoSignal)
+		if errPhoto == nil {
+			g.AvatarPath, errPhoto = cli.UploadGroupAvatar(ctx, photo, g.GroupIdentifier, g.GroupMasterKey)
+		}
+		if errPhoto != nil {
+			g.AvatarPath, photo = "", nil
+		}
+	}
 	cree, err := cli.CreateGroup(ctx, g)
 	if err != nil {
 		emitErr("create_group", fmt.Errorf("nouveau groupe : %w", err))
@@ -89,8 +102,24 @@ func (p *Pont) createGroup(cmd Cmd) {
 	p.listDirty = true
 	p.mu.Unlock()
 	emit("conversation", map[string]any{"item": item, "open": true})
+	if errPhoto != nil {
+		emitErr("create_group", texteEchecPhoto(errPhoto))
+	}
+	if photo != nil {
+		// Our own image, kept right away as the thread's.
+		if path, err := saveAvatarPath("fil:"+gid, photo); err == nil {
+			emit("avatar", map[string]any{"conv": gid, "path": path})
+			return
+		}
+	}
 	go p.avatars([]string{gid})
 }
+
+// A group photo: a square JPEG, like the Signal apps make it.
+const (
+	cotePhotoSignal      = 640
+	maxOctetsPhotoSignal = 1 << 20
+)
 
 // sidMembre: a person's Signal identifier, given as is (result
 // of « search ») or by their number. Never a group.

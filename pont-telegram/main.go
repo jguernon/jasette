@@ -173,9 +173,11 @@ type Cmd struct {
 	Audience int    `json:"audience"`
 	Source   string `json:"source"`
 	Req      string `json:"req"`
-	// create_group: the members' keys (u<n>) or numbers, and the name (optional).
+	// create_group: the members' keys (u<n>) or numbers, the name (optional)
+	// and the photo (optional: an upload's path, groupe_photo.go).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
+	Photo   string   `json:"photo"`
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`

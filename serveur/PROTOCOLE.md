@@ -220,7 +220,7 @@ output. Particulars:
 
 - `{"cmd":"quit"}` is **ignored**: the bridge belongs to the server.
 - `{"cmd":"delete","conv":"<id>"}`: deletes the conversation (§5.6).
-- `{"cmd":"create_group","members":[…],"name":"…"}`: creates a group (§5.6 bis).
+- `{"cmd":"create_group","members":[…],"name":"…","photo":"…"}`: creates a group (§5.6 bis).
 - `send_media`: `path` must be a path **returned by an upload** (§6.2);
   any other path is refused.
 - Service not offered, or bridge restarting: the server answers
@@ -1617,23 +1617,32 @@ conversation right away (list, archives, messages, marks).
 ### 5.6 bis Creating a group: `create_group`
 
 ```json
-{"svc":"whatsapp","cmd":{"cmd":"create_group","members":["<id>","<id>"],"name":"Les amis"}}
+{"svc":"whatsapp","cmd":{"cmd":"create_group","members":["<id>","<id>"],"name":"Les amis","photo":"<path returned by put>"}}
 ```
 
 All the people come from the **same service** (the frame's). The
 `members` are identifiers returned by `search` (without prefix, as
 always on the bridge side) or phone numbers; never a group. At least
-two people, at most 50 (plus me); `name` is optional.
+two people, at most 50 (plus me); `name` and `photo` are optional.
 
-| Service | Bridge | Library | Name |
-|---|---|---|---|
-| `google` | `pont` | `GetOrCreateConversation` with several numbers (RCS if all have it, otherwise MMS), like mautrix-gmessages | RCS group only |
-| `messenger` | `pont-meta` | `CreateGroupTask`, then `RenameThreadTask` for the name | yes |
-| `instagram` | `pont-ig` | instameow's `CreateGroup` | no (ignored) |
-| `whatsapp` | `pont-wa` | whatsmeow's `CreateGroup` | yes, 25 characters; without a name: the members' names |
-| `signal` | `pont-signal` | signalmeow's `CreateGroup` (PNIs are invited) | yes, 32 characters; without a name: the members' names |
-| `telegram` | `pont-telegram` | `messages.createChat` (basic group) | yes, 128 characters; without a name: the members' names |
-| `discord` | `pont-discord` | `POST /users/@me/channels` (`recipients`, like the web client), then `PATCH` of the channel for the name; 9 people at most (10 with me) | yes, 100 characters; without a name: the members' names |
+`photo`: the group's image, seen by all the members. The client first
+uploads it with `put` (§6.2) and gives the returned path; the server
+refuses (`where: "serveur"`, « create_group : téléversez d'abord la
+photo (put) ») a path outside its uploads folder, as for `send_media`.
+Send a square JPEG of 640 px at most; the bridge re-encodes it anyway
+(`groupe_photo.go`: JPEG/PNG/GIF read, centre crop, resized to the
+service's size, white under transparency). The services that do not
+apply it ignore it silently.
+
+| Service | Bridge | Library | Name | Photo |
+|---|---|---|---|---|
+| `google` | `pont` | `GetOrCreateConversation` with several numbers (RCS if all have it, otherwise MMS), like mautrix-gmessages | RCS group only | no |
+| `messenger` | `pont-meta` | `CreateGroupTask`, then `RenameThreadTask` for the name | yes | yes: upload, then `SetThreadImageTask` (640 px) |
+| `instagram` | `pont-ig` | instameow's `CreateGroup` | no (ignored) | no |
+| `whatsapp` | `pont-wa` | whatsmeow's `CreateGroup` | yes, 25 characters; without a name: the members' names | yes: `SetGroupPhoto` (JPEG 640×640) |
+| `signal` | `pont-signal` | signalmeow's `CreateGroup` (PNIs are invited) | yes, 32 characters; without a name: the members' names | yes: `UploadGroupAvatar` before creation, the group carries it (640 px) |
+| `telegram` | `pont-telegram` | `messages.createChat` (basic group) | yes, 128 characters; without a name: the members' names | yes: upload, then `messages.editChatPhoto` (640 px) |
+| `discord` | `pont-discord` | `POST /users/@me/channels` (`recipients`, like the web client), then `PATCH` of the channel for the name; 9 people at most (10 with me) | yes, 100 characters; without a name: the members' names | yes: `PATCH` of the channel with `icon` (data URI, 512 px) |
 
 X (mautrix-twitter cannot create an XChat group) and Bluesky (its
 direct messages have no groups) do not offer it: the bridge answers
@@ -1643,6 +1652,11 @@ direct messages have no groups) do not offer it: the bridge answers
   the interface opens the group.
 - Failure: `{"ev":"error","where":"create_group","text":"…"}` (person
   not found, group refused by the service…).
+- Photo: the group is created and opened even if its photo fails; the
+  bridge then adds `{"ev":"error","where":"create_group","text":"Groupe
+  créé, mais la photo n'a pas pu être mise : …"}` (after the
+  `conversation`). When it succeeds, the image arrives as for any thread:
+  `{"ev":"avatar","conv":"<id>","path":"…"}`.
 - The server relays it as is; the MCP does not offer it.
 
 ### 5.7 Reconnection (client side)

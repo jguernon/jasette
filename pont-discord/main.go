@@ -179,9 +179,11 @@ type Cmd struct {
 	// Token login ("token", or "password" like Bluesky).
 	Token    string `json:"token"`
 	Password string `json:"password"`
-	// create_group: the people (Discord ids) and the name, optional.
+	// create_group: the people (Discord ids), the name and the photo,
+	// optional (the photo: an upload's path, groupe_photo.go).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
+	Photo   string   `json:"photo"`
 	// note_set: the source ("main" or "musique") and the request id
 	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`

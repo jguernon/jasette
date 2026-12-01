@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
 )
 
@@ -64,6 +65,7 @@ func (p *Pont) createGroup(cmd Cmd) {
 		return
 	}
 	conv := ""
+	var chatID int64
 	var chats []tg.ChatClass
 	var gens []tg.UserClass
 	switch u := res.Updates.(type) {
@@ -75,7 +77,7 @@ func (p *Pont) createGroup(cmd Cmd) {
 	p.noteEntities(gens, chats)
 	for _, c := range chats {
 		if ch, ok := c.(*tg.Chat); ok {
-			conv = keyOf('g', ch.ID)
+			conv, chatID = keyOf('g', ch.ID), ch.ID
 			break
 		}
 	}
@@ -94,7 +96,46 @@ func (p *Pont) createGroup(cmd Cmd) {
 	p.listDirty = true
 	p.mu.Unlock()
 	emit("conversation", map[string]any{"item": item, "open": true})
+	if cmd.Photo != "" {
+		if err := p.photoNouveauGroupe(ctx, api, chatID, cmd.Photo); err != nil {
+			emitErr("create_group", texteEchecPhoto(err))
+		}
+	}
 	go p.avatars([]string{conv})
+}
+
+// Telegram shows a chat's photo at 640×640 at most.
+const (
+	cotePhotoTG      = 640
+	maxOctetsPhotoTG = 2 << 20
+)
+
+// photoNouveauGroupe: the photo chosen at creation (messages.editChatPhoto
+// of the basic group). The updated chat carries the new photo's id:
+// p.avatars then downloads it and announces it (« avatar »).
+func (p *Pont) photoNouveauGroupe(ctx context.Context, api *tg.Client, chatID int64, chemin string) error {
+	data, err := photoGroupe(chemin, cotePhotoTG, maxOctetsPhotoTG)
+	if err != nil {
+		return err
+	}
+	f, err := uploader.NewUploader(api).FromBytes(ctx, "photo.jpg", data)
+	if err != nil {
+		return fmt.Errorf("téléversement : %w", err)
+	}
+	res, err := api.MessagesEditChatPhoto(ctx, &tg.MessagesEditChatPhotoRequest{
+		ChatID: chatID,
+		Photo:  &tg.InputChatUploadedPhoto{File: f},
+	})
+	if err != nil {
+		return err
+	}
+	switch u := res.(type) {
+	case *tg.Updates:
+		p.noteEntities(u.Users, u.Chats)
+	case *tg.UpdatesCombined:
+		p.noteEntities(u.Users, u.Chats)
+	}
+	return nil
 }
 
 // cleMembre: a person's key (u<n>), given as is (result of
