@@ -142,6 +142,30 @@ object NotifAuto {
         }
     }
 
+    /**
+     * Notifications left by an earlier process (unknown here) whose
+     * conversation is now read are removed: they were read while the app
+     * was not running, and kept the launcher's badge. Returns whether such
+     * notifications remain (their conversation not loaded yet, or unread).
+     */
+    fun balayer(ctx: Context, lues: List<String>): Boolean {
+        val actives = try {
+            ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.map { it.id }.toSet()
+        } catch (_: Exception) {
+            return false
+        }
+        val connues = synchronized(courantes) { courantes.keys.map { PontService.idNotification(it) }.toSet() }
+        // Message notifications: id 1000 and up (PontService.idNotification).
+        val orphelines = actives.filter { it >= 1000 && it !in connues }.toMutableSet()
+        if (orphelines.isEmpty()) return false
+        val nm = NotificationManagerCompat.from(ctx)
+        for (conv in lues) {
+            val id = PontService.idNotification(conv)
+            if (orphelines.remove(id)) nm.cancel(id)
+        }
+        return orphelines.isNotEmpty()
+    }
+
     /** Marked as read (car or phone): the notification disappears. */
     fun retirer(ctx: Context, conv: String) {
         oublier(conv)

@@ -2923,6 +2923,10 @@ fn icone_variante(blanche: bool, taille: u32) -> Arc<gpui::Image> {
 }
 
 /// Is the icon chosen in the settings the white one?
+/// The notify-send processes still showing a notification (Linux), by conversation.
+static NOTIFS_OUVERTES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Vec<u32>>>> =
+    std::sync::LazyLock::new(Default::default);
+
 static ICONE_EST_BLANCHE: AtomicBool = AtomicBool::new(false);
 
 /// Jasette's icon: small for the title bar, large for the home screen.
@@ -3704,6 +3708,9 @@ impl Jasette {
                             this.cache_sale |= touche_cache(&l);
                             this.nouvelle(l);
                             change = true;
+                        }
+                        if change {
+                            this.fermer_notifs_lues();
                         }
                         change |= this.suivre_services();
                         // The Codes row at the top drops back 15 minutes after the
@@ -5099,6 +5106,26 @@ impl Jasette {
         }
     }
 
+    /// The notifications (Linux) of the conversations now read, here or
+    /// elsewhere: their notify-send is stopped, and GNOME then removes them
+    /// (and the dock's number with them).
+    fn fermer_notifs_lues(&self) {
+        let Ok(mut n) = NOTIFS_OUVERTES.lock() else { return };
+        if n.is_empty() {
+            return;
+        }
+        let lues: Vec<String> = n
+            .keys()
+            .filter(|id| self.convs.iter().chain(self.archives.iter()).find(|c| &c.id == *id).is_some_and(|c| !c.unread))
+            .cloned()
+            .collect();
+        for id in lues {
+            for pid in n.remove(&id).unwrap_or_default() {
+                let _ = std::process::Command::new("kill").arg(pid.to_string()).stderr(std::process::Stdio::null()).status();
+            }
+        }
+    }
+
     fn marquer_lu(&mut self, id: &str) {
         // Read: a large space no longer needs my attention.
         self.attention.remove(id);
@@ -5110,6 +5137,7 @@ impl Jasette {
         if lu && let Some(last) = self.messages.get(id).and_then(|l| l.iter().rev().find(|m| !m.from_me)) {
             self.commande(json!({"cmd": "read", "conv": id, "msg": last.id}));
         }
+        self.fermer_notifs_lues();
     }
 
     /// Opens the Google login window; its cookies come back through `self.connexion`.
@@ -5230,19 +5258,39 @@ impl Jasette {
             // Windows: a system notification (no click action).
             #[cfg(target_os = "windows")]
             return windows::notifier(&titre, &corps, photo.as_deref());
-            let sortie = std::process::Command::new("notify-send")
+            // Snap: jasette_jasette; Flatpak: net.jasette.Jasette ([id_bureau]).
+            let entree = format!("string:desktop-entry:{}", id_bureau());
+            let enfant = std::process::Command::new("notify-send")
                 // `desktop-entry`: GNOME shows Jasette's logo and name in the header.
                 // But GNOME 50 destroys an app's notification as soon as its sender
                 // leaves D-Bus (FdoNotificationDaemonSource._onNameVanished): hence
                 // `--wait`, notify-send stays until the notification is closed.
-                .args(["--wait", "-a", "Jasette", "-i", &icone, "-h", "string:desktop-entry:jasette"])
+                .args(["--wait", "-a", "Jasette", "-i", &icone, "-h", &entree])
                 .args(photo.iter().flat_map(|p| ["-h".to_string(), format!("string:image-path:{p}")]))
                 .args(["-A", "default=Ouvrir"])
                 .arg(&titre)
                 .arg(&corps)
                 .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::null())
-                .output();
+                .spawn();
+            let Ok(enfant) = enfant else { return };
+            // Kept until it ends: read elsewhere, the conversation closes it
+            // ([fermer_notifs_lues]); otherwise it stayed in the tray and the
+            // dock's badge (Ubuntu Dock counts them) kept its number.
+            let pid = enfant.id();
+            if let Ok(mut n) = NOTIFS_OUVERTES.lock() {
+                n.entry(conv_id.clone()).or_default().push(pid);
+            }
+            let sortie = enfant.wait_with_output();
+            if let Ok(mut n) = NOTIFS_OUVERTES.lock()
+                && let Some(l) = n.get_mut(&conv_id)
+            {
+                l.retain(|p| *p != pid);
+                if l.is_empty() {
+                    n.remove(&conv_id);
+                }
+            }
             if let Ok(o) = sortie
                 && String::from_utf8_lossy(&o.stdout).trim() == "default"
                 && let Ok(mut b) = boite.lock()
@@ -15204,6 +15252,15 @@ fn main() {
         }
         return;
     }
+    // The notifications of an earlier run (Linux): their notify-send stayed
+    // after it ended (`--wait`), unknown to this run, which could never close
+    // them once read: the dock's badge kept their number. Closed; the unread
+    // conversations show again in the list.
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("pkill")
+        .args(["-f", "^notify-send --wait -a Jasette "])
+        .stderr(std::process::Stdio::null())
+        .status();
     gpui_platform::application().with_assets(gpui_kit_assets::AllAssets).run(|cx: &mut App| {
         if let Err(e) = cx
             .text_system()
