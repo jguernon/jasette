@@ -266,3 +266,10 @@ func TestCreateGroupRefus(t *testing.T) {
 		t.Fatalf("sans session : %v", e)
 	}
 }
+
+// The group icon goes to Discord as a JPEG data URI.
+func TestUriPhoto(t *testing.T) {
+	if u := uriPhoto([]byte{0xff, 0xd8, 0xff}); u != "data:image/jpeg;base64,/9j/" {
+		t.Fatalf("uri : %q", u)
+	}
+}

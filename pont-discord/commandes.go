@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -471,8 +472,54 @@ func (p *Pont) createGroup(cmd Cmd) {
 			}
 		}
 	}
+	var errPhoto error
+	if cmd.Photo != "" {
+		var icone string
+		if icone, errPhoto = p.iconeGroupe(ctx, sess, ch.ID, cmd.Photo); errPhoto == nil {
+			ch.Icon = icone
+		}
+	}
 	p.mu.Lock()
 	p.addChannel(&ch)
 	p.mu.Unlock()
 	p.emitConv(ch.ID, true)
+	if errPhoto != nil {
+		emitErr("create_group", texteEchecPhoto(errPhoto))
+	}
+	if ch.Icon != "" {
+		go p.fetchAvatars([]string{ch.ID})
+	}
+}
+
+// A group DM's icon: Discord shows it at 512 px at most.
+const (
+	cotePhotoDiscord      = 512
+	maxOctetsPhotoDiscord = 1 << 20
+)
+
+// uriPhoto: a JPEG as a data URI (Discord's « icon » field).
+func uriPhoto(jpeg []byte) string {
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpeg)
+}
+
+// iconeGroupe: the photo chosen at creation, like the web client
+// (PATCH /channels/<id> with « icon »). Returns the new icon's hash.
+func (p *Pont) iconeGroupe(ctx context.Context, sess *discordgo.Session, id, chemin string) (string, error) {
+	data, err := photoGroupe(chemin, cotePhotoDiscord, maxOctetsPhotoDiscord)
+	if err != nil {
+		return "", err
+	}
+	if err := p.rest.wait(ctx); err != nil {
+		return "", err
+	}
+	body, err := sess.RequestWithBucketID(http.MethodPatch, discordgo.EndpointChannel(id),
+		map[string]any{"icon": uriPhoto(data)}, discordgo.EndpointChannel(id), referer(id), discordgo.WithContext(ctx))
+	if err != nil {
+		return "", explainSend(err)
+	}
+	var edit discordgo.Channel
+	if err := json.Unmarshal(body, &edit); err != nil || edit.Icon == "" {
+		return "", errors.New("réponse de Discord illisible")
+	}
+	return edit.Icon, nil
 }

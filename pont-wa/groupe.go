@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -62,7 +63,46 @@ func (p *Pont) createGroup(cmd Cmd) {
 	item := p.convOut(id, c)
 	p.mu.Unlock()
 	emit("conversation", map[string]any{"item": item, "open": true})
-	go p.avatars([]string{id})
+	if cmd.Photo == "" {
+		go p.avatars([]string{id})
+		return
+	}
+	if err := p.photoNouveauGroupe(ctx, cli, g.JID, id, cmd.Photo); err != nil {
+		emitErr("create_group", texteEchecPhoto(err))
+		go p.avatars([]string{id})
+	}
+}
+
+// WhatsApp wants a square 640×640 JPEG for a group's photo.
+const (
+	cotePhotoWA      = 640
+	maxOctetsPhotoWA = 500 << 10
+)
+
+// photoNouveauGroupe: the photo chosen at creation (SetGroupPhoto), kept
+// right away as the thread's image (announced by « avatar »).
+func (p *Pont) photoNouveauGroupe(ctx context.Context, cli *whatsmeow.Client, jid types.JID, id, chemin string) error {
+	data, err := photoGroupe(chemin, cotePhotoWA, maxOctetsPhotoWA)
+	if err != nil {
+		return err
+	}
+	picID, err := cli.SetGroupPhoto(ctx, jid, data)
+	if err != nil {
+		return err
+	}
+	removeAvatar(id)
+	path := filepath.Join(mediaDir(), "avatars", avatarName(id)+".jpg")
+	if err := writeWhole(path, data); err != nil {
+		// Set on WhatsApp all the same: it will be downloaded.
+		go p.avatars([]string{id})
+		return nil
+	}
+	p.mu.Lock()
+	p.picIDs[id] = picID
+	delete(p.noPic, id)
+	p.mu.Unlock()
+	emit("avatar", map[string]any{"conv": id, "path": path})
+	return nil
 }
 
 // jidMembre: a person's JID, given as is (a « search » result)

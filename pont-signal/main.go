@@ -129,9 +129,11 @@ type Cmd struct {
 	Key     []byte `json:"key"`
 	Mime    string `json:"mime"`
 	On      bool   `json:"on"`
-	// create_group: the members' identifiers (ACI, PNI:… or numbers) and the name (optional).
+	// create_group: the members' identifiers (ACI, PNI:… or numbers), the name
+	// (optional) and the photo (optional: an upload's path, groupe_photo.go).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
+	Photo   string   `json:"photo"`
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
