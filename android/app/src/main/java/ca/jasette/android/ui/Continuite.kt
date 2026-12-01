@@ -52,7 +52,7 @@ import org.json.JSONObject
  * given in Settings > Jasette Server. Only with a Jasette server.
  */
 object Continuite {
-    data class Point(val texte: String, val conv: String)
+    data class Point(val genre: String, val texte: String, val conv: String)
     data class Analyse(val msg: String, val points: List<Point>)
 
     private val principal = Handler(Looper.getMainLooper())
@@ -121,7 +121,6 @@ object Continuite {
         val c = Depot.conv(id) ?: return
         if (c.group || c.large || Marques.estPrivee(id) || id.startsWith("y:")) return
         val dernier = Depot.messages[id]?.lastOrNull { it.id.isNotEmpty() && !it.local } ?: return
-        if (dernier.fromMe) return
         if (analyses[id]?.msg == dernier.id) return
         if (!demandes.add("$id\u0000${dernier.id}")) return
         val personne = JSONArray()
@@ -137,7 +136,7 @@ object Continuite {
                     for (i in 0 until l.length()) {
                         val p = l.optJSONObject(i) ?: continue
                         val texte = p.optString("texte")
-                        if (texte.isNotBlank()) points.add(Point(texte, p.optString("conversation")))
+                        if (texte.isNotBlank()) points.add(Point(p.optString("genre", "contexte"), texte, p.optString("conversation")))
                     }
                 }
                 val msg = v.optString("msg").ifEmpty { dernier.id }
@@ -175,6 +174,14 @@ object Continuite {
     }
 }
 
+/** The point's kind, as a short label before its text. */
+private fun genreLibelle(genre: String): String = when (genre) {
+    "attend_ma_reponse" -> t("❓ À répondre :")
+    "attend_sa_reponse" -> t("⏳ En attente :")
+    "repondu" -> t("✅ Répondu :")
+    else -> "💬"
+}
+
 /** The band at the top of the open conversation, when something relevant was found. */
 @Composable
 fun BandeContinuite(id: String, ouvrir: (String) -> Unit) {
@@ -191,7 +198,7 @@ fun BandeContinuite(id: String, ouvrir: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Star, null, tint = P.accent, modifier = Modifier.size(16.dp))
             Text(
-                t("Déjà dit ailleurs (vous seul le voyez)"),
+                t("À retenir (vous seul le voyez)"),
                 color = P.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(start = 6.dp),
             )
@@ -206,7 +213,7 @@ fun BandeContinuite(id: String, ouvrir: (String) -> Unit) {
                 verticalAlignment = Alignment.Top,
             ) {
                 LogoService(Service.de(p.conv.ifEmpty { id }), 16.dp, Modifier.padding(top = 2.dp))
-                Text(p.texte, color = P.texteFort, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                Text("${genreLibelle(p.genre)} ${p.texte}", color = P.texteFort, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
             }
         }
         OutlinedButton(onClick = { Continuite.rediger(id) }, enabled = !redige, shape = formeBouton) {

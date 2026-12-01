@@ -18,6 +18,8 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
 /// One thing worth remembering, and the conversation where it was said.
 #[derive(Clone, Debug)]
 pub(super) struct Point {
+    /// attend_ma_reponse, attend_sa_reponse, repondu, contexte.
+    pub genre: String,
     pub texte: String,
     pub conv: String,
 }
@@ -54,6 +56,16 @@ fn lire_etat(v: &Value) -> (bool, Option<String>, Option<String>) {
         v.get("cle").and_then(Value::as_str).map(str::to_string),
         v.get("erreur").and_then(Value::as_str).map(str::to_string),
     )
+}
+
+/// The point's kind, as a short label before its text.
+fn genre_libelle(genre: &str) -> &'static str {
+    match genre {
+        "attend_ma_reponse" => tr("❓ À répondre :", "❓ To answer:"),
+        "attend_sa_reponse" => tr("⏳ En attente :", "⏳ Waiting:"),
+        "repondu" => tr("✅ Répondu :", "✅ Answered:"),
+        _ => "💬",
+    }
 }
 
 impl Jasette {
@@ -141,9 +153,6 @@ impl Jasette {
             return;
         }
         let Some(dernier) = self.messages.get(&id).and_then(|l| l.iter().rev().find(|m| !m.id.is_empty())) else { return };
-        if dernier.from_me {
-            return;
-        }
         let msg = dernier.id.clone();
         if self.contexte.analyses.get(&id).is_some_and(|a| a.msg == msg) {
             return;
@@ -170,6 +179,7 @@ impl Jasette {
                             l.iter()
                                 .filter_map(|p| {
                                     Some(Point {
+                                        genre: p.get("genre").and_then(Value::as_str).unwrap_or("contexte").to_string(),
                                         texte: p.get("texte")?.as_str()?.to_string(),
                                         conv: p.get("conversation").and_then(Value::as_str).unwrap_or_default().to_string(),
                                     })
@@ -233,8 +243,8 @@ impl Jasette {
                 .gap(px(6.))
                 .child(icone("sparkles", 14., th().accent))
                 .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(th().accent).child(tr(
-                    "Déjà dit ailleurs (vous seul le voyez)",
-                    "Already said elsewhere (only you see this)",
+                    "À retenir (vous seul le voyez)",
+                    "Worth remembering (only you see this)",
                 )))
                 .child(
                     div()
@@ -263,7 +273,7 @@ impl Jasette {
                 .py(px(3.))
                 .rounded(rayon(8.))
                 .child(div().pt(px(2.)).child(logo(service_de(if cible.is_empty() { &id } else { &cible }), 14.)))
-                .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).text_color(th().texte_fort).child(p.texte.clone()));
+                .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).text_color(th().texte_fort).child(format!("{} {}", genre_libelle(&p.genre), p.texte)));
             if connue {
                 ligne = ligne.cursor_pointer().hover(|s| s.bg(th().survol)).on_click(cx.listener(move |this, _, _, cx| {
                     this.choisir(cible.clone());

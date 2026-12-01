@@ -2957,10 +2957,10 @@ Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 | `etat` | | |
 | `cle` | `cle` | the key is checked with Anthropic before being kept |
 | `retirer` | | |
-| `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`texte`, `conversation`, `heure`}] |
+| `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`), `texte`, `conversation`, `heure`}] |
 | `repondre` | `conv`, `langue` | `conv`, `brouillon` |
 
 Claude reads through the MCP's read-only `lire_messages` and
 `chercher_messages` (§9.2), six rounds at most. An analysis is computed once
-per conversation and last message (devices share it); nothing is analyzed
-when the last message is mine. Nothing is sent or marked read.
+per conversation and last message (devices share it), whoever wrote it: the
+recent questions are followed both ways, across the person's networks. Nothing is sent or marked read.
