@@ -558,6 +558,8 @@ impl Jasette {
                 .bottom_0()
                 // The whole thread veiled, down to the bottom: the send bar fades
                 // out under it (src/main.rs), so nothing shows a seam there.
+                // The panel's rounded bottom corners (GPUI doesn't clip children to them).
+                .rounded_b(rayon(th().rayon_fil))
                 .bg(alpha(th().fond, if th().sombre { 0.62 } else { 0.55 }))
                 .occlude()
                 .on_scroll(|_, _, cx| cx.stop_propagation())
