@@ -1410,10 +1410,39 @@ object Depot {
         }
     }
 
+    /**
+     * Notifications left by an earlier process may remain: checked on each
+     * list update ([NotifAuto.balayer]) until none is left (each service's
+     * list arrives on its own).
+     */
+    private var orphelines = true
+
+    /** The conversations unread (or with a mention), inbox and archives. */
+    private fun nonLues(): Set<String> =
+        (convs.asSequence() + archives.asSequence()).filter { it.unread || it.mentions > 0 }.map { it.id }.toSet()
+
+    /**
+     * Read elsewhere (desktop, another phone, the service's own app) or
+     * here: a conversation that was unread and no longer is loses its
+     * notification. Otherwise it stayed in the drawer, and the launcher's
+     * badge (Samsung counts the notifications) kept a number.
+     */
+    private fun effacerNotifsLues(avant: Set<String>) {
+        if (!::appli.isInitialized) return
+        if (orphelines) {
+            orphelines = NotifAuto.balayer(appli, (convs + archives).filter { !it.unread && it.mentions == 0 }.map { it.id })
+        }
+        if (avant.isEmpty()) return
+        val apres = nonLues()
+        for (id in avant) if (id !in apres && conv(id) != null) NotifAuto.retirer(appli, id)
+    }
+
     private fun remplacerConvs(liste: List<Conv>) {
+        val avant = nonLues()
         val triee = liste.sortedByDescending { it.time }
         convs.clear()
         convs.addAll(triee)
+        effacerNotifsLues(avant)
         // Marked conversations (Head, favorites, pins): kept for when their service is absent.
         CacheMarques.noter(triee)
         CacheConvs.noterListes()
@@ -1422,9 +1451,11 @@ object Depot {
     }
 
     private fun remplacerArchives(liste: List<Conv>) {
+        val avant = nonLues()
         val triee = liste.sortedByDescending { it.time }
         archives.clear()
         archives.addAll(triee)
+        effacerNotifsLues(avant)
         CacheMarques.noter(triee)
         CacheConvs.noterListes()
     }
