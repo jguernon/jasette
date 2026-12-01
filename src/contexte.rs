@@ -9,7 +9,7 @@
 //! Only with a Jasette server (Server or Client mode).
 
 use super::*;
-use gpui::{Animation, AnimationExt};
+use gpui::{Animation, AnimationExt, Transformation, radians};
 use std::time::Duration;
 
 fn tr(fr: &'static str, en: &'static str) -> &'static str {
@@ -53,6 +53,36 @@ pub(super) struct Contexte {
     /// The conversation whose draft is being written.
     pub redaction: Option<String>,
     pub erreur_fil: Option<(String, String)>,
+    /// The draft as Claude writes it (« Rédaction en cours… »), then whole
+    /// while it flies into the send field.
+    pub en_cours: String,
+    /// The finished draft flying into the send field: its conversation and
+    /// the flight's number (for its animation).
+    pub atterrissage: Option<(String, u64)>,
+    pub vols: u64,
+    /// « Résumé du sujet en cours », in groups (src/sujet.rs).
+    pub sujet: super::sujet::Sujets,
+}
+
+/// The finished draft: a pause on it, then its flight into the send field.
+const PAUSE_VOL: Duration = Duration::from_millis(350);
+const DUREE_VOL: Duration = Duration::from_millis(560);
+
+/// The flight's progress (0 → 1, ease out) at `t` of the whole animation (pause included).
+fn phase_vol(t: f32) -> f32 {
+    let pause = PAUSE_VOL.as_secs_f32() / (PAUSE_VOL + DUREE_VOL).as_secs_f32();
+    if t <= pause {
+        return 0.;
+    }
+    let x = ((t - pause) / (1. - pause)).min(1.);
+    1. - (1. - x).powi(3)
+}
+
+/// A small turning circle, for what Claude is writing.
+pub(super) fn roue(taille: f32) -> impl IntoElement {
+    icone("loader-circle", taille, th().accent).with_animation("contexte-roue", Animation::new(Duration::from_millis(900)).repeat(), |s, t| {
+        s.with_transformation(Transformation::rotate(radians(t * std::f32::consts::TAU)))
+    })
 }
 
 fn lire_etat(v: &Value) -> (bool, Option<String>, Option<String>) {
@@ -117,7 +147,7 @@ impl Jasette {
             .detach();
     }
 
-    fn serveur_contexte(&self) -> Option<pont::ConfigServeur> {
+    pub(super) fn serveur_contexte(&self) -> Option<pont::ConfigServeur> {
         self.reglages.serveur.clone().filter(|_| !self.reglages.mode_serveur.is_empty())
     }
 
@@ -196,8 +226,13 @@ impl Jasette {
             return;
         }
         let Some(id) = self.choisie.clone() else { return };
-        // Not in a group, a large space, a private conversation or Claude's own.
-        if self.conv(&id).is_none_or(|c| c.group || c.large) || self.privee(&id) || id.starts_with("y:") {
+        // A group or a large space: its current topic, only on demand (src/sujet.rs).
+        if self.conv(&id).is_some_and(|c| c.group || c.large) {
+            self.sujet_au_besoin(cx);
+            return;
+        }
+        // Not in a private conversation or Claude's own.
+        if self.conv(&id).is_none() || self.privee(&id) || id.starts_with("y:") {
             return;
         }
         let Some(dernier) = self.messages.get(&id).and_then(|l| l.iter().rev().find(|m| !m.id.is_empty())) else { return };
@@ -246,28 +281,116 @@ impl Jasette {
         .detach();
     }
 
-    /// « Répondre avec le contexte »: the draft goes into the send field.
-    fn rediger_contexte(&mut self, id: String, cx: &mut Context<Self>) {
+    /// A streamed `contexte` command, off the interface thread: `partiel`
+    /// gets the text so far (at most every 100 ms), `fin` the reply.
+    pub(super) fn contexte_flux(
+        &mut self,
+        m: Value,
+        partiel: impl Fn(&mut Self, String) + 'static,
+        fin: impl FnOnce(&mut Self, Result<Value, &'static str>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Some(cfg) = self.serveur_contexte() else { return };
-        if self.contexte.redaction.is_some() {
+        let recu: Arc<Mutex<Option<String>>> = Arc::default();
+        let fini = Arc::new(AtomicBool::new(false));
+        let (recu_l, fini_l) = (recu.clone(), fini.clone());
+        cx.spawn(async move |this, cx| {
+            while !fini_l.load(Ordering::SeqCst) {
+                cx.background_executor().timer(Duration::from_millis(100)).await;
+                let x = recu_l.lock().unwrap_or_else(|e| e.into_inner()).take();
+                if let Some(x) = x
+                    && this.update(cx, |this, cx| {
+                        partiel(this, x);
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let recu_f = recu.clone();
+            let r = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut f = |x: &str| *recu_f.lock().unwrap_or_else(|e| e.into_inner()) = Some(x.to_string());
+                    pont::commande_contexte_flux(&cfg, m, Duration::from_secs(120), Some(&mut f))
+                })
+                .await;
+            // No partial text after the reply.
+            recu.lock().unwrap_or_else(|e| e.into_inner()).take();
+            fini.store(true, Ordering::SeqCst);
+            let _ = this.update(cx, |this, cx| {
+                fin(this, r, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// « Répondre avec le contexte »: the open box itself becomes the draft,
+    /// written live; once finished it closes up and flies into the send
+    /// field, where the text is put (cursor at its end), and the box closes.
+    /// On error, the list again with it.
+    fn rediger_contexte(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.serveur_contexte().is_none() || self.contexte.redaction.is_some() || self.contexte.atterrissage.is_some() {
             return;
         }
         self.contexte.redaction = Some(id.clone());
+        self.contexte.en_cours.clear();
         self.contexte.erreur_fil = None;
         let m = json!({"action": "repondre", "conv": id, "langue": if anglais() { "en" } else { "fr" }});
-        cx.spawn(async move |this, cx| {
-            let r = cx.background_executor().spawn(async move { pont::commande_contexte(&cfg, m, Duration::from_secs(120)) }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.contexte.redaction = None;
-                match r {
-                    Ok(v) => match (v.get("brouillon").and_then(Value::as_str).filter(|b| !b.trim().is_empty()), v.get("erreur").and_then(Value::as_str)) {
-                        (Some(b), _) if this.choisie.as_deref() == Some(id.as_str()) => this.brouillon_contexte = Some(b.to_string()),
-                        (_, Some(e)) => this.contexte.erreur_fil = Some((id.clone(), e.to_string())),
-                        _ => {}
-                    },
-                    Err(e) => this.contexte.erreur_fil = Some((id.clone(), t(e).to_string())),
+        let id_p = id.clone();
+        self.contexte_flux(
+            m,
+            move |this, x| {
+                if this.contexte.redaction.as_deref() == Some(id_p.as_str()) {
+                    this.contexte.en_cours = x;
+                    this.son_redaction(&id_p);
                 }
-                cx.notify();
+            },
+            move |this, r, cx| {
+                this.contexte.redaction = None;
+                let brouillon = r.as_ref().ok().and_then(|v| v.get("brouillon")?.as_str()).map(str::trim).filter(|b| !b.is_empty()).map(str::to_string);
+                let erreur = match &r {
+                    Ok(v) => v.get("erreur").and_then(Value::as_str).map(str::to_string),
+                    Err(e) => Some(t(e).to_string()),
+                };
+                match (brouillon, erreur) {
+                    (Some(b), _) => {
+                        this.contexte.en_cours = b;
+                        this.poser_brouillon(id, cx);
+                    }
+                    (None, Some(e)) => {
+                        this.contexte.erreur_fil = Some((id.clone(), e));
+                        this.contexte.ouvert = Some(id);
+                    }
+                    _ => {}
+                }
+            },
+            cx,
+        );
+    }
+
+    /// The finished draft: shown whole a moment, then it lands in the send field.
+    fn poser_brouillon(&mut self, id: String, cx: &mut Context<Self>) {
+        self.contexte.vols += 1;
+        let n = self.contexte.vols;
+        self.contexte.atterrissage = Some((id.clone(), n));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAUSE_VOL + DUREE_VOL).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.contexte.atterrissage.as_ref().is_some_and(|(_, k)| *k == n) {
+                    this.contexte.atterrissage = None;
+                    if this.contexte.ouvert.as_deref() == Some(id.as_str()) {
+                        this.contexte.ouvert = None;
+                    }
+                    let b = std::mem::take(&mut this.contexte.en_cours);
+                    this.brouillon_contexte = Some((id, b));
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -275,9 +398,12 @@ impl Jasette {
 
     /// The ✨ button, floating at the top right of the thread (like the home
     /// screen's +, in glass): it shines while there's something not yet looked at;
-    /// a click opens the list.
+    /// a click opens the list. In a group, the current topic's (src/sujet.rs).
     pub(super) fn bouton_contexte(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.choisie.clone()?;
+        if self.sujet_possible(&id) {
+            return self.bouton_sujet(cx);
+        }
         let a = self.contexte.analyses.get(&id)?;
         if self.contexte.visibles(&id).is_empty() {
             return None;
@@ -285,6 +411,22 @@ impl Jasette {
         let cle = format!("{id}\u{0}{}", a.msg);
         let neuf = !self.contexte.vus.contains(&cle);
         let ouvert = self.contexte.ouvert.as_deref() == Some(id.as_str());
+        let pop = SharedString::from(format!("contexte-pop-{cle}"));
+        Some(self.bouton_brillant(pop, neuf, ouvert, move |this, _| {
+            this.contexte.vus.insert(cle.clone());
+            this.contexte.ouvert = if this.contexte.ouvert.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+        }, cx))
+    }
+
+    /// The glass ✨ button: pops in (once per `pop`), shines while `neuf`.
+    pub(super) fn bouton_brillant(
+        &self,
+        pop: SharedString,
+        neuf: bool,
+        ouvert: bool,
+        clic: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // Liquid glass (like the home screen's +): a see-through tinted veil,
         // a shiny crescent on the top edge, a light rim, a soft shadow.
         let r = 16.;
@@ -308,14 +450,12 @@ impl Jasette {
             }])
             .cursor_pointer()
             .hover(|s| s.bg(hsla(0., 0., 1., 0.18)))
-            .on_click({
-                let cle = cle.clone();
-                cx.listener(move |this, _, _, cx| {
-                    this.contexte.vus.insert(cle.clone());
-                    this.contexte.ouvert = if this.contexte.ouvert.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
-                    cx.notify();
-                })
-            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                // The message field lets go (like the keyboard closing on Android).
+                window.blur(cx);
+                clic(this, cx);
+                cx.notify();
+            }))
             // The highlight: a band at the top, fading toward the middle.
             .child(
                 div()
@@ -348,25 +488,150 @@ impl Jasette {
         } else {
             bouton.child(etoile(0.95))
         };
-        // It pops in (once per analysis), like a lone emoji (src/pop.rs); the space is reserved.
-        let pop = SharedString::from(format!("contexte-pop-{cle}"));
+        // It pops in, like a lone emoji (src/pop.rs); the space is reserved.
+        div()
+            .size(px(46.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(bouton.with_animation(pop, Animation::new(Duration::from_millis(420)), |d, t| {
+                let s = pop::echelle_pop(t);
+                d.size(px(46. * s))
+            }))
+            .into_any_element()
+    }
+
+    /// While the box is open or a draft is written: the send bar fades out
+    /// (back in during the draft's flight, so it lands in a visible field).
+    pub(super) fn saisie_cachee(&self) -> bool {
+        let Some(id) = self.choisie.as_deref() else { return false };
+        let vol = self.contexte.atterrissage.as_ref().is_some_and(|(c, _)| c == id);
+        !vol && !self.fil_cherche_ouvert && !self.menu_conv
+            && (self.contexte.redaction.as_deref() == Some(id) || (self.contexte.ouvert.as_deref() == Some(id) && self.bande_ouverte(id)))
+    }
+
+    /// Is the box really drawn for `id` (the list has points, or it's a group)?
+    fn bande_ouverte(&self, id: &str) -> bool {
+        self.sujet_possible(id) || !self.contexte.visibles(id).is_empty()
+    }
+
+    /// Over the thread and the send bar while the box is open: a frosted veil
+    /// that neither clicks nor scroll go through (a click closes the box,
+    /// except while Claude writes). GPUI has no backdrop blur: a veil.
+    pub(super) fn voile_contexte(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let id = self.choisie.clone()?;
+        let ouvert = self.contexte.ouvert.as_deref() == Some(id.as_str());
+        let occupe = self.contexte.redaction.as_deref() == Some(id.as_str())
+            || self.contexte.atterrissage.as_ref().is_some_and(|(c, _)| *c == id);
+        if !ouvert && !occupe {
+            return None;
+        }
         Some(
             div()
-                .size(px(46.))
+                .id("contexte-voile")
+                .absolute()
+                .top(px(HAUT_ENTETE))
+                .left_0()
+                .right_0()
+                .bottom_0()
                 .flex()
-                .items_center()
-                .justify_center()
-                .child(bouton.with_animation(pop, Animation::new(Duration::from_millis(420)), |d, t| {
-                    let s = pop::echelle_pop(t);
-                    d.size(px(46. * s))
-                }))
+                .flex_col()
+                // The thread veiled; the send bar fades out instead (src/main.rs), out of reach too.
+                .child(div().flex_1().bg(alpha(th().fond, if th().sombre { 0.62 } else { 0.55 })))
+                .child(div().h(px(HAUT_COMPOSEUR)))
+                .occlude()
+                .on_scroll(|_, _, cx| cx.stop_propagation())
+                .when(!occupe, |d| {
+                    d.on_click(cx.listener(|this, _, _, cx| {
+                        this.contexte.ouvert = None;
+                        cx.notify();
+                    }))
+                })
                 .into_any_element(),
         )
+    }
+
+    /// The open box, under the ✨ button, in its glass; `vol`: it flies down
+    /// into the send field (the space below it shrinks, it closes up and fades).
+    /// Fills the height down to the send bar.
+    pub(super) fn boite_volante(&self, contenu: Div, vol: Option<u64>) -> AnyElement {
+        let boite = verre(0.96, 14.)
+            .when(th().sombre, |d| d.bg(th().menu).border_1().border_color(th().trait_fin))
+            .shadow(ombre_verre())
+            .max_w(px(560.))
+            .max_h(px(420.))
+            .overflow_hidden()
+            .w_full()
+            .px(px(12.))
+            .py(px(10.))
+            .occlude()
+            .child(contenu);
+        let colonne = div().size_full().flex().flex_col().items_end();
+        let Some(n) = vol else {
+            return colonne.child(boite).into_any_element();
+        };
+        let anim = || Animation::new(PAUSE_VOL + DUREE_VOL);
+        colonne
+            .child(div().w_full().with_animation(SharedString::from(format!("contexte-vol-haut-{n}")), anim(), |d, t| {
+                let p = phase_vol(t);
+                d.map(|mut d| {
+                    d.style().flex_grow = Some(p);
+                    d
+                })
+            }))
+            .child(boite.with_animation(SharedString::from(format!("contexte-vol-{n}")), anim(), |d, t| {
+                let p = phase_vol(t);
+                d.max_w(px(560. * (1. - 0.45 * p))).max_h(px(420. * (1. - p) + 48. * p)).opacity(1. - 0.85 * p * p)
+            }))
+            .child(div().w_full().with_animation(SharedString::from(format!("contexte-vol-bas-{n}")), anim(), |d, t| {
+                let p = phase_vol(t);
+                d.map(|mut d| {
+                    d.style().flex_grow = Some(1. - p);
+                    d
+                })
+            }))
+            .into_any_element()
+    }
+
+    /// The draft being written, in the box: a small header and the text live.
+    fn boite_redaction(&self, pret: bool) -> Div {
+        let ecrit = &self.contexte.en_cours;
+        let mut boite = div().flex().flex_col().gap(px(8.)).child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.))
+                .when(!pret, |d| d.child(roue(14.)))
+                .when(pret, |d| d.child(icone("check", 14., th().accent)))
+                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(th().accent).child(if pret {
+                    tr("Brouillon prêt", "Draft ready")
+                } else {
+                    tr("Rédaction en cours…", "Writing…")
+                })),
+        );
+        if !ecrit.is_empty() {
+            // The end in sight: the text sits at the bottom, its start goes out at the top.
+            boite = boite.child(
+                div().max_h(px(340.)).overflow_hidden().flex().flex_col().justify_end().child(
+                    div().text_size(px(14.)).line_height(px(21.)).text_color(th().texte_fort).child(if pret { ecrit.clone() } else { format!("{ecrit}▍") }),
+                ),
+            );
+        }
+        boite
     }
 
     /// The list, under the ✨ button, once opened.
     pub(super) fn bande_contexte(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.choisie.clone()?;
+        if self.sujet_possible(&id) {
+            return self.bande_sujet(cx);
+        }
+        // « Répondre avec le contexte »: the box itself becomes the draft.
+        let vol = self.contexte.atterrissage.as_ref().filter(|(c, _)| *c == id).map(|(_, n)| *n);
+        if vol.is_some() || self.contexte.redaction.as_deref() == Some(id.as_str()) {
+            return Some(self.boite_volante(self.boite_redaction(vol.is_some()), vol));
+        }
         self.contexte.analyses.get(&id)?;
         let erreur = self.contexte.erreur_fil.as_ref().filter(|(c, _)| *c == id).map(|(_, e)| e.clone());
         let points = self.contexte.visibles(&id);
@@ -470,18 +735,7 @@ impl Jasette {
         if let Some(e) = erreur {
             boite = boite.child(div().text_size(px(12.)).text_color(c(DANGER)).child(e));
         }
-        Some(
-            verre(0.96, 14.)
-                .when(th().sombre, |d| d.bg(th().menu).border_1().border_color(th().trait_fin))
-                .shadow(ombre_verre())
-                .max_w(px(560.))
-                .w_full()
-                .px(px(12.))
-                .py(px(10.))
-                .occlude()
-                .child(boite)
-                .into_any_element(),
-        )
+        Some(self.boite_volante(boite, None))
     }
 
     /// « Continuité de conversation (Claude) », in the Jasette Server section.
