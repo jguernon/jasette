@@ -2623,6 +2623,10 @@ struct Jasette {
     /// people (src/nouveau.rs), and the group name.
     choix_nouveau: nouveau::ChoixNouveau,
     nom_groupe: Entity<InputState>,
+    /// The second step of a new group (photo, mood, quick emoji), and the
+    /// mood and emoji to put on the group the bridge is creating.
+    groupe_neuf: nouveau::GroupeNeuf,
+    groupe_attendu: Option<nouveau::GroupeAttendu>,
     /// Jasette server: an operation in progress, the code to pair a
     /// device (code, verification), the paired devices, the verification
     /// of a server to confirm (client mode), and the pairing fields.
@@ -3932,6 +3936,8 @@ impl Jasette {
             numero,
             choix_nouveau: nouveau::ChoixNouveau::default(),
             nom_groupe,
+            groupe_neuf: nouveau::GroupeNeuf::default(),
+            groupe_attendu: None,
             filtre: String::new(),
             saisie,
             defile: ScrollHandle::new(),
@@ -5420,6 +5426,8 @@ impl Jasette {
                         self.convs.sort_by(|a, b| b.time.cmp(&a.time));
                     }
                     if v.get("open").and_then(Value::as_bool) == Some(true) {
+                        // The group just created here: its mood and quick emoji.
+                        self.appliquer_groupe_attendu(&id);
                         self.vue = Vue::Tout;
                         self.choisir(id);
                     }
@@ -7468,7 +7476,12 @@ impl Jasette {
                     .child(div().flex_1().child(Input::new(etat).appearance(false).cleanable(true))),
             )
         };
-        if self.nouveau_ouvert {
+        if self.nouveau_ouvert && self.groupe_neuf.details && self.choix_nouveau.pret() {
+            // « Nouveau groupe »: the second step (src/nouveau.rs).
+            let (vue, h) = self.vue_groupe_neuf(cx);
+            col = col.child(vue);
+            haut += h;
+        } else if self.nouveau_ouvert {
             col = col.child(champ(&self.numero, "pen-line"));
             haut += 46.;
             let (entete, h) = self.entete_nouveau(cx);
@@ -14639,6 +14652,19 @@ fn t(fr: &'static str) -> &'static str {
         "🎤 Message vocal" => "🎤 Voice message",
         "Changer le nom et la photo" => "Change name & picture",
         "Changer la photo" => "Change picture",
+        "Nouveau groupe" => "New group",
+        "Aucun" => "None",
+        "Emoji rapide" => "Quick emoji",
+        "Par défaut" => "Default",
+        "Créer le groupe" => "Create group",
+        "Membres" => "Members",
+        "Ajouter une photo" => "Add a picture",
+        "La photo du groupe n'est pas encore offerte pour" => "Group pictures aren't offered yet for",
+        "Suivant" => "Next",
+        "Créer un groupe avec cette personne (ou clic droit)" => "Create a group with this person (or right-click)",
+        "Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom et la photo sont ceux du groupe, pour tout le monde." => {
+            "The mood and quick emoji are yours alone, in Jasette. The name and picture belong to the group, for everyone."
+        }
         "Nom" => "Name",
         "Nom (vide : celui du service)" => "Name (empty: the service's)",
         "Rétablir" => "Restore",

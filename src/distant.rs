@@ -721,6 +721,28 @@ impl Connexion {
                     }
                 });
             }
+            // The group's photo: uploaded first (§6.2), then its path on the server.
+            Some("create_group") if commande.get("photo").and_then(Value::as_str).is_some_and(|p| !p.is_empty()) => {
+                let cx = self.clone();
+                let svc = svc.to_string();
+                let mut cmd = commande.clone();
+                let _ = std::thread::Builder::new().name("televersement".into()).spawn(move || {
+                    let local = cmd.get("photo").and_then(Value::as_str).unwrap_or_default().to_string();
+                    match cx.televerser(Path::new(&local)) {
+                        Ok(chemin) => cmd["photo"] = Value::String(chemin),
+                        Err(e) => {
+                            // The group all the same, without its photo.
+                            eprintln!("jasette : téléversement de la photo du groupe : {e}");
+                            if let Some(o) = cmd.as_object_mut() {
+                                o.remove("photo");
+                            }
+                            let texte = if crate::anglais() { "The group picture couldn't be sent" } else { "La photo du groupe n'a pas pu être envoyée" };
+                            cx.vers(&svc, json!({"ev": "error", "where": "create_group", "text": texte}));
+                        }
+                    }
+                    cx.envoyer_ligne(json!({"svc": svc, "cmd": cmd}).to_string());
+                });
+            }
             _ => self.envoyer_ligne(json!({"svc": svc, "cmd": commande}).to_string()),
         }
     }
