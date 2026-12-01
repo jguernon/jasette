@@ -148,12 +148,18 @@ object Continuite {
                 }
             } catch (e: Exception) {
                 val texte = e.message ?: e.toString()
-                principal.post {
-                    if (actif == null) actif = false
-                    erreur = texte
+                principal.post { erreur = texte }
+                // No answer to `etat` (server restarting, not connected yet): asked
+                // again in 15 s, instead of staying « off » until the app restarts.
+                if (action == "etat" && actif == null) {
+                    principal.postDelayed({
+                        occupe = false
+                        if (actif == null) action("etat")
+                    }, 15_000)
+                    return@Thread
                 }
             } finally {
-                principal.post { occupe = false }
+                if (!(action == "etat" && actif == null)) principal.post { occupe = false }
             }
         }, "serveur-contexte").start()
     }
@@ -482,8 +488,8 @@ private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> 
             verticalAlignment = Alignment.Top,
         ) {
             LogoService(Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
-            Text(
-                "${genreLibelle(p.genre)} ${p.texte}", color = P.texteFort, fontSize = 16.sp, lineHeight = 22.sp,
+            TexteNoms(
+                "${genreLibelle(p.genre)} ${p.texte}", P.texteFort, 16.sp, 22.sp,
                 modifier = Modifier.weight(1f).padding(start = 10.dp),
             )
         }

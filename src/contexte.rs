@@ -202,6 +202,16 @@ impl Jasette {
                 .background_executor()
                 .spawn(async move { pont::commande_contexte(&cfg, json!({"action": "etat"}), Duration::from_secs(10)) })
                 .await;
+            // No answer (server restarting, not connected yet): asked again in 15 s,
+            // instead of staying « off » until the app restarts.
+            if r.is_err() {
+                cx.background_executor().timer(Duration::from_secs(15)).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.contexte.occupe = false;
+                    cx.notify();
+                });
+                return;
+            }
             let _ = this.update(cx, |this, cx| {
                 this.contexte.occupe = false;
                 let (actif, cle, _) = r.as_ref().map(lire_etat).unwrap_or((false, None, None));
@@ -718,7 +728,7 @@ impl Jasette {
                 .py(px(3.))
                 .rounded(rayon(8.))
                 .child(div().pt(px(2.)).child(logo(service_de(if cible.is_empty() { &id } else { &cible }), 14.)))
-                .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).text_color(th().texte_fort).child(format!("{} {}", genre_libelle(&p.genre), p.texte)));
+                .child(div().flex_1().min_w(px(0.)).child(noms::texte_noms(&format!("{} {}", genre_libelle(&p.genre), p.texte), 13., 20., th().texte_fort)));
             if connue {
                 ligne = ligne.cursor_pointer().hover(|s| s.bg(th().survol)).on_click(cx.listener(move |this, _, _, cx| {
                     this.choisir(cible.clone());

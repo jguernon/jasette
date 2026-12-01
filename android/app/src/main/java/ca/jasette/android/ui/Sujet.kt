@@ -196,8 +196,9 @@ private fun CarteSujet(id: String, dernier: String) {
         }
         val texte = ecrit?.let { "$it▍" } ?: r?.texte
         if (texte != null && texte != "▍") {
-            Text(
-                texte, color = P.texteFort, fontSize = 16.sp, lineHeight = 23.sp,
+            // Names as chips (Noms.kt).
+            TexteNoms(
+                texte, P.texteFort, 16.sp, 23.sp,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
             )
         }
