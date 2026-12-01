@@ -556,11 +556,9 @@ impl Jasette {
                 .left_0()
                 .right_0()
                 .bottom_0()
-                .flex()
-                .flex_col()
-                // The thread veiled; the send bar fades out instead (src/main.rs), out of reach too.
-                .child(div().flex_1().bg(alpha(th().fond, if th().sombre { 0.62 } else { 0.55 })))
-                .child(div().h(px(HAUT_COMPOSEUR)))
+                // The whole thread veiled, down to the bottom: the send bar fades
+                // out under it (src/main.rs), so nothing shows a seam there.
+                .bg(alpha(th().fond, if th().sombre { 0.62 } else { 0.55 }))
                 .occlude()
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .when(!occupe, |d| {
