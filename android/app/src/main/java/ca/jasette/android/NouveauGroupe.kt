@@ -61,6 +61,18 @@ data class ChoixNouveau(
         return copy(choisis = choisis + (id to nom), filtre = s)
     }
 
+    /**
+     * Long press on a person: group mode starts with them, on their service
+     * (its chip chosen), from any chip, « Tout » included. Null if the
+     * person can't be in a new group (service without groups, a group).
+     */
+    fun commencer(id: String, nom: String): ChoixNouveau? {
+        val s = Service.de(id)
+        if (idGroupe(id) || !creeGroupes(s)) return null
+        if (groupe && verrou == s) return basculer(id, nom)
+        return copy(groupe = true, filtre = s, choisis = listOf(id to nom))
+    }
+
     /** Are this service's results (and the search in the bridges) shown? */
     fun montre(s: Service) = (filtre == null || filtre == s) && (!groupe || creeGroupes(s))
 
@@ -74,6 +86,28 @@ data class ChoixNouveau(
         /** The bridges that can create a group (`create_group` command, §5.6 bis of the protocol). */
         fun creeGroupes(s: Service, sms: Boolean): Boolean =
             s != Service.X && s != Service.BLUESKY && s != Service.REDDIT && s != Service.LINKEDIN && s.creeGroupes && !(s == Service.GOOGLE && sms)
+
+        /**
+         * The member id (prefixed) of an existing one-to-one conversation, for
+         * `create_group`; null when the conversation's id isn't the person's
+         * (Instagram and Discord: a thread id) or it's a group.
+         */
+        fun membreDeConv(c: Conv): String? {
+            if (c.group || c.large) return null
+            val s = c.service
+            val brut = c.id.removePrefix(s.prefixe)
+            return when (s) {
+                Service.GOOGLE -> c.number.trim().takeIf { it.isNotEmpty() }
+                Service.MESSENGER -> brut.takeIf { b -> b.isNotEmpty() && b.all { it.isDigit() } }?.let { c.id }
+                Service.WHATSAPP -> c.id.takeIf { brut.endsWith("@s.whatsapp.net") || brut.endsWith("@lid") }
+                Service.SIGNAL -> c.id.takeIf { !idGroupe(c.id) }
+                Service.TELEGRAM -> c.id.takeIf { brut.startsWith("u") }
+                else -> null
+            }
+        }
+
+        /** Services whose bridge puts the group's photo at creation (`photo`, §5.6 bis). */
+        val PHOTO_GROUPE = setOf(Service.WHATSAPP, Service.TELEGRAM, Service.SIGNAL, Service.DISCORD, Service.MESSENGER)
 
         /** Does the service take a group name at creation? Instagram, no. */
         fun nommeGroupes(s: Service): Boolean = s != Service.INSTAGRAM

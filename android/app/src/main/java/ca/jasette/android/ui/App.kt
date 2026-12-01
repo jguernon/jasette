@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -864,6 +865,9 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
     // kept only while the screen is open (always « Tout » on opening).
     var choix by remember { mutableStateOf(ca.jasette.android.ChoixNouveau(sms = Depot.smsActif)) }
     var nomGroupe by remember { mutableStateOf("") }
+    // Second step: the group's photo, name, mood and emoji (GroupeNeuf.kt).
+    var detailsGroupe by remember { mutableStateOf(false) }
+    val haptique = androidx.compose.ui.platform.LocalHapticFeedback.current
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // The first opening offers contacts access (with a short explanation).
@@ -888,6 +892,20 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
         if (apres.choisis.size > choix.choisis.size) texte = ""
         choix = apres
     }
+    /** Long press on a person: a group starts with them (their service), or they're added. */
+    fun commencer(id: String?, nom: String) {
+        val apres = id?.let { choix.commencer(it, nom) }
+        haptique.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        if (apres == null) {
+            android.widget.Toast.makeText(ctx, t("Pas encore offert pour ce service"), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (apres.choisis.size > choix.choisis.size) texte = ""
+        choix = apres
+    }
+    /** Can this person be checked for a group (their service creates groups, not a group)? */
+    fun cochable(id: String?): Boolean =
+        id != null && !ca.jasette.android.ChoixNouveau.idGroupe(id) && choix.creeGroupes(Service.de(id))
     val q = ca.jasette.android.plier(texte.trim())
     val numero = ca.jasette.android.estNumero(texte.trim())
     val groupe = choix.groupe
@@ -895,6 +913,14 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
         onDismissRequest = ::finir,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        if (detailsGroupe && choix.pret) {
+            EcranNouveauGroupe(choix, nomGroupe, retour = { nomGroupe = it; detailsGroupe = false }) { nom, photo, mood, emoji ->
+                val s = choix.verrou ?: return@EcranNouveauGroupe
+                Depot.creerGroupe(s, choix.membres, if (ca.jasette.android.ChoixNouveau.nommeGroupes(s)) nom else "", photo, mood, emoji)
+                finir()
+            }
+            return@Dialog
+        }
         Scaffold(
             modifier = Modifier.fondFenetre(),
             containerColor = P.ecran,
@@ -942,32 +968,40 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 if (groupe && choix.choisis.isNotEmpty()) {
                     item(key = "choisis") { PucesChoisis(choix) { basculer(it, "") } }
                     item(key = "creer") {
-                        BarreCreer(choix, nomGroupe, { nomGroupe = it }) {
-                            val s = choix.verrou ?: return@BarreCreer
-                            Depot.creerGroupe(s, choix.membres, if (ca.jasette.android.ChoixNouveau.nommeGroupes(s)) nomGroupe else "")
-                            finir()
-                        }
+                        BarreCreer(choix) { detailsGroupe = true }
                     }
                 }
                 if (q.isEmpty()) return@LazyColumn
-                // Conversations that already exist (not groups; not in group mode:
-                // they are threads, not people).
-                val existantes = if (groupe) emptyList() else (Depot.convs + Depot.archives).filter { c ->
+                // Conversations that already exist (not groups). In group mode, only
+                // those whose id gives the person (ChoixNouveau.membreDeConv), checkable.
+                val existantes = (Depot.convs + Depot.archives).filter { c ->
                     // Not Claude: never someone to write to (serveur/claude.go).
-                    !c.group && c.service != Service.CLAUDE && choix.montre(c.service) && !Marques.estPrivee(c.id) &&
+                    !c.group && !c.large && c.service != Service.CLAUDE && choix.montre(c.service) && !Marques.estPrivee(c.id) &&
+                        (!groupe || ca.jasette.android.ChoixNouveau.membreDeConv(c) != null) &&
                         (ca.jasette.android.plier(c.name).contains(q) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(q) || c.members.any { ca.jasette.android.plier(it).contains(q) })
-                }.distinctBy { it.id }.take(6)
+                }.distinctBy { it.id }.take(if (groupe) 12 else 6)
+                val membresExistants = existantes.mapNotNull { ca.jasette.android.ChoixNouveau.membreDeConv(it) }.toSet()
                 items(existantes, key = { "c-" + it.id }) { c ->
-                    Suggestion(ca.jasette.android.nomAffiche(c).ifEmpty { t("Sans nom") }, c.service.titre, c.service, c) {
-                        finir()
-                        ouvrir(c.id)
+                    val membre = ca.jasette.android.ChoixNouveau.membreDeConv(c)
+                    val nomC = ca.jasette.android.nomAffiche(c).ifEmpty { t("Sans nom") }
+                    Suggestion(
+                        nomC, c.service.titre, c.service, c,
+                        coche = if (cochable(membre)) choix.estChoisi(membre!!) else null,
+                        appuiLong = { commencer(membre, nomC) },
+                    ) {
+                        if (groupe) {
+                            if (membre != null) basculer(membre, nomC)
+                        } else {
+                            finir()
+                            ouvrir(c.id)
+                        }
                     }
                 }
                 // The phone's contacts (« Contact · numéro », with their photo).
                 val tel = if (choix.montre(Service.GOOGLE)) contactsTelephone(texte) else emptyList()
                 items(tel, key = { "t-" + it.cle }) { c ->
-                    val coche = if (groupe) choix.estChoisi(c.envoi) else null
-                    Suggestion(c.nom, "${t("Contact")} · ${c.numero}", Service.GOOGLE, null, coche = coche, image = { PhotoContact(c.photo, 42.dp) }) {
+                    val coche = if (cochable(c.envoi)) choix.estChoisi(c.envoi) else null
+                    Suggestion(c.nom, "${t("Contact")} · ${c.numero}", Service.GOOGLE, null, coche = coche, image = { PhotoContact(c.photo, 42.dp) }, appuiLong = { commencer(c.envoi, c.nom) }) {
                         if (groupe) {
                             basculer(c.envoi, c.nom)
                         } else {
@@ -979,12 +1013,13 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // People found by the bridges, with no duplicate of a phone contact;
                 // with no conversation here, except in group mode (never a group, then).
                 val trouvees = personnesPonts(tel, avecConvs = groupe).filter { (id, _) ->
-                    Service.de(id) != Service.CLAUDE && choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id))
+                    Service.de(id) != Service.CLAUDE && choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id)) &&
+                        !(groupe && id in membresExistants)
                 }.take(if (groupe) 12 else 8)
                 items(trouvees, key = { "m-" + it.first }) { (id, nom) ->
                     val s = Service.de(id)
                     val detail = if (groupe) s.court else detailPersonne(s, id)
-                    Suggestion(nom, detail, s, null, coche = if (groupe) choix.estChoisi(id) else null) {
+                    Suggestion(nom, detail, s, null, coche = if (cochable(id)) choix.estChoisi(id) else null, appuiLong = { commencer(id, nom) }) {
                         if (groupe) {
                             basculer(id, nom)
                         } else {
@@ -1002,7 +1037,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         val n = texte.trim()
                         Suggestion(
                             n, if (groupe) Service.GOOGLE.court else t("Nouveau message par Google Messages"), Service.GOOGLE, null,
-                            coche = if (groupe) choix.estChoisi(n) else null,
+                            coche = if (cochable(n)) choix.estChoisi(n) else null,
+                            appuiLong = { commencer(n, n) },
                         ) {
                             if (groupe) {
                                 basculer(n, n)
@@ -1037,6 +1073,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Suggestion(
     nom: String,
@@ -1044,20 +1081,22 @@ private fun Suggestion(
     s: Service,
     conv: Conv?,
     image: (@Composable () -> Unit)? = null,
-    /** Group mode: is the person chosen (✓)? null outside group mode. */
+    /** Is the person checked for a group (✓)? null when they can't be in one. */
     coche: Boolean? = null,
+    /** Long press: starts a group with this person (or adds them). */
+    appuiLong: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().let { if (coche == true) it.background(P.choisi) else it }
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+            .combinedClickable(onClick = onClick, onLongClick = appuiLong).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (image != null) {
             image()
         } else if (conv != null) {
             // A story's ring (§5.15): tapping opens it, except in group mode (we check).
-            Avatar(conv, 42.dp, groupeAuto = ca.jasette.android.RegroupementAuto.groupe(conv), story = true, ouvrirStory = coche == null)
+            Avatar(conv, 42.dp, groupeAuto = ca.jasette.android.RegroupementAuto.groupe(conv), story = true, ouvrirStory = coche != true)
         } else {
             androidx.compose.foundation.Image(
                 androidx.compose.ui.res.painterResource(iconeService(s)), null,
@@ -1069,7 +1108,13 @@ private fun Suggestion(
             Text(nom, color = P.texteFort, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, color = P.textePale, fontSize = 13.sp, maxLines = 1)
         }
-        if (coche != null) Coche(coche)
+        // The circle: checks the person (a group starts with them), even outside group mode.
+        if (coche != null) {
+            Box(
+                Modifier.clip(formeRonde).clickable { (appuiLong ?: onClick)() }.padding(6.dp),
+                contentAlignment = Alignment.Center,
+            ) { Coche(coche) }
+        }
     }
 }
 

@@ -249,7 +249,7 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
 /** The « Emoji rapide » row: None, the common emojis (and the one chosen elsewhere), Other…. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre: () -> Unit) {
+internal fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Emoji rapide"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Text(
@@ -394,7 +394,7 @@ private fun BulleExemple(texte: String, moi: Boolean, m: Mood?, taille: androidx
 
 /** A grid card: the background in miniature, a received and a sent bubble, the name below. */
 @Composable
-private fun CarteMood(m: Mood?, choisi: Boolean, modifier: Modifier, toucher: () -> Unit) {
+internal fun CarteMood(m: Mood?, choisi: Boolean, modifier: Modifier, toucher: () -> Unit) {
     val clair = P.clair
     val forme = forme(18.dp)
     val bord by animateColorAsState(

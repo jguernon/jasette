@@ -1224,6 +1224,14 @@ object Depot {
                     if (autresArchives.size != archives.size) remplacerArchives(autresArchives)
                 }
                 if (v.optBoolean("open") && !Marques.estPrivee(c.id)) aOuvrir = c.id
+                // The group just created here: its mood and quick emoji.
+                groupeAttendu?.let { g ->
+                    if (v.optBoolean("open") && c.group && g.service == service && System.currentTimeMillis() - g.depuis < 120_000) {
+                        if (g.mood != null) Marques.choisirMood(c.id, g.mood)
+                        if (g.emoji != null) Marques.choisirEmojiRapide(c.id, g.emoji)
+                        groupeAttendu = null
+                    }
+                }
             }
             "avatar" -> {
                 val conv = v.chaine("conv")
@@ -1803,11 +1811,23 @@ object Depot {
      * people from a single service ([membres]: unprefixed ids). The bridge
      * answers with the conversation with open, which opens it, or with an error.
      */
-    fun creerGroupe(service: Service, membres: List<String>, nom: String) {
+    /**
+     * `create_group` (§5.6 bis). [photo]: a local square JPEG; client mode
+     * uploads it first (Serveur.envoyer). [mood] and [emoji] are Jasette's
+     * own: put on the group as soon as the bridge opens it ([groupeAttendu]).
+     */
+    fun creerGroupe(service: Service, membres: List<String>, nom: String, photo: String? = null, mood: String? = null, emoji: String? = null) {
         val m = JSONArray()
         membres.forEach { m.put(it) }
-        commande(service, JSONObject().put("cmd", "create_group").put("members", m).put("name", nom.trim()))
+        val cmd = JSONObject().put("cmd", "create_group").put("members", m).put("name", nom.trim())
+        if (photo != null) cmd.put("photo", photo)
+        groupeAttendu = if (mood != null || emoji != null) GroupeAttendu(service, mood, emoji, System.currentTimeMillis()) else null
+        commande(service, cmd)
     }
+
+    /** The mood and quick emoji chosen for a group being created (applied when it opens, within 2 minutes). */
+    data class GroupeAttendu(val service: Service, val mood: String?, val emoji: String?, val depuis: Long)
+    private var groupeAttendu: GroupeAttendu? = null
 
     /**
      * Deletes a conversation (Google, Messenger and Instagram: `delete`
