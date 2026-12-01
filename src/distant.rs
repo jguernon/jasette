@@ -854,7 +854,7 @@ impl Connexion {
                 Some(n) => verrou(&self.marques).push(n),
                 None => eprintln!("jasette : marques illisibles du serveur"),
             }
-        } else if let Some(r) = ["fichier", "depose", "mcp", "apercu"]
+        } else if let Some(r) = ["fichier", "depose", "mcp", "apercu", "contexte"]
             .into_iter()
             .find(|k| v.get(*k).is_some())
             .and_then(|k| v.get_mut(k).map(Value::take))
@@ -1171,6 +1171,30 @@ pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -
         return Err("Le serveur Jasette ne répond pas. S'il est d'une version sans connexion MCP, mettez-le à jour.");
     }
     Ok(e)
+}
+
+/// « Continuité de conversation » (serveur/contexte.go): a `contexte` frame
+/// (`etat`, `cle`, `retirer`, `analyser`, `repondre`) on the connection already
+/// open with this server; its reply as is. Blocking (`delai` at most): off the
+/// interface thread.
+pub fn commande_contexte(config: &ConfigServeur, mut m: Value, delai: Duration) -> Result<Value, &'static str> {
+    let cx = {
+        let liste = verrou(&CONNEXIONS);
+        liste
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|c| c.config.adresse == config.adresse && c.config.jeton == config.jeton && !c.arret.load(Ordering::SeqCst))
+    };
+    let Some(cx) = cx else { return Err("Pas de connexion au serveur Jasette.") };
+    let (id, rx) = cx.attendre();
+    m["id"] = json!(id);
+    let r = if cx.envoyer_direct(&json!({ "contexte": m }).to_string()) {
+        rx.recv_timeout(delai).map_err(|_| "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour.")
+    } else {
+        Err("Pas de connexion au serveur Jasette.")
+    };
+    verrou(&cx.attentes).remove(&id);
+    r
 }
 
 /// A link preview, requested from the Jasette server (PROTOCOLE.md, §5.9) on
