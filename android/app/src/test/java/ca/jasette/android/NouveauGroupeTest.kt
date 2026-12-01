@@ -56,4 +56,40 @@ class NouveauGroupeTest {
         assertFalse(ChoixNouveau.idGroupe("m:100") || ChoixNouveau.idGroupe("5145550101"))
         assertFalse(ChoixNouveau.nommeGroupes(Service.INSTAGRAM))
     }
+
+    private fun conv(id: String, groupe: Boolean = false, numero: String = "") = Conv(
+        id = id, name = "N", preview = "", fromMe = false, time = 0, unread = false, group = groupe, rcs = false,
+        color = "", members = emptyList(), readOnly = false, archived = false, e2ee = false, number = numero,
+    )
+
+    @Test
+    fun appuiLong() {
+        // From « Tout »: the group starts on the person's service.
+        val c = ChoixNouveau().commencer("w:15145550101@s.whatsapp.net", "Ana")!!
+        assertTrue(c.groupe)
+        assertEquals(Service.WHATSAPP, c.filtre)
+        assertEquals(listOf("w:15145550101@s.whatsapp.net" to "Ana"), c.choisis)
+        // Another person of the same service: added; again: removed.
+        val d = c.commencer("w:15145550102@s.whatsapp.net", "Bob")!!
+        assertEquals(2, d.choisis.size)
+        assertEquals(1, d.commencer("w:15145550102@s.whatsapp.net", "Bob")!!.choisis.size)
+        // Another service while a group is under way: starts over there.
+        assertEquals(Service.TELEGRAM, d.commencer("t:u42", "Cy")!!.verrou)
+        // Never a group, nor a service without groups.
+        assertEquals(null, ChoixNouveau().commencer("w:123@g.us", "G"))
+        assertEquals(null, ChoixNouveau().commencer("x:99", "X"))
+    }
+
+    @Test
+    fun membreDeConv() {
+        assertEquals("5145550101", ChoixNouveau.membreDeConv(conv("42", numero = "5145550101")))
+        assertEquals(null, ChoixNouveau.membreDeConv(conv("42")))
+        assertEquals("m:100", ChoixNouveau.membreDeConv(conv("m:100")))
+        assertEquals("w:1514@s.whatsapp.net", ChoixNouveau.membreDeConv(conv("w:1514@s.whatsapp.net")))
+        assertEquals(null, ChoixNouveau.membreDeConv(conv("w:1203@g.us")))
+        assertEquals("t:u42", ChoixNouveau.membreDeConv(conv("t:u42")))
+        assertEquals(null, ChoixNouveau.membreDeConv(conv("t:g42")))
+        assertEquals(null, ChoixNouveau.membreDeConv(conv("i:340282366")))
+        assertEquals(null, ChoixNouveau.membreDeConv(conv("m:100", groupe = true)))
+    }
 }

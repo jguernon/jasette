@@ -564,6 +564,27 @@ class ConnexionServeur(
                     }
                 }, "serveur-televersement").start()
             }
+            // The group's photo: uploaded first (§6.2), then its path on the server.
+            "create_group" -> {
+                if (commande.chaine("photo").isEmpty()) {
+                    envoyerLigne(JSONObject().put("svc", svc).put("cmd", commande).toString())
+                    return
+                }
+                val cmd = JSONObject(commande.toString())
+                Thread({
+                    try {
+                        cmd.put("photo", televerser(File(cmd.chaine("photo"))))
+                    } catch (e: Exception) {
+                        // The group all the same, without its photo.
+                        Log.w(ETIQUETTE, "téléversement de la photo du groupe : ${e.message}")
+                        cmd.remove("photo")
+                        executer(traitement) {
+                            vers(svc, JSONObject().put("ev", "error").put("where", "create_group").put("text", t("La photo du groupe n'a pas pu être envoyée")))
+                        }
+                    }
+                    envoyerLigne(JSONObject().put("svc", svc).put("cmd", cmd).toString())
+                }, "serveur-televersement").start()
+            }
             else -> envoyerLigne(JSONObject().put("svc", svc).put("cmd", commande).toString())
         }
     }

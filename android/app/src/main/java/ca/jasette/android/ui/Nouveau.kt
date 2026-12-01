@@ -161,43 +161,28 @@ fun PucesChoisis(choix: ChoixNouveau, enlever: (String) -> Unit) {
 private fun initialesCourtes(nom: String): String =
     nom.split(Regex("\\s+")).mapNotNull { m -> m.firstOrNull { it.isLetterOrDigit() } }.take(2).joinToString("").uppercase()
 
-/** The group name (if the service allows it) and « Créer · n » (at least two people). */
+/** « Suivant · n » (at least two people): the group's photo, name, mood and emoji (GroupeNeuf.kt). */
 @Composable
-fun BarreCreer(choix: ChoixNouveau, nom: String, changerNom: (String) -> Unit, creer: () -> Unit) {
-    val s = choix.verrou ?: return
+fun BarreCreer(choix: ChoixNouveau, suivant: () -> Unit) {
+    if (choix.verrou == null) return
     val pret = choix.pret
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (ChoixNouveau.nommeGroupes(s)) {
-            Box(
-                Modifier.weight(1f).champRond().padding(horizontal = 12.dp, vertical = 10.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (nom.isEmpty()) Text(t("Nom du groupe (facultatif)"), color = P.textePale, fontSize = 15.sp, maxLines = 1)
-                BasicTextField(
-                    nom, changerNom, singleLine = true,
-                    textStyle = TextStyle(color = P.texteFort, fontSize = 15.sp, fontFamily = P.police),
-                    cursorBrush = SolidColor(P.accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            Text(
-                if (pret) "" else t("Choisis au moins deux personnes"), color = P.textePale, fontSize = 13.sp,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Text(
+            if (pret) "" else t("Choisis au moins deux personnes"),
+            color = P.textePale, fontSize = 13.sp, modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(10.dp))
         Box(
             Modifier.height(42.dp).clip(formePilule).background(if (pret) P.accentPlein else P.champ)
-                .let { if (pret) it.clickable(onClick = creer) else it }
+                .let { if (pret) it.clickable(onClick = suivant) else it }
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "${t("Créer")} · ${choix.choisis.size}", color = if (pret) P.surAccent else P.textePale,
+                "${t("Suivant")} · ${choix.choisis.size}", color = if (pret) P.surAccent else P.textePale,
                 fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
             )
         }
