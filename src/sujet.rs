@@ -194,7 +194,8 @@ impl Jasette {
                         })),
                 ),
         );
-        let texte = |s: String| div().text_size(px(14.)).line_height(px(21.)).text_color(th().texte_fort).child(s);
+        // Names as chips (src/noms.rs).
+        let texte = |s: String| noms::texte_noms(&s, 14., 22., th().texte_fort);
         match (en_cours, resume) {
             (Some(x), _) => {
                 if !x.is_empty() {
