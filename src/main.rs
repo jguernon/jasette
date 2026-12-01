@@ -10256,16 +10256,16 @@ impl Jasette {
                     linear_color_stop(alpha(givre_bas, 0.), 1.),
                 ))
             })
-            .when(ega, |d| d.pt(px(14.)).bg(th().givre_fil).border_t_1().border_color(th().trait_fin))
-            .child(self.composeur(choisie.as_ref(), cx));
-        // The continuity's box open (src/contexte.rs): the send bar fades out, then back in.
+            .when(ega, |d| d.pt(px(14.)).bg(th().givre_fil).border_t_1().border_color(th().trait_fin));
+        // The continuity's box open (src/contexte.rs): the send bar's content fades
+        // out, then back in; its background stays (the panel's bottom keeps its color).
         let cachee = self.saisie_cachee();
-        let composeur = gpui::AnimationExt::with_animation(
-            composeur,
+        let composeur = composeur.child(gpui::AnimationExt::with_animation(
+            div().child(self.composeur(choisie.as_ref(), cx)),
             if cachee { "saisie-cachee" } else { "saisie-visible" },
             gpui::Animation::new(Duration::from_millis(260)),
             move |d, t| d.opacity(if cachee { 1. - t } else { t }),
-        );
+        ));
 
         let fil = self.fil(cx);
         panneau(th().fil, th().rayon_fil)
