@@ -427,6 +427,10 @@ impl Jasette {
         clic: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // Themes without liquid glass (EGA, Live, Sirène): a plain button in the
+        // theme's surface color, an accent border (2 px in EGA), its corners,
+        // the star in accent; it shines through the border and the star only.
+        let plat = th().ega || retro::retro();
         // Liquid glass (like the home screen's +): a see-through tinted veil,
         // a shiny crescent on the top edge, a light rim, a soft shadow.
         let r = 16.;
@@ -438,51 +442,69 @@ impl Jasette {
             .items_center()
             .justify_center()
             .rounded(rayon(r))
-            .bg(if ouvert { alpha(th().accent, 0.45) } else { hsla(0., 0., 1., 0.10) })
-            .border_1()
-            .border_color(hsla(0., 0., 1., 0.35))
-            .shadow(vec![BoxShadow {
-                color: hsla(0., 0., 0., 0.35),
-                offset: point(px(0.), px(4.)),
-                blur_radius: px(14.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
             .cursor_pointer()
-            .hover(|s| s.bg(hsla(0., 0., 1., 0.18)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 // The message field lets go (like the keyboard closing on Android).
                 window.blur(cx);
                 clic(this, cx);
                 cx.notify();
-            }))
-            // The highlight: a band at the top, fading toward the middle.
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(20.))
-                    .rounded_t(rayon(r))
-                    .bg(linear_gradient(180., linear_color_stop(hsla(0., 0., 1., 0.28), 0.), linear_color_stop(hsla(0., 0., 1., 0.), 1.))),
-            );
-        let etoile = |o: f32| div().flex().items_center().justify_center().opacity(o).child(icone("sparkles", 22., hsla(0., 0., 1., 1.)));
+            }));
+        let bouton = if plat {
+            bouton
+                .bg(if ouvert { alpha(th().accent, 0.25) } else { th().surface })
+                .when(th().ega, |d| d.border_2())
+                .when(!th().ega, |d| d.border_1())
+                // Shining, the border's intensity is the halo's (below).
+                .border_color(if neuf { alpha(th().accent, 0.25) } else { th().accent })
+                .hover(|s| s.bg(th().survol))
+        } else {
+            bouton
+                .bg(if ouvert { alpha(th().accent, 0.45) } else { hsla(0., 0., 1., 0.10) })
+                .border_1()
+                .border_color(hsla(0., 0., 1., 0.35))
+                .shadow(vec![BoxShadow {
+                    color: hsla(0., 0., 0., 0.35),
+                    offset: point(px(0.), px(4.)),
+                    blur_radius: px(14.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .hover(|s| s.bg(hsla(0., 0., 1., 0.18)))
+                // The highlight: a band at the top, fading toward the middle.
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(20.))
+                        .rounded_t(rayon(r))
+                        .bg(linear_gradient(180., linear_color_stop(hsla(0., 0., 1., 0.28), 0.), linear_color_stop(hsla(0., 0., 1., 0.), 1.))),
+                )
+        };
+        let teinte = if plat { th().accent } else { hsla(0., 0., 1., 1.) };
+        let etoile = move |o: f32| div().flex().items_center().justify_center().opacity(o).child(icone("sparkles", 22., teinte));
         let bouton = if neuf {
-            // Shines while not looked at: only the intensity changes (the star
-            // and a white halo), nothing moves.
+            // Shines while not looked at: only the intensity changes, nothing
+            // moves (glass: the star and a white halo; plain: the border and the star).
             let rythme = || Animation::new(Duration::from_millis(1600)).repeat();
             let vague = |t: f32| (t * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+            let ega = th().ega;
             bouton
                 .child(div().absolute().top_0().left_0().size_full().rounded(rayon(r)).with_animation("contexte-halo", rythme(), move |d, t| {
                     let v = vague(t);
-                    d.shadow(vec![BoxShadow {
-                        color: hsla(0., 0., 1., 0.10 + 0.35 * v),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(6. + 12. * v),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }])
+                    if plat {
+                        let d = if ega { d.border_2() } else { d.border_1() };
+                        d.border_color(alpha(th().accent, 0.25 + 0.75 * v))
+                    } else {
+                        d.shadow(vec![BoxShadow {
+                            color: hsla(0., 0., 1., 0.10 + 0.35 * v),
+                            offset: point(px(0.), px(0.)),
+                            blur_radius: px(6. + 12. * v),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
+                    }
                 }))
                 .child(etoile(1.).with_animation("contexte-brille", rythme(), move |d, t| d.opacity(0.45 + 0.55 * vague(t))))
         } else {
