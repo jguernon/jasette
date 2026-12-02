@@ -502,8 +502,9 @@ func uriPhoto(jpeg []byte) string {
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpeg)
 }
 
-// iconeGroupe: the photo chosen at creation, like the web client
-// (PATCH /channels/<id> with « icon »). Returns the new icon's hash.
+// iconeGroupe: a group DM's photo, chosen at creation or changed later,
+// like the web client (PATCH /channels/<id> with « icon »). Returns the
+// new icon's hash.
 func (p *Pont) iconeGroupe(ctx context.Context, sess *discordgo.Session, id, chemin string) (string, error) {
 	data, err := photoGroupe(chemin, cotePhotoDiscord, maxOctetsPhotoDiscord)
 	if err != nil {
@@ -522,4 +523,37 @@ func (p *Pont) iconeGroupe(ctx context.Context, sess *discordgo.Session, id, che
 		return "", errors.New("réponse de Discord illisible")
 	}
 	return edit.Icon, nil
+}
+
+// setGroupPhoto: changes an existing group DM's icon (PROTOCOLE.md
+// §5.6 ter). Only a group DM: a one-to-one has no icon of its own, and a
+// server's channels are not ours to change from here.
+func (p *Pont) setGroupPhoto(cmd Cmd) {
+	id := cmd.Conv
+	p.mu.Lock()
+	c := p.chans[id]
+	groupe := c != nil && c.ch.Type == discordgo.ChannelTypeGroupDM
+	p.mu.Unlock()
+	if !groupe {
+		emitErr("set_group_photo", errors.New("seule la photo d'un groupe privé peut être changée"))
+		return
+	}
+	sess, err := p.api()
+	if err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(err))
+		return
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 30*time.Second)
+	defer annule()
+	icone, err := p.iconeGroupe(ctx, sess, id, cmd.Photo)
+	if err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(err))
+		return
+	}
+	p.mu.Lock()
+	if c := p.chans[id]; c != nil {
+		c.ch.Icon = icone
+	}
+	p.mu.Unlock()
+	p.fetchAvatars([]string{id})
 }

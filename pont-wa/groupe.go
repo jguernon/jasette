@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -67,7 +68,7 @@ func (p *Pont) createGroup(cmd Cmd) {
 		go p.avatars([]string{id})
 		return
 	}
-	if err := p.photoNouveauGroupe(ctx, cli, g.JID, id, cmd.Photo); err != nil {
+	if err := p.appliquerPhotoGroupe(ctx, cli, g.JID, id, cmd.Photo); err != nil {
 		emitErr("create_group", texteEchecPhoto(err))
 		go p.avatars([]string{id})
 	}
@@ -79,9 +80,10 @@ const (
 	maxOctetsPhotoWA = 500 << 10
 )
 
-// photoNouveauGroupe: the photo chosen at creation (SetGroupPhoto), kept
-// right away as the thread's image (announced by « avatar »).
-func (p *Pont) photoNouveauGroupe(ctx context.Context, cli *whatsmeow.Client, jid types.JID, id, chemin string) error {
+// appliquerPhotoGroupe: a group's photo, chosen at creation or changed
+// later (SetGroupPhoto), kept right away as the thread's image (announced
+// by « avatar »).
+func (p *Pont) appliquerPhotoGroupe(ctx context.Context, cli *whatsmeow.Client, jid types.JID, id, chemin string) error {
 	data, err := photoGroupe(chemin, cotePhotoWA, maxOctetsPhotoWA)
 	if err != nil {
 		return err
@@ -103,6 +105,31 @@ func (p *Pont) photoNouveauGroupe(ctx context.Context, cli *whatsmeow.Client, ji
 	p.mu.Unlock()
 	emit("avatar", map[string]any{"conv": id, "path": path})
 	return nil
+}
+
+// setGroupPhoto: changes an existing group's photo (PROTOCOLE.md
+// §5.6 ter). Only a group (not a person, a community or a channel);
+// WhatsApp itself refuses when only admins may change it.
+func (p *Pont) setGroupPhoto(cmd Cmd) {
+	jid, err := types.ParseJID(cmd.Conv)
+	if err != nil || jid.Server != types.GroupServer {
+		emitErr("set_group_photo", errors.New("seule la photo d'un groupe peut être changée"))
+		return
+	}
+	if p.conv(cmd.Conv) == nil {
+		emitErr("set_group_photo", fmt.Errorf("conversation inconnue : %s", cmd.Conv))
+		return
+	}
+	cli, err := p.readyClient()
+	if err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(err))
+		return
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 45*time.Second)
+	defer annule()
+	if err := p.appliquerPhotoGroupe(ctx, cli, jid, cmd.Conv, cmd.Photo); err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(err))
+	}
 }
 
 // jidMembre: a person's JID, given as is (a « search » result)

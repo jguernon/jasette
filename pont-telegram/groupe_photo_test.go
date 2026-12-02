@@ -143,4 +143,7 @@ func TestPhotoGroupe(t *testing.T) {
 	if e := texteEchecPhoto(os.ErrNotExist).Error(); !strings.HasPrefix(e, "Groupe créé, mais la photo") {
 		t.Fatalf("texte : %q", e)
 	}
+	if e := texteEchecChangerPhoto(os.ErrNotExist).Error(); !strings.HasPrefix(e, "La photo du groupe n'a pas pu être changée : ") {
+		t.Fatalf("texte : %q", e)
+	}
 }
