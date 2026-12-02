@@ -492,6 +492,10 @@ impl Jasette {
 
     /// The photo chosen by hand for `conv` (its local copy), if there is one.
     pub(crate) fn photo_perso(&self, conv: &Conv) -> Option<&PathBuf> {
+        // A group: its photo seen only in Jasette (src/fiche_groupe.rs), keyed by its own id.
+        if conv.group && !conv.large {
+            return self.photo_locale_groupe(&conv.id);
+        }
         let (cle, _) = self.contact_perso(conv)?;
         self.photos_perso.get(cle)
     }

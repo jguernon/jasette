@@ -203,6 +203,8 @@ pub(super) struct GroupeAttendu {
     pub service: Service,
     pub mood: Option<&'static str>,
     pub emoji: Option<String>,
+    /// A photo the service can't take: seen only in Jasette (src/fiche_groupe.rs).
+    pub photo_locale: Option<PathBuf>,
     pub depuis: Instant,
 }
 
@@ -325,13 +327,14 @@ impl Jasette {
             cmd["photo"] = Value::String(p.to_string_lossy().into_owned());
         }
         let (mood, emoji) = (self.groupe_neuf.mood, self.groupe_neuf.emoji.clone());
-        self.groupe_attendu =
-            (mood.is_some() || emoji.is_some()).then(|| GroupeAttendu { service: svc, mood, emoji, depuis: Instant::now() });
+        let photo_locale = self.groupe_neuf.photo.clone().filter(|_| !PHOTO_GROUPE.contains(&svc));
+        self.groupe_attendu = (mood.is_some() || emoji.is_some() || photo_locale.is_some())
+            .then(|| GroupeAttendu { service: svc, mood, emoji, photo_locale, depuis: Instant::now() });
         self.commande_svc(svc, cmd);
         self.fermer_nouveau(window, cx);
     }
 
-    /// A group the bridge just opened: the mood and quick emoji chosen when
+    /// A group the bridge just opened: the mood, quick emoji (and local photo) chosen when
     /// creating it, if it's the one (same service, within 2 minutes).
     pub(super) fn appliquer_groupe_attendu(&mut self, id: &str) {
         let Some(g) = self.groupe_attendu.as_ref() else { return };
@@ -348,6 +351,9 @@ impl Jasette {
         }
         if g.emoji.is_some() {
             self.poser_emoji_rapide(id, g.emoji);
+        }
+        if let Some(p) = g.photo_locale {
+            self.poser_photo_locale_groupe(id, p);
         }
     }
 
@@ -809,7 +815,8 @@ impl Jasette {
         let choix = &self.choix_nouveau;
         let g = &self.groupe_neuf;
         let svc = choix.verrou().unwrap_or(Service::GoogleMessages);
-        let photo_offerte = PHOTO_GROUPE.contains(&svc);
+        // The photo: sent to the service if it can take it, otherwise seen only in Jasette.
+        let photo_service = PHOTO_GROUPE.contains(&svc);
         let mut col = div().flex().flex_col().gap(px(12.)).px(px(14.)).pb(px(12.));
         let mut haut = 12.;
         // Back, title, the service's logo.
@@ -846,12 +853,11 @@ impl Jasette {
             .id("gn-photo")
             .relative()
             .size(px(96.))
-            .when(photo_offerte, |d| {
-                d.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
-                    this.choisir_photo_groupe(cx);
-                    cx.notify();
-                }))
-            })
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.choisir_photo_groupe(cx);
+                cx.notify();
+            }))
             .child(match &g.photo {
                 Some(p) => avatar(&nom_groupe, "", false, Some(p), 96.),
                 None => div()
@@ -866,26 +872,22 @@ impl Jasette {
                     .child(icone("users", 40., th().accent))
                     .into_any_element(),
             })
-            .when(photo_offerte, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .right(px(0.))
-                        .bottom(px(0.))
-                        .size(px(30.))
-                        .rounded(rayon(999.))
-                        .bg(th().accent)
-                        .border_2()
-                        .border_color(th().liste)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(icone("plus", 16., blanc(1.))),
-                )
-            });
-        let legende = if !photo_offerte {
-            format!("{} {}", t("La photo du groupe n'est pas encore offerte pour"), svc.court())
-        } else if g.photo.is_some() {
+            .child(
+                div()
+                    .absolute()
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .size(px(30.))
+                    .rounded(rayon(999.))
+                    .bg(th().accent)
+                    .border_2()
+                    .border_color(th().liste)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icone("plus", 16., blanc(1.))),
+            );
+        let legende = if g.photo.is_some() {
             t("Changer la photo").to_string()
         } else {
             t("Ajouter une photo").to_string()
@@ -897,10 +899,19 @@ impl Jasette {
                 .items_center()
                 .gap(px(6.))
                 .child(rond)
-                .child(div().text_size(px(12.)).text_color(if photo_offerte { th().accent } else { th().texte_pale }).child(legende))
+                .child(div().text_size(px(12.)).text_color(th().accent).child(legende))
+                .when(!photo_service, |d| {
+                    d.child(
+                        div()
+                            .text_center()
+                            .text_size(px(11.))
+                            .text_color(th().texte_pale)
+                            .child(t("Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)")),
+                    )
+                })
                 .when_some(g.erreur.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(c(DANGER)).child(e))),
         );
-        haut += 96. + 6. + 18. + if g.erreur.is_some() { 24. } else { 0. } + 12.;
+        haut += 96. + 6. + 18. + if g.erreur.is_some() { 24. } else { 0. } + if photo_service { 0. } else { 36. } + 12.;
         // The name, if the service takes one.
         if svc.nomme_groupes() {
             col = col.child(

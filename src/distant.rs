@@ -721,8 +721,8 @@ impl Connexion {
                     }
                 });
             }
-            // The group's photo: uploaded first (§6.2), then its path on the server.
-            Some("create_group") if commande.get("photo").and_then(Value::as_str).is_some_and(|p| !p.is_empty()) => {
+            // A group's photo (creation, or change): uploaded first (§6.2), then its path on the server.
+            Some("create_group" | "set_group_photo") if commande.get("photo").and_then(Value::as_str).is_some_and(|p| !p.is_empty()) => {
                 let cx = self.clone();
                 let svc = svc.to_string();
                 let mut cmd = commande.clone();
@@ -737,7 +737,12 @@ impl Connexion {
                                 o.remove("photo");
                             }
                             let texte = if crate::anglais() { "The group picture couldn't be sent" } else { "La photo du groupe n'a pas pu être envoyée" };
-                            cx.vers(&svc, json!({"ev": "error", "where": "create_group", "text": texte}));
+                            let ou = cmd.get("cmd").and_then(Value::as_str).unwrap_or("create_group").to_string();
+                            cx.vers(&svc, json!({"ev": "error", "where": ou, "text": texte}));
+                            // Changing the photo of an existing group: nothing more to send.
+                            if ou == "set_group_photo" {
+                                return;
+                            }
                         }
                     }
                     cx.envoyer_ligne(json!({"svc": svc, "cmd": cmd}).to_string());
