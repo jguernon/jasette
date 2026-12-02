@@ -190,7 +190,8 @@ fun Fil(
     var galerie by remember { mutableStateOf(false) }
     // The person's card (FichePersonne.kt): one-to-one conversations only.
     var fiche by remember { mutableStateOf(false) }
-    val aFiche = conv != null && !conv.group && !conv.large
+    // A person's card, or the group card (photo and members); never a large space.
+    val aFiche = conv != null && !conv.large
     // Search in the loaded messages: the query and the current message.
     var recherche by remember { mutableStateOf(false) }
     var requete by remember { mutableStateOf("") }
@@ -294,7 +295,7 @@ fun Fil(
                     if (!volet) IconButton(onClick = retour) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour")) }
                 },
                 title = {
-                    // Tapping the name or avatar opens the person's card; a group doesn't change.
+                    // Tapping the name or avatar opens the person's card, or the group card.
                     Row(
                         Modifier.let { if (aFiche) it.clickable { fiche = true } else it },
                         verticalAlignment = Alignment.CenterVertically,
@@ -625,7 +626,9 @@ fun Fil(
     }
 
     if (galerie) Galerie(liste, fermer = { galerie = false }) { plein = it }
-    if (fiche) FichePersonne(id, fermer = { fiche = false })
+    if (fiche) {
+        if (conv?.group == true) FicheGroupe(id, fermer = { fiche = false }) else FichePersonne(id, fermer = { fiche = false })
+    }
 
     plein?.let { chemin ->
         Dialog(onDismissRequest = { plein = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

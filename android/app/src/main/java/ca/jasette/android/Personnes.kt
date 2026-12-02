@@ -293,9 +293,15 @@ fun principaleDe(conv: Conv): Conv? {
     return principalDe(Marques.personnes, conv.id)?.let { Depot.conv(it) }?.takeIf { !it.group }
 }
 
-/** The name and photo chosen by hand for [conv] (the card's pencil; never for a group). */
-fun contactPerso(conv: Conv): ContactPerso? =
-    if (conv.group || conv.large) null else ContactsPerso.de(Marques.contactsPerso, Marques.personnes, conv.id)?.second
+/**
+ * The name and photo chosen by hand for [conv] (the card's pencil). A group:
+ * its photo only, kept by Jasette when the service can't change it (the group card).
+ */
+fun contactPerso(conv: Conv): ContactPerso? = when {
+    conv.large -> null
+    conv.group -> Marques.contactsPerso[conv.id]?.takeIf { it.photo.isNotEmpty() }?.copy(nom = "")
+    else -> ContactsPerso.de(Marques.contactsPerso, Marques.personnes, conv.id)?.second
+}
 
 /** The photo chosen by hand for [conv] (a file readable here), if there is one. */
 fun photoPerso(conv: Conv): String? = contactPerso(conv)?.photo?.let { ContactsPerso.photoLocale(it) }

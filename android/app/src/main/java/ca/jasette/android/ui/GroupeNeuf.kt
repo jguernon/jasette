@@ -81,7 +81,9 @@ fun EcranNouveauGroupe(
     var erreur by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     val portee = rememberCoroutineScope()
-    val photoOfferte = s in ChoixNouveau.PHOTO_GROUPE
+    // Every service: the service's own photo when it can, otherwise one Jasette keeps.
+    val photoOfferte = true
+    val reelle = s in ChoixNouveau.PHOTO_GROUPE
     val choisirPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) portee.launch {
             val f = withContext(Dispatchers.IO) { runCatching { recadrerPhotoPerso(ctx, uri) }.getOrNull() }
@@ -162,13 +164,19 @@ fun EcranNouveauGroupe(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     when {
-                        !photoOfferte -> t("La photo du groupe n'est pas encore offerte pour") + " " + s.court
                         p == null -> t("Ajouter une photo")
                         else -> t("Changer la photo")
                     },
                     color = if (photoOfferte) P.accent else P.textePale, fontSize = 13.sp,
                     modifier = if (photoOfferte) Modifier.clickable { choisirPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } else Modifier,
                 )
+                if (!reelle) {
+                    Text(
+                        t("Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)"),
+                        color = P.textePale, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+                    )
+                }
                 erreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
             }
             if (ChoixNouveau.nommeGroupes(s)) {
@@ -218,7 +226,7 @@ fun EcranNouveauGroupe(
                 RangeeEmojiRapide(emoji, choisir = { emoji = it }, autre = { autreEmoji = true })
             }
             Text(
-                t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom et la photo sont ceux du groupe, pour tout le monde."),
+                t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde."),
                 color = P.textePale, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
