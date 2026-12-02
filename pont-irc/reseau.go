@@ -59,11 +59,32 @@ type preset struct {
 var presets = []preset{
 	{ID: "libera", Nom: "Libera.Chat", Hote: "irc.libera.chat", Port: 6697, TLS: true},
 	{ID: "oftc", Nom: "OFTC", Hote: "irc.oftc.net", Port: 6697, TLS: true},
+	// Known by their name only: typed as the address (« Undernet »), they
+	// resolve to their host.
+	{ID: "undernet", Nom: "Undernet", Hote: "irc.undernet.org", Port: 6667, TLS: false},
+	{ID: "efnet", Nom: "EFnet", Hote: "irc.efnet.org", Port: 6697, TLS: true},
+	{ID: "dalnet", Nom: "DALnet", Hote: "irc.dal.net", Port: 6697, TLS: true},
+	{ID: "rizon", Nom: "Rizon", Hote: "irc.rizon.net", Port: 6697, TLS: true},
+	{ID: "quakenet", Nom: "QuakeNet", Hote: "irc.quakenet.org", Port: 6667, TLS: false},
+	{ID: "ircnet", Nom: "IRCnet", Hote: "open.ircnet.net", Port: 6667, TLS: false},
+	{ID: "hackint", Nom: "hackint", Hote: "irc.hackint.org", Port: 6697, TLS: true},
 }
 
 func trouverPreset(id string) *preset {
 	for i := range presets {
 		if presets[i].ID == id {
+			return &presets[i]
+		}
+	}
+	return nil
+}
+
+// presetDeNom: a network typed by its name instead of an address
+// (« Undernet », « Libera.Chat », « EFNet »), or nil.
+func presetDeNom(nom string) *preset {
+	n := strings.ToLower(strings.TrimSpace(nom))
+	for i := range presets {
+		if n == presets[i].ID || n == strings.ToLower(presets[i].Nom) {
 			return &presets[i]
 		}
 	}
@@ -98,6 +119,21 @@ func (c *reseauConf) normaliser() error {
 	c.Hote = strings.TrimSpace(c.Hote)
 	if c.Hote == "" {
 		return errors.New("indiquez l'adresse du serveur IRC")
+	}
+	// A known network typed by its name (« Undernet »): its host; another
+	// bare name (no dot) isn't an address.
+	if p := presetDeNom(c.Hote); p != nil {
+		c.Hote, c.Port = p.Hote, p.Port
+		t := p.TLS
+		c.TLS = &t
+		if c.Nom == "" || strings.EqualFold(c.Nom, nomSaisi(p)) {
+			c.Nom = p.Nom
+		}
+		if c.ID == "" {
+			c.ID = p.ID
+		}
+	} else if !strings.Contains(c.Hote, ".") && net.ParseIP(c.Hote) == nil && !strings.EqualFold(c.Hote, "localhost") {
+		return fmt.Errorf("« %s » n'est pas une adresse de serveur : indiquez l'adresse complète (par exemple irc.%s.org)", c.Hote, strings.ToLower(c.Hote))
 	}
 	if strings.ContainsAny(c.Hote, " /:@") && net.ParseIP(c.Hote) == nil {
 		return fmt.Errorf("adresse de serveur invalide : %q", c.Hote)
@@ -723,3 +759,6 @@ func (p *Pont) reseauParDefaut(id string) *reseau {
 	}
 	return nil
 }
+
+// nomSaisi: the name a client may have filled from the typed address.
+func nomSaisi(p *preset) string { return p.ID }
