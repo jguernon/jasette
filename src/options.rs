@@ -257,6 +257,31 @@ impl Jasette {
                 })),
             );
         }
+        // « Enregistrer l'image »: the downloaded images, into the Pictures folder.
+        let images: Vec<(PathBuf, String)> = m
+            .attachments
+            .iter()
+            .filter(|p| p.mime.starts_with("image/"))
+            .filter_map(|p| self.medias.get(&p.media_id).filter(|f| f.is_file()).map(|f| (f.clone(), p.name.clone())))
+            .collect();
+        if !images.is_empty() {
+            carte = carte.child(
+                ligne_menu(format!("enregistrer-{}", m.id), "image-down", tr("Enregistrer l'image", "Save image"), th().texte).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.options.menu = None;
+                        let n = enregistrer_images(&images);
+                        let texte = if n > 0 {
+                            tr("Image enregistrée dans Images/Jasette", "Image saved to Pictures/Jasette")
+                        } else {
+                            tr("L'image n'a pas pu être enregistrée", "The image couldn't be saved")
+                        };
+                        this.confirmer(texte.to_string(), cx);
+                        cx.notify();
+                    },
+                )),
+            );
+        }
         // « Modifier » and « Retirer » (my messages, src/ouverts.rs).
         let actions = self.actions_message(m, cx);
         if !actions.is_empty() {
@@ -433,9 +458,14 @@ impl Jasette {
         }
         // The open conversation doesn't move.
         self.descendre = descendre;
+        self.confirmer(format!("{} {nom}", tr("Transféré à", "Forwarded to")), cx);
+    }
+
+    /// A short confirmation over the bottom of the window, for a moment.
+    fn confirmer(&mut self, texte: String, cx: &mut Context<Self>) {
         self.options.seq += 1;
         let seq = self.options.seq;
-        self.options.confirme = Some((format!("{} {nom}", tr("Transféré à", "Forwarded to")), seq));
+        self.options.confirme = Some((texte, seq));
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(2500)).await;
             let _ = this.update(cx, |this, cx| {
@@ -598,4 +628,42 @@ mod essais {
         assert!(!Service::IMessage.repondable() && !Service::Snapchat.repondable() && !Service::Claude.repondable());
         assert!(!Service::Irc.repondable() && !Service::Bluesky.repondable());
     }
+}
+
+/// The Pictures folder (XDG on Linux), its « Jasette » subfolder.
+fn dossier_images() -> Option<PathBuf> {
+    #[cfg(target_os = "linux")]
+    if let Ok(o) = std::process::Command::new("xdg-user-dir").arg("PICTURES").output() {
+        let d = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        if !d.is_empty() && std::path::Path::new(&d).is_dir() {
+            return Some(PathBuf::from(d).join("Jasette"));
+        }
+    }
+    let maison = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    Some(PathBuf::from(maison).join("Pictures").join("Jasette"))
+}
+
+/// Copies the images into Pictures/Jasette (never over an existing file); how many were saved.
+fn enregistrer_images(images: &[(PathBuf, String)]) -> usize {
+    let Some(dossier) = dossier_images() else { return 0 };
+    if std::fs::create_dir_all(&dossier).is_err() {
+        return 0;
+    }
+    images
+        .iter()
+        .filter(|(f, nom)| {
+            let base = std::path::Path::new(nom).file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| n.contains('.'));
+            let base = base.unwrap_or_else(|| f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.jpg".into()));
+            let mut cible = dossier.join(&base);
+            let mut i = 1;
+            while cible.exists() {
+                let p = std::path::Path::new(&base);
+                let tige = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+                cible = dossier.join(format!("{tige} ({i}){ext}"));
+                i += 1;
+            }
+            std::fs::copy(f, &cible).is_ok()
+        })
+        .count()
 }

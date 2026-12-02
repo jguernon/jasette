@@ -47,7 +47,9 @@ func (p *Pont) replyPayload(cmd Cmd) *gmproto.ReplyPayload {
 	p.mu.Lock()
 	m := p.msgs[cmd.ReplyTo]
 	p.mu.Unlock()
-	return replyFor(m, cmd.Conv)
+	r := replyFor(m, cmd.Conv)
+	log.Info().Str("reply_to", cmd.ReplyTo).Bool("connu", m != nil).Int64("type", m.GetType()).Bool("cite", r != nil).Msg("envoi d'une réponse")
+	return r
 }
 
 func replyFor(m *gmproto.Message, conv string) *gmproto.ReplyPayload {
