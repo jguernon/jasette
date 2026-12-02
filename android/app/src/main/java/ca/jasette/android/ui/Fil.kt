@@ -953,6 +953,13 @@ private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne
         else -> t("Réponse")
     }
     val texte = ca.jasette.android.traduirePont(c.texte)
+    // A quoted link: its preview, small (thumbnail and title), like the desktop.
+    val cite = trouve ?: remember(m.id, c) {
+        ca.jasette.android.auteurCite(c, Depot.messages[m.conv].orEmpty().filter { it.id != m.id && it.time <= m.time })
+    }
+    val apercu = cite?.takeIf { c.texte.trim().startsWith("http") }
+        ?.let { ca.jasette.android.Apercus.de(it) }
+        ?.takeIf { it.first.title.isNotBlank() }
     Column(
         Modifier.let { if (ligne) it.padding(start = retraitLigne) else it }.padding(top = 2.dp),
         horizontalAlignment = if (m.fromMe && !ligne) Alignment.End else Alignment.Start,
@@ -968,10 +975,32 @@ private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne
                     .let { if (P.bordBulle.alpha > 0f) it.border(1.dp, P.bordBulle.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else it }
                     .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
             ) {
-                Text(
-                    texte, color = P.textePale, fontSize = (13f * ca.jasette.android.Marques.tailleMessages).sp,
-                    lineHeight = (17f * ca.jasette.android.Marques.tailleMessages).sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                )
+                if (apercu != null) {
+                    val (a, image) = apercu
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (image != null) {
+                            ImageFichier(image, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), cote = 160)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Column(Modifier.weight(1f, fill = false)) {
+                            // One line: a title can carry line breaks.
+                            Text(
+                                a.title.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" "),
+                                color = P.texte, fontSize = (13f * ca.jasette.android.Marques.tailleMessages).sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                a.site.ifEmpty { android.net.Uri.parse(a.url).host?.removePrefix("www.") ?: "" },
+                                color = P.textePale, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        texte, color = P.textePale, fontSize = (13f * ca.jasette.android.Marques.tailleMessages).sp,
+                        lineHeight = (17f * ca.jasette.android.Marques.tailleMessages).sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
