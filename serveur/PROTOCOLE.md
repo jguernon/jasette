@@ -268,6 +268,21 @@ on the services marked yes below.
 | `imessage` | ignored | ignored | AppleScript cannot reply |
 | `snapchat` | ignored | ignored | read only |
 
+**How a reply shows.** A reply's `text` (received, mine sent from another
+app, and the echo of a `send` with `reply_to`) starts with **one quote
+line**, then `\n`, then the message itself:
+
+- `↪ Name : quoted text` (`↪ Vous : …` when the quoted message is mine)
+  when the bridge knows the author;
+- `↪ « quoted text »` when it does not.
+
+The quoted text is on one line (whitespace flattened), without its own
+quote line, 80 characters at most (then `…`); a quoted message with only an
+attachment gives its summary (« 📷 Photo », « 🎬 Vidéo », « 🎤 Message
+vocal », « 📎 name »). A quoted message the bridge cannot find: no line. An
+update or edit of the reply keeps the line, never twice. Clients split it
+off and show it above the bubble (`src/citation.rs`).
+
 ### 5.2 Events (server → client)
 
 ```json
