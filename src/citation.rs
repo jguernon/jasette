@@ -94,7 +94,7 @@ pub fn libelle(de_moi: bool, envoyeur: &str, auteur: Option<&str>, anglais: bool
     let a_moi = auteur.is_empty();
     let aut = prenom(auteur);
     match (de_moi, a_moi) {
-        (true, true) => tr("↩ Tu as répondu à toi-même".into(), "↩ You replied to yourself".into()),
+        (true, true) => tr("↩ Tu t'es répondu".into(), "↩ You replied to yourself".into()),
         (true, false) => tr(format!("↩ Tu as répondu à {aut}"), format!("↩ You replied to {aut}")),
         (false, _) if qui.is_empty() => {
             if a_moi {
@@ -103,7 +103,7 @@ pub fn libelle(de_moi: bool, envoyeur: &str, auteur: Option<&str>, anglais: bool
                 tr(format!("↩ Réponse à {aut}"), format!("↩ Reply to {aut}"))
             }
         }
-        (false, true) => tr(format!("↩ {qui} a répondu à toi"), format!("↩ {qui} replied to you")),
+        (false, true) => tr(format!("↩ {qui} t'a répondu"), format!("↩ {qui} replied to you")),
         (false, false) if aut == qui => tr(format!("↩ {qui} s'est répondu"), format!("↩ {qui} replied to themself")),
         (false, false) => tr(format!("↩ {qui} a répondu à {aut}"), format!("↩ {qui} replied to {aut}")),
     }
@@ -144,9 +144,9 @@ mod essais {
 
     #[test]
     fn libelles() {
-        assert_eq!(libelle(false, "Alexandre Tremblay", Some(""), false), "↩ Alexandre a répondu à toi");
+        assert_eq!(libelle(false, "Alexandre Tremblay", Some(""), false), "↩ Alexandre t'a répondu");
         assert_eq!(libelle(true, "", Some("Alexandre"), false), "↩ Tu as répondu à Alexandre");
-        assert_eq!(libelle(true, "", Some(""), false), "↩ Tu as répondu à toi-même");
+        assert_eq!(libelle(true, "", Some(""), false), "↩ Tu t'es répondu");
         assert_eq!(libelle(false, "Julie", Some("Marc"), false), "↩ Julie a répondu à Marc");
         assert_eq!(libelle(false, "", Some("Marc"), false), "↩ Réponse à Marc");
         assert_eq!(libelle(false, "Julie", None, false), "↩ Julie a répondu");
