@@ -328,35 +328,46 @@ impl Jasette {
             return None;
         }
         let texte = r.texte.lines().next().unwrap_or_default().to_string();
+        // Built like the composer's row (src/main.rs): the « + » round button's
+        // room (42 px) and its 10 px gap, then the field's insets: 12 px, the
+        // 20 px service logo (here the arrow, right above it), 8 px, and the
+        // input's own 10 px padding before its text.
         Some(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
-                // Lined up with the composer: the arrow under the service logo
-                // (42 px round button + 10 gap + the field's 12 px padding), the
-                // text under the field's text (20 px logo + 8 gap).
-                .gap(px(8.))
-                .pl(px(64.))
-                .pr(px(14.))
+                .gap(px(10.))
                 .pb(px(6.))
-                .child(div().w(px(20.)).flex_none().flex().justify_center().child(icone("reply", 16., th().accent)))
+                .child(div().w(px(42.)).flex_none())
                 .child(
                     div()
                         .flex()
-                        .flex_col()
+                        .flex_row()
+                        .items_center()
                         .flex_1()
                         .min_w(px(0.))
+                        .gap(px(8.))
+                        .pl(px(12.))
+                        .pr(px(10.))
+                        .child(div().w(px(20.)).flex_none().flex().justify_center().child(icone("reply", 16., th().accent)))
                         .child(
                             div()
-                                .truncate()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(th().texte)
-                                .child(format!("{} {}", tr("Répondre à", "Replying to"), r.nom)),
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .pl(px(10.))
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(th().texte)
+                                        .child(format!("{} {}", tr("Répondre à", "Replying to"), r.nom)),
+                                )
+                                .child(div().truncate().text_size(px(12.5)).text_color(th().texte_pale).child(texte)),
                         )
-                        .child(div().truncate().text_size(px(12.5)).text_color(th().texte_pale).child(texte)),
-                )
                 .child(
                     div()
                         .id("reponse-annuler")
@@ -373,6 +384,7 @@ impl Jasette {
                             this.options.reponse = None;
                             cx.notify();
                         })),
+                )
                 )
                 .into_any_element(),
         )
