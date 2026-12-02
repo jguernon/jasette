@@ -1761,9 +1761,10 @@ private fun libelleEffacer() = if (ca.jasette.android.Langue.anglais) "Unsend" e
 /** The message actions, like Messenger's: round buttons, a small label under each. */
 @Composable
 private fun BarreActions(actions: List<ActionMsg>) {
-    // Exactly the input's height (set by the caller): an opaque band that takes the touches.
+    // Exactly the input's height (set by the caller), on the window's own background
+    // (the input under it is invisible); it takes the touches.
     Row(
-        Modifier.fillMaxSize().background(P.ecran)
+        Modifier.fillMaxSize()
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
             .navigationBarsPadding().padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
