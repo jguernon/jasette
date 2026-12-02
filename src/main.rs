@@ -9230,9 +9230,13 @@ impl Jasette {
             Some(a) => Some(a.clone()),
             None => trouve.map(nom).filter(|n| !n.is_empty() || trouve.is_some_and(|x| x.from_me)),
         };
-        let libelle = citation::libelle(m.from_me, &nom(m), auteur.as_deref(), anglais());
+        let libelle = citation::libelle(m.from_me, &nom(m), auteur.as_deref(), groupe, anglais());
         let texte = citation::sans_guillemets(&cite.texte).to_string();
         let cible = trouve.map(|x| x.id.clone());
+        let apercu_cite = trouve
+            .filter(|_| citation::sans_guillemets(&cite.texte).trim().starts_with("http"))
+            .and_then(|x| self.apercu_de(x))
+            .filter(|(a, _)| !a.title.trim().is_empty());
         let bulle = div()
             .id(SharedString::from(format!("citation-{}", m.id)))
             .max_w(px(420.))
@@ -9243,8 +9247,28 @@ impl Jasette {
             .bg(alpha(fond_recu, 0.5))
             .text_size(px(13.))
             .text_color(th().texte_pale)
-            .line_clamp(3)
-            .child(texte)
+            // A link: its preview, small (image and title), instead of the address.
+            .map(|d| match apercu_cite {
+                Some((a, image)) => d.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.))
+                        .when_some(image, |d, chemin| {
+                            d.child(div().size(px(40.)).flex_none().rounded(rayon(8.)).overflow_hidden().child(img(chemin).size_full().object_fit(ObjectFit::Cover)))
+                        })
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w(px(0.))
+                                .child(div().line_clamp(2).font_weight(FontWeight::SEMIBOLD).text_color(th().texte).child(a.title.clone()))
+                                .child(div().truncate().text_size(px(11.5)).child(a.domaine())),
+                        ),
+                ),
+                None => d.line_clamp(3).child(texte),
+            })
             .when_some(cible, |d, id| {
                 d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
