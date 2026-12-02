@@ -342,6 +342,20 @@ impl Jasette {
         self.marques_changees();
     }
 
+    /// Before a conversation becomes a contact (which detection leaves
+    /// out): its detected group, if any, kept as a manual correction, so
+    /// naming a sender (« TELUS ») doesn't take it out of its group.
+    pub(crate) fn garder_groupes(&mut self, ids: &[String]) {
+        let gardes: Vec<(String, Groupe)> = ids
+            .iter()
+            .filter(|id| !self.reglages.groupes_auto.contains_key(*id))
+            .filter_map(|id| self.conv(id).and_then(|c| self.groupe_detecte(c)).map(|g| (id.clone(), g)))
+            .collect();
+        for (id, g) in gardes {
+            self.reglages.groupes_auto.insert(id, g.cle().to_string());
+        }
+    }
+
     /// A group's colored circle, with its white icon, in place of the avatar.
     pub(crate) fn avatar_groupe(g: Groupe, taille: f32) -> Div {
         div()

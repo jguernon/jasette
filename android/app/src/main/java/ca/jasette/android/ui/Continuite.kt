@@ -233,6 +233,7 @@ object Continuite {
      */
     fun ajouterContact(id: String, nom: String, photo: String) {
         val ids = groupePersonne(id).ids
+        ca.jasette.android.RegroupementAuto.garderGroupes(ids)
         val personnes = ContactsPerso.relierFiche(Marques.personnes, ids, Personnes.nouvelId())
         val cle = ContactsPerso.cle(Marques.contactsPerso, personnes, ids)
         if (cle.isEmpty()) return

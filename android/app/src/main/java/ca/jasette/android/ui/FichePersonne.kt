@@ -357,6 +357,7 @@ private fun EditionPersonne(ancre: String, fermer: () -> Unit) {
     /** The mark, then (if [cible]) the phone's address book. */
     fun enregistrer(cible: CibleContact?) {
         occupe = true
+        ca.jasette.android.RegroupementAuto.garderGroupes(ids)
         val personnes = ContactsPerso.relierFiche(Marques.personnes, ids, Personnes.nouvelId())
         val cle = ContactsPerso.cle(Marques.contactsPerso, personnes, ids)
         val n = nom.trim()

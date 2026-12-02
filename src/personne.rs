@@ -671,6 +671,7 @@ impl Jasette {
         let ancre = f.ancre.clone();
         let nom = self.fiche_nom.read(cx).value().trim().to_string();
         let groupe = self.groupe_personne(&ancre).ids();
+        self.garder_groupes(&groupe);
         relier_fiche(&mut self.reglages.personnes, &groupe, nouvel_id());
         let cle = cle_contact_perso(&self.reglages.contacts_perso, &self.reglages.personnes, &groupe);
         if cle.is_empty() {
