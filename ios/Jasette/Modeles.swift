@@ -150,8 +150,15 @@ enum Service: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A channel directory (« Découvrir », pont-irc/SALONS.md).
-    var aUnAnnuaire: Bool { [.irc, .matrix, .xmpp, .zulip].contains(self) }
+    /// A channel directory (« Découvrir », pont-irc/SALONS.md). WhatsApp:
+    /// only joining by invite link; Discord: never (captchas on invite joins).
+    var aUnAnnuaire: Bool { [.irc, .matrix, .xmpp, .zulip, .telegram, .whatsapp].contains(self) }
+
+    /// The directory can be searched (`chercher_salons`, `serveurs_salons`).
+    var chercheSalons: Bool { aUnAnnuaire && self != .whatsapp }
+
+    /// A joined channel can be left from Jasette (`quitter_salon`).
+    var quitteSalons: Bool { aUnAnnuaire && self != .whatsapp }
 
     /// Commands of the channel directory, refused by the services without one.
     private static let commandesAnnuaire: Set<String> = ["serveurs_salons", "chercher_salons", "rejoindre_salon", "quitter_salon"]
@@ -162,6 +169,8 @@ enum Service: String, CaseIterable, Identifiable {
         switch cmd {
         case "edit": return peutModifier
         case "retirer": return peutRetirer
+        case "serveurs_salons", "chercher_salons": return chercheSalons
+        case "quitter_salon": return quitteSalons
         default: return !Service.commandesAnnuaire.contains(cmd) || aUnAnnuaire
         }
     }

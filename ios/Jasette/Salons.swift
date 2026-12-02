@@ -158,6 +158,17 @@ final class Decouverte {
 
     func commencer(_ id: String) { enCours.insert(id) }
 
+    /// No search to make (Telegram without a query): no results, nothing running.
+    func vider() {
+        reqRecherche = ""
+        recherche = false
+        erreur = nil
+        resultats = []
+        suivant = ""
+        total = -1
+        partiel = false
+    }
+
     /// `salon_rejoint` for one of our requests.
     func rejoint(_ req: String, conv: String) {
         guard let demande = reqRejoindre.removeValue(forKey: req) else { return }
@@ -179,7 +190,7 @@ final class Decouverte {
     /// An `error` of the directory; false when it is not an answer to us.
     func echec(_ v: [String: Any]) -> Bool {
         let req = v.chaine("req")
-        let texte = texteErreurSalon(v.chaine("code"), v.chaine("text"))
+        let texte = texteErreurSalon(v.chaine("code"), v.chaine("text"), service: service, attente: v.entier("wait"))
         switch v.chaine("where") {
         case "serveurs_salons":
             guard !req.isEmpty, req == reqServeurs else { return false }
@@ -207,7 +218,12 @@ final class Decouverte {
 }
 
 /// The text of a directory error code (pont-irc/SALONS.md §4), else the bridge's text.
-func texteErreurSalon(_ code: String, _ texte: String) -> String {
+/// [attente]: the seconds Telegram asks to wait (FLOOD_WAIT, `wait`).
+func texteErreurSalon(_ code: String, _ texte: String, service: Service? = nil, attente: Int64 = 0) -> String {
+    if code == "limite", attente > 0, let service {
+        return t("%s demande d'attendre %d s.").replacingOccurrences(of: "%s", with: service.titre)
+            .replacingOccurrences(of: "%d", with: "\(attente)")
+    }
     switch code {
     case "introuvable": return t("Ce salon est introuvable.")
     case "sur_invitation": return t("Ce salon est sur invitation seulement.")
@@ -219,6 +235,8 @@ func texteErreurSalon(_ code: String, _ texte: String) -> String {
     case "non_connecte": return t("Ce serveur n'est pas connecté.")
     case "refuse": return texte.isEmpty ? t("Refusé par le serveur.") : texte
     case "non_pris_en_charge": return t("Ce service n'a pas de salons publics.")
+    case "demande_envoyee": return t("Demande envoyée : un administrateur doit l'accepter.")
+    case "lien_invalide": return t("Ce lien d'invitation est expiré ou invalide.")
     default: return texte.isEmpty ? t("Erreur inconnue.") : texte
     }
 }

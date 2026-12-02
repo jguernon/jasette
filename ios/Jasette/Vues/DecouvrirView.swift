@@ -22,7 +22,7 @@ struct DecouvrirView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.fond.ignoresSafeArea())
-            .navigationTitle("\(t("Découvrir")) · \(service.titre)")
+            .navigationTitle("\(service.chercheSalons ? t("Découvrir") : t("Rejoindre un groupe")) · \(service.titre)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -43,7 +43,14 @@ struct DecouvrirView: View {
     @ViewBuilder private func contenu(_ x: Decouverte) -> some View {
         @Bindable var d = x
         Form {
-            Section {
+            if !service.chercheSalons {
+                // WhatsApp: no directory, only an invite link.
+                Section {
+                    Text(t("WhatsApp n'a pas d'annuaire : colle le lien d'invitation d'un groupe ou d'une communauté."))
+                        .font(.footnote).foregroundStyle(Theme.texte)
+                }
+            }
+            if service.chercheSalons { Section {
                 if d.serveurs.count > 1 {
                     Picker(t("Serveur"), selection: $d.serveur) {
                         ForEach(d.serveurs) { s in
@@ -66,7 +73,7 @@ struct DecouvrirView: View {
                         .onSubmit { depot.chercherSalons() }
                     if d.recherche { ProgressView().controlSize(.small) }
                 }
-            }
+            } }
 
             if let e = d.erreur {
                 Section {
@@ -74,9 +81,13 @@ struct DecouvrirView: View {
                 }
             }
 
-            Section {
+            if service.chercheSalons { Section {
                 if d.resultats.isEmpty && !d.recherche {
-                    Text(t("Aucun salon trouvé.")).foregroundStyle(Theme.textePale)
+                    if service == .telegram && d.requete.trimmingCharacters(in: .whitespaces).count < 2 {
+                        Text(t("Tape un nom pour chercher des canaux et groupes publics.")).foregroundStyle(Theme.textePale)
+                    } else {
+                        Text(t("Aucun salon trouvé.")).foregroundStyle(Theme.textePale)
+                    }
                 }
                 ForEach(d.resultats) { r in
                     ligne(r, d)
@@ -91,7 +102,7 @@ struct DecouvrirView: View {
                 if d.partiel {
                     Text(t("Liste partielle : le serveur n'a pas tout envoyé."))
                 }
-            }
+            } }
 
             Section {
                 HStack {
@@ -105,7 +116,11 @@ struct DecouvrirView: View {
                     .disabled(nom.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } header: {
-                Text(t("Rejoindre par nom"))
+                switch service {
+                case .telegram: Text(t("Rejoindre par nom ou lien"))
+                case .whatsapp: Text(t("Lien d'invitation"))
+                default: Text(t("Rejoindre par nom"))
+                }
             }
         }
         // Debounced search: 400 ms after the last change of the query or the server.
@@ -136,6 +151,8 @@ struct DecouvrirView: View {
         case .irc: return "#salon"
         case .matrix: return "#salon:matrix.org"
         case .xmpp: return "salon@conference.example.org"
+        case .telegram: return t("@nom ou lien t.me/…")
+        case .whatsapp: return t("Lien d'invitation (chat.whatsapp.com/…)")
         default: return t("Nom du salon")
         }
     }
@@ -183,7 +200,7 @@ struct DecouvrirView: View {
         }
         .padding(.vertical, 2)
         .contextMenu {
-            if r.rejoint {
+            if r.rejoint && service.quitteSalons {
                 Button(t("Quitter le salon"), role: .destructive) { depot.quitterSalon(r.id) }
             }
         }

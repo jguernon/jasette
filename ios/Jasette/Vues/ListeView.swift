@@ -173,7 +173,7 @@ struct ListeView: View {
         .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
         .listRowSeparatorTint(Theme.traitFin)
         .contextMenu {
-            if c.large && c.service.aUnAnnuaire {
+            if c.large && c.service.quitteSalons {
                 Button(role: .destructive) {
                     depot.quitterSalon(c.id)
                 } label: {
