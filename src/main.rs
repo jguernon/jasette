@@ -45,6 +45,7 @@ mod codes;
 mod groupes_auto;
 mod boite_groupes;
 mod ponts_langue;
+mod citation;
 mod sourdine;
 mod spam;
 mod poubelle;
@@ -8516,13 +8517,15 @@ impl Jasette {
                 .when(ligne_retro, |d| d.pl(px(retrait)).gap(px(2.)));
             // Groups and spaces: the author's photo (or initial) to the left
             // of a run's first bubble; the following ones align.
+            // A reply in a group: its « a répondu à » line replaces the author's name.
+            let reponse = !flou && !ligne_retro && citation::separer(&m.text).is_some();
             if groupe && !ligne_retro && !m.from_me {
                 ligne = ligne.relative().pl(px(PHOTO_AUTEUR + 6.));
                 if premier && !flou {
                     let photo = (!m.sender_id.is_empty())
                         .then(|| self.auteurs.get(&format!("{}{}", service_de(&id).prefixe(), m.sender_id)))
                         .flatten();
-                    let haut = if m.sender.is_empty() { 0. } else { 18. };
+                    let haut = if m.sender.is_empty() || reponse { 0. } else { 18. };
                     ligne = ligne.child(
                         div().absolute().left(px(0.)).top(px(haut)).child(avatar(&m.sender, "", false, photo, PHOTO_AUTEUR)),
                     );
@@ -8544,7 +8547,7 @@ impl Jasette {
                 if premier || self.details_heures {
                     ligne = ligne.child(div().ml(px(-retrait)).child(self.entete_retro(m, &nom_conv, flou)));
                 }
-            } else if groupe && !m.from_me && premier && !m.sender.is_empty() {
+            } else if groupe && !m.from_me && premier && !m.sender.is_empty() && !reponse {
                 ligne = ligne.child(
                     div()
                         .ml(px(12.))
@@ -8554,6 +8557,16 @@ impl Jasette {
                         .child(m.sender.clone()),
                 );
             }
+            // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
+            let traduit = m.traduit();
+            let m = traduit.as_ref().unwrap_or(m);
+            // A reply: its quote above the bubble (src/citation.rs); the rest is the text.
+            let separe = if flou { None } else { citation::separer(&m.text) };
+            let sans_citation = separe.as_ref().map(|(_, reste)| Msg { text: reste.to_string(), ..m.clone() });
+            if let Some((cite, _)) = &separe {
+                ligne = ligne.child(self.citation_vue(m, cite, &liste[..i], groupe, &nom_conv, fond_recu, ligne_retro, cx));
+            }
+            let m = sans_citation.as_ref().unwrap_or(m);
             // Without text, the last attachment carries the 🙂 button and the
             // reactions chip (beside the photo, not under it).
             let reactions_sur_piece = !flou && m.text.is_empty();
@@ -8584,9 +8597,6 @@ impl Jasette {
                         .child(ponts_langue::affiche(&m.media, false).into_owned()),
                 );
             }
-            // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
-            let traduit = m.traduit();
-            let m = traduit.as_ref().unwrap_or(m);
             // The original message (the preview card looks for its link in
             // the full text); `m`: the text shown, without the address if the
             // card has a title and an image.
@@ -9160,6 +9170,73 @@ impl Jasette {
     }
 
     /// A message's full text (the bubble may have shown it without its address).
+    /// A reply's quote, above its bubble like Messenger: a dim line
+    /// (« ↩ Alexandre a répondu à toi »), then the quoted text in a small muted
+    /// bubble tucked under the real one. A click scrolls to the quoted message
+    /// if it is loaded. `avant`: the thread's earlier messages.
+    #[allow(clippy::too_many_arguments)]
+    fn citation_vue(
+        &self,
+        m: &Msg,
+        cite: &citation::Citation,
+        avant: &[Msg],
+        groupe: bool,
+        nom_conv: &str,
+        fond_recu: Hsla,
+        retro: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let trouve = citation::trouver(&cite.texte, avant.iter().map(|x| x.text.as_str())).map(|k| &avant[k]);
+        // In one-to-one conversations, the other person is the conversation.
+        let nom = |x: &Msg| -> String {
+            if x.from_me {
+                String::new()
+            } else if groupe {
+                x.sender.clone()
+            } else {
+                nom_conv.to_string()
+            }
+        };
+        let auteur = match &cite.auteur {
+            Some(a) if citation::est_moi(a) => Some(String::new()),
+            Some(a) => Some(a.clone()),
+            None => trouve.map(nom).filter(|n| !n.is_empty() || trouve.is_some_and(|x| x.from_me)),
+        };
+        let libelle = citation::libelle(m.from_me, &nom(m), auteur.as_deref(), anglais());
+        let texte = citation::sans_guillemets(&cite.texte).to_string();
+        let cible = trouve.map(|x| x.id.clone());
+        let bulle = div()
+            .id(SharedString::from(format!("citation-{}", m.id)))
+            .max_w(px(420.))
+            .px(px(12.))
+            .pt(px(6.))
+            .pb(px(if retro { 6. } else { 14. }))
+            .rounded(rayon(16.))
+            .bg(alpha(fond_recu, 0.5))
+            .text_size(px(13.))
+            .text_color(th().texte_pale)
+            .line_clamp(3)
+            .child(texte)
+            .when_some(cible, |d, id| {
+                d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.a_defiler = Some(id.clone());
+                    cx.notify();
+                }))
+            });
+        div()
+            .flex()
+            .flex_col()
+            .when(m.from_me && !retro, |d| d.items_end())
+            .when(!m.from_me || retro, |d| d.items_start())
+            .gap(px(2.))
+            // Tucked just under the real bubble, which is drawn over it.
+            .when(!retro, |d| d.mb(px(-12.)))
+            .child(div().mx(px(8.)).text_size(px(11.5)).text_color(th().texte_pale).child(libelle))
+            .child(bulle)
+            .into_any_element()
+    }
+
     fn texte_original(&self, m: &Msg) -> String {
         self.choisie
             .as_ref()
