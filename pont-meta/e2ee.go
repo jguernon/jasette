@@ -593,7 +593,7 @@ func (p *Pont) chatJID(c *convState) waTypes.JID {
 	return waTypes.NewJID(idStr(c.Key), waTypes.MessengerServer)
 }
 
-func (p *Pont) sendE2EE(conv string, c *convState, otid int64, text, path, mime string) (string, []Attachment, error) {
+func (p *Pont) sendE2EE(conv string, c *convState, otid int64, text, path, mime string, quoted *waMsgApplication.MessageApplication_Metadata_QuotedMessage) (string, []Attachment, error) {
 	if err := p.waitE2EE(p.ctx, time.Minute); err != nil {
 		return "", nil, err
 	}
@@ -625,7 +625,7 @@ func (p *Pont) sendE2EE(conv string, c *convState, otid int64, text, path, mime 
 			Payload: &waConsumerApplication.ConsumerApplication_Payload_Content{Content: &content},
 		},
 	}
-	meta := &waMsgApplication.MessageApplication_Metadata{}
+	meta := &waMsgApplication.MessageApplication_Metadata{QuotedMessage: quoted}
 	id := strconv.FormatInt(otid, 10)
 	chat := p.chatJID(c)
 	if _, err := wa.SendFBMessage(ctx, chat, msg, meta, whatsmeow.SendRequestExtra{ID: id}); err != nil {

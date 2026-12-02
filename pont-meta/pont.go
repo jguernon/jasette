@@ -1071,7 +1071,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		return
 	}
 	if c.Type.IsWhatsApp() {
-		id, atts, err := p.sendE2EE(cmd.Conv, c, otid, text, path, mime)
+		id, atts, err := p.sendE2EE(cmd.Conv, c, otid, text, path, mime, p.quotedE2EE(p.replyRow(cmd, true)))
 		if err != nil {
 			fail(err)
 			return
@@ -1099,6 +1099,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	if c.Folder == "pending" {
 		task.Source = table.MESSENGER_INBOX_PENDING_REQUESTS
 	}
+	task.ReplyMetaData = replyMeta(p.replyRow(cmd, false))
 	if strings.Contains(text, "http://") || strings.Contains(text, "https://") {
 		task.TextHasLinks = 1
 	}

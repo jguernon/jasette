@@ -125,6 +125,8 @@ type Cmd struct {
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
+	// send, send_media: the message answered (a quoted reply, replyID).
+	ReplyTo string `json:"reply_to"`
 	// presence: the "Show who's online" setting (presence.go).
 	On bool `json:"on"`
 	// note_set: the audience (0 mutual followers, 1 close friends), the source

@@ -106,6 +106,8 @@ type Cmd struct {
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
+	// send, send_media: the message answered (quoted reply, RCS only).
+	ReplyTo string `json:"reply_to"`
 }
 
 var (
@@ -932,6 +934,7 @@ func (p *Pont) send(cmd Cmd) {
 		},
 		SIMPayload: conv.GetSimCard().GetSIMData().GetSIMPayload(),
 		TmpID:      tmp,
+		Reply:      p.replyPayload(cmd),
 	}
 	resp, err := cli.SendMessage(p.ctx, req)
 	if err != nil {
@@ -989,6 +992,7 @@ func (p *Pont) sendMedia(cmd Cmd) {
 		},
 		SIMPayload: conv.GetSimCard().GetSIMData().GetSIMPayload(),
 		TmpID:      tmp,
+		Reply:      p.replyPayload(cmd),
 	}
 	resp, err := cli.SendMessage(ctx, req)
 	if err != nil {
