@@ -129,6 +129,10 @@ impl Jasette {
     fn marquer_point(&mut self, id: String, texte: String, etat: &'static str, cx: &mut Context<Self>) {
         let jusqua = (etat == "plus_tard").then(|| std::time::Instant::now() + PLUS_TARD);
         self.contexte.masques.insert(format!("{id}\u{0}{texte}"), jusqua);
+        // The list dealt with: back to the conversation (the box and its curtain close).
+        if self.contexte.visibles(&id).is_empty() && self.contexte.ouvert.as_deref() == Some(id.as_str()) {
+            self.contexte.ouvert = None;
+        }
         if jusqua.is_some() {
             // Shown again when due.
             cx.spawn(async move |this, cx| {
