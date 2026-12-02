@@ -108,6 +108,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -436,14 +437,24 @@ fun Fil(
                             },
                         )
                     }.orEmpty()
-                    if (actions.isNotEmpty()) BarreActions(actions)
-                    // Kept composed under the actions (hidden): the draft and attachments stay.
-                    Saisie(
-                        id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true,
-                        reponse = reponse, nomConv = entete?.let { nomAffiche(it) } ?: "",
-                        annulerReponse = { reponse = null },
-                        cache = actions.isNotEmpty(),
-                    )
+                    // The actions take the input's exact place, over it (the draft and attachments
+                    // stay): the bar keeps its height, the thread doesn't move.
+                    androidx.compose.ui.layout.Layout(content = {
+                        Saisie(
+                            id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true,
+                            reponse = reponse, nomConv = entete?.let { nomAffiche(it) } ?: "",
+                            annulerReponse = { reponse = null },
+                            cache = actions.isNotEmpty(),
+                        )
+                        if (actions.isNotEmpty()) BarreActions(actions)
+                    }) { mesurables, contraintes ->
+                        val saisie = mesurables[0].measure(contraintes)
+                        val barre = mesurables.getOrNull(1)?.measure(androidx.compose.ui.unit.Constraints.fixed(saisie.width, saisie.height))
+                        layout(saisie.width, saisie.height) {
+                            saisie.place(0, 0)
+                            barre?.place(0, 0)
+                        }
+                    }
                 }
             }
         },
@@ -984,6 +995,15 @@ private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne
     val cite = trouve ?: remember(m.id, c) {
         ca.jasette.android.auteurCite(c, Depot.messages[m.conv].orEmpty().filter { it.id != m.id && it.time <= m.time })
     }
+    // A quoted photo (« 📷 Photo »): the last earlier image from that side, shown small.
+    val photo = remember(m.id, c, cite) {
+        if (!c.texte.trim().startsWith("📷")) null
+        else (cite?.takeIf { x -> x.attachments.any { it.estImage } } ?: Depot.messages[m.conv].orEmpty()
+            .filter { x -> x.id != m.id && x.time <= m.time && x.attachments.any { it.estImage } }
+            .filter { x -> when { c.moi -> x.fromMe; c.auteur != null -> !x.fromMe; else -> true } }
+            .maxByOrNull { it.time })
+            ?.attachments?.firstOrNull { it.estImage }
+    }?.let { p -> Depot.medias[p.mediaId] ?: Depot.vignettes[p.mediaId] }
     val apercu = cite?.takeIf { c.texte.trim().startsWith("http") }
         ?.let { ca.jasette.android.Apercus.de(it) }
         ?.takeIf { it.first.title.isNotBlank() }
@@ -1002,7 +1022,9 @@ private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne
                     .let { if (P.bordBulle.alpha > 0f) it.border(1.dp, P.bordBulle.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else it }
                     .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
             ) {
-                if (apercu != null) {
+                if (photo != null) {
+                    ImageFichier(photo, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)), cote = 240)
+                } else if (apercu != null) {
                     val (a, image) = apercu
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (image != null) {
@@ -1408,10 +1430,8 @@ private fun Saisie(
     Column(
         Modifier.fillMaxWidth()
             .let {
-                if (cache) it.layout { mesurable, contraintes ->
-                    mesurable.measure(contraintes)
-                    layout(contraintes.minWidth, 0) {}
-                } else it
+                // Hidden under the actions: still laid out (it gives them their height), not drawn.
+                if (cache) it.alpha(0f) else it
             }
             .navigationBarsPadding().imePadding(),
     ) {
@@ -1741,21 +1761,25 @@ private fun libelleEffacer() = if (ca.jasette.android.Langue.anglais) "Unsend" e
 /** The message actions, like Messenger's: round buttons, a small label under each. */
 @Composable
 private fun BarreActions(actions: List<ActionMsg>) {
+    // Exactly the input's height (set by the caller): an opaque band that takes the touches.
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().background(P.ecran)
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
+            .navigationBarsPadding().padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         for (a in actions) {
             Column(
-                Modifier.weight(1f).clip(forme(12.dp)).clickable(onClick = a.agir).padding(vertical = 4.dp),
+                Modifier.weight(1f).clip(forme(12.dp)).clickable(onClick = a.agir).padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.size(HAUT_SAISIE).boutonTheme(HAUT_SAISIE / 2), contentAlignment = Alignment.Center) {
-                    Icon(a.icone, null, tint = if (a.danger) P.danger else P.texteFort, modifier = Modifier.size(22.dp))
+                Box(Modifier.size(36.dp).boutonTheme(18.dp), contentAlignment = Alignment.Center) {
+                    Icon(a.icone, null, tint = if (a.danger) P.danger else P.texteFort, modifier = Modifier.size(20.dp))
                 }
-                Spacer(Modifier.size(4.dp))
+                Spacer(Modifier.size(2.dp))
                 Text(
-                    a.libelle, color = if (a.danger) P.danger else P.texte, fontSize = 12.sp,
+                    a.libelle, color = if (a.danger) P.danger else P.texte, fontSize = 11.sp, lineHeight = 13.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

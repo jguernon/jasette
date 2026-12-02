@@ -9233,6 +9233,26 @@ impl Jasette {
         let libelle = citation::libelle(m.from_me, &nom(m), auteur.as_deref(), groupe, anglais());
         let texte = citation::sans_guillemets(&cite.texte).to_string();
         let cible = trouve.map(|x| x.id.clone());
+        // A quoted photo (« 📷 Photo »): the last earlier image from that side, shown small.
+        let photo_cite = citation::sans_guillemets(&cite.texte)
+            .trim()
+            .starts_with('📷')
+            .then(|| {
+                let moi = cite.auteur.as_deref().is_some_and(citation::est_moi);
+                let autre = cite.auteur.is_some() && !moi;
+                trouve
+                    .filter(|x| x.attachments.iter().any(|p| p.mime.starts_with("image/")))
+                    .or_else(|| {
+                        avant
+                            .iter()
+                            .rev()
+                            .filter(|x| x.attachments.iter().any(|p| p.mime.starts_with("image/")))
+                            .find(|x| (!moi || x.from_me) && (!autre || !x.from_me))
+                    })
+                    .and_then(|x| x.attachments.iter().find(|p| p.mime.starts_with("image/")))
+                    .and_then(|p| self.medias.get(&p.media_id).filter(|f| f.is_file()).cloned())
+            })
+            .flatten();
         let apercu_cite = trouve
             .filter(|_| citation::sans_guillemets(&cite.texte).trim().starts_with("http"))
             .and_then(|x| self.apercu_de(x))
@@ -9248,7 +9268,9 @@ impl Jasette {
             .text_size(px(13.))
             .text_color(th().texte_pale)
             // A link: its preview, small (image and title), instead of the address.
-            .map(|d| match apercu_cite {
+            .map(|d| match (photo_cite, apercu_cite) {
+                (Some(chemin), _) => d.child(div().size(px(64.)).rounded(rayon(10.)).overflow_hidden().child(img(chemin).size_full().object_fit(ObjectFit::Cover))),
+                (None, a) => match a {
                 Some((a, image)) => d.child(
                     div()
                         .flex()
@@ -9271,6 +9293,7 @@ impl Jasette {
                         ),
                 ),
                 None => d.line_clamp(3).child(texte),
+                },
             })
             .when_some(cible, |d, id| {
                 d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
