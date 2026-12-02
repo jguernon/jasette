@@ -22,6 +22,9 @@ func (p *Pont) quoteFor(m *gmproto.Message, conv *gmproto.Conversation, names ma
 	}
 	q := p.msgs[id]
 	p.mu.Unlock()
+	if id != "" && q == nil {
+		log.Info().Str("msg", m.GetMessageID()).Str("cite", id).Msg("réponse : message cité inconnu")
+	}
 	if id == "" || q == nil {
 		return ""
 	}

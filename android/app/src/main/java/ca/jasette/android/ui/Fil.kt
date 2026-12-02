@@ -411,6 +411,7 @@ fun Fil(
                     // A long press on a bubble: its actions take the input's place
                     // (Répondre, Transférer, Copier, Modifier, Effacer), until a choice or a tap outside.
                     val choisi = reaction?.first
+                    val contexteApp = LocalContext.current.applicationContext
                     val actions = choisi?.let { cm ->
                         actionsMessage(
                             cm,
@@ -420,6 +421,18 @@ fun Fil(
                             copier = { pressePapiers.setText(AnnotatedString(it)) },
                             modifier = { aModifier = it },
                             retirer = { aRetirer = it },
+                            enregistrer = { mm ->
+                                val ctx = contexteApp
+                                Thread({
+                                    val n = ca.jasette.android.Enregistrer.images(ctx, mm)
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        android.widget.Toast.makeText(
+                                            ctx, if (n > 0) t("Image enregistrée dans Photos") else t("L'image n'a pas pu être enregistrée"),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }, "enregistrer").start()
+                            },
                         )
                     }.orEmpty()
                     if (actions.isNotEmpty()) BarreActions(actions)
@@ -1688,6 +1701,7 @@ private fun actionsMessage(
     copier: (String) -> Unit,
     modifier: (Msg) -> Unit,
     retirer: (Msg) -> Unit,
+    enregistrer: (Msg) -> Unit,
 ): List<ActionMsg> {
     val sv = Service.de(m.conv)
     // My own messages, confirmed, on a service that takes `edit` / `retirer`.
@@ -1702,6 +1716,8 @@ private fun actionsMessage(
             add(action(Icons.Filled.Edit, t("Modifier")) { modifier(m) })
         }
         if (mien && sv.retireMessages) add(action(Icons.Filled.Delete, libelleEffacer(), danger = true) { retirer(m) })
+        // An image: « Enregistrer », last (on the right).
+        if (ca.jasette.android.Enregistrer.images(m).isNotEmpty()) add(action(Icones.enregistrer, t("Enregistrer")) { enregistrer(m) })
     }
 }
 

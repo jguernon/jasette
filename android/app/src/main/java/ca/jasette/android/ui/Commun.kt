@@ -435,6 +435,11 @@ object Icones {
             .build()
     }
     /** « Transférer » ("forward"). */
+    val enregistrer by lazy {
+        ImageVector.Builder("download", 24.dp, 24.dp, 24f, 24f)
+            .addPath(addPathNodes("M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z"), fill = SolidColor(Color.Black))
+            .build()
+    }
     val transferer by lazy {
         ImageVector.Builder("forward", 24.dp, 24.dp, 24f, 24f, autoMirror = true)
             .addPath(addPathNodes("M14,9V5l7,7 -7,7v-4.1c-5,0 -8.5,1.6 -11,5.1 1,-5 4,-10 11,-11z"), fill = SolidColor(Color.Black))

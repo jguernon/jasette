@@ -170,6 +170,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Membres du groupe" to "Group members",
     "Retirer la photo locale" to "Remove the local picture",
     "🔎 Provenance :" to "🔎 Source:",
+    "Image enregistrée dans Photos" to "Image saved to Photos",
+    "L'image n'a pas pu être enregistrée" to "The image couldn't be saved",
     "Tu t'es répondu" to "You replied to yourself",
     "Tu as répondu à" to "You replied to",
     "t'a répondu" to "replied to you",
