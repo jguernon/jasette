@@ -119,6 +119,19 @@ object RegroupementAuto {
     fun groupe(c: Conv): GroupeAuto? =
         if (horsClassement(c)) null else groupeFinal(Marques.groupeAuto(c.id), classer(entree(c)))
 
+    /**
+     * Before conversations become a contact (which detection leaves out):
+     * their detected group, if any, kept as a manual correction, so naming
+     * a sender (« TELUS ») doesn't take it out of its group.
+     */
+    fun garderGroupes(ids: Collection<String>) {
+        for (id in ids) {
+            if (Marques.groupeAuto(id) != null) continue
+            val c = Depot.conv(id) ?: continue
+            groupe(c)?.let { Marques.corrigerGroupe(id, it.cle) }
+        }
+    }
+
     /** Its group if its box is checked (otherwise null: it stays in the inbox). */
     fun groupeActif(c: Conv): GroupeAuto? {
         if (!unActif) return null

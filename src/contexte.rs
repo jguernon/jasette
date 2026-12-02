@@ -161,6 +161,7 @@ impl Jasette {
     /// organisation's name and its icon (already on the server: no upload).
     fn ajouter_contact_propose(&mut self, conv: &str, nom: &str, photo: &str) {
         let groupe = self.groupe_personne(conv).ids();
+        self.garder_groupes(&groupe);
         personne::relier_fiche(&mut self.reglages.personnes, &groupe, personne::nouvel_id());
         let cle = personne::cle_contact_perso(&self.reglages.contacts_perso, &self.reglages.personnes, &groupe);
         if cle.is_empty() {
