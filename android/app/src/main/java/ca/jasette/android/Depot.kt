@@ -1060,6 +1060,8 @@ object Depot {
                 return
             }
         } else if (service >= Service.SLACK && Ouverts.recevoir(v, service)) return
+        // Telegram, WhatsApp: only their directory's answers (Annuaire.kt).
+        else if (service < Service.SLACK && service.annuaire && Annuaire.recevoir(v, service)) return
         when (v.chaine("ev")) {
             "state" -> {
                 val avant = etat(service)

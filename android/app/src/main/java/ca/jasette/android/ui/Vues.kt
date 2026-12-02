@@ -719,8 +719,8 @@ fun MenuConversation(
         // has no mood: its item only chooses the quick emoji.
         if (P.ega) Item(t("Emoji rapide"), Icones.sourire) { feuilleMood = true }
         else Item(t("Mood"), Icones.palette) { feuilleMood = true }
-        // A joined channel (IRC, Matrix, XMPP, Zulip topic): « Quitter le salon » (`quitter_salon`).
-        if (c.large && c.service.annuaire && chargee) {
+        // A joined channel (IRC, Matrix, XMPP, Zulip topic, Telegram channel): « Quitter le salon » (`quitter_salon`).
+        if (c.large && c.service.salonsQuittables && chargee) {
             Item(t("Quitter le salon"), Icons.AutoMirrored.Filled.ExitToApp, couleur = P.danger) { quitter = true }
         }
         Item(t("Rechercher"), Icons.Filled.Search, action = rechercher)

@@ -82,11 +82,18 @@ class OuvertsTest {
         // GroupMe and Mastodon: ❤️ only.
         assertEquals(listOf("❤️"), Service.GROUPME.emojisReaction)
         assertNull(Service.SLACK.emojisReaction)
-        // The directory: IRC, Matrix, XMPP, Zulip (not Slack, not Mastodon).
+        // The directory: IRC, Matrix, XMPP, Zulip, Telegram; WhatsApp by invite link only
+        // (not Slack, not Mastodon, not Discord).
         assertEquals(
-            listOf(Service.IRC, Service.MATRIX, Service.XMPP, Service.ZULIP),
-            Service.entries.filter { it.annuaire },
+            setOf(Service.IRC, Service.MATRIX, Service.XMPP, Service.ZULIP, Service.TELEGRAM, Service.WHATSAPP),
+            Service.entries.filter { it.annuaire }.toSet(),
         )
+        assertEquals(
+            setOf(Service.IRC, Service.MATRIX, Service.XMPP, Service.ZULIP, Service.TELEGRAM),
+            Service.entries.filter { it.rechercheSalons }.toSet(),
+        )
+        assertFalse(Service.WHATSAPP.salonsQuittables)
+        assertTrue(Service.TELEGRAM.salonsQuittables)
         assertFalse(Service.IRC.accepte("send_media"))
         assertFalse(Service.ZULIP.accepte("archive"))
     }
