@@ -1036,6 +1036,8 @@ func (p *Pont) echoSent(conv, id, tmp, text string, kind string, atts []Attachme
 	r := p.getMsg(id)
 	if r == nil {
 		r = &msgRow{Message: Message{ID: id, Conv: conv, Text: text, FromMe: true, Time: time.Now().UnixMilli(), Kind: kind, Attachments: atts}, SenderID: p.me}
+	} else if strings.HasPrefix(text, "↪ ") && !strings.HasPrefix(r.Text, "↪ ") {
+		r.Text = text
 	}
 	r.TmpID = tmp
 	r.Status = "OUTGOING_COMPLETE"
@@ -1071,13 +1073,19 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		return
 	}
 	if c.Type.IsWhatsApp() {
-		id, atts, err := p.sendE2EE(cmd.Conv, c, otid, text, path, mime, p.quotedE2EE(p.replyRow(cmd, true)))
+		cible := p.replyRow(cmd, true)
+		id, atts, err := p.sendE2EE(cmd.Conv, c, otid, text, path, mime, p.quotedE2EE(cible))
 		if err != nil {
 			fail(err)
 			return
 		}
 		emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": true})
-		p.echoSent(cmd.Conv, id, tmp, text, "e2ee", atts)
+		// The echo of a reply carries its quote line, like a received one.
+		echo := text
+		if cible != nil && text != "" {
+			echo = ligneCitation(firstOf(cible.Text, mediaSummary(cible.Attachments))) + text
+		}
+		p.echoSent(cmd.Conv, id, tmp, echo, "e2ee", atts)
 		return
 	}
 	cli := p.client()
