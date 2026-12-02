@@ -57,19 +57,33 @@ fun morceaux(ligne: String): List<Morceau> {
 @Composable
 private fun PuceNom(nom: String, taille: TextUnit) {
     val initiale = nom.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+    // The round sets the chip's height: the name's line is no taller, so the
+    // round has the same margin on its left as above and below.
+    val rond = taille.value * 1.15f
+    val marge = 2.dp
     Row(
         Modifier
             .padding(horizontal = 1.dp, vertical = 1.dp)
             .background(P.accent.copy(alpha = 0.12f), RoundedCornerShape(50))
             .border(1.dp, P.accent.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(start = 2.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+            .padding(start = marge, end = 8.dp, top = marge, bottom = marge),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Box(Modifier.size((taille.value * 1.15f).dp).background(P.accent, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(rond.dp).background(P.accent, CircleShape), contentAlignment = Alignment.Center) {
             Text(initiale, color = Color.White, fontSize = (taille.value * 0.62f).sp, fontWeight = FontWeight.Bold, lineHeight = (taille.value * 0.7f).sp)
         }
-        Text(nom, color = P.accent, fontSize = (taille.value * 0.95f).sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            nom, color = P.accent, fontSize = (taille.value * 0.95f).sp, fontWeight = FontWeight.SemiBold,
+            lineHeight = rond.sp, maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                    androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                    androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                ),
+            ),
+        )
     }
 }
 
