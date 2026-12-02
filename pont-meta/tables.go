@@ -549,6 +549,20 @@ func (p *Pont) fbRow(wm *table.WrappedMessage) *msgRow {
 			r.Text += "\n• " + o.Text
 		}
 	}
+	// A reply (mine too, sent from Messenger): the quoted message on the first line.
+	if wm.ReplySourceId != "" && !wm.IsUnsent && r.Text != "" {
+		cite := ""
+		if q := p.getMsg(wm.ReplySourceId); q != nil {
+			cite = firstOf(q.Text, mediaSummary(q.Attachments))
+		}
+		cite = firstOf(cite, wm.ReplyMessageText, wm.ReplySnippet)
+		if cite == "" && wm.ReplyAttachmentId != 0 {
+			cite = "📎 Pièce jointe"
+		}
+		if l := ligneCitation(cite); l != "" && !strings.HasPrefix(r.Text, "↪ ") {
+			r.Text = l + r.Text
+		}
+	}
 	if !r.FromMe && me != 0 && r.Kind != "admin" {
 		r.MentionsMe = mentionneMoi(wm.MentionIds, me)
 		r.ReplyToMe = wm.ReplyToUserId == me

@@ -380,14 +380,42 @@ func (p *Pont) waContent(r *msgRow, evt *events.FBMessage) {
 		r.Text = "(message chiffré non pris en charge : ouvre Messenger)"
 	}
 	if qm := evt.FBApplication.GetMetadata().GetQuotedMessage(); qm != nil && r.Text != "" {
-		if q := p.getMsg(qm.GetStanzaID()); q != nil && q.Text != "" {
-			cite := q.Text
-			if len([]rune(cite)) > 80 {
-				cite = string([]rune(cite)[:80]) + "…"
+		// The quoted message: from the cache, else from the copy the quote carries.
+		cite := ""
+		if q := p.getMsg(qm.GetStanzaID()); q != nil {
+			cite = firstOf(q.Text, mediaSummary(q.Attachments))
+		}
+		if cite == "" {
+			if cm, ok := qm.GetPayload().GetSubProtocol().GetSubProtocol().(*waMsgApplication.MessageApplication_SubProtocolPayload_ConsumerMessage); ok {
+				if dec, err := cm.Decode(); err == nil {
+					tmp := &msgRow{}
+					p.waConsumer(tmp, dec.GetPayload().GetContent())
+					cite = firstOf(tmp.Text, mediaSummary(tmp.Attachments))
+				}
 			}
-			r.Text = "↪ « " + cite + " »\n" + r.Text
+		}
+		if l := ligneCitation(cite); l != "" {
+			r.Text = l + r.Text
 		}
 	}
+}
+
+// ligneCitation: a reply's first line, « ↪ « the quoted text » » (its own
+// quote line left out, on one line, 80 characters at most); "" if nothing to quote.
+func ligneCitation(cite string) string {
+	if strings.HasPrefix(cite, "↪ ") {
+		if i := strings.IndexByte(cite, '\n'); i >= 0 {
+			cite = cite[i+1:]
+		}
+	}
+	cite = strings.Join(strings.Fields(cite), " ")
+	if cite == "" {
+		return ""
+	}
+	if len([]rune(cite)) > 80 {
+		cite = string([]rune(cite)[:80]) + "…"
+	}
+	return "↪ « " + cite + " »\n"
 }
 
 func (p *Pont) waConsumer(r *msgRow, c *waConsumerApplication.ConsumerApplication_Content) {
