@@ -93,7 +93,7 @@ func (p *Pont) createGroup(cmd Cmd) {
 	p.mu.Unlock()
 	emit("conversation", map[string]any{"item": item, "open": true})
 	if cmd.Photo != "" && serviceName() == "messenger" {
-		if err := p.photoNouveauGroupe(ctx, cli, cle, conv, cmd.Photo); err != nil {
+		if err := p.appliquerPhotoGroupe(ctx, cli, cle, conv, cmd.Photo); err != nil {
 			emitErr("create_group", texteEchecPhoto(err))
 		} else {
 			return
@@ -108,10 +108,10 @@ const (
 	maxOctetsPhotoMessenger = 1 << 20
 )
 
-// photoNouveauGroupe: the photo chosen at creation, like mautrix-meta
-// (upload, then SetThreadImageTask), kept right away as the thread's
-// image (announced by « avatar »).
-func (p *Pont) photoNouveauGroupe(ctx context.Context, cli *messagix.Client, cle int64, conv, chemin string) error {
+// appliquerPhotoGroupe: a group's photo, chosen at creation or changed
+// later, like mautrix-meta (upload, then SetThreadImageTask), kept right
+// away as the thread's image (announced by « avatar »).
+func (p *Pont) appliquerPhotoGroupe(ctx context.Context, cli *messagix.Client, cle int64, conv, chemin string) error {
 	data, err := photoGroupe(chemin, cotePhotoMessenger, maxOctetsPhotoMessenger)
 	if err != nil {
 		return err
@@ -146,4 +146,40 @@ func (p *Pont) photoNouveauGroupe(ctx context.Context, cli *messagix.Client, cle
 	}
 	emit("avatar", map[string]any{"conv": conv, "path": path})
 	return nil
+}
+
+// setGroupPhoto: changes an existing Messenger group's photo
+// (PROTOCOLE.md §5.6 ter). Only a classic group thread: not a person, an
+// encrypted group, a community chat or anything on Instagram.
+func (p *Pont) setGroupPhoto(cmd Cmd) {
+	if serviceName() != "messenger" {
+		emitErr("set_group_photo", errors.New("Instagram ne permet pas de changer la photo d'un groupe ici"))
+		return
+	}
+	c := p.conv(cmd.Conv)
+	if c == nil {
+		emitErr("set_group_photo", fmt.Errorf("conversation inconnue : %s", cmd.Conv))
+		return
+	}
+	p.mu.Lock()
+	cle, groupe, lecture := c.Key, c.Type == table.GROUP_THREAD, c.ReadOnly
+	p.mu.Unlock()
+	if !groupe {
+		emitErr("set_group_photo", errors.New("seule la photo d'un groupe Messenger (non chiffré) peut être changée"))
+		return
+	}
+	if lecture {
+		emitErr("set_group_photo", errors.New("vous ne pouvez plus modifier ce groupe"))
+		return
+	}
+	cli := p.client()
+	if cli == nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(errors.New("Messenger n'est pas connecté")))
+		return
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 45*time.Second)
+	defer annule()
+	if err := p.appliquerPhotoGroupe(ctx, cli, cle, cmd.Conv, cmd.Photo); err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(err))
+	}
 }

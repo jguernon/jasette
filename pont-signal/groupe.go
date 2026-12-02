@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.mau.fi/mautrix-signal/pkg/libsignalgo"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow"
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/types"
 )
 
 // Signal truncates a group's name to 32 characters.
@@ -68,13 +70,7 @@ func (p *Pont) createGroup(cmd Cmd) {
 	var photo []byte
 	var errPhoto error
 	if cmd.Photo != "" {
-		photo, errPhoto = photoGroupe(cmd.Photo, cotePhotoSignal, maxOctetsPhotoSignal)
-		if errPhoto == nil {
-			g.AvatarPath, errPhoto = cli.UploadGroupAvatar(ctx, photo, g.GroupIdentifier, g.GroupMasterKey)
-		}
-		if errPhoto != nil {
-			g.AvatarPath, photo = "", nil
-		}
+		photo, g.AvatarPath, errPhoto = televerserPhotoGroupe(ctx, cli, cmd.Photo, g.GroupIdentifier, g.GroupMasterKey)
 	}
 	cree, err := cli.CreateGroup(ctx, g)
 	if err != nil {
@@ -105,14 +101,116 @@ func (p *Pont) createGroup(cmd Cmd) {
 	if errPhoto != nil {
 		emitErr("create_group", texteEchecPhoto(errPhoto))
 	}
-	if photo != nil {
-		// Our own image, kept right away as the thread's.
-		if path, err := saveAvatarPath("fil:"+gid, photo); err == nil {
-			emit("avatar", map[string]any{"conv": gid, "path": path})
-			return
-		}
+	if photo != nil && annoncerPhotoGroupe(gid, photo) {
+		return
 	}
 	go p.avatars([]string{gid})
+}
+
+// televerserPhotoGroupe: the uploaded image at `chemin` as a group photo,
+// encrypted with the group key and uploaded to Signal (like
+// mautrix-signal). Returns the JPEG and its avatar path, to put in the new
+// group or in a GroupChange. masterKey may be empty for an existing group
+// (read from the store).
+func televerserPhotoGroupe(ctx context.Context, cli *signalmeow.Client, chemin string, gid types.GroupIdentifier, masterKey types.SerializedGroupMasterKey) ([]byte, string, error) {
+	photo, err := photoGroupe(chemin, cotePhotoSignal, maxOctetsPhotoSignal)
+	if err != nil {
+		return nil, "", err
+	}
+	path, err := cli.UploadGroupAvatar(ctx, photo, gid, masterKey)
+	if err != nil {
+		return nil, "", fmt.Errorf("téléversement : %w", err)
+	}
+	return photo, path, nil
+}
+
+// annoncerPhotoGroupe: our own new image, kept right away as the thread's
+// (« avatar »). False if it could not be saved.
+func annoncerPhotoGroupe(gid string, photo []byte) bool {
+	path, err := saveAvatarPath("fil:"+gid, photo)
+	if err != nil {
+		return false
+	}
+	emit("avatar", map[string]any{"conv": gid, "path": path})
+	return true
+}
+
+// setGroupPhoto: changes an existing group's photo (PROTOCOLE.md
+// §5.6 ter): the photo uploaded, then a GroupChange that modifies the
+// avatar (signalmeow's UpdateGroup, like mautrix-signal). Only a group
+// I'm still in, and only as an admin when the group says so.
+func (p *Pont) setGroupPhoto(cmd Cmd) {
+	gid := cmd.Conv
+	if !isGroupID(gid) {
+		emitErr("set_group_photo", errors.New("seule la photo d'un groupe peut être changée"))
+		return
+	}
+	p.mu.Lock()
+	c := p.convs[gid]
+	connu, horsGroupe := c != nil, c != nil && c.ReadOnly
+	p.mu.Unlock()
+	if !connu {
+		emitErr("set_group_photo", fmt.Errorf("conversation inconnue : %s", gid))
+		return
+	}
+	if horsGroupe {
+		emitErr("set_group_photo", errors.New("vous n'êtes plus dans ce groupe"))
+		return
+	}
+	cli := p.client()
+	if cli == nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(errors.New("Signal n'est pas connecté")))
+		return
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 60*time.Second)
+	defer annule()
+	g, _, err := cli.RetrieveGroupByID(ctx, types.GroupIdentifier(gid), 0)
+	if err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(fmt.Errorf("lecture du groupe : %w", err)))
+		return
+	}
+	if !peutChangerInfos(g, cli.Store.ACI) {
+		emitErr("set_group_photo", errors.New("seuls les administrateurs peuvent changer la photo de ce groupe"))
+		return
+	}
+	photo, path, err := televerserPhotoGroupe(ctx, cli, cmd.Photo, types.GroupIdentifier(gid), "")
+	if err == nil {
+		var revision uint32
+		if revision, err = cli.UpdateGroup(ctx, &signalmeow.GroupChange{ModifyAvatar: &path}, types.GroupIdentifier(gid)); err == nil {
+			p.mu.Lock()
+			if c := p.convs[gid]; c != nil {
+				c.Avatar = path
+				c.Revision = max(c.Revision, revision)
+				p.saveConv(gid, c)
+			}
+			p.mu.Unlock()
+		}
+	}
+	if err != nil {
+		emitErr("set_group_photo", texteEchecChangerPhoto(err))
+		return
+	}
+	if !annoncerPhotoGroupe(gid, photo) {
+		go p.avatars([]string{gid})
+	}
+}
+
+// peutChangerInfos: whether `moi` may change the group's attributes
+// (title, photo): any member, or only admins when the group says so.
+func peutChangerInfos(g *signalmeow.Group, moi uuid.UUID) bool {
+	if g == nil {
+		return false
+	}
+	for _, m := range g.Members {
+		if m.ACI != moi {
+			continue
+		}
+		if m.Role == signalmeow.GroupMember_ADMINISTRATOR {
+			return true
+		}
+		return g.AccessControl == nil || g.AccessControl.Attributes != signalmeow.AccessControl_ADMINISTRATOR
+	}
+	return false
 }
 
 // A group photo: a square JPEG, like the Signal apps make it.

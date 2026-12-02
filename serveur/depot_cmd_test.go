@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// refusDepot: send_media and create_group's photo only read uploads.
+// refusDepot: send_media, create_group's and set_group_photo's photo only
+// read uploads.
 func TestRefusDepot(t *testing.T) {
 	racine := t.TempDir()
 	depots := filepath.Join(racine, "depots")
@@ -32,6 +33,11 @@ func TestRefusDepot(t *testing.T) {
 		{"create_group", "", dehors, true},
 		{"create_group", "", "a.jpg", true},
 		{"create_group", "", depots + "/../secret.jpg", true},
+		{"set_group_photo", "", dedans, false},
+		{"set_group_photo", "", "", true},
+		{"set_group_photo", "", dehors, true},
+		{"set_group_photo", dehors, "", true},
+		{"set_group_photo", "", depots + "/../secret.jpg", true},
 		{"send", "", dehors, false},
 	}
 	for _, c := range cas {

@@ -180,7 +180,8 @@ type Cmd struct {
 	Token    string `json:"token"`
 	Password string `json:"password"`
 	// create_group: the people (Discord ids), the name and the photo,
-	// optional (the photo: an upload's path, groupe_photo.go).
+	// optional (the photo: an upload's path, groupe_photo.go). The
+	// photo is also set_group_photo's (with Conv, the group).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
 	Photo   string   `json:"photo"`
@@ -360,6 +361,8 @@ func main() {
 			go p.newChat(cmd)
 		case "create_group":
 			go p.createGroup(cmd)
+		case "set_group_photo":
+			go p.setGroupPhoto(cmd)
 		case "search":
 			go p.search(strings.TrimSpace(cmd.Text))
 		case "search_messages":

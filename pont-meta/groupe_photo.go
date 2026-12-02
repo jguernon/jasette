@@ -14,9 +14,10 @@ import (
 	_ "image/png"
 )
 
-// The photo given to « create_group » (same file in every bridge that
-// applies it, PROTOCOLE.md §5.6 bis): the image uploaded by the client
-// (`put`), re-encoded as a square JPEG of the size the service wants.
+// The photo given to « create_group » or « set_group_photo » (same file in
+// every bridge that applies it, PROTOCOLE.md §5.6 bis and ter): the image
+// uploaded by the client (`put`), re-encoded as a square JPEG of the size
+// the service wants.
 // The client already sends a square JPEG of 640 px at most, but anything
 // readable is accepted: centre crop, resize, white under transparency.
 
@@ -175,4 +176,10 @@ func redimensionner(src *image.RGBA, cote int) *image.RGBA {
 // could not be set.
 func texteEchecPhoto(err error) error {
 	return fmt.Errorf("Groupe créé, mais la photo n'a pas pu être mise : %w", err)
+}
+
+// texteEchecChangerPhoto: the error shown when an existing group's photo
+// could not be changed (set_group_photo).
+func texteEchecChangerPhoto(err error) error {
+	return fmt.Errorf("La photo du groupe n'a pas pu être changée : %w", err)
 }

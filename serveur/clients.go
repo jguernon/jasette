@@ -451,7 +451,7 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 	case "quit":
 		// The bridge belongs to the server: a client leaving doesn't stop it.
 		return
-	case "send_media", "create_group":
+	case "send_media", "create_group", "set_group_photo":
 		// The bridge will read this file: only what a client uploaded.
 		if texte := refusDepot(c.srv.depots, tete.Cmd, tete.Path, tete.Photo); texte != "" {
 			c.erreurSvc(svc, texte)
@@ -465,7 +465,8 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 
 // refusDepot: the refusal text when a command names a file the bridge
 // would read that is not an upload (under `depots`), or "".
-// send_media always names one; create_group only with a photo.
+// send_media and set_group_photo always name one; create_group only
+// with a photo.
 func refusDepot(depots, cmd, path, photo string) string {
 	switch cmd {
 	case "send_media":
@@ -475,6 +476,10 @@ func refusDepot(depots, cmd, path, photo string) string {
 	case "create_group":
 		if photo != "" && !sousRacine(depots, photo) {
 			return "create_group : téléversez d'abord la photo (put)"
+		}
+	case "set_group_photo":
+		if !sousRacine(depots, photo) {
+			return "set_group_photo : téléversez d'abord la photo (put)"
 		}
 	}
 	return ""

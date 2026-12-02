@@ -221,8 +221,11 @@ output. Particulars:
 - `{"cmd":"quit"}` is **ignored**: the bridge belongs to the server.
 - `{"cmd":"delete","conv":"<id>"}`: deletes the conversation (§5.6).
 - `{"cmd":"create_group","members":[…],"name":"…","photo":"…"}`: creates a group (§5.6 bis).
+- `{"cmd":"set_group_photo","conv":"<id>","photo":"…"}`: changes an
+  existing group's photo (§5.6 ter).
 - `send_media`: `path` must be a path **returned by an upload** (§6.2);
-  any other path is refused.
+  any other path is refused. Likewise `photo` for `create_group` (when
+  given) and `set_group_photo` (always).
 - Service not offered, or bridge restarting: the server answers
   this client alone with an error event:
   `{"svc":"google","ev":{"ev":"error","where":"serveur","text":"…"}}`.
@@ -1437,7 +1440,8 @@ rule for `spam` (union by id).
   principal's **everywhere**: lists, Head, thread header, card,
   notifications, shortcuts, search (the original name is also found),
   New message, sharing. The card's rows keep each service's name and
-  photo. Groups are never touched.
+  photo. Groups are never touched by a person's entry (a group's own
+  entry: below).
 - « **Rétablir** » removes the entry: the service's name and photo come back
   (a phone contact photo too, if the setting is on).
 - **The photo**: in server mode, the client uploads it through `put` with
@@ -1463,6 +1467,13 @@ rule for `spam` (union by id).
   on its very first sync, it marks existing entries as
   applied without writing anything). It never asks for the permission for an
   entry that came from elsewhere.
+- **A group's own photo**: a group's own id may also be a key of
+  `contacts_perso`, for its photo only (its `nom` is ignored for a group):
+  the group photo kept by Jasette alone, for the services that can't
+  change a group's photo (Google Messages, Instagram, …; see
+  `set_group_photo`, §5.6 ter). The clients show it instead of the
+  service's group avatar. It is uploaded and shared like a person's
+  (`put` with `"garder":"contact"`); « Rétablir » removes it.
 
 **Mood rule.**
 
@@ -1657,6 +1668,43 @@ direct messages have no groups) do not offer it: the bridge answers
   créé, mais la photo n'a pas pu être mise : …"}` (after the
   `conversation`). When it succeeds, the image arrives as for any thread:
   `{"ev":"avatar","conv":"<id>","path":"…"}`.
+- The server relays it as is; the MCP does not offer it.
+
+### 5.6 ter Changing a group's photo: `set_group_photo`
+
+```json
+{"svc":"whatsapp","cmd":{"cmd":"set_group_photo","conv":"<group id>","photo":"<path returned by put>"}}
+```
+
+`conv`: the group's id, without prefix as always on the bridge side.
+`photo`: as for `create_group` (§5.6 bis): uploaded first with `put`
+(§6.2); the server refuses (`where: "serveur"`, « set_group_photo :
+téléversez d'abord la photo (put) ») a missing path or one outside its
+uploads folder. The bridge re-encodes it with the same `groupe_photo.go`
+(same function as at creation). The new photo is seen by all the members.
+
+| Service | Bridge | How | Accepted conversations |
+|---|---|---|---|
+| `whatsapp` | `pont-wa` | `SetGroupPhoto` (JPEG 640×640) | a group (`…@g.us`); WhatsApp refuses if only admins may change it |
+| `telegram` | `pont-telegram` | upload, then `messages.editChatPhoto` (basic group, `g…`) or `channels.editPhoto` (supergroup or channel, `c…`) | a group or channel I'm still in; Telegram refuses without the right to change its info (admins) |
+| `signal` | `pont-signal` | `UploadGroupAvatar`, then `UpdateGroup` with a `GroupChange` that modifies the avatar (like mautrix-signal) | a group I'm still in; only as an admin if the group keeps its info for admins |
+| `discord` | `pont-discord` | `PATCH` of the channel with `icon` (data URI, 512 px) | a group DM only (not a one-to-one, not a server channel) |
+| `messenger` | `pont-meta` | upload, then `SetThreadImageTask` (640 px) | a classic group thread (not encrypted, not a community chat) |
+
+`instagram` (`pont-meta` too) refuses it with a short error. The other
+bridges (Google Messages: libgm cannot set a group's icon; X, Bluesky…)
+answer `commande inconnue`: for them, the client can keep a photo of its
+own for the group in `contacts_perso` (« Custom contacts rule »).
+
+- Refusal (a person, a server channel, a group I left, not an admin
+  where needed…): `{"ev":"error","where":"set_group_photo","text":"…"}`
+  with a short French reason.
+- Failure: `{"ev":"error","where":"set_group_photo","text":"La photo du
+  groupe n'a pas pu être changée : …"}`.
+- Success: the image arrives as for any thread,
+  `{"ev":"avatar","conv":"<id>","path":"…"}` (right away from our own
+  JPEG for WhatsApp, Signal and Messenger; downloaded back from the
+  service for Telegram and Discord).
 - The server relays it as is; the MCP does not offer it.
 
 ### 5.7 Reconnection (client side)

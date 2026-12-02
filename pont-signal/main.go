@@ -130,7 +130,8 @@ type Cmd struct {
 	Mime    string `json:"mime"`
 	On      bool   `json:"on"`
 	// create_group: the members' identifiers (ACI, PNI:… or numbers), the name
-	// (optional) and the photo (optional: an upload's path, groupe_photo.go).
+	// (optional) and the photo (optional: an upload's path, groupe_photo.go). The
+	// photo is also set_group_photo's (with Conv, the group).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
 	Photo   string   `json:"photo"`
@@ -322,6 +323,8 @@ func main() {
 			go p.newChat(cmd)
 		case "create_group":
 			go p.createGroup(cmd)
+		case "set_group_photo":
+			go p.setGroupPhoto(cmd)
 		case "search":
 			go p.search(strings.TrimSpace(cmd.Text))
 		case "search_messages":
