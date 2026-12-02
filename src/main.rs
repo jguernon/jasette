@@ -4270,7 +4270,7 @@ impl Jasette {
             v
         };
         // Networks, encryption, OAuth, the channel directory (src/ouverts.rs).
-        if svc.ouvert() && self.ouverts_evenement(svc, &v) {
+        if (svc.ouvert() || svc.annuaire()) && self.ouverts_evenement(svc, &v) {
             return;
         }
         match v.get("ev").and_then(Value::as_str).unwrap_or_default() {
