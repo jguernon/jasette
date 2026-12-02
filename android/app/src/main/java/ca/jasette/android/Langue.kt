@@ -169,6 +169,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)" to "Only visible in Jasette (the service doesn't let you change the group's picture)",
     "Membres du groupe" to "Group members",
     "Retirer la photo locale" to "Remove the local picture",
+    "🔎 Provenance :" to "🔎 Source:",
     "Photo du groupe envoyée" to "Group picture sent",
     "Photo gardée dans Jasette" to "Picture kept in Jasette",
     "La photo du groupe n'a pas pu être envoyée" to "The group picture couldn't be sent",

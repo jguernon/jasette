@@ -99,6 +99,7 @@ fn genre_libelle(genre: &str) -> &'static str {
         "attend_ma_reponse" => tr("❓ À répondre :", "❓ To answer:"),
         "attend_sa_reponse" => tr("⏳ En attente :", "⏳ Waiting:"),
         "repondu" => tr("✅ Répondu :", "✅ Answered:"),
+        "provenance" => tr("🔎 Provenance :", "🔎 Source:"),
         _ => "💬",
     }
 }

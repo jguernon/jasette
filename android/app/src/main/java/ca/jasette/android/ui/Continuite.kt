@@ -302,6 +302,7 @@ private fun genreLibelle(genre: String): String = when (genre) {
     "attend_ma_reponse" -> t("❓ À répondre :")
     "attend_sa_reponse" -> t("⏳ En attente :")
     "repondu" -> t("✅ Répondu :")
+    "provenance" -> t("🔎 Provenance :")
     else -> "💬"
 }
 
