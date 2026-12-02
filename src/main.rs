@@ -9472,7 +9472,8 @@ impl Jasette {
         let reagit = service_de(&m.conv).reactions_envoyables();
         // From the bubble outward: 🙂, ↩ (reply, where possible), ⋮ (options),
         // 28 px rounds 4 px apart (src/options.rs).
-        let repond = service_de(&m.conv).repondable() && m.system.is_empty();
+        // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
+        let repond = service_de(&m.conv).repondable() && m.system.is_empty() && !(service_de(&m.conv) == Service::GoogleMessages && matches!(m.kind.as_str(), "sms" | "mms"));
         let decalage_repondre = if reagit { 68. } else { 36. };
         let decalage_options = decalage_repondre + if repond { 32. } else { 0. };
         let survole = self.survol_bulle.as_deref() == Some(m.id.as_str()) && self.barre_reactions.is_none() && self.options.menu.is_none();

@@ -1721,7 +1721,9 @@ private fun actionsMessage(
     fun action(icone: androidx.compose.ui.graphics.vector.ImageVector, libelle: String, danger: Boolean = false, f: () -> Unit) =
         ActionMsg(icone, libelle, danger) { fermer(); f() }
     return buildList {
-        if (sv.repondable && !m.local) add(action(Icones.repondre, t("Répondre")) { repondre(m) })
+        // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
+        val smsGoogle = sv == Service.GOOGLE && (m.kind == "sms" || m.kind == "mms")
+        if (sv.repondable && !m.local && !smsGoogle) add(action(Icones.repondre, t("Répondre")) { repondre(m) })
         if (Transfert.possible(m)) add(action(Icones.transferer, t("Transférer")) { transferer(m) })
         if (m.text.isNotEmpty()) add(action(Icones.copier, t("Copier")) { copier(m.text) })
         if (mien && sv.modifieMessages && m.text.isNotEmpty() && m.attachments.isEmpty()) {
