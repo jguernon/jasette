@@ -84,7 +84,10 @@ fun Decouvrir(fermer: () -> Unit, ouvrir: (String) -> Unit, ouvrirEspace: (Strin
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LogoService(s, 28.dp)
                 Spacer(Modifier.width(10.dp))
-                Text(t("Découvrir des salons"), color = P.texteFort, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(
+                    if (s.rechercheSalons) t("Découvrir des salons") else t("Rejoindre un groupe"),
+                    color = P.texteFort, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                )
             }
             val lieux = Annuaire.lieux
             if (lieux.size > 1) {
@@ -109,7 +112,15 @@ fun Decouvrir(fermer: () -> Unit, ouvrir: (String) -> Unit, ouvrirEspace: (Strin
             } else if (lieux.size == 1) {
                 Text(lieux[0].nom.ifEmpty { lieux[0].id }, color = P.textePale, fontSize = 13.sp)
             }
-            OutlinedTextField(
+            if (!s.rechercheSalons) {
+                // WhatsApp: no directory, only an invite link.
+                Text(
+                    t("WhatsApp n'a pas d'annuaire : colle le lien d'invitation d'un groupe ou d'une communauté."),
+                    color = P.texte, fontSize = 14.sp,
+                )
+                Annuaire.erreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
+            }
+            if (s.rechercheSalons) OutlinedTextField(
                 texte, { texte = it.take(100) },
                 label = { Text(t("Chercher un salon")) },
                 singleLine = true,
@@ -117,8 +128,8 @@ fun Decouvrir(fermer: () -> Unit, ouvrir: (String) -> Unit, ouvrirEspace: (Strin
                 colors = couleursChamp(),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Annuaire.erreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            if (s.rechercheSalons) Annuaire.erreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
+            if (s.rechercheSalons) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 items(Annuaire.resultats, key = { it.id }) { salon ->
                     LigneSalon(
                         s, salon,
@@ -138,6 +149,8 @@ fun Decouvrir(fermer: () -> Unit, ouvrir: (String) -> Unit, ouvrirEspace: (Strin
                             Annuaire.suivant.isNotEmpty() -> TextButton(onClick = { Annuaire.chercher(texte, plus = true) }) {
                                 Text(t("Plus"), color = P.accent)
                             }
+                            Annuaire.resultats.isEmpty() && Annuaire.erreur == null && s == Service.TELEGRAM && texte.trim().length < 2 ->
+                                Text(t("Tape un nom pour chercher des canaux et groupes publics."), color = P.textePale, fontSize = 14.sp)
                             Annuaire.resultats.isEmpty() && Annuaire.erreur == null ->
                                 Text(t("Aucun salon trouvé"), color = P.textePale, fontSize = 14.sp)
                         }
@@ -147,11 +160,20 @@ fun Decouvrir(fermer: () -> Unit, ouvrir: (String) -> Unit, ouvrirEspace: (Strin
                     }
                 }
             }
-            // A channel known by name (#go-nuts, #salon:matrix.org, salon@conference…, stream).
+            // A channel known by name (#go-nuts, #salon:matrix.org, salon@conference…, stream),
+            // a Telegram @name or t.me link, a WhatsApp invite link.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     parNom, { parNom = it.trim().take(200) },
-                    label = { Text(t("Rejoindre par nom")) },
+                    label = {
+                        Text(
+                            when (s) {
+                                Service.TELEGRAM -> t("Rejoindre par nom ou lien")
+                                Service.WHATSAPP -> t("Lien d'invitation")
+                                else -> t("Rejoindre par nom")
+                            },
+                        )
+                    },
                     placeholder = { Text(exempleNom(s), color = P.textePale) },
                     singleLine = true,
                     shape = formeChamp,
@@ -211,6 +233,8 @@ private fun exempleNom(s: Service): String = when (s) {
     Service.IRC -> "#salon"
     Service.MATRIX -> "#salon:matrix.org"
     Service.XMPP -> "salon@conference.exemple.org"
+    Service.TELEGRAM -> t("@nom ou lien t.me/…")
+    Service.WHATSAPP -> t("Lien d'invitation (chat.whatsapp.com/…)")
     else -> t("nom du canal")
 }
 

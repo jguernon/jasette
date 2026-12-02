@@ -103,7 +103,7 @@ object Annuaire {
         demandeCle = null
         requete = ""
         reqRecherche = ""
-        Depot.commande(s, JSONObject().put("cmd", "serveurs_salons").put("req", req("lieux")))
+        if (s.rechercheSalons) Depot.commande(s, JSONObject().put("cmd", "serveurs_salons").put("req", req("lieux")))
     }
 
     fun fermer() {
@@ -115,8 +115,17 @@ object Annuaire {
     /** A search ([plus]: the next page of the same search). */
     fun chercher(texte: String, plus: Boolean = false) {
         val s = service ?: return
-        if (plus && suivant.isEmpty()) return
+        if (!s.rechercheSalons || (plus && suivant.isEmpty())) return
         requete = texte.trim()
+        // Telegram has no « most populated » list: nothing to ask without a query.
+        if (s == Service.TELEGRAM && requete.length < 2) {
+            reqRecherche = ""
+            cherche = false
+            erreur = null
+            resultats = emptyList()
+            suivant = ""
+            return
+        }
         val r = req("chercher")
         reqRecherche = r
         cherche = true
@@ -217,6 +226,13 @@ object Annuaire {
                 if (nature == null) return true
                 requetes.remove(r)
                 val code = v.chaine("code")
+                val attente = v.optInt("wait", 0)
+                // FLOOD_WAIT: « Telegram demande d'attendre N s ».
+                fun texte() = if (code == "limite" && attente > 0) {
+                    t("%s demande d'attendre %d s.").replace("%s", s.court).replace("%d", "$attente")
+                } else {
+                    texteErreur(code, v.chaine("text"))
+                }
                 when {
                     nature == "lieux" -> {
                         if (code == "non_pris_en_charge") erreur = texteErreur(code, v.chaine("text"))
@@ -224,7 +240,7 @@ object Annuaire {
                     nature == "chercher" -> {
                         if (r == reqRecherche) {
                             cherche = false
-                            erreur = texteErreur(code, v.chaine("text"))
+                            erreur = texte()
                         }
                     }
                     nature.startsWith("rejoindre:") -> {
@@ -238,11 +254,11 @@ object Annuaire {
                                 DemandeCle(cle, "", "", salon?.nom ?: cle)
                             }
                         }
-                        erreur = texteErreur(code, v.chaine("text"))
+                        erreur = texte()
                     }
                     nature.startsWith("quitter:") -> {
                         enCours = enCours - nature.removePrefix("quitter:")
-                        Depot.erreur = "${s.court} : ${texteErreur(code, v.chaine("text"))}"
+                        Depot.erreur = "${s.court} : ${texte()}"
                     }
                 }
                 return true
@@ -265,6 +281,8 @@ object Annuaire {
         "non_connecte" to "Pas connecté à ce serveur.",
         "refuse" to "Refusé par le serveur.",
         "non_pris_en_charge" to "Ce service n'a pas de salons publics.",
+        "demande_envoyee" to "Demande envoyée : un administrateur doit l'accepter.",
+        "lien_invalide" to "Ce lien d'invitation est expiré ou invalide.",
     )
 
     /**

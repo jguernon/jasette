@@ -316,7 +316,11 @@ private fun EnteteService(
             Spacer(Modifier.width(4.dp))
         }
         if (decouvrir != null) {
-            TextButton(onClick = decouvrir, shape = formeBouton) { Text(t("Découvrir"), color = P.accent, fontSize = 14.sp) }
+            TextButton(onClick = decouvrir, shape = formeBouton) {
+                Icon(Icones.boussole, null, tint = P.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(t("Découvrir"), color = P.accent, fontSize = 14.sp)
+            }
         }
         if (marquerLus != null) {
             IconButton(onClick = marquerLus, modifier = Modifier.size(36.dp)) {

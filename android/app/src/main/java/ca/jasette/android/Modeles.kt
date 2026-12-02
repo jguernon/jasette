@@ -125,8 +125,16 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     /**
      * Does the service have a channel directory (`chercher_salons`,
      * `rejoindre_salon`, pont-irc/SALONS.md)? Slack, GroupMe and Mastodon don't.
+     * WhatsApp: only joining by invite link (no search). Discord: never
+     * (an account joining by invite meets captchas).
      */
-    val annuaire get() = this == IRC || this == MATRIX || this == XMPP || this == ZULIP
+    val annuaire get() = this == IRC || this == MATRIX || this == XMPP || this == ZULIP || this == TELEGRAM || this == WHATSAPP
+
+    /** The directory can be searched (`chercher_salons`, `serveurs_salons`). */
+    val rechercheSalons get() = annuaire && this != WHATSAPP
+
+    /** A joined channel can be left from Jasette (`quitter_salon`). */
+    val salonsQuittables get() = annuaire && this != WHATSAPP
 
     /** Can one react to a message here? (otherwise reactions are shown read-only) */
     val reactions get() = accepte("react")
