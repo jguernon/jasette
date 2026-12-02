@@ -54,6 +54,7 @@ mod contexte;
 mod noms;
 mod sujet;
 mod ouverts;
+mod options;
 mod snapchat;
 mod funnel;
 #[cfg(target_os = "linux")]
@@ -2560,6 +2561,8 @@ struct Jasette {
     zulip: CompteMeta,
     /// The forms, the Discover sheet and the edit of src/ouverts.rs.
     ouverts: ouverts::EtatOuverts,
+    /// A message's « ⋮ » menu, reply and forward (src/options.rs).
+    options: options::EtatOptions,
     /// The open pairing screen (WhatsApp, Signal or X), in Accounts.
     ajout_service: Option<Service>,
     /// WhatsApp: the number for « Associer avec un numéro de téléphone ».
@@ -3044,7 +3047,7 @@ fn deprefixer_meta(v: &mut Value) -> Option<Service> {
     let mut service = None;
     if let Value::Object(o) = v {
         for (k, x) in o.iter_mut() {
-            if matches!(k.as_str(), "conv" | "media_id" | "msg" | "id")
+            if matches!(k.as_str(), "conv" | "media_id" | "msg" | "id" | "reply_to")
                 && let Value::String(s) = x
                 && let Some(svc) = SERVICES_META.into_iter().find(|svc| s.starts_with(svc.prefixe()))
             {
@@ -3509,6 +3512,7 @@ impl Jasette {
             }
         })
         .detach();
+        let options = options::EtatOptions::new(window, cx);
         let emoji_recherche = cx.new(|cx| InputState::new(window, cx).placeholder(t("Chercher un emoji (en anglais)")));
         cx.subscribe_in(&emoji_recherche, window, |this, state, ev: &InputEvent, _window, cx| {
             if let InputEvent::Change = ev {
@@ -4078,6 +4082,7 @@ impl Jasette {
             focus_page: cx.focus_handle(),
             prive: prive::EtatPrive::charger(),
             maj: EtatMaj::charger(),
+            options,
         };
         // The local cache already shows a list: the first conversation opens
         // right away (its cached messages; the bridge's answer will merge in).
@@ -5740,8 +5745,10 @@ impl Jasette {
             self.cible = None;
             self.surligne = None;
             self.details_heures = self.reglages.heures_messages;
+            self.options.reponse = None;
         }
         self.barre_reactions = None;
+        self.options.menu = None;
         self.reaction_cible = None;
         if !self.messages.contains_key(&id) {
             // Nothing cached: the loading indicator.
@@ -6057,7 +6064,12 @@ impl Jasette {
             return;
         }
         let tmp = self.en_attente(&conv, texte.clone(), String::new(), Vec::new());
-        self.commande(json!({"cmd": "send", "conv": conv, "text": texte, "tmp_id": tmp}));
+        let mut cmd = json!({"cmd": "send", "conv": conv, "text": texte, "tmp_id": tmp});
+        // Replying (src/options.rs): the message replied to.
+        if let Some(r) = self.prendre_reponse(&conv) {
+            cmd["reply_to"] = json!(r);
+        }
+        self.commande(cmd);
         self.son_envoi(&conv, false);
         self.saisie.update(cx, |s, cx| s.set_value("", window, cx));
         self.emojis_ouverts = false;
@@ -6066,6 +6078,14 @@ impl Jasette {
 
     fn envoyer_fichier(&mut self, chemin: PathBuf, mime: Option<&str>) {
         let Some(conv) = self.choisie.clone() else { return };
+        let reponse = self.prendre_reponse(&conv);
+        self.envoyer_fichier_vers(&conv, chemin, mime, reponse);
+    }
+
+    /// Sends a file to a conversation (the open one, or a forward's), with
+    /// the message it replies to, if any.
+    fn envoyer_fichier_vers(&mut self, conv: &str, chemin: PathBuf, mime: Option<&str>, reponse: Option<String>) {
+        let conv = conv.to_string();
         // Snapchat (experimental): JPEG or PNG photos only.
         if service_de(&conv) == Service::Snapchat && !snapchat::image_permise(mime.unwrap_or_default(), &chemin) {
             self.erreur = Some(ouverts::tr("Snapchat : photos JPEG ou PNG seulement.", "Snapchat: JPEG or PNG photos only.").into());
@@ -6105,9 +6125,13 @@ impl Jasette {
         }
         let tmp = self.en_attente(&conv, String::new(), String::new(), vec![piece]);
         self.son_envoi(&conv, false);
-        self.commande(json!({
+        let mut cmd = json!({
             "cmd": "send_media", "conv": conv, "path": chemin, "tmp_id": tmp, "mime": mime.unwrap_or_default()
-        }));
+        });
+        if let Some(r) = reponse {
+            cmd["reply_to"] = json!(r);
+        }
+        self.commande(cmd);
     }
 
     /// Computes a voice note's waveform on a separate thread.
@@ -8395,7 +8419,7 @@ impl Jasette {
             .track_scroll(&self.defile)
             // A click anywhere but on a bubble closes the reactions bar.
             .on_click(cx.listener(|this, _, _, cx| {
-                if this.barre_reactions.take().is_some() {
+                if this.barre_reactions.take().is_some() | this.options.menu.take().is_some() {
                     cx.notify();
                 }
             }))
@@ -8754,7 +8778,11 @@ impl Jasette {
             } else if !flou && !orig.text.is_empty() && let Some(carte) = self.carte_apercu(orig) {
                 // Only the address was left: the card alone, with the reactions.
                 ligne = ligne.child(self.bulle_reactive(orig, carte, flou, cx));
-            } else if !flou && (!m.reactions.is_empty() || self.barre_reactions.as_deref() == Some(m.id.as_str())) {
+            } else if !flou
+                && (!m.reactions.is_empty()
+                    || self.barre_reactions.as_deref() == Some(m.id.as_str())
+                    || self.options.menu.as_deref() == Some(m.id.as_str()))
+            {
                 // A message with no text or attachment (voice note, file): the chip under it.
                 if !m.attachments.is_empty() {
                     // Already carried by the last attachment, higher up.
@@ -9316,12 +9344,15 @@ impl Jasette {
         let id = m.id.clone();
         let (id_bas, id_haut, id_dehors, id_droit, id_clic) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
         let id_glisse = id.clone();
+        let conv_appui = m.conv.clone();
         let mut boite = boite
             .id(SharedString::from(format!("bulle-{id}")))
-            // Long press (450 ms): the reactions bar.
+            // Long press (450 ms): the reactions bar (the options menu where
+            // reactions can't be sent).
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                cx.listener(move |this, e: &gpui::MouseDownEvent, window, cx| {
+                    let en_bas = f32::from(e.position.y) < f32::from(window.viewport_size().height) * 0.45;
                     // A double or triple click selects a word, the bubble: no long press.
                     if e.click_count > 1 {
                         this.appui = None;
@@ -9332,12 +9363,19 @@ impl Jasette {
                     let seq = this.appui_seq;
                     this.appui = Some((id_bas.clone(), seq));
                     let id = id_bas.clone();
+                    let conv_appui = conv_appui.clone();
                     cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(Duration::from_millis(450)).await;
                         let _ = this.update(cx, |this, cx| {
                             if this.appui.as_ref().is_some_and(|(a, s)| *a == id && *s == seq) {
                                 this.appui = None;
-                                this.barre_reactions = Some(id);
+                                if service_de(&conv_appui).reactions_envoyables() {
+                                    this.options.menu = None;
+                                    this.barre_reactions = Some(id);
+                                } else {
+                                    this.options.en_bas = en_bas;
+                                    this.options.menu = Some(id);
+                                }
                                 cx.notify();
                             }
                         });
@@ -9373,10 +9411,12 @@ impl Jasette {
                     }
                 }),
             )
+            // Right click: the options menu (src/options.rs).
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, _, _, cx| {
-                    this.barre_reactions = Some(id_droit.clone());
+                cx.listener(move |this, e: &gpui::MouseDownEvent, window, cx| {
+                    this.options.ferme = None;
+                    this.ouvrir_options(&id_droit, f32::from(e.position.y), window);
                     cx.stop_propagation();
                     cx.notify();
                 }),
@@ -9394,12 +9434,31 @@ impl Jasette {
                     this.barre_reactions = None;
                     cx.notify();
                 }
+                if this.options.menu.as_ref().is_some_and(|b| *b != id_clic) {
+                    this.options.menu = None;
+                    cx.notify();
+                }
                 cx.stop_propagation();
             }));
         // The 🙂 button, next to the bubble, on hover.
         // iMessage: reactions are shown, but can only be sent from Messages.
         let reagit = service_de(&m.conv).reactions_envoyables();
-        if reagit && self.survol_bulle.as_deref() == Some(m.id.as_str()) && self.barre_reactions.is_none() {
+        // From the bubble outward: 🙂, ↩ (reply, where possible), ⋮ (options),
+        // 28 px rounds 4 px apart (src/options.rs).
+        let repond = service_de(&m.conv).repondable() && m.system.is_empty();
+        let decalage_repondre = if reagit { 68. } else { 36. };
+        let decalage_options = decalage_repondre + if repond { 32. } else { 0. };
+        let survole = self.survol_bulle.as_deref() == Some(m.id.as_str()) && self.barre_reactions.is_none() && self.options.menu.is_none();
+        if survole && repond {
+            boite = boite.child(self.bouton_repondre(m, decalage_repondre, cx));
+        }
+        if survole {
+            boite = boite.child(self.bouton_options(m, decalage_options, cx));
+        }
+        if let Some(menu) = self.menu_options(m, decalage_options, cx) {
+            boite = boite.child(menu);
+        }
+        if reagit && survole {
             let id_b = id.clone();
             let bouton = div()
                 .id(SharedString::from(format!("reagir-{id}")))
@@ -9419,6 +9478,7 @@ impl Jasette {
                 .when(!m.from_me || retro::retro(), |d| d.right(px(-36.)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
+                    this.options.menu = None;
                     this.barre_reactions = Some(id_b.clone());
                     cx.notify();
                 }))
@@ -9428,7 +9488,7 @@ impl Jasette {
         // The quick reactions bar, above the bubble, on top of everything else.
         // The bar is deferred (painted after everything else): hidden while
         // a sheet or a modal is open, otherwise it would draw over it.
-        if self.barre_reactions.as_deref() == Some(m.id.as_str()) && !self.superposition_ouverte() && (reagit || !m.text.is_empty()) {
+        if self.barre_reactions.as_deref() == Some(m.id.as_str()) && !self.superposition_ouverte() && reagit {
             let mienne = m.reactions.iter().find(|r| r.from_me).map(|r| r.emoji.clone());
             let mut barre = div()
                 .flex()
@@ -9443,7 +9503,7 @@ impl Jasette {
                 .shadow(ombre_verre());
             // GroupMe: only a like (❤️).
             let permises = service_de(&m.conv).reactions_permises();
-            for (i, e) in REACTIONS_RAPIDES.iter().enumerate().filter(|_| reagit).filter(|(_, e)| permises.is_none_or(|p| p.contains(e))) {
+            for (i, e) in REACTIONS_RAPIDES.iter().enumerate().filter(|(_, e)| permises.is_none_or(|p| p.contains(e))) {
                 let id_e = id.clone();
                 let choisie = mienne.as_deref() == Some(*e);
                 barre = barre.child(
@@ -9468,7 +9528,7 @@ impl Jasette {
                 );
             }
             let id_plus = id.clone();
-            barre = barre.when(reagit && permises.is_none(), |barre| barre.child(
+            barre = barre.when(permises.is_none(), |barre| barre.child(
                 div()
                     .id(SharedString::from(format!("rapide-plus-{id}")))
                     .size(px(34.))
@@ -9488,55 +9548,6 @@ impl Jasette {
                     }))
                     .child(icone("plus", 18., th().texte)),
             ));
-            // Copy the bubble's text (the full text, address included).
-            if !m.text.is_empty() {
-                let texte = self.texte_original(m);
-                let id_c = id.clone();
-                let fait = self.texte_copie.as_deref() == Some(m.id.as_str());
-                barre = barre.when(reagit, |b| b.child(div().w(px(1.)).h(px(22.)).mx(px(3.)).bg(th().trait_fin))).child(
-                    div()
-                        .id(SharedString::from(format!("copier-texte-{id}")))
-                        .h(px(34.))
-                        .px(px(10.))
-                        .rounded(rayon(999.))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(6.))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(th().survol))
-                        .text_size(px(13.))
-                        .text_color(if fait { th().succes } else { th().texte })
-                        .child(icone(if fait { "check" } else { "copy" }, 16., if fait { th().succes } else { th().texte }))
-                        .child(if fait { t("Copié") } else { t("Copier le texte") })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(texte.clone()));
-                            this.texte_copie = Some(id_c.clone());
-                            cx.notify();
-                            // « Copié » for a moment, then the bar closes.
-                            let id_c = id_c.clone();
-                            cx.spawn(async move |this, cx| {
-                                cx.background_executor().timer(Duration::from_millis(700)).await;
-                                let _ = this.update(cx, |this, cx| {
-                                    if this.texte_copie.as_deref() == Some(id_c.as_str()) {
-                                        this.texte_copie = None;
-                                        if this.barre_reactions.as_deref() == Some(id_c.as_str()) {
-                                            this.barre_reactions = None;
-                                        }
-                                        cx.notify();
-                                    }
-                                });
-                            })
-                            .detach();
-                        })),
-                );
-            }
-            // « Modifier » and « Retirer » (my messages, src/ouverts.rs).
-            let actions = self.actions_message(m, cx);
-            if !actions.is_empty() {
-                barre = barre.child(div().w(px(1.)).h(px(22.)).mx(px(3.)).bg(th().trait_fin)).children(actions);
-            }
             boite = boite.child(gpui::deferred(
                 div()
                     .absolute()
@@ -9560,6 +9571,7 @@ impl Jasette {
             || self.mood_feuille.is_some()
             || self.apercu.is_some()
             || self.ouverts.dec.is_some()
+            || self.options.transfert.is_some()
     }
 
     /// The reactions badge: grouped emojis and their count, half
@@ -9863,7 +9875,7 @@ impl Jasette {
                 div().flex_1().min_w(px(0.)).child(saisie).into_any_element()
             }
         };
-        let bandeau = self.bandeau_edition(cx);
+        let bandeau = self.bandeau_edition(cx).or_else(|| self.bandeau_reponse(cx));
         let bandeau_snap = self.snap_bandeau(cx);
         // Snapchat takes photos only: no voice notes.
         let snap = self.choisie.as_deref().map(service_de) == Some(Service::Snapchat);
@@ -13739,6 +13751,9 @@ impl Jasette {
                     } else if this.mood_feuille.take().is_some() {
                         cx.stop_propagation();
                         cx.notify();
+                    } else if this.options.transfert.take().is_some() || this.options.menu.take().is_some() {
+                        cx.stop_propagation();
+                        cx.notify();
                     } else if this.barre_reactions.is_some() || this.reaction_cible.is_some() {
                         this.barre_reactions = None;
                         if this.reaction_cible.take().is_some() {
@@ -13748,6 +13763,9 @@ impl Jasette {
                         cx.notify();
                     } else if this.fil_cherche_ouvert {
                         this.fermer_recherche_fil(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    } else if this.options.reponse.take().is_some() {
                         cx.stop_propagation();
                         cx.notify();
                     }
@@ -13845,6 +13863,9 @@ impl Jasette {
         .children(self.modale_sourdine_vue(cx))
         // « Marquer comme spam » (src/spam.rs).
         .children(self.modale_spam_vue(cx))
+        // « Transférer » (src/options.rs), and its « Transféré à … ».
+        .children(self.modale_transfert_vue(cx))
+        .children(self.confirmation_transfert())
         .when_some(self.apercu.clone(), |d, chemin| {
             d.child(
                 div()
