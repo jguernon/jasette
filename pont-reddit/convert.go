@@ -255,6 +255,35 @@ func shorten(s string, n int) string {
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
 
+// citeDe: the quote line (without « ↪ ») of a reply to a stored message:
+// « Name : text » (« Vous » if mine, « « text » » if the author is
+// unknown), on one line, without the quoted message's own quote, 80 runes
+// at most. Empty if there is nothing to quote.
+func citeDe(old Message, nom func(string) string) string {
+	cite := old.Text
+	if old.ReplyText != "" {
+		cite = strings.TrimPrefix(cite, quoteLine(old.ReplyText))
+	}
+	cite = shorten(strings.Join(strings.Fields(cite), " "), 80)
+	if cite == "" {
+		cite = apercu(old)
+	}
+	if cite == "" {
+		return ""
+	}
+	qui := "Vous"
+	if !old.FromMe {
+		qui = old.Sender
+		if qui == "" && old.SenderID != "" {
+			qui = nom(old.SenderID)
+		}
+	}
+	if qui == "" {
+		return "« " + cite + " »"
+	}
+	return qui + " : " + cite
+}
+
 // estMessage: the kinds of events shown as messages.
 func estMessage(t string) bool { return t == "m.room.message" || t == "m.sticker" }
 

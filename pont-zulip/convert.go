@@ -68,7 +68,7 @@ func (p *Pont) convertirTexte(m Message, content string) Message {
 		if n := reNear.FindStringSubmatch(sm[3]); n != nil {
 			m.ReplyTo = n[1]
 		}
-		m.ReplyText = shorten(lisible(sm[5]), 200)
+		m.ReplyText = p.ligneCitation(sm[1], sm[2], sm[5])
 		if uid, err := strconv.Atoi(sm[2]); err == nil && uid == p.me && !m.FromMe {
 			m.ReplyToMe = true
 		}
@@ -226,6 +226,42 @@ func shorten(s string, n int) string {
 }
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
+
+// ligneCitation: the quote line (without « ↪ ») of Zulip's quote-reply
+// block: « Name : text » (« Vous » if the quoted message is mine), on one
+// line, without the quoted message's own quote, 80 runes at most; an
+// attachment alone becomes its kind. Call with p.mu held.
+func (p *Pont) ligneCitation(nom, uid, raw string) string {
+	if sm := reCitation.FindStringSubmatch(raw); sm != nil {
+		raw = raw[len(sm[0]):]
+	}
+	uploads := reUpload.FindAllStringSubmatch(raw, -1)
+	cite := shorten(lisible(reUpload.ReplaceAllString(raw, "")), 80)
+	if cite == "" && len(uploads) > 0 {
+		cite = mediaWord(mimepkg.TypeByExtension(strings.ToLower(path.Ext(uploads[0][2]))), firstOf(uploads[0][1], path.Base(uploads[0][2])))
+	}
+	qui := strings.TrimSpace(nom)
+	if n, err := strconv.Atoi(uid); err == nil && n == p.me {
+		qui = "Vous"
+	}
+	if qui == "" {
+		return "« " + cite + " »"
+	}
+	return qui + " : " + cite
+}
+
+// mediaWord: an attachment's kind, as quotes show it.
+func mediaWord(mime, name string) string {
+	switch {
+	case strings.HasPrefix(mime, "image/"):
+		return "📷 Photo"
+	case strings.HasPrefix(mime, "video/"):
+		return "🎬 Vidéo"
+	case strings.HasPrefix(mime, "audio/"):
+		return "🎤 Message vocal"
+	}
+	return "📎 " + firstOf(name, "Pièce jointe")
+}
 
 // textBody: the text without the quoted line.
 func textBody(m Message) string {

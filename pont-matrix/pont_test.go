@@ -618,7 +618,7 @@ func TestSyncDirect(t *testing.T) {
 	}
 	rep := s.attendre(t, "message", func(e map[string]any) bool { return e["item"].(map[string]any)["id"] == "$n2" })
 	it := rep["item"].(map[string]any)
-	if it["reply_to_me"] != true || it["text"] != "↪ ancien\noui" {
+	if it["reply_to_me"] != true || it["text"] != "↪ Vous : ancien\noui" {
 		t.Fatalf("réponse : %v", it)
 	}
 	c := s.attendre(t, "conversation", nil)

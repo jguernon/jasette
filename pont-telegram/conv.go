@@ -537,7 +537,9 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		if replyRow != nil {
 			who := "Vous"
 			if !replyRow.FromMe {
-				who = replyRow.Sender
+				p.mu.Lock()
+				who = firstOf(p.peerName(replyRow.SenderID), replyRow.Sender)
+				p.mu.Unlock()
 			}
 			setReply(r, replyRow.ID, who, snippet(replyRow.Body, replyRow.Attachments))
 		}

@@ -170,6 +170,11 @@ func mergeOld(r, old *msgRow) {
 	if len(old.Attachments) > 0 && strings.HasPrefix(old.Attachments[0].MediaID, "local:") && len(r.Attachments) == len(old.Attachments) {
 		r.Attachments, r.Media = old.Attachments, old.Media
 	}
+	// An edit of a reply whose original has left the cache: keep its quote.
+	if r.ReplyTo != "" && r.ReplyTo == old.ReplyTo && r.ReplyText == "" && old.ReplyText != "" {
+		r.ReplyText = old.ReplyText
+		r.Text = quoteLine(old.ReplyText) + r.Body
+	}
 }
 
 // A retracted message: it stays, struck through, as on the other services.
@@ -490,9 +495,11 @@ func (p *Pont) msgOut(r *msgRow) Message {
 	return m
 }
 
+// Sets the quote: separate fields, and a line at the top of the text
+// (« Name : text », or « « text » » when the author is unknown).
 func setReply(r *msgRow, id, who, quoted string) {
 	r.ReplyTo = id
-	line := quoted
+	line := "« " + quoted + " »"
 	if who != "" {
 		line = who + " : " + quoted
 	}

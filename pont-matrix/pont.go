@@ -800,13 +800,16 @@ func (p *Pont) garderChiffre(ev *event.Event) {
 
 // completer: reply (quoted text, to me?) and mention. Call with p.mu held.
 func (p *Pont) completer(s *salon, m *Message) {
-	if m.ReplyTo != "" {
+	if m.ReplyTo != "" && m.ReplyText == "" {
 		if old := p.recalled(s.ID, m.ReplyTo); old != nil {
-			m.ReplyText = shorten(firstOf(old.Text, apercu(*old)), 80)
+			m.ReplyText = citeDe(*old, s.nomDe)
 			m.ReplyToMe = old.FromMe && !m.FromMe
-			if m.ReplyText != "" && m.Kind != "admin" {
-				m.Text = quoteLine(m.ReplyText) + m.Text
-			}
+		} else {
+			// Not in memory: the fallback's quote, if the sender put one.
+			m.ReplyText = m.citeRepli
+		}
+		if m.ReplyText != "" && m.Kind != "admin" {
+			m.Text = quoteLine(m.ReplyText) + m.Text
 		}
 	}
 	if !m.FromMe && !m.MentionsMe {

@@ -347,7 +347,17 @@ func (p *Pont) citerDepuis(m *Message) {
 	if m.ReplyTo == "" {
 		return
 	}
-	citer(m, p.recalled(m.Conv, m.ReplyTo))
+	racine := p.recalled(m.Conv, m.ReplyTo)
+	if racine == nil {
+		// The root has left memory (an edit, a page again): keep the
+		// quote already known rather than « Fil de discussion ».
+		if old := p.recalled(m.Conv, m.ID); old != nil && old.ReplyTo == m.ReplyTo && old.ReplyText != "" && m.ReplyText == "" {
+			m.ReplyText = old.ReplyText
+			m.Text = quoteLine(old.ReplyText) + m.Text
+			return
+		}
+	}
+	citer(m, racine)
 }
 
 // retirer: a removed message, struck through.

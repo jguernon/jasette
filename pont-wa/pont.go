@@ -1081,7 +1081,7 @@ func (p *Pont) echoSent(cli *whatsmeow.Client, conv, chat, id, tmp, text string,
 	r.Media = mediaSummary(atts)
 	if reply != nil {
 		p.mu.Lock()
-		who := "moi"
+		who := meLabel
 		if !reply.FromMe {
 			who = cmp.Or(p.nameOf(reply.SenderJID), reply.Sender)
 		}

@@ -37,6 +37,71 @@ func shorten(s string, n int) string {
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
 
+// ligneCitation: a reply's quote line (without « ↪ »): « Name : text », or
+// « « text » » when the author is unknown.
+func ligneCitation(qui, cite string) string {
+	if qui == "" {
+		return "« " + cite + " »"
+	}
+	return qui + " : " + cite
+}
+
+// citeDe: the quote of a stored message: its author (« Vous » if mine) and
+// its text, without its own quote line, on one line.
+func citeDe(old Message, nom func(string) string) string {
+	qui := "Vous"
+	if !old.FromMe {
+		qui = firstOf(old.Sender, nom(old.SenderID))
+	}
+	cite := old.Text
+	if old.ReplyText != "" {
+		cite = strings.TrimPrefix(cite, quoteLine(old.ReplyText))
+	}
+	cite = shorten(strings.Join(strings.Fields(cite), " "), 80)
+	if cite == "" {
+		cite = apercu(old)
+	}
+	if cite == "" {
+		return ""
+	}
+	return ligneCitation(qui, cite)
+}
+
+// citationRepli: the quote carried by a reply's fallback (« > <@a:b> text »,
+// older clients), for when the quoted event isn't in memory. Empty if none.
+func citationRepli(body, me string, nom func(string) string) string {
+	if !strings.HasPrefix(body, "> ") {
+		return ""
+	}
+	var lignes []string
+	for _, l := range strings.Split(body, "\n") {
+		if !strings.HasPrefix(l, ">") {
+			break
+		}
+		lignes = append(lignes, strings.TrimSpace(strings.TrimPrefix(l, ">")))
+	}
+	if len(lignes) == 0 {
+		return ""
+	}
+	qui := ""
+	premiere := strings.TrimPrefix(lignes[0], "* ")
+	if strings.HasPrefix(premiere, "<") {
+		if uid, reste, ok := strings.Cut(premiere[1:], ">"); ok && strings.HasPrefix(uid, "@") {
+			if uid == me {
+				qui = "Vous"
+			} else {
+				qui = nom(uid)
+			}
+			lignes[0] = reste
+		}
+	}
+	cite := shorten(strings.Join(strings.Fields(strings.Join(lignes, " ")), " "), 80)
+	if cite == "" {
+		return ""
+	}
+	return ligneCitation(qui, cite)
+}
+
 // estMessage: the kinds of events shown as messages.
 func estMessage(t string) bool { return t == "m.room.message" || t == "m.sticker" }
 
@@ -106,6 +171,7 @@ func convertir(ev *event.Event, conv, me string, nom func(string) string) (Messa
 	if c.RelatesTo != nil {
 		if r := c.RelatesTo.GetNonFallbackReplyTo(); r != "" {
 			m.ReplyTo = string(r)
+			m.citeRepli = citationRepli(c.Body, me, nom)
 		}
 	}
 	if c.Mentions != nil && !m.FromMe {

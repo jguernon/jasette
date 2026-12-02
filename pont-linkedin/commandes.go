@@ -289,8 +289,10 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mimeType string) {
 		etat = linkedingo.ConversationStateAccepted
 	}
 	var rc []linkedingo.SendRenderContent
+	cite := ""
 	if cmd.ReplyTo != "" {
 		if o := p.trouver(cmd.Conv, cmd.ReplyTo); o != nil && o.Kind != "admin" {
+			cite = citeDe(o)
 			auteur := linkedingo.NewURN(firstOf(o.senderURN, "urn:li:msg_messagingParticipant:urn:li:fsd_profile:"+firstOf(o.SenderID, me)))
 			if o.FromMe {
 				auteur = linkedingo.NewURN("urn:li:msg_messagingParticipant:urn:li:fsd_profile:" + me)
@@ -351,6 +353,11 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mimeType string) {
 			lm.Body.Text = text
 		}
 		m = convertir(lm, cmd.Conv, me, p.nomDe(c))
+		if m.ReplyText == "" && cite != "" {
+			// The response may not carry the quoted message: ours.
+			m.ReplyTo, m.ReplyText = cmd.ReplyTo, cite
+			m.Text = "↪ " + cite + "\n" + m.Text
+		}
 		m.TmpID = tmp
 		if data != nil {
 			w, h := dimensions(data)

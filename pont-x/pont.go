@@ -1204,9 +1204,12 @@ func (p *Pont) fetchRESTPage(ctx context.Context, cli *twittermeow.Client, conv,
 
 // ---- Sending ----
 
-func (p *Pont) echoSent(conv, id, tmp, text string, ts int64, atts []Attachment) {
+func (p *Pont) echoSent(conv, id, tmp, text, quote string, ts int64, atts []Attachment) {
 	r := p.getMsg(id)
 	if r == nil {
+		if quote != "" {
+			text = quoteLine(quote) + text
+		}
 		r = &msgRow{Message: Message{ID: id, Conv: conv, Text: text, FromMe: true, Time: ts, Kind: "x", Attachments: atts}, SenderID: p.myID()}
 		r.Media = mediaSummary(atts)
 	} else if len(atts) > 0 {
@@ -1275,8 +1278,12 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	defer annule()
 	mode := p.modeOf(cmd.Conv)
 	opts := twittermeow.SendEncryptedMessageOpts{ConversationID: cmd.Conv, MessageID: msgID, Text: text}
+	quote := ""
 	if cmd.ReplyTo != "" {
-		opts.ReplyTo = replyPreview(p.getMsg(cmd.ReplyTo), cmd.Conv)
+		orig := p.getMsg(cmd.ReplyTo)
+		if opts.ReplyTo = replyPreview(orig, cmd.Conv); opts.ReplyTo != nil {
+			quote = quoteSnippet(orig.Text, orig.Attachments)
+		}
 	}
 	var atts []Attachment
 	restMedia := ""
@@ -1334,7 +1341,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		sentID = msgID
 	}
 	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": true})
-	p.echoSent(cmd.Conv, sentID, tmp, text, time.Now().UnixMilli(), atts)
+	p.echoSent(cmd.Conv, sentID, tmp, text, quote, time.Now().UnixMilli(), atts)
 }
 
 // The sequence number (the id) of the message sent via XChat.

@@ -312,6 +312,41 @@ func shorten(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
+// ligneCitation: a reply's quote line (without « ↪ »): « Name : text », or
+// « « text » » when the author is unknown; the text on one line, 80 runes at
+// most. Empty without text.
+func ligneCitation(qui, cite string) string {
+	cite = shorten(strings.Join(strings.Fields(cite), " "), 80)
+	switch {
+	case cite == "":
+		return ""
+	case qui == "":
+		return "« " + cite + " »"
+	}
+	return qui + " : " + cite
+}
+
+// citeDe: the quote line for a reply to a message in memory (my send's echo).
+func citeDe(o *Message) string {
+	t := o.corps
+	if t == "" {
+		t = o.Text
+		if o.ReplyText != "" {
+			if _, reste, ok := strings.Cut(t, "\n"); ok {
+				t = reste
+			}
+		}
+	}
+	if strings.TrimSpace(t) == "" {
+		t = apercuPiece(o.Attachments)
+	}
+	qui := "Vous"
+	if !o.FromMe {
+		qui = o.Sender
+	}
+	return ligneCitation(qui, t)
+}
+
 // nomParticipant: a participant's « Prénom Nom » (first and last name), or "".
 func nomParticipant(p linkedingo.MessagingParticipant) string { return personneDe(p).Nom }
 
@@ -478,14 +513,20 @@ func convertir(m linkedingo.Message, convID, me string, noms func(string) string
 			if cite == "" {
 				cite = apercuPiece(pieces(o.RenderContent, convID, r.ReplyTo, 0))
 			}
-			r.ReplyText = shorten(cite, 120)
+			qui := ""
+			if id := o.Sender.EntityURN.ID(); id == me && id != "" {
+				qui = "Vous"
+			} else if id != "" {
+				qui = firstOf(nomParticipant(o.Sender), noms(id))
+			}
+			r.ReplyText = ligneCitation(qui, cite)
 		}
 	}
 	r.Attachments = pieces(m.RenderContent, convID, id, r.Time)
 	r.Media = resume(r.Attachments)
 	r.Text = strings.TrimSpace(strings.Join(lignes, "\n"))
 	if r.ReplyText != "" {
-		r.Text = "↪ « " + shorten(r.ReplyText, 80) + " »\n" + r.Text
+		r.Text = "↪ " + r.ReplyText + "\n" + r.Text
 	}
 	if r.Text == "" && len(r.Attachments) == 0 {
 		r.Text = "(pièce jointe non prise en charge)"
