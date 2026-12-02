@@ -26,8 +26,19 @@ impl Service {
     }
 
     /// Has a channel directory (pont-irc/SALONS.md): « Découvrir ».
+    /// WhatsApp: only joining by invite link (no search).
     pub(super) fn annuaire(self) -> bool {
-        matches!(self, Service::Irc | Service::Matrix | Service::Xmpp | Service::Zulip)
+        matches!(self, Service::Irc | Service::Matrix | Service::Xmpp | Service::Zulip | Service::Telegram | Service::WhatsApp)
+    }
+
+    /// The directory can be searched (`chercher_salons`, `serveurs_salons`).
+    pub(super) fn recherche_salons(self) -> bool {
+        self.annuaire() && self != Service::WhatsApp
+    }
+
+    /// A joined channel can be left from Jasette (`quitter_salon`).
+    pub(super) fn salons_quittables(self) -> bool {
+        self.annuaire() && self != Service::WhatsApp
     }
 
     /// Can I edit my messages (`edit`)?
@@ -51,6 +62,12 @@ impl Service {
 
     /// The commands these bridges refuse anyway: not sent.
     pub(super) fn ouvert_accepte(self, cmd: &str) -> bool {
+        match cmd {
+            "chercher_salons" | "serveurs_salons" => return self.recherche_salons(),
+            "rejoindre_salon" => return self.annuaire(),
+            "quitter_salon" => return self.salons_quittables(),
+            _ => {}
+        }
         if !self.ouvert() {
             return !matches!(cmd, "edit" | "retirer");
         }
@@ -59,7 +76,6 @@ impl Service {
             "retirer" => self.retirable(),
             "note_set" | "note_clear" | "archive" | "unarchive" => false,
             "delete" => self == Service::Mastodon,
-            "chercher_salons" | "serveurs_salons" | "rejoindre_salon" | "quitter_salon" => self.annuaire(),
             _ => true,
         }
     }
@@ -286,6 +302,11 @@ pub(crate) fn texte_code(code: &str) -> Option<&'static str> {
         "non_connecte" => tr("Ce réseau n'est pas connecté.", "This network isn't connected."),
         "refuse" => tr("Le serveur a refusé.", "The server refused."),
         "non_pris_en_charge" => tr("Ce service n'a pas de salons publics.", "This service has no public channels."),
+        "demande_envoyee" => tr(
+            "Demande envoyée : un administrateur doit l'accepter.",
+            "Request sent: an administrator has to accept it.",
+        ),
+        "lien_invalide" => tr("Ce lien d'invitation est expiré ou invalide.", "This invite link has expired or is invalid."),
         _ => return None,
     })
 }
@@ -339,6 +360,14 @@ impl Jasette {
     pub(crate) fn ouverts_evenement(&mut self, svc: Service, v: &Value) -> bool {
         let ev = v.get("ev").and_then(Value::as_str).unwrap_or_default();
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        // Telegram, WhatsApp: only their directory (`salons`, its errors…).
+        if !svc.ouvert() {
+            let annuaire = matches!(ev, "serveurs_salons" | "salons" | "salon_rejoint" | "salon_quitte")
+                || (ev == "error" && matches!(s("where").as_str(), "chercher_salons" | "serveurs_salons" | "rejoindre_salon" | "quitter_salon"));
+            if !svc.annuaire() || !annuaire {
+                return false;
+            }
+        }
         match ev {
             "reseaux" if svc == Service::Irc => {
                 self.ouverts.reseaux = v["items"]
@@ -470,7 +499,16 @@ impl Jasette {
             "error" => {
                 let ou = s("where");
                 let code = s("code");
-                let texte = texte_code(&code).map(str::to_string).unwrap_or_else(|| s("text"));
+                let attente = v.get("wait").and_then(Value::as_i64).unwrap_or(0);
+                let texte = if code == "limite" && attente > 0 {
+                    if anglais() {
+                        format!("{} asks to wait {attente} s.", svc.court())
+                    } else {
+                        format!("{} demande d'attendre {attente} s.", svc.court())
+                    }
+                } else {
+                    texte_code(&code).map(str::to_string).unwrap_or_else(|| s("text"))
+                };
                 match ou.as_str() {
                     "chercher_salons" | "serveurs_salons" | "rejoindre_salon" => {
                         if let Some(d) = self.ouverts.dec.as_mut().filter(|d| d.svc == Some(svc)) {
@@ -1201,6 +1239,15 @@ impl Jasette {
         for e in [self.ouverts.dec_texte.clone(), self.ouverts.dec_nom.clone(), self.ouverts.dec_cle.clone()] {
             Self::vider(&e, window, cx);
         }
+        let indication = match svc {
+            Service::Telegram => tr("@nom ou lien t.me/…", "@name or t.me/… link"),
+            Service::WhatsApp => tr("Lien d'invitation (chat.whatsapp.com/…)", "Invite link (chat.whatsapp.com/…)"),
+            _ => tr("Nom exact (#salon, #alias:serveur…)", "Exact name (#channel, #alias:server…)"),
+        };
+        self.ouverts.dec_nom.update(cx, |s, cx| s.set_placeholder(indication, window, cx));
+        if !svc.recherche_salons() {
+            return;
+        }
         self.commande_svc(svc, json!({"cmd": "serveurs_salons", "req": req_serveurs}));
         self.chercher_salons(true, cx);
     }
@@ -1211,7 +1258,16 @@ impl Jasette {
         let req = self.nouvelle_req();
         let Some(d) = self.ouverts.dec.as_mut() else { return };
         let Some(svc) = d.svc else { return };
-        if !nouvelle && d.suite.is_empty() {
+        if !svc.recherche_salons() || (!nouvelle && d.suite.is_empty()) {
+            return;
+        }
+        // Telegram has no « most populated » list: nothing to ask without a query.
+        if svc == Service::Telegram && texte.chars().count() < 2 {
+            d.resultats.clear();
+            d.suite.clear();
+            d.cherche = false;
+            d.erreur = None;
+            d.req = req;
             return;
         }
         let curseur = if nouvelle { String::new() } else { d.suite.clone() };
@@ -1287,16 +1343,17 @@ impl Jasette {
             .flex_row()
             .items_center()
             .gap(px(5.))
-            .px(px(if avec_nom { 10. } else { 4. }))
+            .px(px(if avec_nom { 10. } else { 7. }))
             .py(px(4.))
             .rounded(rayon(999.))
             .cursor_pointer()
             .hover(|s| s.bg(th().survol))
-            .when(!avec_nom, |d| d.tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tr("Découvrir des salons", "Discover channels")).build(w, cx)))
             .child(icone("compass", 16., th().texte_pale))
+            // Always labelled (no tooltip: it stayed over the sheet's field).
             .when(avec_nom, |d| {
                 d.child(logo(svc, 16.)).child(div().text_size(px(13.)).text_color(th().texte).child(format!("{} · {}", tr("Découvrir", "Discover"), svc.court())))
             })
+            .when(!avec_nom, |d| d.child(div().text_size(px(12.5)).text_color(th().texte_pale).child(tr("Découvrir", "Discover"))))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.ouvrir_decouvrir(svc, window, cx);
@@ -1327,7 +1384,7 @@ impl Jasette {
     pub(crate) fn item_menu_quitter(&self, id: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         let svc = service_de(id);
         let conv = self.conv(id)?;
-        if !svc.annuaire() || !conv.large {
+        if !svc.salons_quittables() || !conv.large {
             return None;
         }
         let confirmer = self.ouverts.quitter.as_deref() == Some(id);
@@ -1402,7 +1459,12 @@ impl Jasette {
     pub(crate) fn modale_decouvrir(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let d = self.ouverts.dec.as_ref()?;
         let svc = d.svc?;
-        let titre = format!("{} · {}", tr("Découvrir des salons", "Discover channels"), svc.court());
+        let recherche = svc.recherche_salons();
+        let titre = if recherche {
+            format!("{} · {}", tr("Découvrir des salons", "Discover channels"), svc.court())
+        } else {
+            format!("{} · {}", tr("Rejoindre un groupe", "Join a group"), svc.court())
+        };
         let mut carte = groupe()
             .id("dec-carte")
             .when(!th().sombre && !th().ega, |d| d.bg(blanc(0.97)))
@@ -1465,7 +1527,7 @@ impl Jasette {
             }
             carte = carte.child(puces);
         }
-        carte = carte.child(
+        carte = carte.when(recherche, |carte| carte.child(
             champ_surface()
                 .w_full()
                 .flex()
@@ -1477,7 +1539,7 @@ impl Jasette {
                 .py(px(1.))
                 .child(icone("search", 15., th().texte_pale))
                 .child(div().flex_1().child(Input::new(&self.ouverts.dec_texte).appearance(false))),
-        );
+        ));
         // A key asked by the channel.
         if let Some((_, nom, _)) = &d.attente_cle {
             carte = carte.child(
@@ -1509,8 +1571,11 @@ impl Jasette {
         // The results.
         let mut liste = div().id("dec-liste").flex().flex_col().flex_1().min_h(px(120.)).max_h(px(420.)).overflow_y_scroll().gap(px(2.));
         if d.resultats.is_empty() {
+            let vide = self.champ_val(&self.ouverts.dec_texte, cx).chars().count() < 2;
             liste = liste.child(div().p(px(12.)).text_size(px(13.)).text_color(th().texte_pale).child(if d.cherche {
                 tr("Recherche…", "Searching…")
+            } else if svc == Service::Telegram && vide {
+                tr("Tapez un nom pour chercher des canaux et groupes publics.", "Type a name to search public channels and groups.")
             } else {
                 tr("Aucun salon trouvé.", "No channels found.")
             }));
@@ -1601,7 +1666,14 @@ impl Jasette {
                 }))),
             );
         }
-        carte = carte.child(liste);
+        if recherche {
+            carte = carte.child(liste);
+        } else {
+            carte = carte.child(div().text_size(px(13.)).text_color(th().texte).child(tr(
+                "WhatsApp n'a pas d'annuaire : collez le lien d'invitation d'un groupe ou d'une communauté.",
+                "WhatsApp has no directory: paste the invite link of a group or community.",
+            )));
+        }
         if d.partiel {
             carte = carte.child(div().text_size(px(11.5)).text_color(th().texte_pale).child(tr(
                 "Liste partielle : le serveur n'a pas tout envoyé.",
@@ -1616,7 +1688,7 @@ impl Jasette {
                 .items_center()
                 .gap(px(8.))
                 .child(champ_surface().flex_1().pl(px(12.)).pr(px(6.)).py(px(1.)).child(Input::new(&self.ouverts.dec_nom).appearance(false)))
-                .child(bouton_texte("dec-nom", tr("Rejoindre par nom", "Join by name"), ACCENT).on_click(cx.listener(|this, _, window, cx| {
+                .child(bouton_texte("dec-nom", if svc.ouvert() { tr("Rejoindre par nom", "Join by name") } else { tr("Rejoindre", "Join") }, ACCENT).on_click(cx.listener(|this, _, window, cx| {
                     this.rejoindre_par_nom(window, cx);
                     cx.notify();
                 }))),
@@ -1760,6 +1832,11 @@ mod essais {
         assert!(!Service::GroupMe.modifiable() && Service::GroupMe.retirable());
         assert!(!Service::Irc.modifiable() && Service::Irc.annuaire());
         assert!(Service::Matrix.annuaire() && Service::Zulip.annuaire() && Service::Xmpp.annuaire() && !Service::Mastodon.annuaire());
+        // Telegram: search and join; WhatsApp: join by invite link only; Discord: never.
+        assert!(Service::Telegram.ouvert_accepte("chercher_salons") && Service::Telegram.ouvert_accepte("quitter_salon"));
+        assert!(Service::WhatsApp.ouvert_accepte("rejoindre_salon") && !Service::WhatsApp.ouvert_accepte("chercher_salons"));
+        assert!(!Service::WhatsApp.ouvert_accepte("quitter_salon") && !Service::Discord.ouvert_accepte("rejoindre_salon"));
+        assert!(!Service::Mastodon.ouvert_accepte("chercher_salons") && Service::Irc.ouvert_accepte("chercher_salons"));
         assert!(!Service::Discord.ouvert_accepte("edit") && !Service::IMessage.ouvert_accepte("retirer"));
         assert!(Service::Mastodon.ouvert_accepte("delete") && !Service::Zulip.ouvert_accepte("delete"));
         assert_eq!(Service::GroupMe.reactions_permises(), Some(&["❤️"][..]));
