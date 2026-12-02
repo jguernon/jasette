@@ -945,6 +945,9 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	defer annule()
 
 	dm := &signalpb.DataMessage{Timestamp: proto.Uint64(ts)}
+	if cmd.ReplyTo != "" {
+		dm.Quote = quoteFor(p.getMsg(cmd.ReplyTo), cmd.Conv)
+	}
 	if text != "" {
 		dm.Body = proto.String(text)
 	}

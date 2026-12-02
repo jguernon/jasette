@@ -230,6 +230,44 @@ output. Particulars:
   this client alone with an error event:
   `{"svc":"google","ev":{"ev":"error","where":"serveur","text":"…"}}`.
 
+### 5.1 bis Replying to a message: `reply_to`
+
+```json
+{"svc":"signal","cmd":{"cmd":"send","conv":"<id>","text":"Oui !","tmp_id":"tmp_1","reply_to":"<message id>"}}
+{"svc":"signal","cmd":{"cmd":"send_media","conv":"<id>","path":"<path returned by put>","reply_to":"<message id>"}}
+```
+
+`reply_to` is the `id` of a message of the same conversation, as the
+bridge gave it (`message` / `messages` events). The server relays it
+untouched. A bridge that can quote it sends a real reply on the service
+(the quote shows in the official apps); an unknown or expired id, a message
+of another conversation, or a service without replies: the message goes
+out **without** the quote, never an error. Clients offer « Répondre » only
+on the services marked yes below.
+
+| `svc` | `send` | `send_media` | How |
+|---|---|---|---|
+| `google` | yes (RCS) | yes (RCS) | `ReplyPayload`; ignored for an SMS/MMS target or one not seen since the bridge started |
+| `messenger` | yes | yes | `reply_metadata` (normal threads), `QuotedMessage` (encrypted threads) |
+| `instagram` | yes | yes (the file; a caption goes unquoted) | `reply_to_message_id` |
+| `whatsapp` | yes | yes | `ContextInfo` quote |
+| `signal` | yes | yes | `DataMessage.Quote` (author, timestamp, text from the bridge's cache) |
+| `x` | yes | yes | XChat `replying_to_preview`; REST `reply_to_dm_id` |
+| `telegram` | yes | yes | `reply_to` |
+| `discord` | yes | yes | message reference |
+| `matrix` | yes | yes | `m.in_reply_to` |
+| `reddit` | yes | yes | `m.thread` reply |
+| `linkedin` | yes | yes | quoted reply |
+| `slack` | yes | yes | answers in the message's thread (`thread_ts`) |
+| `groupme` | yes | yes | `reply` attachment |
+| `mastodon` | yes | yes | `in_reply_to_id` |
+| `xmpp` | yes | yes (the caption, sent first, else the file) | XEP-0461 |
+| `zulip` | yes | yes | Zulip's « quote and reply » Markdown |
+| `irc` | only with `message-tags` | — (no files) | `+draft/reply` tag; ignored on servers without it |
+| `bluesky` | ignored | ignored | chat.bsky has no replies |
+| `imessage` | ignored | ignored | AppleScript cannot reply |
+| `snapchat` | ignored | ignored | read only |
+
 ### 5.2 Events (server → client)
 
 ```json

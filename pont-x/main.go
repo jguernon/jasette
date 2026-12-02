@@ -125,6 +125,8 @@ type Cmd struct {
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
+	// send, send_media: the message answered (a quoted reply, reponse.go).
+	ReplyTo string `json:"reply_to"`
 }
 
 var (

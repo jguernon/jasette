@@ -37,6 +37,30 @@ func (p *Pont) keepMsg(m *gmproto.Message) {
 	p.msgs[m.GetMessageID()] = m
 }
 
+// The quoted reply for a send's reply_to: only for a known RCS message of
+// the same conversation (Google Messages has no replies to SMS/MMS, like
+// mautrix-gmessages). Unknown id: nil, the message goes out without a quote.
+func (p *Pont) replyPayload(cmd Cmd) *gmproto.ReplyPayload {
+	if cmd.ReplyTo == "" {
+		return nil
+	}
+	p.mu.Lock()
+	m := p.msgs[cmd.ReplyTo]
+	p.mu.Unlock()
+	return replyFor(m, cmd.Conv)
+}
+
+func replyFor(m *gmproto.Message, conv string) *gmproto.ReplyPayload {
+	if m == nil || m.GetConversationID() != conv {
+		return nil
+	}
+	switch m.GetType() {
+	case 1, 2, 3: // SMS, MMS
+		return nil
+	}
+	return &gmproto.ReplyPayload{MessageID: m.GetMessageID()}
+}
+
 // My participant ids in a conversation.
 func myIDs(conv *gmproto.Conversation) []string {
 	var ids []string

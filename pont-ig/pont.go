@@ -1204,6 +1204,10 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		return
 	}
 
+	var reply *string
+	if cmd.ReplyTo != "" {
+		reply = replyID(p.getMsg(cmd.ReplyTo), cmd.Conv)
+	}
 	if path != "" {
 		id, atts, err := p.uploadMedia(ctx, cli, c.Key, path, mime)
 		if err != nil {
@@ -1218,6 +1222,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 			AttachmentFBID:     strconv.FormatInt(id, 10),
 			ThreadID:           igid,
 			OfflineThreadingID: otidStr,
+			ReplyToMessageID:   reply,
 		})
 		if err != nil {
 			fail(explain(err))
@@ -1235,6 +1240,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 			return
 		}
 		// The caption goes as a separate message (Instagram has no captions).
+		reply = nil
 		otid = methods.GenerateEpochID()
 		tmp = "tmp_" + strconv.FormatInt(otid, 10)
 	}
@@ -1244,6 +1250,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		OfflineThreadingID: otidStr,
 		Text:               slidetypes.SensitiveString{Value: text},
 		SendAttribution:    ptr.Ptr("igd_web_chat_tab:in_thread"),
+		ReplyToMessageID:   reply,
 	}
 	if igid != "" {
 		req.IGThreadIGID = &igid
@@ -1275,6 +1282,16 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 			_, _, _ = p.ensureIGID(ctx, cli, cmd.Conv, c)
 		}()
 	}
+}
+
+// The id a send's reply_to quotes (like igconnector): a known message of
+// the same thread, not a service line nor a send not yet confirmed.
+// Unknown or expired: nil, the message goes out unquoted.
+func replyID(r *msgRow, conv string) *string {
+	if r == nil || r.Conv != conv || r.Kind == "admin" || strings.HasPrefix(r.ID, "tmp_") {
+		return nil
+	}
+	return &r.ID
 }
 
 func (p *Pont) markRead(cmd Cmd) {

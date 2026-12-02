@@ -1275,6 +1275,9 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	defer annule()
 	mode := p.modeOf(cmd.Conv)
 	opts := twittermeow.SendEncryptedMessageOpts{ConversationID: cmd.Conv, MessageID: msgID, Text: text}
+	if cmd.ReplyTo != "" {
+		opts.ReplyTo = replyPreview(p.getMsg(cmd.ReplyTo), cmd.Conv)
+	}
 	var atts []Attachment
 	restMedia := ""
 	if path != "" {
@@ -1321,7 +1324,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		}
 	}
 	if mode == sendREST && err == nil {
-		sentID, err = p.sendREST(ctx, cli, cmd.Conv, msgID, text, restMedia)
+		sentID, err = p.sendREST(ctx, cli, cmd.Conv, msgID, text, restMedia, replySeq(opts.ReplyTo))
 	}
 	if err != nil {
 		fail(explain(err))
@@ -1349,8 +1352,9 @@ func sentSequence(resp *response.SendMessageMutationResponse) (string, error) {
 	return ptrVal(evt.SequenceId), nil
 }
 
-func (p *Pont) sendREST(ctx context.Context, cli *twittermeow.Client, conv, msgID, text, mediaID string) (string, error) {
+func (p *Pont) sendREST(ctx context.Context, cli *twittermeow.Client, conv, msgID, text, mediaID, replyTo string) (string, error) {
 	resp, err := cli.SendDirectMessage(ctx, &payload.SendDirectMessagePayload{
+		ReplyToDMID:       replyTo,
 		ConversationID:    restID(conv),
 		RequestID:         msgID,
 		Text:              text,
