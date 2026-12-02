@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.4" date="2026-12-02">
+      <description>
+        <p>Replies show like on Messenger, with the quoted message above the bubble; in the list and notifications a reply shows ↪ and an emoji for what it quotes. « Discover » also finds public Telegram channels and joins WhatsApp groups from an invite link. IRC: a known network typed by its name connects to the right address.</p>
+        <p xml:lang="fr">Les réponses s'affichent comme sur Messenger, le message cité au-dessus de la bulle ; dans la liste et les notifications, une réponse s'affiche avec ↪ et un emoji pour ce qu'elle cite. « Découvrir » trouve aussi les canaux Telegram publics et rejoint un groupe WhatsApp par son lien d'invitation. IRC : un réseau connu tapé par son nom se connecte à la bonne adresse.</p>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-11-28">
       <description>
         <p>First Flatpak release, from jasette.net.</p>

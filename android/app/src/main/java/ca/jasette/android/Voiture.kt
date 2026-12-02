@@ -40,9 +40,9 @@ import androidx.lifecycle.LifecycleOwner
  *
  * One screen = one template: ConversationItem only goes in a list
  * (ListTemplate), and a grid (GridTemplate) only contains GridItems.
- * The home screen is therefore a list (the last received message, then the recent ones),
- * and the Head faces grid is a separate screen, one tap away
- * (« Head » button at the top).
+ * The home screen is therefore the Head faces grid (or the favorites when the
+ * Head is empty), with « Récentes » at the top for the list (the last received
+ * message, then the recent ones); without any face, the home screen is the list.
  */
 
 /** The service that Android Auto launches. */
@@ -218,66 +218,67 @@ abstract class EcranVivant(ctx: CarContext) : Screen(ctx) {
     }
 }
 
-/** Home: the last received message, then the recent conversations. */
+/** Home: the Head faces grid; the list of recent conversations without any face. */
 class EcranAccueil(ctx: CarContext) : EcranVivant(ctx) {
     override fun onGetTemplate(): Template {
-        val limite = ConvVoiture.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_LIST, 6)
-        val dernier = ConvVoiture.dernierRecu()
-        val recentes = ConvVoiture.recentes().filter { it.id != dernier?.id }
-            .take((limite - (if (dernier != null) 1 else 0)).coerceAtLeast(0))
-        val header = Header.Builder()
-            .setStartHeaderAction(Action.APP_ICON)
-            .setTitle("Jasette")
-            .apply {
-                if (ConvVoiture.visages().isNotEmpty()) {
-                    addEndHeaderAction(
-                        Action.Builder()
-                            .setTitle(if (Marques.head.isNotEmpty()) "Head" else t("Favoris"))
-                            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_visages)).build())
-                            .setOnClickListener { screenManager.push(EcranVisages(carContext)) }
-                            .build(),
-                    )
-                }
-            }
+        if (ConvVoiture.visages().isEmpty()) return listeRecentes(this, racine = true)
+        val recentes = Action.Builder()
+            .setTitle(t("Récentes"))
+            .setOnClickListener { screenManager.push(EcranRecentes(carContext)) }
             .build()
-        val b = ListTemplate.Builder().setHeader(header)
-        if (!Depot.demarre || (dernier == null && recentes.isEmpty() && Depot.convs.isEmpty())) {
-            return b.setLoading(true).build()
-        }
-        if (dernier != null) {
-            b.addSectionedList(
-                SectionedItemList.create(ItemList.Builder().addItem(ConvVoiture.item(carContext, dernier)).build(), t("Dernier message")),
-            )
-        }
-        if (recentes.isNotEmpty()) {
-            val l = ItemList.Builder()
-            recentes.forEach { l.addItem(ConvVoiture.item(carContext, it)) }
-            b.addSectionedList(SectionedItemList.create(l.build(), t("Récentes")))
-        }
-        if (dernier == null && recentes.isEmpty()) {
-            b.setSingleList(ItemList.Builder().setNoItemsMessage(t("Aucune conversation")).build())
-        }
-        return b.build()
+        return grilleVisages(this, Header.Builder().setStartHeaderAction(Action.APP_ICON).setTitle("Jasette").addEndHeaderAction(recentes).build())
     }
 }
 
-/** The grid of Head faces (or favorites), round avatars. */
-class EcranVisages(ctx: CarContext) : EcranVivant(ctx) {
-    override fun onGetTemplate(): Template {
-        val limite = ConvVoiture.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_GRID, 6)
-        val l = ItemList.Builder().setNoItemsMessage(t("Aucune conversation"))
-        for (c in ConvVoiture.visages().take(limite)) {
-            l.addItem(ConvVoiture.visage(carContext, c) { screenManager.push(EcranConversation(carContext, c.id)) })
-        }
-        return GridTemplate.Builder()
-            .setHeader(
-                Header.Builder().setStartHeaderAction(Action.BACK)
-                    .setTitle(if (Marques.head.isNotEmpty()) "Head" else t("Favoris")).build(),
-            )
-            .setItemImageShape(GridTemplate.ITEM_IMAGE_SHAPE_CIRCLE)
-            .setSingleList(l.build())
-            .build()
+/** The recent conversations, from the home grid (« Récentes »). */
+class EcranRecentes(ctx: CarContext) : EcranVivant(ctx) {
+    override fun onGetTemplate(): Template = listeRecentes(this, racine = false)
+}
+
+/** The faces grid (Head, or favorites), round avatars; a face opens its conversation. */
+private fun grilleVisages(ecran: Screen, header: Header): Template {
+    val ctx = ecran.carContext
+    val limite = ConvVoiture.limite(ctx, ConstraintManager.CONTENT_LIMIT_TYPE_GRID, 6)
+    val l = ItemList.Builder().setNoItemsMessage(t("Aucune conversation"))
+    for (c in ConvVoiture.visages().take(limite)) {
+        l.addItem(ConvVoiture.visage(ctx, c) { ecran.screenManager.push(EcranConversation(ctx, c.id)) })
     }
+    return GridTemplate.Builder()
+        .setHeader(header)
+        .setItemImageShape(GridTemplate.ITEM_IMAGE_SHAPE_CIRCLE)
+        .setSingleList(l.build())
+        .build()
+}
+
+/** The last received message, then the recent conversations ([racine]: the home screen, no Back). */
+private fun listeRecentes(ecran: Screen, racine: Boolean): Template {
+    val ctx = ecran.carContext
+    val limite = ConvVoiture.limite(ctx, ConstraintManager.CONTENT_LIMIT_TYPE_LIST, 6)
+    val dernier = ConvVoiture.dernierRecu()
+    val recentes = ConvVoiture.recentes().filter { it.id != dernier?.id }
+        .take((limite - (if (dernier != null) 1 else 0)).coerceAtLeast(0))
+    val header = Header.Builder()
+        .setStartHeaderAction(if (racine) Action.APP_ICON else Action.BACK)
+        .setTitle(if (racine) "Jasette" else t("Récentes"))
+        .build()
+    val b = ListTemplate.Builder().setHeader(header)
+    if (!Depot.demarre || (dernier == null && recentes.isEmpty() && Depot.convs.isEmpty())) {
+        return b.setLoading(true).build()
+    }
+    if (dernier != null) {
+        b.addSectionedList(
+            SectionedItemList.create(ItemList.Builder().addItem(ConvVoiture.item(ctx, dernier)).build(), t("Dernier message")),
+        )
+    }
+    if (recentes.isNotEmpty()) {
+        val l = ItemList.Builder()
+        recentes.forEach { l.addItem(ConvVoiture.item(ctx, it)) }
+        b.addSectionedList(SectionedItemList.create(l.build(), t("Récentes")))
+    }
+    if (dernier == null && recentes.isEmpty()) {
+        b.setSingleList(ItemList.Builder().setNoItemsMessage(t("Aucune conversation")).build())
+    }
+    return b.build()
 }
 
 /** A conversation: its last messages; the car offers Read and voice Reply. */
