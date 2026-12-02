@@ -375,10 +375,10 @@ func TestConvertirRetireReponseTransfert(t *testing.T) {
 	lm.RenderContent = []linkedingo.RenderContent{{RepliedMessageContent: &linkedingo.RepliedMessage{OriginalMessage: orig}}, {ForwardedMessage: &fw},
 		{HostURNData: &linkedingo.HostURNData{Type: "FEED_UPDATE", HostURN: linkedingo.NewURN("urn:li:fsd_update:(urn:li:activity:123,MESSAGING_RESHARE,EMPTY,DEFAULT,false)")}}}
 	m := convertir(lm, "2-C", moi, func(string) string { return "" })
-	if !m.FromMe || m.ReplyTo != "2-A" || m.ReplyText != "On se voit demain ?" {
+	if !m.FromMe || m.ReplyTo != "2-A" || m.ReplyText != "PrénomBOB Nom : On se voit demain ?" {
 		t.Fatalf("réponse : %+v", m)
 	}
-	if !strings.HasPrefix(m.Text, "↪ « On se voit demain ? »\noui\n↗️ Message transféré\nZoé Z :\ntexte transféré") {
+	if !strings.HasPrefix(m.Text, "↪ PrénomBOB Nom : On se voit demain ?\noui\n↗️ Message transféré\nZoé Z :\ntexte transféré") {
 		t.Fatalf("texte : %q", m.Text)
 	}
 	if !strings.Contains(m.Text, "https://www.linkedin.com/feed/update/urn:li:activity:123/") {

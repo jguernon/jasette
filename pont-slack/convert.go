@@ -348,7 +348,7 @@ func citer(m *Message, racine *Message) {
 		if racine.System == "deleted" {
 			cite = "Message supprimé"
 		}
-		ligne = cite
+		ligne = "« " + cite + " »"
 		if qui != "" {
 			ligne = qui + " : " + cite
 		}

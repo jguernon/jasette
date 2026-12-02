@@ -148,6 +148,9 @@ type Message struct {
 	// Not sent: the provisional « not yet readable » state of an encrypted
 	// event (a later decryption replaces it).
 	enAttente bool
+	// Not sent: the quote taken from a reply's fallback (« > <@a:b> text »),
+	// for when the quoted event isn't in memory.
+	citeRepli string
 }
 
 type Attachment struct {

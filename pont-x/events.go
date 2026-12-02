@@ -53,7 +53,11 @@ func (p *Pont) onEvent(ctx context.Context, evt types.TwitterEvent, rest bool) {
 		if n == nil {
 			return
 		}
+		// The edit doesn't carry the quote again: keep ours.
 		r.Text = n.Text
+		if quotePrefix(n.Text) == "" {
+			r.Text = quotePrefix(r.Text) + n.Text
+		}
 		p.putMsg(r)
 		p.noteLastIfLatest(conv, r)
 		p.emitMsg(r, false)
@@ -348,12 +352,8 @@ func (p *Pont) xRow(conv string, m *types.Message) *msgRow {
 			}
 		}
 	}
-	if d.ReplyData.Text != "" {
-		quote := d.ReplyData.Text
-		if len([]rune(quote)) > 80 {
-			quote = string([]rune(quote)[:80]) + "…"
-		}
-		text = "↪ « " + quote + " »\n" + text
+	if q := p.replyQuote(d.ReplyData); q != "" {
+		text = quoteLine(q) + text
 	}
 	r := &msgRow{
 		Message: Message{
@@ -535,16 +535,7 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	}
 	text := r.Text
 	if len(r.Attachments) > 0 && (text == "" || r.Media != "") {
-		switch m := r.Attachments[0].Mime; {
-		case strings.HasPrefix(m, "image/"):
-			text = firstOf(text, "📷 Photo")
-		case strings.HasPrefix(m, "video/"):
-			text = firstOf(text, "🎬 Vidéo")
-		case strings.HasPrefix(m, "audio/"):
-			text = firstOf(text, "🎤 Message vocal")
-		default:
-			text = firstOf(text, "📎 Pièce jointe")
-		}
+		text = firstOf(text, mediaWord(r.Attachments))
 	}
 	c.LastText, c.LastFromMe, c.LastTime = text, r.FromMe, r.Time
 	if r.FromMe {

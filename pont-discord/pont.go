@@ -942,6 +942,7 @@ func (p *Pont) onMessage(dm *discordgo.Message, update bool) {
 		m.MentionsMe, m.ReplyToMe = p.mentionsMe(dm), p.replyToMe(dm, conv)
 		p.noteAuteur(&m, dm, c)
 		if old != nil {
+			keepQuote(&m, dm, old)
 			m.TmpID = old.TmpID
 			if len(old.Reactions) == len(m.Reactions) {
 				m.Reactions = old.Reactions

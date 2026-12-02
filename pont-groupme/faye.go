@@ -269,7 +269,7 @@ func (p *Pont) surMessage(gm *gmMessage) {
 		return
 	}
 	if m.ReplyTo != "" {
-		citer(&m, p.recalled(cid, m.ReplyTo))
+		p.citerDans(&m, cid)
 	}
 	if tmp, ok := p.envois[gm.SourceGUID]; ok && gm.SourceGUID != "" {
 		m.TmpID = tmp
@@ -311,7 +311,7 @@ func (p *Pont) surMiseAJour(gm *gmMessage) {
 		return
 	}
 	if m.ReplyTo != "" {
-		citer(&m, p.recalled(cid, m.ReplyTo))
+		p.citerDans(&m, cid)
 	}
 	m.TmpID = old.TmpID
 	p.remember(m)

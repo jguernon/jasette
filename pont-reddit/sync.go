@@ -402,7 +402,7 @@ func (p *Pont) evenement(s *salon, ev mxEvent) (Message, bool, bool) {
 func (p *Pont) completer(s *salon, m *Message) {
 	if m.ReplyTo != "" {
 		if old := p.recalled(s.ID, m.ReplyTo); old != nil {
-			m.ReplyText = shorten(firstOf(old.Text, apercu(*old)), 80)
+			m.ReplyText = citeDe(*old, func(uid string) string { return p.nomDe(s, uid) })
 			m.ReplyToMe = old.FromMe && !m.FromMe
 			if m.ReplyText != "" && m.Kind != "admin" {
 				m.Text = quoteLine(m.ReplyText) + m.Text

@@ -116,7 +116,7 @@ func (p *Pont) appliquerPage(id string, page []gmMessage, older bool) []Message 
 			continue
 		}
 		if m.ReplyTo != "" {
-			citer(&m, p.recalled(id, m.ReplyTo))
+			p.citerDans(&m, id)
 		}
 		if c != nil && !c.Groupe && c.ConvID == "" && gm.ConversationID != "" {
 			c.ConvID = gm.ConversationID
@@ -321,7 +321,7 @@ func (p *Pont) envoyer(cmd Cmd, text string, pieces []map[string]any) {
 	changed := false
 	if ok {
 		if m.ReplyTo != "" {
-			citer(&m, p.recalled(cmd.Conv, m.ReplyTo))
+			p.citerDans(&m, cmd.Conv)
 		}
 		m.TmpID = tmp
 		p.remember(m)

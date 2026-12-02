@@ -143,7 +143,7 @@ func citer(m *Message, cite *Message) {
 		if t == "" {
 			t = apercu(*cite)
 		}
-		ligne = t
+		ligne = "« " + t + " »"
 		if qui != "" {
 			ligne = qui + " : " + t
 		}
@@ -151,6 +151,21 @@ func citer(m *Message, cite *Message) {
 	}
 	m.ReplyText = ligne
 	m.Text = quoteLine(ligne) + m.Text
+}
+
+// citerDans: citer with the quoted message from memory; when it has left
+// memory, the quote already known for this message (an update) rather
+// than « Message ». Call with p.mu held.
+func (p *Pont) citerDans(m *Message, conv string) {
+	cite := p.recalled(conv, m.ReplyTo)
+	if cite == nil {
+		if old := p.recalled(conv, m.ID); old != nil && old.ReplyTo == m.ReplyTo && old.ReplyText != "" && m.ReplyText == "" {
+			m.ReplyText, m.ReplyToMe = old.ReplyText, old.ReplyToMe
+			m.Text = quoteLine(old.ReplyText) + m.Text
+			return
+		}
+	}
+	citer(m, cite)
 }
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }

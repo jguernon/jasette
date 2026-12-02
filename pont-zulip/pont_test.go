@@ -389,10 +389,10 @@ func TestConversion(t *testing.T) {
 	content := "@_**Jo|1** [a dit](https://z.org/#narrow/channel/12-g/topic/x/near/40):\n```quote\nma question\n```\nOui, @**Emma|2** et #**général>x** ! [photo.png](/user_uploads/2/ab/photo.png)"
 	m := p.convertir(&zMessage{ID: 41, SenderID: 2, SenderName: "Emma", Content: content, Timestamp: 10, Type: "stream", StreamID: 12, Subject: "x",
 		Flags: []string{"read", "mentioned"}}, "t12:x")
-	if m.ReplyTo != "40" || m.ReplyText != "ma question" || !m.ReplyToMe || !m.MentionsMe {
+	if m.ReplyTo != "40" || m.ReplyText != "Vous : ma question" || !m.ReplyToMe || !m.MentionsMe {
 		t.Fatalf("réponse : %+v", m)
 	}
-	if want := "↪ ma question\nOui, @Emma et #général > x !"; m.Text != want {
+	if want := "↪ Vous : ma question\nOui, @Emma et #général > x !"; m.Text != want {
 		t.Fatalf("texte %q, voulu %q", m.Text, want)
 	}
 	if len(m.Attachments) != 1 || m.Attachments[0].MediaID != "/user_uploads/2/ab/photo.png" || m.Attachments[0].Mime != "image/png" {

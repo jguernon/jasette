@@ -420,7 +420,7 @@ func convertMessage(m *discordgo.Message, r resolver) Message {
 			if quoted == "" {
 				quoted = previewOf("", attachmentsOf(ref))
 			}
-			line := quoted
+			line := "« " + quoted + " »"
 			if qwho != "" {
 				line = qwho + " : " + quoted
 			}
@@ -432,6 +432,18 @@ func convertMessage(m *discordgo.Message, r resolver) Message {
 		}
 	}
 	return out
+}
+
+// keepQuote: an update without the quoted message (Discord doesn't always
+// send referenced_message again) keeps the quote already known instead of
+// turning it into « Message supprimé ».
+func keepQuote(m *Message, dm *discordgo.Message, old *Message) {
+	if dm.ReferencedMessage != nil || old == nil || old.ReplyText == "" || m.ReplyTo == "" || m.ReplyTo != old.ReplyTo {
+		return
+	}
+	body := textBody(*m)
+	m.ReplyText = old.ReplyText
+	m.Text = quoteLine(old.ReplyText) + body
 }
 
 // retired: a removed message; it stays, struck through, like on the other services.

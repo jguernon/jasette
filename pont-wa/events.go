@@ -526,7 +526,7 @@ func (p *Pont) waRow(cli *whatsmeow.Client, conv string, evt *events.Message) *m
 			pjs := p.canon(cli, pj).String()
 			p.mu.Lock()
 			if p.isMe(cli, pjs) {
-				who = "moi"
+				who = meLabel
 			} else {
 				who = p.nameOf(pjs)
 			}
@@ -545,8 +545,8 @@ func (p *Pont) waRow(cli *whatsmeow.Client, conv string, evt *events.Message) *m
 		}
 		// Replies to one of my messages: the quoted author (participant) is me,
 		// or, lacking a participant, the stored original is mine.
-		r.ReplyToMe = !r.FromMe && (who == "moi" || (orig != nil && orig.FromMe))
-		setReply(r, ci.GetStanzaID(), who, shorten(quoted, 80))
+		r.ReplyToMe = !r.FromMe && (who == meLabel || (orig != nil && orig.FromMe))
+		setReply(r, ci.GetStanzaID(), who, shorten(stripQuoteLine(quoted), 80))
 	}
 	// Mentions me: my number or my LID among the mentioned JIDs.
 	if ci := contextOf(m); ci != nil && !r.FromMe && len(ci.GetMentionedJID()) > 0 && cli.Store.ID != nil {
@@ -635,6 +635,21 @@ func contextOf(m *waE2E.Message) *waE2E.ContextInfo {
 
 func quoteLine(s string) string { return "↪ " + s + "\n" }
 
+// The quote line's author when the quoted message is mine (the clients
+// recognize « Vous » and translate it).
+const meLabel = "Vous"
+
+// A text without its own leading quote line (« ↪ …\n »), so a quoted reply
+// doesn't carry its quote into ours.
+func stripQuoteLine(s string) string {
+	if rest, ok := strings.CutPrefix(s, "↪ "); ok {
+		if _, after, ok := strings.Cut(rest, "\n"); ok {
+			return after
+		}
+	}
+	return s
+}
+
 // Sets the quote: separate fields, and a line at the top of the text.
 func setReply(r *msgRow, id, who, quoted string) {
 	r.ReplyTo = id
@@ -655,7 +670,7 @@ func shorten(s string, n int) string {
 }
 
 func snippet(text string, atts []Attachment) string {
-	if text != "" {
+	if text = stripQuoteLine(text); text != "" {
 		return shorten(text, 80)
 	}
 	return previewOf("", atts)
