@@ -712,7 +712,8 @@ final class Depot {
     }
 
     /// Sends a text (only on a user action): a local bubble shows it right away.
-    func envoyer(_ conv: String, _ texte: String) {
+    /// [reponseA]: the id of the message replied to (`reply_to`, only where Service.repondable).
+    func envoyer(_ conv: String, _ texte: String, reponseA: String? = nil) {
         let t = texte.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         envoiSeq += 1
@@ -720,7 +721,9 @@ final class Depot {
         let tmp = "jasette_\(maintenant)_\(envoiSeq)"
         let local = Msg(id: tmp, conv: conv, text: t, fromMe: true, time: maintenant, status: "ENVOI", tmpId: tmp)
         messages[conv, default: []].append(local)
-        commande(["cmd": "send", "conv": conv, "text": t, "tmp_id": tmp])
+        var cmd: [String: Any] = ["cmd": "send", "conv": conv, "text": t, "tmp_id": tmp]
+        if let reponseA, Service.de(conv).repondable { cmd["reply_to"] = reponseA }
+        commande(cmd)
     }
 
     // MARK: - Editing and removing my messages, reactions
