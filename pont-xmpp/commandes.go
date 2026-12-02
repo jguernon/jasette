@@ -214,13 +214,14 @@ func (p *Pont) envoyerTexte(cmd Cmd, text string, piece *Attachment) {
 					s.replyJID = t.auteur
 				}
 			}
-			citation := "> " + strings.SplitN(court(t.Text, 100), "\n", 2)[0] + "\n"
-			if t.Text == "" {
+			citation := "> " + strings.SplitN(court(corps(*t), 100), "\n", 2)[0] + "\n"
+			if corps(*t) == "" {
 				citation = ""
 			}
 			s.body = citation + text
 			s.replyLen = len([]rune(citation))
-			m.ReplyTo, m.ReplyText = t.ID, court(t.Text, 200)
+			m.ReplyTo = t.ID
+			citer(&m, ligneCitation(citationDe(*t)))
 		}
 	}
 	if groupe {

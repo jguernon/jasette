@@ -239,3 +239,34 @@ func connecteurTest(t *testing.T, motDePasse string) func(ctx context.Context, s
 }
 
 func messageXML(format string, args ...any) []byte { return []byte(fmt.Sprintf(format, args...)) }
+
+func TestCitationReponse(t *testing.T) {
+	// The fallback range: the quote leaves the text.
+	m, err := decodeMessage([]byte(`<message><reply xmlns="urn:xmpp:reply:0" id="x"/><fallback xmlns="urn:xmpp:fallback:0" for="urn:xmpp:reply:0"><body start="0" end="9"/></fallback></message>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cite, texte := m.replique("> a\n> bc\nsalut"); cite != "a bc" || texte != "salut" {
+		t.Fatalf("plage : %q %q", cite, texte)
+	}
+	// A XEP-0461 reply without a range: its leading "> " lines.
+	m = &stMessage{Reply: &stReply{ID: "x"}}
+	if cite, texte := m.replique("> bonjour\n>toi\n\nsalut"); cite != "bonjour toi" || texte != "salut" {
+		t.Fatalf("sans plage : %q %q", cite, texte)
+	}
+	// Not a reply: the text as is.
+	if cite, texte := (&stMessage{}).replique("> citation libre\nok"); cite != "" || texte != "> citation libre\nok" {
+		t.Fatalf("pas une réponse : %q %q", cite, texte)
+	}
+	if l := ligneCitation("Vous", "↪ Bob : avant\nun  deux"); l != "Vous : un deux" {
+		t.Fatalf("ligne : %q", l)
+	}
+	if l := ligneCitation("", strings.Repeat("é", 90)); l != "« "+strings.Repeat("é", 80)+"… »" {
+		t.Fatalf("ligne longue : %q", l)
+	}
+	msg := Message{Text: "réponse"}
+	citer(&msg, ligneCitation(citationDe(Message{FromMe: true, Attachments: []Attachment{{Mime: "image/png"}}})))
+	if msg.Text != "↪ Vous : 📷 Photo\nréponse" || corps(msg) != "réponse" {
+		t.Fatalf("citer : %q", msg.Text)
+	}
+}

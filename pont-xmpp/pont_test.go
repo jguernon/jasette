@@ -277,7 +277,7 @@ func TestSalonMessagesEtMentions(t *testing.T) {
 	p.recu(messageXML(`<message from="go@conference.exemple.org/moi" type="groupchat" id="%s"><body>%s</body><reply xmlns="urn:xmpp:reply:0" id="s1"/><fallback xmlns="urn:xmpp:fallback:0" for="urn:xmpp:reply:0"><body start="0" end="%d"/></fallback><stanza-id xmlns="urn:xmpp:sid:0" by="go@conference.exemple.org" id="s2"/></message>`,
 		idDe(st), corps, len([]rune("> salut MOI, ça va ?\n"))))
 	m = c.attendre(t, "écho", ev("message"))["item"].(map[string]any)
-	if m["id"] != "s2" || m["tmp_id"] != "t9" || m["from_me"] != true || m["text"] != "réponse" || m["reply_to"] != "s1" {
+	if m["id"] != "s2" || m["tmp_id"] != "t9" || m["from_me"] != true || m["text"] != "↪ alice : salut MOI, ça va ?\nréponse" || m["reply_to"] != "s1" {
 		t.Fatalf("écho : %v", m)
 	}
 	// Reaction in a room: by stanza-id, echoed by the room.

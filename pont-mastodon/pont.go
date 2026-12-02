@@ -426,7 +426,7 @@ func (p *Pont) convOut(c *convM) Conversation { // call with p.mu held
 		out.Time = parseTime(s.CreatedAt)
 		out.FromMe = s.Account.ID == p.moi.ID
 		if m := p.recalled(c.ID, s.ID); m != nil {
-			out.Preview = shorten(previewOf(m.Text, m.Attachments), 120)
+			out.Preview = shorten(previewOf(sansCitation(*m), m.Attachments), 120)
 			if m.System != "" {
 				out.Preview = m.Text
 			}
@@ -513,10 +513,33 @@ func (p *Pont) convertir(conv string, s *statut) Message {
 		m.Sender = s.Account.nom()
 		m.SenderID = s.Account.ID
 	}
-	if _, ok := p.bruts[s.InReplyToID]; ok && s.InReplyToID != "" {
-		m.ReplyTo = s.InReplyToID
+	m.Text = texteDe(s)
+	for _, pc := range s.Media {
+		att := p.pieceOut(pc)
+		m.Attachments = append(m.Attachments, att)
 	}
-	// The mentions that open the status address it: not shown.
+	if parent, ok := p.bruts[s.InReplyToID]; ok && s.InReplyToID != "" {
+		m.ReplyTo = s.InReplyToID
+		// Every status of a direct thread answers the one before it: only
+		// a reply to an older status gets the quote line.
+		if !p.suitDirectement(conv, parent.ID, s.ID) {
+			qui := parent.Account.nom()
+			if parent.Account.ID == p.moi.ID {
+				qui = "Vous"
+			}
+			var atts []Attachment
+			for _, pc := range parent.Media {
+				atts = append(atts, Attachment{Mime: mimeDe(pc)})
+			}
+			m.Text = ligneCitation(qui, previewOf(texteDe(parent), atts)) + m.Text
+		}
+	}
+	m.Reactions = p.reactionsDe(s)
+	return m
+}
+
+// texteDe: a status's text as shown, without the mentions that address it.
+func texteDe(s *statut) string {
 	noms := map[string]bool{}
 	for _, mn := range s.Mentions {
 		noms[strings.ToLower(mn.Username)] = true
@@ -526,13 +549,18 @@ func (p *Pont) convertir(conv string, s *statut) Message {
 	if sp := strings.TrimSpace(s.SpoilerText); sp != "" {
 		texte = "⚠ " + sp + "\n\n" + texte
 	}
-	m.Text = texte
-	for _, pc := range s.Media {
-		att := p.pieceOut(pc)
-		m.Attachments = append(m.Attachments, att)
+	return texte
+}
+
+// suitDirectement: no other known status of the conversation between the
+// parent and its reply. Call with p.mu held.
+func (p *Pont) suitDirectement(conv, parent, id string) bool {
+	for autre := range p.bruts {
+		if compareIDs(autre, parent) > 0 && compareIDs(autre, id) < 0 && p.statConv[autre] == conv {
+			return false
+		}
 	}
-	m.Reactions = p.reactionsDe(s)
-	return m
+	return true
 }
 
 // reactionsDe: favourites as ❤️ (named when a notification told us who).

@@ -279,6 +279,9 @@ func (p *Pont) convertData(conv string, sender uuid.UUID, dm *signalpb.DataMessa
 	if r.Text != "" {
 		r.LinkPreview = p.apercuSignal(dm)
 	}
+	if r.Kind != "admin" && (r.Text != "" || len(r.Attachments) > 0) {
+		p.setQuote(r, dm.GetQuote())
+	}
 	r.Media = mediaSummary(r.Attachments)
 	if r.Text == "" && len(r.Attachments) == 0 {
 		// Group update, profile key, call ended…: nothing to show.
@@ -393,6 +396,7 @@ func (p *Pont) handleDelete(conv, id string) {
 		return
 	}
 	target.Text, target.System = "🚫 Message supprimé", "deleted"
+	target.QuoteAuthor, target.QuoteText = "", ""
 	target.Attachments, target.Media, target.Reactions = nil, "", nil
 	p.putMsg(target)
 	p.noteLastIfLatest(conv, target)
@@ -610,16 +614,7 @@ func (p *Pont) noteLast(conv string, r *msgRow) {
 	}
 	text := r.Text
 	if len(r.Attachments) > 0 && (text == "" || r.Media != "") {
-		switch mime := r.Attachments[0].Mime; {
-		case strings.HasPrefix(mime, "image/"):
-			text = firstOf(text, "📷 Photo")
-		case strings.HasPrefix(mime, "video/"):
-			text = firstOf(text, "🎬 Vidéo")
-		case strings.HasPrefix(mime, "audio/"):
-			text = firstOf(text, "🎤 Message vocal")
-		default:
-			text = firstOf(text, "📎 Pièce jointe")
-		}
+		text = firstOf(text, attachmentLabel(r.Attachments[0].Mime))
 	}
 	c.LastText, c.LastFromMe, c.LastTime = text, r.FromMe, r.Time
 	if r.FromMe {

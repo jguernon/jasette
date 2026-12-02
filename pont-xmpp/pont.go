@@ -640,13 +640,9 @@ func (p *Pont) noteLast(c *convState, m Message) bool {
 }
 
 func apercu(m Message) string {
-	t := strings.TrimSpace(m.Text)
-	if t == "" && len(m.Attachments) > 0 {
-		if strings.HasPrefix(m.Attachments[0].Mime, "image/") {
-			t = "📷 Photo"
-		} else {
-			t = "📎 Pièce jointe"
-		}
+	t := strings.TrimSpace(corps(m))
+	if t == "" {
+		t = resumePieces(m.Attachments)
 	}
 	if m.Sender != "" && !m.FromMe && m.SenderID != "" && m.System == "" {
 		// In a room: who wrote it.
@@ -659,8 +655,75 @@ func apercu(m Message) string {
 	return t
 }
 
+// resumePieces: an attachment-only message's summary.
+func resumePieces(l []Attachment) string {
+	if len(l) == 0 {
+		return ""
+	}
+	if strings.HasPrefix(l[0].Mime, "image/") {
+		return "📷 Photo"
+	}
+	return "📎 Pièce jointe"
+}
+
+// Replies: the clients show the quoted message from the first line of the
+// text, « ↪ Name : quoted text » (« ↪ « quoted text » » when the author is
+// unknown). ReplyText keeps that line without its "↪ ", to find the real
+// text again (corps).
+
+// ligneCitation: the quote line's content ("" if nothing to quote): one
+// line, the quoted message's own quote line left out, 80 characters at most.
+func ligneCitation(qui, cite string) string {
+	if strings.HasPrefix(cite, "↪ ") {
+		if i := strings.IndexByte(cite, '\n'); i >= 0 {
+			cite = cite[i+1:]
+		}
+	}
+	cite = strings.Join(strings.Fields(cite), " ")
+	if cite == "" {
+		return ""
+	}
+	if r := []rune(cite); len(r) > 80 {
+		cite = string(r[:80]) + "…"
+	}
+	if qui == "" {
+		return "« " + cite + " »"
+	}
+	return qui + " : " + cite
+}
+
+// citer: puts the quote line at the top of a reply's text.
+func citer(m *Message, ligne string) {
+	m.ReplyText = ligne
+	if ligne != "" && m.System == "" {
+		m.Text = "↪ " + ligne + "\n" + m.Text
+	}
+}
+
+// corps: a message's text without its quote line.
+func corps(m Message) string {
+	if m.ReplyText != "" {
+		return strings.TrimPrefix(m.Text, "↪ "+m.ReplyText+"\n")
+	}
+	return m.Text
+}
+
+// citationDe: what a reply quotes of a known message, and its author's name.
+func citationDe(t Message) (qui, cite string) {
+	qui = firstOf(t.Sender, t.SenderID)
+	if t.FromMe {
+		qui = "Vous"
+	}
+	cite = corps(t)
+	if strings.TrimSpace(cite) == "" {
+		cite = resumePieces(t.Attachments)
+	}
+	return qui, cite
+}
+
 // retire: a removed message (PROTOCOLE.md §5.14).
 func retire(m Message) Message {
+	m.ReplyText = ""
 	m.Text = "🚫 Message retiré"
 	m.System = "deleted"
 	m.Attachments = nil

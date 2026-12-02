@@ -157,3 +157,53 @@ func shorten(s string, n int) string {
 	r := []rune(s)
 	return string(r[:n-1]) + "…"
 }
+
+// Replies (+draft/reply): the clients show the quoted message from the
+// first line of the text, « ↪ Name : quoted text ». ReplyText keeps that
+// line without its "↪ ", to find the real text again (corps). IRC sends
+// no copy of the quoted message: only one still in memory can be quoted.
+
+// ligneCitation: the quote line's content ("" if nothing to quote): one
+// line, the quoted message's own quote line left out, 80 characters at most.
+func ligneCitation(qui, cite string) string {
+	if strings.HasPrefix(cite, "↪ ") {
+		if i := strings.IndexByte(cite, '\n'); i >= 0 {
+			cite = cite[i+1:]
+		}
+	}
+	cite = strings.Join(strings.Fields(cite), " ")
+	if cite == "" {
+		return ""
+	}
+	if r := []rune(cite); len(r) > 80 {
+		cite = string(r[:80]) + "…"
+	}
+	if qui == "" {
+		return "« " + cite + " »"
+	}
+	return qui + " : " + cite
+}
+
+// citationDe: a known message's author (« Vous » when it is mine) and text.
+func citationDe(q Message) (qui, cite string) {
+	if q.FromMe {
+		return "Vous", corps(q)
+	}
+	return q.Sender, corps(q)
+}
+
+// citer: puts the quote line at the top of a reply's text.
+func citer(m *Message, ligne string) {
+	m.ReplyText = ligne
+	if ligne != "" {
+		m.Text = "↪ " + ligne + "\n" + m.Text
+	}
+}
+
+// corps: a message's text without its quote line.
+func corps(m Message) string {
+	if m.ReplyText != "" {
+		return strings.TrimPrefix(m.Text, "↪ "+m.ReplyText+"\n")
+	}
+	return m.Text
+}

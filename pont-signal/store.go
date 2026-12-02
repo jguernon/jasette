@@ -170,6 +170,11 @@ type msgRow struct {
 	Message
 	SenderID string   `json:"sender_id,omitempty"`
 	Readers  []string `json:"readers,omitempty"` // groups: ACI of those who have read (my messages)
+	// A reply: the quoted message's author (ACI) and text (or its media
+	// summary). The quote line is added to Text only on output (msgOut),
+	// so the stored text stays raw and the author's name stays current.
+	QuoteAuthor string `json:"quote_author,omitempty"`
+	QuoteText   string `json:"quote_text,omitempty"`
 }
 
 func (p *Pont) putMsg(r *msgRow) {

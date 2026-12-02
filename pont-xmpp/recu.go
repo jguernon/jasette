@@ -352,6 +352,10 @@ func (p *Pont) appliquer(m *stMessage, o origineMsg) (nouveau string) {
 			return
 		}
 		t.Text = m.sansReplique(body)
+		if l := t.ReplyText; l != "" {
+			t.ReplyText = ""
+			citer(t, l)
+		}
 		t.Edited = true
 		if live {
 			aEmettre = append(aEmettre, *t)
@@ -378,6 +382,7 @@ func (p *Pont) appliquer(m *stMessage, o origineMsg) (nouveau string) {
 	}
 
 	msg := Message{Conv: conv, FromMe: fromMe, Kind: "xmpp", idOrigine: m.ID, auteur: auteur}
+	citeEnvoyee := "" // the quote the sender put in the body (fallback)
 	// Ids: the room's stanza-id in a room; the id attribute otherwise.
 	if groupe {
 		msg.ID = firstOf(m.stanzaID(conv), o.archiveID, m.origine())
@@ -416,7 +421,8 @@ func (p *Pont) appliquer(m *stMessage, o origineMsg) (nouveau string) {
 		msg.Text = texteOMEMO
 		msg.System = "omemo_unsupported"
 	} else {
-		texte := m.sansReplique(body)
+		cite, texte := m.replique(body)
+		citeEnvoyee = cite
 		for _, x := range m.OOB {
 			u := strings.TrimSpace(x.URL)
 			if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "aesgcm://") {
@@ -438,19 +444,30 @@ func (p *Pont) appliquer(m *stMessage, o origineMsg) (nouveau string) {
 	// Reply (XEP-0461).
 	if m.Reply != nil && m.Reply.ID != "" {
 		msg.ReplyTo = m.Reply.ID
+		qui, cite := "", citeEnvoyee
 		if t := p.retrouver(conv, m.Reply.ID); t != nil {
 			msg.ReplyTo = t.ID
-			msg.ReplyText = court(t.Text, 200)
 			msg.ReplyToMe = t.FromMe && !fromMe
-		} else if !fromMe && groupe {
+			qui, cite = citationDe(*t)
+		} else if groupe {
 			if c := p.convs[conv]; c != nil && c.Pseudo != "" && resourcePart(m.Reply.To) == c.Pseudo {
-				msg.ReplyToMe = true
+				msg.ReplyToMe = !fromMe
+				qui = "Vous"
+			} else {
+				qui = resourcePart(m.Reply.To)
+			}
+		} else if to := bareJID(m.Reply.To); to != "" {
+			if strings.EqualFold(to, p.moi) {
+				qui = "Vous"
+			} else if strings.EqualFold(to, conv) {
+				qui = p.nomContact(to)
 			}
 		}
+		citer(&msg, ligneCitation(qui, cite))
 	}
 	if groupe && !fromMe {
 		if c := p.convs[conv]; c != nil {
-			msg.MentionsMe = mentionne(msg.Text, c.Pseudo) || p.referenceMoi(m, conv, c.Pseudo)
+			msg.MentionsMe = mentionne(corps(msg), c.Pseudo) || p.referenceMoi(m, conv, c.Pseudo)
 		}
 	}
 	if old := p.retrouver(conv, msg.ID); old != nil {
@@ -465,7 +482,7 @@ func (p *Pont) appliquer(m *stMessage, o origineMsg) (nouveau string) {
 			msg = retire(msg)
 		}
 		if old.Edited {
-			msg.Text, msg.Edited = old.Text, true
+			msg.Text, msg.ReplyText, msg.Edited = old.Text, old.ReplyText, true
 		}
 	}
 	p.remember(msg)
