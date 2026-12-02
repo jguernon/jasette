@@ -146,6 +146,8 @@ pub(crate) struct EtatOuverts {
     /// The network being edited (« Modifier »), or None for a new one.
     pub irc_modifie: Option<String>,
     pub irc_formulaire: bool,
+    /// The bridge refused the network just sent (bad address…): shown in the form, reopened.
+    pub irc_erreur: Option<String>,
     pub reseaux: Vec<Reseau>,
     // Matrix
     pub mx_serveur: Entity<InputState>,
@@ -203,6 +205,7 @@ impl EtatOuverts {
             irc_mdp_serveur: champ(tr("Mot de passe du serveur (facultatif)", "Server password (optional)"), true),
             irc_modifie: None,
             irc_formulaire: false,
+            irc_erreur: None,
             reseaux: Vec::new(),
             mx_serveur: champ(tr("Serveur d'accueil (matrix.org)", "Homeserver (matrix.org)"), false),
             mx_user: champ(tr("Identifiant (@vous:matrix.org)", "User (@you:matrix.org)"), false),
@@ -536,6 +539,14 @@ impl Jasette {
                         }
                         true
                     }
+                    // A network refused (bad address, connection failed): the form
+                    // comes back with its fields and the reason, instead of the list.
+                    "login" if svc == Service::Irc && !texte.is_empty() => {
+                        self.ouverts.irc_erreur = Some(texte);
+                        self.ouverts.irc_formulaire = true;
+                        self.ajout_service = Some(Service::Irc);
+                        true
+                    }
                     "cle_recuperation" => {
                         self.ouverts.mx_cle_envoyee = false;
                         self.ouverts.mx_cle_erreur = Some(texte);
@@ -703,6 +714,7 @@ impl Jasette {
         }
         let cmd = if self.irc.connecte() { "ajouter_reseau" } else { "login" };
         self.erreur = None;
+        self.ouverts.irc_erreur = None;
         for e in [self.ouverts.irc_sasl_mdp.clone(), self.ouverts.irc_mdp_serveur.clone()] {
             Self::vider(&e, window, cx);
         }
@@ -1080,6 +1092,9 @@ impl Jasette {
             f = f.child(div().text_size(px(13.)).text_color(th().texte_fort).child(format!("{} « {id} »", tr("Modifier le réseau", "Edit network"))));
         }
         f = f.child(presets);
+        if let Some(e) = &o.irc_erreur {
+            f = f.child(div().w_full().text_size(px(13.)).text_color(th().danger).child(e.clone()));
+        }
         if o.irc_preset == "autre" {
             let tls = o.irc_tls;
             f = f.child(champ(&o.irc_hote)).child(
