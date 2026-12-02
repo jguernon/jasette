@@ -1991,7 +1991,7 @@ private fun BarreRecherche(
             Icon(Icons.Filled.Search, null, tint = P.textePale, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (texte.isEmpty()) Text(t("Rechercher dans la conversation"), color = P.textePale, fontSize = 15.sp)
+                if (texte.isEmpty()) Text(t("Rechercher"), color = P.textePale, fontSize = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 BasicTextField(
                     texte, changer, singleLine = true,
                     textStyle = TextStyle(color = P.texteFort, fontSize = 15.sp, fontFamily = P.police),
