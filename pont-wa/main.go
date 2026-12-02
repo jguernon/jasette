@@ -361,6 +361,12 @@ func main() {
 			go p.notes.set(p.ctx, cmd.Text, cmd.Audience, cmd.Source, cmd.Req, p.estPret())
 		case "note_clear":
 			go p.notes.clear(p.ctx, cmd.Source, cmd.Req, p.estPret())
+		case "rejoindre_salon":
+			go p.rejoindreSalon(cmd)
+		case "serveurs_salons":
+			emit("serveurs_salons", map[string]any{"req": cmd.Req, "items": []any{}})
+		case "chercher_salons", "quitter_salon":
+			pasDAnnuaire(cmd)
 		case "unpair", "logout":
 			go p.unpair()
 		default:

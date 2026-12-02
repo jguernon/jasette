@@ -143,7 +143,8 @@ func (p *Pont) incoming(mc tg.MessageClass, nouveau bool) {
 			c.Mentions++
 		}
 	}
-	c.Hidden = false
+	// A group I left stays out of the list (« quitter_salon »).
+	c.Hidden = c.Hidden && p.quitte(r.Conv)
 	if nouveau && r.Num > c.TopID {
 		c.TopID = r.Num
 	}

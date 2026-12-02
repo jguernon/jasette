@@ -182,6 +182,9 @@ type Cmd struct {
 	// react: the target message and the emoji (empty = remove my reaction).
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
+	// Channel directory (annuaire.go, pont-irc/SALONS.md).
+	Server string `json:"server"`
+	Cursor string `json:"cursor"`
 	// Login.
 	Code     string          `json:"code"`
 	Password string          `json:"password"`
@@ -398,6 +401,14 @@ func main() {
 		case "history_pin":
 			// Specific to Messenger's encrypted threads: nothing to do here (and
 			// above all no reply, the UI would take it for Messenger).
+		case "serveurs_salons":
+			p.serveursSalons(cmd)
+		case "chercher_salons":
+			go p.chercherSalons(cmd)
+		case "rejoindre_salon":
+			go p.rejoindreSalon(cmd)
+		case "quitter_salon":
+			go p.quitterSalon(cmd)
 		case "unpair", "logout":
 			go p.unpair()
 		default:
