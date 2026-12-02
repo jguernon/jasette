@@ -102,6 +102,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -560,7 +561,9 @@ fun Fil(
                 Box(
                     Modifier.fillMaxSize().layout { mesurable, contraintes ->
                         val p = mesurable.measure(contraintes.copy(minWidth = 0, minHeight = 0))
-                        // Read at measure time: the bubble may move when the input gives way to the actions.
+                        // Read at measure time: the bubble may move when the input gives way to the actions
+                        // (its move bumps PositionBulle.tic, read here, so this layout runs again).
+                        PositionBulle.tic
                         val haut = if (bulle.isAttached && base.isAttached) base.localPositionOf(bulle, androidx.compose.ui.geometry.Offset.Zero)
                             else androidx.compose.ui.geometry.Offset.Zero
                         val gauche = haut.x.toInt()
@@ -782,7 +785,7 @@ private fun Message(
         // The body (attachments and bubble), with the reactions chip straddling its bottom edge.
         Box(if (ligne) Modifier.padding(start = retraitLigne) else Modifier) {
             Column(
-                Modifier.onGloballyPositioned { bulle = it },
+                Modifier.onGloballyPositioned { bulle = it; PositionBulle.bouge() },
                 horizontalAlignment = alignement,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
@@ -1677,6 +1680,15 @@ private fun BarreReponse(m: Msg, nomConv: String, annuler: () -> Unit) {
             Icon(Icons.Filled.Close, t("Annuler la réponse"), tint = P.textePale, modifier = Modifier.size(20.dp))
         }
     }
+}
+
+/**
+ * The long-pressed bubble's moves (the input giving way to the actions row
+ * shifts the thread): the floating reactions bar re-reads its position.
+ */
+private object PositionBulle {
+    var tic by mutableIntStateOf(0)
+    fun bouge() { tic++ }
 }
 
 /** One of a message's actions (long press): its round button and label. */
