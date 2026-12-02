@@ -74,16 +74,17 @@ pub fn trouver<'a>(cite: &str, avant: impl Iterator<Item = &'a str>) -> Option<u
     })
 }
 
-/// A first name: the first word of a name.
-fn prenom(nom: &str) -> &str {
-    nom.split_whitespace().next().unwrap_or(nom)
+/// A first name: the first word of a name (in a group). In a one-to-one
+/// conversation the whole name is kept (a nickname like « Mon Amour ❤️ »).
+fn prenom(nom: &str, groupe: bool) -> &str {
+    if groupe { nom.split_whitespace().next().unwrap_or(nom) } else { nom.trim() }
 }
 
 /// The dim line over the quote. `envoyeur`: the reply's sender (empty if
 /// unknown); `auteur`: the quote's, `Some("")` for me, `None` if unknown.
-pub fn libelle(de_moi: bool, envoyeur: &str, auteur: Option<&str>, anglais: bool) -> String {
+pub fn libelle(de_moi: bool, envoyeur: &str, auteur: Option<&str>, groupe: bool, anglais: bool) -> String {
     let tr = |fr: String, en: String| if anglais { en } else { fr };
-    let qui = prenom(envoyeur);
+    let qui = prenom(envoyeur, groupe);
     let Some(auteur) = auteur else {
         return match (de_moi, qui.is_empty()) {
             (true, _) => tr("↩ Tu as répondu".into(), "↩ You replied".into()),
@@ -92,7 +93,7 @@ pub fn libelle(de_moi: bool, envoyeur: &str, auteur: Option<&str>, anglais: bool
         };
     };
     let a_moi = auteur.is_empty();
-    let aut = prenom(auteur);
+    let aut = prenom(auteur, groupe);
     match (de_moi, a_moi) {
         (true, true) => tr("↩ Tu t'es répondu".into(), "↩ You replied to yourself".into()),
         (true, false) => tr(format!("↩ Tu as répondu à {aut}"), format!("↩ You replied to {aut}")),
@@ -144,16 +145,18 @@ mod essais {
 
     #[test]
     fn libelles() {
-        assert_eq!(libelle(false, "Alexandre Tremblay", Some(""), false), "↩ Alexandre t'a répondu");
-        assert_eq!(libelle(true, "", Some("Alexandre"), false), "↩ Tu as répondu à Alexandre");
-        assert_eq!(libelle(true, "", Some(""), false), "↩ Tu t'es répondu");
-        assert_eq!(libelle(false, "Julie", Some("Marc"), false), "↩ Julie a répondu à Marc");
-        assert_eq!(libelle(false, "", Some("Marc"), false), "↩ Réponse à Marc");
-        assert_eq!(libelle(false, "Julie", None, false), "↩ Julie a répondu");
-        assert_eq!(libelle(false, "", None, false), "↩ Réponse");
-        assert_eq!(libelle(false, "Martin Roy", Some("Christ Paul"), false), "↩ Martin a répondu à Christ");
-        assert_eq!(libelle(false, "Alexandre", Some(""), true), "↩ Alexandre replied to you");
-        assert_eq!(libelle(true, "", Some("Alexandre"), true), "↩ You replied to Alexandre");
+        assert_eq!(libelle(false, "Alexandre Tremblay", Some(""), true, false), "↩ Alexandre t'a répondu");
+        assert_eq!(libelle(true, "", Some("Alexandre"), true, false), "↩ Tu as répondu à Alexandre");
+        assert_eq!(libelle(true, "", Some(""), true, false), "↩ Tu t'es répondu");
+        assert_eq!(libelle(false, "Julie", Some("Marc"), true, false), "↩ Julie a répondu à Marc");
+        assert_eq!(libelle(false, "", Some("Marc"), true, false), "↩ Réponse à Marc");
+        assert_eq!(libelle(false, "Julie", None, true, false), "↩ Julie a répondu");
+        assert_eq!(libelle(false, "", None, true, false), "↩ Réponse");
+        assert_eq!(libelle(false, "Martin Roy", Some("Christ Paul"), true, false), "↩ Martin a répondu à Christ");
+        assert_eq!(libelle(false, "Alexandre", Some(""), true, true), "↩ Alexandre replied to you");
+        // One-to-one: the whole name (a nickname).
+        assert_eq!(libelle(true, "", Some("Mon Amour ❤️"), false, false), "↩ Tu as répondu à Mon Amour ❤️");
+        assert_eq!(libelle(true, "", Some("Alexandre"), true, true), "↩ You replied to Alexandre");
         assert_eq!(sans_guillemets("« salut toi… »"), "salut toi…");
         assert_eq!(sans_guillemets("a « b »"), "a « b »");
         assert!(est_moi("Vous") && est_moi("You") && !est_moi("Alice"));

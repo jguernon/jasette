@@ -754,7 +754,7 @@ private fun Message(
         }
         // A reply: the message replied to, above the bubble (Citation.kt), like Messenger.
         val cit = remember(m.text) { ca.jasette.android.citation(m.text) }
-        if (cit != null) Citee(m, cit.first, nomConv, ligne)
+        if (cit != null) Citee(m, cit.first, nomConv, ligne, groupe)
         // The body (attachments and bubble), with the reactions chip straddling its bottom edge.
         Box(if (ligne) Modifier.padding(start = retraitLigne) else Modifier) {
             Column(
@@ -931,14 +931,15 @@ private fun Message(
  * smaller, dimmer bubble, tucked under the top of the real one (Messenger's look).
  */
 @Composable
-private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne: Boolean) {
+private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne: Boolean, groupe: Boolean) {
     val trouve = remember(m.id, c) {
         if (c.auteur != null || c.moi) null
         else ca.jasette.android.auteurCite(c, Depot.messages[m.conv].orEmpty().filter { it.id != m.id && it.time <= m.time })
     }
     val citeMoi = c.moi || trouve?.fromMe == true
     val auteur = c.auteur ?: trouve?.takeIf { !it.fromMe }?.let { it.sender.ifEmpty { nomConv } }
-    fun prenom(n: String) = n.trim().substringBefore(' ').ifEmpty { n }
+    // A group: first names; one-to-one: the whole name (a nickname like « Mon Amour ❤️ »).
+    fun prenom(n: String) = if (groupe) n.trim().substringBefore(' ').ifEmpty { n } else n.trim()
     val expediteur = prenom(m.sender.ifEmpty { nomConv })
     val libelle = when {
         m.fromMe && citeMoi -> t("Tu t'es répondu")
