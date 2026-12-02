@@ -427,12 +427,13 @@ type Pont struct {
 	convs         map[string]*gmproto.Conversation
 	msgs          map[string]*gmproto.Message  // messages seen (for « react »)
 	names         map[string]map[string]string // conv -> participant -> name
+	replies       map[string]string            // tmp id of a reply sent from Jasette -> quoted message id
 	pairing       bool
 	chargeEnCours bool
 }
 
 func newPont(ctx context.Context) *Pont {
-	return &Pont{ctx: ctx, convs: map[string]*gmproto.Conversation{}, names: map[string]map[string]string{}, msgs: map[string]*gmproto.Message{}}
+	return &Pont{ctx: ctx, convs: map[string]*gmproto.Conversation{}, names: map[string]map[string]string{}, msgs: map[string]*gmproto.Message{}, replies: map[string]string{}}
 }
 
 func httpSettings() exhttp.ClientSettings {
@@ -716,61 +717,14 @@ func (p *Pont) msgOut(m *gmproto.Message) Message {
 	p.keepMsg(m)
 	p.mu.Unlock()
 
-	// Like mautrix: statuses 1 to 99 are outgoing, 100 to 199
-	// incoming. Otherwise, the participant who is « me » in the conversation.
-	var fromMe bool
-	switch st := int(m.GetMessageStatus().GetStatus()); {
-	case st >= 1 && st < 100:
-		fromMe = true
-	case st >= 100 && st < 200:
-		fromMe = false
-	default:
-		fromMe = m.GetSenderParticipant().GetIsMe()
-		if !fromMe && conv != nil {
-			for _, part := range conv.GetParticipants() {
-				if part.GetIsMe() && part.GetID().GetParticipantID() == m.GetParticipantID() {
-					fromMe = true
-				}
-			}
-		}
-	}
+	fromMe := isFromMe(m, conv)
 	sender := m.GetSenderParticipant().GetFullName()
 	if sender == "" && names != nil {
 		sender = names[m.GetParticipantID()]
 	}
-	text, media := "", ""
-	var attachments []Attachment
-	for _, info := range m.GetMessageInfo() {
-		if c := info.GetMessageContent(); c != nil && c.GetContent() != "" {
-			if text != "" {
-				text += "\n"
-			}
-			text += c.GetContent()
-		}
-		if mc := info.GetMediaContent(); mc != nil {
-			if mc.GetMediaID() != "" {
-				attachments = append(attachments, Attachment{
-					MediaID: mc.GetMediaID(),
-					Key:     mc.GetDecryptionKey(),
-					Mime:    mc.GetMimeType(),
-					Name:    mc.GetMediaName(),
-					Size:    mc.GetSize(),
-					W:       int64(mc.GetDimensions().GetWidth()),
-					H:       int64(mc.GetDimensions().GetHeight()),
-				})
-			}
-			media = mc.GetMediaName()
-			if media == "" {
-				media = mc.GetMimeType()
-			}
-			if media == "" {
-				media = "pièce jointe"
-			}
-		}
-	}
-	if m.Subject != nil && m.GetSubject() != "" {
-		text = m.GetSubject() + "\n" + text
-	}
+	text, media, attachments := contentOf(m)
+	// A reply (mine too): the quoted message on the first line.
+	text = p.quoteFor(m, conv, names) + text
 	// My send echoed by Google with only the file name: the attachment
 	// kept at send time (see envoyes.go).
 	if fromMe && len(attachments) == 0 && media != "" {
@@ -887,6 +841,12 @@ func (p *Pont) messages(cmd Cmd) {
 		emitErr("messages", err)
 		return
 	}
+	// The whole page first: a reply may quote an older message of the same page.
+	p.mu.Lock()
+	for _, m := range resp.GetMessages() {
+		p.keepMsg(m)
+	}
+	p.mu.Unlock()
 	items := []Message{}
 	for _, m := range resp.GetMessages() {
 		items = append(items, p.msgOut(m))
@@ -935,6 +895,9 @@ func (p *Pont) send(cmd Cmd) {
 		SIMPayload: conv.GetSimCard().GetSIMData().GetSIMPayload(),
 		TmpID:      tmp,
 		Reply:      p.replyPayload(cmd),
+	}
+	if req.Reply != nil {
+		p.noteReply(tmp, req.Reply.GetMessageID())
 	}
 	resp, err := cli.SendMessage(p.ctx, req)
 	if err != nil {
@@ -993,6 +956,9 @@ func (p *Pont) sendMedia(cmd Cmd) {
 		SIMPayload: conv.GetSimCard().GetSIMData().GetSIMPayload(),
 		TmpID:      tmp,
 		Reply:      p.replyPayload(cmd),
+	}
+	if req.Reply != nil {
+		p.noteReply(tmp, req.Reply.GetMessageID())
 	}
 	resp, err := cli.SendMessage(ctx, req)
 	if err != nil {
@@ -1184,4 +1150,61 @@ func main() {
 	if cli := p.client(); cli != nil {
 		cli.Disconnect()
 	}
+}
+
+// Like mautrix: statuses 1 to 99 are outgoing, 100 to 199 incoming.
+// Otherwise, the participant who is « me » in the conversation.
+func isFromMe(m *gmproto.Message, conv *gmproto.Conversation) bool {
+	switch st := int(m.GetMessageStatus().GetStatus()); {
+	case st >= 1 && st < 100:
+		return true
+	case st >= 100 && st < 200:
+		return false
+	}
+	if m.GetSenderParticipant().GetIsMe() {
+		return true
+	}
+	for _, part := range conv.GetParticipants() {
+		if part.GetIsMe() && part.GetID().GetParticipantID() == m.GetParticipantID() {
+			return true
+		}
+	}
+	return false
+}
+
+// A message's text (its subject first), the name or type of its last
+// attachment, and its attachments.
+func contentOf(m *gmproto.Message) (text, media string, attachments []Attachment) {
+	for _, info := range m.GetMessageInfo() {
+		if c := info.GetMessageContent(); c != nil && c.GetContent() != "" {
+			if text != "" {
+				text += "\n"
+			}
+			text += c.GetContent()
+		}
+		if mc := info.GetMediaContent(); mc != nil {
+			if mc.GetMediaID() != "" {
+				attachments = append(attachments, Attachment{
+					MediaID: mc.GetMediaID(),
+					Key:     mc.GetDecryptionKey(),
+					Mime:    mc.GetMimeType(),
+					Name:    mc.GetMediaName(),
+					Size:    mc.GetSize(),
+					W:       int64(mc.GetDimensions().GetWidth()),
+					H:       int64(mc.GetDimensions().GetHeight()),
+				})
+			}
+			media = mc.GetMediaName()
+			if media == "" {
+				media = mc.GetMimeType()
+			}
+			if media == "" {
+				media = "pièce jointe"
+			}
+		}
+	}
+	if m.Subject != nil && m.GetSubject() != "" {
+		text = m.GetSubject() + "\n" + text
+	}
+	return text, media, attachments
 }

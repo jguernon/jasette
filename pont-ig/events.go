@@ -95,7 +95,7 @@ func (p *Pont) handleDelta(ctx context.Context, cli *instameow.Client, d *slidet
 		p.liveMessage(conv, evt.Message)
 	case *slidetypes.EditMessageEvent:
 		if r := p.getMsg(evt.MessageID); r != nil {
-			r.Text = evt.TextBody
+			r.Text = quotePart(r.Text) + evt.TextBody // an edited reply keeps its quote
 			p.putMsg(r)
 			p.noteLastIfLatest(conv, r)
 			p.emitMsg(r, false)
@@ -471,6 +471,10 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 		}
 		r.Text = "(message non pris en charge : ouvre Instagram)"
 	}
+	// A reply (mine too, sent from Instagram): the quoted message on the first line.
+	if r.Kind != "admin" && !strings.HasPrefix(r.Text, "↪ ") {
+		r.Text = p.quoteOf(conv, m) + r.Text
+	}
 	return r
 }
 
@@ -555,6 +559,11 @@ func (p *Pont) storeRow(r *msgRow) bool {
 		if r.Status == "OUTGOING_COMPLETE" && strings.HasPrefix(old.Status, "OUTGOING_") {
 			r.Status = old.Status
 		}
+		// The same message without its quote (a copy without the reply
+		// field): the quote line stays.
+		if keepQuote(old.Text, r.Text) {
+			r.Text = old.Text
+		}
 		// An attachment sent from here: the local copy stays the right one.
 		if len(old.Attachments) > 0 && strings.HasPrefix(old.Attachments[0].MediaID, "local:") && len(r.Attachments) == len(old.Attachments) {
 			r.Attachments, r.Media = old.Attachments, old.Media
@@ -566,6 +575,23 @@ func (p *Pont) storeRow(r *msgRow) bool {
 		return true
 	}
 	return old.Text != r.Text || len(old.Attachments) != len(r.Attachments) || old.TmpID != r.TmpID || !sameReactions(old.Reactions, r.Reactions)
+}
+
+// The leading quote line of a text (with its "\n"), or "".
+func quotePart(text string) string {
+	if !strings.HasPrefix(text, "↪ ") {
+		return ""
+	}
+	if i := strings.IndexByte(text, '\n'); i >= 0 {
+		return text[:i+1]
+	}
+	return ""
+}
+
+// True if text is old without its leading quote line.
+func keepQuote(old, text string) bool {
+	q := quotePart(old)
+	return q != "" && !strings.HasPrefix(text, "↪ ") && old[len(q):] == text
 }
 
 // Keeps a thread's last message for the preview.
