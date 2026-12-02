@@ -221,13 +221,23 @@ object MiseAJour {
     /** Update (the button): download, verify, install. */
     fun mettreAJour(ctx: Context) {
         val a = ctx.applicationContext
-        val d = disponible ?: return
+        val connue = disponible ?: return
         if (debug || tache?.isActive == true) return
         etat = Etat.Telechargement(-1f)
         tache = portee.launch {
+            // The version.json read earlier may be old (the APK at its address
+            // has since been replaced): read it again, then download; a file
+            // that doesn't match (cut short, cached) is downloaded once more.
+            val d = runCatching { lireVersion() }.getOrNull()?.also { v ->
+                prefs(a).edit().putString(CLE_JSON, v.second).apply()
+            }?.first?.takeIf { VersionDispo.plusRecente(it, codeInstalle) } ?: connue
+            withContext(Dispatchers.Main) { disponible = d }
             val f = fichier(a, d)
             val erreur = try {
-                if (!f.isFile || sha256(f) != d.sha256) telecharger(d, f)
+                if (!f.isFile || sha256(f) != d.sha256) {
+                    val premier = try { telecharger(d, f); true } catch (e: java.io.IOException) { false }
+                    if (!premier || sha256(f) != d.sha256) telecharger(d, f, frais = true)
+                }
                 withContext(Dispatchers.Main) { etat = Etat.Verification }
                 verifierApk(a, d, f)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -246,9 +256,10 @@ object MiseAJour {
         }
     }
 
-    private suspend fun telecharger(d: VersionDispo, f: File) {
+    private suspend fun telecharger(d: VersionDispo, f: File, frais: Boolean = false) {
         f.parentFile?.let { it.deleteRecursively(); it.mkdirs() }
-        val c = ouvrir(d.url)
+        // [frais]: a second try, past any cache on the way.
+        val c = ouvrir(if (frais) d.url + (if ('?' in d.url) "&" else "?") + "t=${System.currentTimeMillis()}" else d.url)
         try {
             c.readTimeout = 30_000
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
@@ -276,6 +287,8 @@ object MiseAJour {
                     }
                 }
             }
+            // Cut short (the connection closed early): not a whole file.
+            if (total > 0 && lu != total) throw java.io.IOException("incomplet")
             if (!partiel.renameTo(f)) throw java.io.IOException("renommage")
         } finally {
             c.disconnect()
