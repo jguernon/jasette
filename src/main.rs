@@ -27,6 +27,7 @@ mod pont;
 mod prive;
 mod mood;
 mod nouveau;
+mod fiche_groupe;
 #[cfg_attr(target_os = "windows", path = "maj_windows.rs")]
 mod maj;
 mod retro;
@@ -2794,6 +2795,8 @@ struct Jasette {
     /// The open person card (src/personne.rs), and its search
     /// « Lier une autre conversation… » (Link another conversation…).
     fiche: Option<personne::Fiche>,
+    /// The open group card (src/fiche_groupe.rs).
+    fiche_groupe: Option<fiche_groupe::FicheGroupe>,
     fiche_recherche: Entity<InputState>,
     /// The Name field of the pencil window (person card).
     fiche_nom: Entity<InputState>,
@@ -4007,6 +4010,7 @@ impl Jasette {
             photos_noms: HashMap::new(),
             contacts_tel: Vec::new(),
             fiche: None,
+            fiche_groupe: None,
             fiche_recherche,
             fiche_nom,
             photos_perso: HashMap::new(),
@@ -9471,6 +9475,7 @@ impl Jasette {
     /// Does a sheet or a modal window cover the thread?
     fn superposition_ouverte(&self) -> bool {
         self.fiche.is_some()
+            || self.fiche_groupe.is_some()
             || self.modale_services
             || self.modale_classer.is_some()
             || self.modale_sourdine.is_some()
@@ -10188,9 +10193,10 @@ impl Jasette {
                             }
                         };
                         let en_ligne = self.en_ligne(&conv);
-                        // One-on-one: touching the name or avatar opens the person's
-                        // profile (src/personne.rs). A group does not change.
-                        let a_fiche = !conv.group && !conv.large;
+                        // Touching the name or avatar opens the person's profile
+                        // (src/personne.rs), or the group's card (src/fiche_groupe.rs).
+                        let a_fiche = !conv.large;
+                        let est_groupe = conv.group;
                         let id_fiche = conv.id.clone();
                         d.child(
                             div()
@@ -10203,7 +10209,11 @@ impl Jasette {
                                 .min_w(px(0.))
                                 .when(a_fiche, |d| {
                                     d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                                        this.ouvrir_fiche(&id_fiche);
+                                        if est_groupe {
+                                            this.ouvrir_fiche_groupe(&id_fiche);
+                                        } else {
+                                            this.ouvrir_fiche(&id_fiche);
+                                        }
                                         cx.notify();
                                     }))
                                 })
@@ -13752,6 +13762,8 @@ impl Jasette {
         .children(self.modale_classer_vue(cx))
         // The person's profile (src/personne.rs).
         .children(self.fiche_vue(cx))
+        // The group's card (src/fiche_groupe.rs).
+        .children(self.fiche_groupe_vue(cx))
         // « Mettre en sourdine » (mute; src/sourdine.rs), on top of the profile.
         .children(self.modale_sourdine_vue(cx))
         // « Marquer comme spam » (src/spam.rs).
@@ -14653,13 +14665,16 @@ fn t(fr: &'static str) -> &'static str {
         "Changer le nom et la photo" => "Change name & picture",
         "Changer la photo" => "Change picture",
         "Nouveau groupe" => "New group",
+        "Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)" => {
+            "Only visible in Jasette (the service doesn't allow changing the group picture)"
+        }
+        "Retirer la photo locale" => "Remove local picture",
         "Aucun" => "None",
         "Emoji rapide" => "Quick emoji",
         "Par défaut" => "Default",
         "Créer le groupe" => "Create group",
         "Membres" => "Members",
         "Ajouter une photo" => "Add a picture",
-        "La photo du groupe n'est pas encore offerte pour" => "Group pictures aren't offered yet for",
         "Suivant" => "Next",
         "Créer un groupe avec cette personne (ou clic droit)" => "Create a group with this person (or right-click)",
         "Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom et la photo sont ceux du groupe, pour tout le monde." => {
