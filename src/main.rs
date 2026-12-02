@@ -9171,7 +9171,7 @@ impl Jasette {
 
     /// A message's full text (the bubble may have shown it without its address).
     /// A reply's quote, above its bubble like Messenger: a dim line
-    /// (« ↩ Alexandre a répondu à toi »), then the quoted text in a small muted
+    /// (« ↩ Alexandre t'a répondu »), then the quoted text in a small muted
     /// bubble tucked under the real one. A click scrolls to the quoted message
     /// if it is loaded. `avant`: the thread's earlier messages.
     #[allow(clippy::too_many_arguments)]

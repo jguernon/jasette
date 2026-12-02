@@ -944,7 +944,11 @@ private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne
         m.fromMe && citeMoi -> t("Tu t'es répondu")
         m.fromMe && auteur != null -> t("Tu as répondu à") + " " + prenom(auteur)
         !m.fromMe && citeMoi && expediteur.isNotEmpty() -> expediteur + " " + t("t'a répondu")
+        !m.fromMe && auteur != null && expediteur.isNotEmpty() && prenom(auteur) == expediteur -> expediteur + " " + t("s'est répondu")
         !m.fromMe && auteur != null && expediteur.isNotEmpty() -> expediteur + " " + t("a répondu à") + " " + prenom(auteur)
+        // The quote's author unknown: at least who replied.
+        m.fromMe -> t("Tu as répondu")
+        expediteur.isNotEmpty() -> expediteur + " " + t("a répondu")
         else -> t("Réponse")
     }
     val texte = ca.jasette.android.traduirePont(c.texte)
