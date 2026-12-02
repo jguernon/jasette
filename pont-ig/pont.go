@@ -1205,8 +1205,12 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	}
 
 	var reply *string
+	quote := "" // the quote line of the echo, like a received reply
 	if cmd.ReplyTo != "" {
-		reply = replyID(p.getMsg(cmd.ReplyTo), cmd.Conv)
+		cible := p.getMsg(cmd.ReplyTo)
+		if reply = replyID(cible, cmd.Conv); reply != nil {
+			quote = p.quoteRow(cible)
+		}
 	}
 	if path != "" {
 		id, atts, err := p.uploadMedia(ctx, cli, c.Key, path, mime)
@@ -1235,12 +1239,12 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 			return
 		}
 		emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": true})
-		p.echoSent(cmd.Conv, msgID, tmp, "", cmp.Or(sent.TimestampMS.UnixMilli(), time.Now().UnixMilli()), atts)
+		p.echoSent(cmd.Conv, msgID, tmp, quote, cmp.Or(sent.TimestampMS.UnixMilli(), time.Now().UnixMilli()), atts)
 		if text == "" {
 			return
 		}
 		// The caption goes as a separate message (Instagram has no captions).
-		reply = nil
+		reply, quote = nil, ""
 		otid = methods.GenerateEpochID()
 		tmp = "tmp_" + strconv.FormatInt(otid, 10)
 	}
@@ -1273,7 +1277,7 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		return
 	}
 	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": true})
-	p.echoSent(cmd.Conv, msgID, tmp, text, cmp.Or(sent.TimestampMS.UnixMilli(), time.Now().UnixMilli()), nil)
+	p.echoSent(cmd.Conv, msgID, tmp, quote+text, cmp.Or(sent.TimestampMS.UnixMilli(), time.Now().UnixMilli()), nil)
 	if igid == "" {
 		// The thread exists now: its ids will be fetched the next time they're needed.
 		go func() {
