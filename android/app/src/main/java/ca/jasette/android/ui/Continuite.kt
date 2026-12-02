@@ -226,6 +226,8 @@ object Continuite {
             "plus_tard" -> masques[cle] = System.currentTimeMillis() + 3 * 3600_000L
             else -> masques.remove(cle)
         }
+        // The list dealt with: back to the conversation.
+        if (etat != "annuler" && ouvert == id && visibles(id).isEmpty()) ouvert = null
         val cx = Depot.connexionServeur() ?: return
         Thread({
             runCatching {
