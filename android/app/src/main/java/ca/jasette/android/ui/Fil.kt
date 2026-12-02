@@ -745,12 +745,16 @@ private fun Message(
                 }
                 EnteteLigne(qui, m.fromMe, quand, (12f * ca.jasette.android.Marques.tailleMessages).sp)
             }
-        } else if (groupe && !m.fromMe && premier && m.sender.isNotEmpty()) {
+        } else if (groupe && !m.fromMe && premier && m.sender.isNotEmpty() && !m.text.startsWith("↪ ")) {
+            // (A reply's line already names its author: « Martin a répondu à Christ ».)
             Text(
                 m.sender, color = P.expediteur, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
+        // A reply: the message replied to, above the bubble (Citation.kt), like Messenger.
+        val cit = remember(m.text) { ca.jasette.android.citation(m.text) }
+        if (cit != null) Citee(m, cit.first, nomConv, ligne)
         // The body (attachments and bubble), with the reactions chip straddling its bottom edge.
         Box(if (ligne) Modifier.padding(start = retraitLigne) else Modifier) {
             Column(
@@ -777,7 +781,7 @@ private fun Message(
                 }
                 val apercuLien = ca.jasette.android.Apercus.de(m)
                 // A text from a bridge (« 🚫 Message retiré »…), in the UI language.
-                val texteMontre = ca.jasette.android.traduirePont(m.text, m.kind == "admin") +
+                val texteMontre = ca.jasette.android.traduirePont(cit?.second ?: m.text, m.kind == "admin") +
                     if (m.edited && m.text.isNotEmpty()) " " + t("(modifié)") else ""
                 val texteSansLien = apercuLien
                     ?.takeIf { (a, img) -> a.title.isNotEmpty() && img != null && java.io.File(img).isFile }
@@ -922,6 +926,52 @@ private fun Message(
  * desktop): the copy icon and the code; a tap copies the code alone (without
  * dashes) and says « Copié » for a moment.
  */
+/**
+ * The message replied to: « ↩ Alexandre t'a répondu », then the quoted text in a
+ * smaller, dimmer bubble, tucked under the top of the real one (Messenger's look).
+ */
+@Composable
+private fun Citee(m: Msg, c: ca.jasette.android.Citation, nomConv: String, ligne: Boolean) {
+    val trouve = remember(m.id, c) {
+        if (c.auteur != null || c.moi) null
+        else ca.jasette.android.auteurCite(c, Depot.messages[m.conv].orEmpty().filter { it.id != m.id && it.time <= m.time })
+    }
+    val citeMoi = c.moi || trouve?.fromMe == true
+    val auteur = c.auteur ?: trouve?.takeIf { !it.fromMe }?.let { it.sender.ifEmpty { nomConv } }
+    fun prenom(n: String) = n.trim().substringBefore(' ').ifEmpty { n }
+    val expediteur = prenom(m.sender.ifEmpty { nomConv })
+    val libelle = when {
+        m.fromMe && citeMoi -> t("Tu t'es répondu")
+        m.fromMe && auteur != null -> t("Tu as répondu à") + " " + prenom(auteur)
+        !m.fromMe && citeMoi && expediteur.isNotEmpty() -> expediteur + " " + t("t'a répondu")
+        !m.fromMe && auteur != null && expediteur.isNotEmpty() -> expediteur + " " + t("a répondu à") + " " + prenom(auteur)
+        else -> t("Réponse")
+    }
+    val texte = ca.jasette.android.traduirePont(c.texte)
+    Column(
+        Modifier.let { if (ligne) it.padding(start = retraitLigne) else it }.padding(top = 2.dp),
+        horizontalAlignment = if (m.fromMe && !ligne) Alignment.End else Alignment.Start,
+    ) {
+        Text(
+            "↩ $libelle", color = P.textePale, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        if (texte.isNotEmpty()) {
+            Box(
+                Modifier.padding(top = 3.dp).widthIn(max = 280.dp).offset(y = 6.dp).clip(RoundedCornerShape(16.dp))
+                    .background(P.surface.copy(alpha = 0.55f))
+                    .let { if (P.bordBulle.alpha > 0f) it.border(1.dp, P.bordBulle.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else it }
+                    .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+            ) {
+                Text(
+                    texte, color = P.textePale, fontSize = (13f * ca.jasette.android.Marques.tailleMessages).sp,
+                    lineHeight = (17f * ca.jasette.android.Marques.tailleMessages).sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun BoutonCode(m: Msg, modifier: Modifier = Modifier) {
     val code = remember(m.text) { ca.jasette.android.codeVerification(m.text) } ?: return
