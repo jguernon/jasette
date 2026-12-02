@@ -197,9 +197,34 @@ object Resume {
      * the friendly line if it is a placeholder or a bare address, otherwise the text
      * translated (traduirePont), its addresses shortened.
      */
-    fun texte(texteFr: String, fromMe: Boolean, service: Boolean = false, anglais: Boolean = Langue.anglais): String =
-        demande(texteFr, anglais) ?: reconnaitre(texteFr)?.let { phrase(it, fromMe, anglais) }
+    fun texte(texteFr: String, fromMe: Boolean, service: Boolean = false, anglais: Boolean = Langue.anglais): String {
+        // A reply: « ↪ » and what it answers as one emoji (🔗 a link, 🎤 a voice
+        // message, 📷 a photo…), then the reply itself; a quoted text: « ↪ » alone.
+        citation(texteFr)?.let { (c, reste) ->
+            val corps = texte(reste, fromMe, service, anglais)
+            return emojiCite(c.texte)?.let { "↪ $it $corps" } ?: "↪ $corps"
+        }
+        return demande(texteFr, anglais) ?: reconnaitre(texteFr)?.let { phrase(it, fromMe, anglais) }
             ?: raccourcirLiens(if (anglais) traduirePontEn(texteFr, service) else texteFr)
+    }
+
+    /**
+     * What a quote is, as one emoji: a placeholder's (📷, 🎤, 🎥, 📎, 📍…) or 🔗 for an
+     * address, also a bare domain (« facebook.com ») or one cut short (« … »). Null for a text.
+     */
+    fun emojiCite(cite: String): String? {
+        val q = cite.trim()
+        reconnaitre(q)?.let { return it.emoji }
+        for (e in listOf("📷", "🎤", "📎", "📍", "📊", "👤")) if (q.startsWith(e)) return e
+        if (q.startsWith("🎬") || q.startsWith("🎥")) return "🎥"
+        val r = q.removeSuffix("…").removeSuffix("...")
+        val domaine = r.split('/', '?', '#').first()
+        val fin = domaine.substringAfterLast('.')
+        val nu = '.' in domaine && fin.length in 2..12 && fin.all { it in 'a'..'z' || it in 'A'..'Z' } &&
+            domaine.all { it.isLetterOrDigit() && it.code < 128 || it == '.' || it == '-' }
+        if (r.isNotEmpty() && r.none { it.isWhitespace() } && (estAdresse(r) || nu)) return "🔗"
+        return null
+    }
 
     /** What an attachment is: its mime type, otherwise its name's extension; Snapchat: a photo until known. */
     private fun genre(mime: String, nom: String, snapchat: Boolean): String {

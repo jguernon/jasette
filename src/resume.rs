@@ -327,6 +327,17 @@ pub fn raccourcir_liens(texte: &str) -> String {
 /// notification: the friendly line if it is a placeholder or a bare address,
 /// otherwise the text translated (src/ponts_langue.rs), its addresses shortened.
 pub fn texte(texte_fr: &str, from_me: bool, service: bool, anglais: bool) -> String {
+    // A reply: « ↪ » and what it answers as one emoji (🔗 a link, 🎤 a voice
+    // message, 📷 a photo…), then the reply itself; a quoted text: « ↪ » alone.
+    if let Some((c, reste)) = crate::citation::separer(texte_fr)
+        && !reste.trim().is_empty()
+    {
+        let corps = texte(reste, from_me, service, anglais);
+        return match emoji_cite(crate::citation::sans_guillemets(&c.texte)) {
+            Some(e) => format!("↪ {e} {corps}"),
+            None => format!("↪ {corps}"),
+        };
+    }
     if let Some(d) = demande(texte_fr, anglais) {
         return d;
     }
@@ -334,6 +345,39 @@ pub fn texte(texte_fr: &str, from_me: bool, service: bool, anglais: bool) -> Str
         Some(s) => phrase(&s, from_me, anglais),
         None => raccourcir_liens(&ponts_langue::traduire(texte_fr, service, anglais)),
     }
+}
+
+/// What a quote is, as one emoji: a placeholder's (📷, 🎤, 🎥, 📎, 📍…) or 🔗 for
+/// an address, also a bare domain (« facebook.com ») or one cut short (« … »).
+/// None for a quoted text.
+pub fn emoji_cite(cite: &str) -> Option<&'static str> {
+    let q = cite.trim();
+    if let Some(s) = reconnaitre(q) {
+        return Some(s.emoji);
+    }
+    // A placeholder cut short (« 🎤 Message voc… »): its leading emoji.
+    for e in ["📷", "🎤", "📎", "📍", "📊", "👤"] {
+        if q.starts_with(e) {
+            return Some(e);
+        }
+    }
+    if q.starts_with("🎬") || q.starts_with("🎥") {
+        return Some("🎥");
+    }
+    let q = q.trim_end_matches('…').trim_end_matches("...");
+    let domaine = q.split(['/', '?', '#']).next().unwrap_or("");
+    let fin = domaine.rsplit('.').next().unwrap_or("");
+    if !q.is_empty()
+        && !q.contains(char::is_whitespace)
+        && (est_adresse(q)
+            || domaine.contains('.')
+                && (2..=12).contains(&fin.len())
+                && fin.chars().all(|c| c.is_ascii_alphabetic())
+                && domaine.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-'))
+    {
+        return Some("🔗");
+    }
+    None
 }
 
 /// What an attachment is, from its mime type, otherwise its name's extension.
@@ -428,6 +472,22 @@ mod essais {
 
     fn en(t: &str, moi: bool) -> String {
         texte(t, moi, false, true)
+    }
+
+    #[test]
+    fn reponses() {
+        assert_eq!(fr("↪ « facebook.com »\nC'est drole", true), "↪ 🔗 C'est drole");
+        assert_eq!(fr("↪ Stéphanie : instagram.com/reel/abc…\nOui", false), "↪ 🔗 Oui");
+        assert_eq!(fr("↪ Stéphanie : https://exemple.com/x\nOui", false), "↪ 🔗 Oui");
+        assert_eq!(fr("↪ Vous : 🎤 Message vocal\nJe t'ai entendu", false), "↪ 🎤 Je t'ai entendu");
+        assert_eq!(fr("↪ Vous : 📷 Photo\nBelle", false), "↪ 📷 Belle");
+        assert_eq!(fr("↪ Alice : 🎬 Vidéo\nWow", false), "↪ 🎥 Wow");
+        assert_eq!(fr("↪ Alice : On mange où ?\nChez moi", false), "↪ Chez moi");
+        assert_eq!(fr("↪ Alice : Bonjour. Ça va ?\nOui", false), "↪ Oui");
+        // The reply itself a photo: its friendly line.
+        assert_eq!(fr("↪ Alice : salut\n📷 Photo", true), "↪ 📷 Vous avez envoyé une photo");
+        // Not a reply (no second line): unchanged.
+        assert_eq!(fr("↪ seul", false), "↪ seul");
     }
 
     #[test]

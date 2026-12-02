@@ -72,4 +72,18 @@ class ResumeTest {
         assertEquals("📎 2 fichiers", Resume.canonique("", listOf("application/pdf" to "a", "image/png" to ""), "", false))
         assertEquals("📷 Photo", Resume.canonique("", listOf("" to "photo.HEIC"), "", false))
     }
+
+    @Test
+    fun reponses() {
+        fun fr(t: String, moi: Boolean) = Resume.texte(t, moi, anglais = false)
+        assertEquals("↪ 🔗 C'est drole", fr("↪ « facebook.com »\nC'est drole", true))
+        assertEquals("↪ 🔗 Oui", fr("↪ Stéphanie : instagram.com/reel/abc…\nOui", false))
+        assertEquals("↪ 🔗 Oui", fr("↪ Stéphanie : https://exemple.com/x\nOui", false))
+        assertEquals("↪ 🎤 Je t'ai entendu", fr("↪ Vous : 🎤 Message vocal\nJe t'ai entendu", false))
+        assertEquals("↪ 📷 Belle", fr("↪ Vous : 📷 Photo\nBelle", false))
+        assertEquals("↪ 🎥 Wow", fr("↪ Alice : 🎬 Vidéo\nWow", false))
+        assertEquals("↪ Chez moi", fr("↪ Alice : On mange où ?\nChez moi", false))
+        assertEquals("↪ 📷 Vous avez envoyé une photo", fr("↪ Alice : salut\n📷 Photo", true))
+        assertEquals("↪ seul", fr("↪ seul", false))
+    }
 }

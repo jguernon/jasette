@@ -206,9 +206,34 @@ enum Resume {
     /// A message's (or preview's) text as shown in a preview: the friendly line
     /// if it is a placeholder or a bare address, otherwise the text, its addresses shortened.
     static func texte(_ texteFr: String, fromMe: Bool, anglais: Bool = Langue.partagee.anglais) -> String {
+        // A reply: « ↪ » and what it answers as one emoji (🔗 a link, 🎤 a voice
+        // message, 📷 a photo…), then the reply itself; a quoted text: « ↪ » alone.
+        if let (c, reste) = citation(texteFr) {
+            let corps = texte(reste, fromMe: fromMe, anglais: anglais)
+            if let e = emojiCite(c.texte) { return "↪ \(e) \(corps)" }
+            return "↪ \(corps)"
+        }
         if let d = demande(texteFr, anglais: anglais) { return d }
         if let s = reconnaitre(texteFr) { return phrase(s, fromMe: fromMe, anglais: anglais) }
         return raccourcirLiens(texteFr)
+    }
+
+    /// What a quote is, as one emoji: a placeholder's (📷, 🎤, 🎥, 📎, 📍…) or 🔗 for an
+    /// address, also a bare domain (« facebook.com ») or one cut short (« … »). Nil for a text.
+    static func emojiCite(_ cite: String) -> String? {
+        let q = cite.trimmingCharacters(in: .whitespaces)
+        if let s = reconnaitre(q) { return s.emoji }
+        for e in ["📷", "🎤", "📎", "📍", "📊", "👤"] where q.hasPrefix(e) { return e }
+        if q.hasPrefix("🎬") || q.hasPrefix("🎥") { return "🎥" }
+        var r = q
+        if r.hasSuffix("…") { r.removeLast() } else if r.hasSuffix("...") { r.removeLast(3) }
+        let domaine = r.split(whereSeparator: { "/?#".contains($0) }).first.map(String.init) ?? ""
+        let fin = domaine.split(separator: ".").last.map(String.init) ?? ""
+        let nu = domaine.contains(".") && (2...12).contains(fin.count)
+            && fin.allSatisfy { $0.isASCII && $0.isLetter }
+            && domaine.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "." || $0 == "-" }
+        if !r.isEmpty && !r.contains(where: { $0.isWhitespace }) && (estAdresse(r) || nu) { return "🔗" }
+        return nil
     }
 
     /// What an attachment is: its mime type, otherwise its name's extension; Snapchat: a photo until known.
