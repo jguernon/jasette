@@ -1,6 +1,9 @@
 // Jasette iOS — a conversation: the message thread (images included) and
 // sending text. Nothing is sent without a user action; opening the
 // conversation marks it read (`read`), like the other clients.
+// A reply's quote line (§5.1 bis, Citation.swift) shows above its bubble,
+// like Messenger; the message menu offers « Répondre » where the service
+// takes `reply_to`, « Copier », and « Enregistrer » for an image.
 
 import SwiftUI
 import UIKit
@@ -15,6 +18,10 @@ struct FilView: View {
     @State private var texteModif = ""
     /// « Retirer »: the message to remove (after confirmation).
     @State private var aRetirer: Msg?
+    /// « Répondre »: the message replied to (the bar above the input).
+    @State private var reponse: Msg?
+    /// « Image enregistrée dans Photos » for a moment.
+    @State private var annonce: String?
 
     private var conv: Conv? { depot.conv(convId) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
@@ -54,11 +61,17 @@ struct FilView: View {
                                     .background(Theme.surface, in: Capsule())
                                     .padding(.vertical, 8)
                             }
+                            // (A reply's line already names its author: « Martin a répondu à Christ ».)
                             Bulle(m: m,
                                   nom: (conv?.group ?? false) && !m.fromMe && (i == 0 || messages[i - 1].sender != m.sender)
-                                      ? m.sender : nil,
+                                      && !m.text.hasPrefix("↪ ") ? m.sender : nil,
+                                  nomConv: conv?.name ?? "",
+                                  groupe: conv?.group ?? false,
+                                  avant: Array(messages[..<i]),
+                                  repondre: { reponse = $0; focus = true },
                                   modifier: { aModifier = $0; texteModif = $0.text },
-                                  retirer: { aRetirer = $0 })
+                                  retirer: { aRetirer = $0 },
+                                  enregistrer: enregistrer)
                                 .id(m.id)
                         }
                         Color.clear.frame(height: 4).id("fin")
@@ -79,6 +92,17 @@ struct FilView: View {
             }
         }
         .background(Theme.fil.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if let annonce {
+                Text(annonce)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.texteFort)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Theme.surface, in: Capsule())
+                    .padding(.bottom, 70)
+                    .transition(.opacity)
+            }
+        }
         .toolbarBackground(Theme.fond, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
@@ -121,6 +145,39 @@ struct FilView: View {
     }
 
     private var saisie: some View {
+        VStack(spacing: 0) {
+            if let r = reponse { barreReponse(r) }
+            champ
+        }
+        .background(Theme.fond)
+    }
+
+    /// « Répondre à Alice » and the quoted text on one line, above the input; ✕ cancels.
+    private func barreReponse(_ m: Msg) -> some View {
+        let nom = m.fromMe ? t("vous-même") : (m.sender.isEmpty ? (conv?.name ?? "") : m.sender)
+        var texte = sansCitation(m.text).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        if texte.isEmpty, let p = m.attachments.first {
+            texte = p.estImage ? "📷 Photo" : (p.name.isEmpty ? t("📎 Pièce jointe") : "📎 \(p.name)")
+        }
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(t("Répondre à %s").replacingOccurrences(of: "%s", with: nom))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                if !texte.isEmpty {
+                    Text(texte).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            Button { reponse = nil } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.textePale)
+                    .frame(width: 34, height: 34)
+            }
+            .accessibilityLabel(t("Annuler la réponse"))
+        }
+        .padding(.leading, 24).padding(.trailing, 10).padding(.top, 8)
+    }
+
+    private var champ: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField(t("Message"), text: $texte, axis: .vertical)
                 .lineLimit(1...6)
@@ -139,15 +196,25 @@ struct FilView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Theme.fond)
     }
 
     private var vide: Bool { texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func envoyer() {
         guard !vide else { return }
-        depot.envoyer(convId, texte)
+        depot.envoyer(convId, texte, reponseA: reponse?.id)
         texte = ""
+        reponse = nil
+    }
+
+    /// « Enregistrer »: the message's images into Photos, then a short notice.
+    private func enregistrer(_ m: Msg) {
+        Task {
+            let n = await Enregistrer.enregistrer(m, depot)
+            withAnimation { annonce = n > 0 ? t("Image enregistrée dans Photos") : t("Impossible d'enregistrer l'image") }
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            withAnimation { annonce = nil }
+        }
     }
 
     private func memeJour(_ a: Int64, _ b: Int64) -> Bool {
@@ -160,12 +227,21 @@ struct Bulle: View {
     @Environment(Depot.self) private var depot
     let m: Msg
     let nom: String?
+    var nomConv = ""
+    var groupe = false
+    /// The earlier messages of the thread (a quote's message, a quoted photo).
+    var avant: [Msg] = []
+    var repondre: (Msg) -> Void = { _ in }
     var modifier: (Msg) -> Void = { _ in }
     var retirer: (Msg) -> Void = { _ in }
+    var enregistrer: (Msg) -> Void = { _ in }
 
     private var service: Service { Service.de(m.conv) }
     /// My own message, confirmed and not already removed.
     private var aMoi: Bool { m.fromMe && !m.local && m.systeme != "deleted" }
+    /// A reply: its quote, and the text without it.
+    private var cit: (Citation, String)? { citation(m.text) }
+    private var texte: String { cit?.1 ?? m.text }
 
     var body: some View {
         HStack {
@@ -173,6 +249,9 @@ struct Bulle: View {
             VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
                 if let nom, !nom.isEmpty {
                     Text(nom).font(.caption.weight(.semibold)).foregroundStyle(Theme.expediteur).padding(.leading, 12)
+                }
+                if let c = cit?.0 {
+                    Citee(m: m, c: c, nomConv: nomConv, groupe: groupe, avant: avant)
                 }
                 ForEach(Array(m.attachments.enumerated()), id: \.offset) { _, p in
                     if p.estImage {
@@ -187,7 +266,7 @@ struct Bulle: View {
                 }
                 if !m.text.isEmpty || m.attachments.isEmpty {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(m.text.isEmpty ? "…" : m.text)
+                        Text(texte.isEmpty ? "…" : texte)
                             .font(.body)
                             .foregroundStyle(m.fromMe ? Color.white : Theme.texteFort)
                         pied
@@ -215,11 +294,27 @@ struct Bulle: View {
 
     /// The message menu: only what this service's bridge does (Service.peutModifier, peutRetirer, reactions).
     @ViewBuilder private var menu: some View {
-        if !m.text.isEmpty {
+        // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
+        let smsGoogle = service == .google && (m.kind == "sms" || m.kind == "mms")
+        if service.repondable && !m.local && m.systeme != "deleted" && !smsGoogle {
             Button {
-                UIPasteboard.general.string = m.text
+                repondre(m)
+            } label: {
+                Label(t("Répondre"), systemImage: "arrowshape.turn.up.left")
+            }
+        }
+        if !texte.isEmpty {
+            Button {
+                UIPasteboard.general.string = texte
             } label: {
                 Label(t("Copier"), systemImage: "doc.on.doc")
+            }
+        }
+        if !Enregistrer.images(m, depot).isEmpty {
+            Button {
+                enregistrer(m)
+            } label: {
+                Label(t("Enregistrer"), systemImage: "square.and.arrow.down")
             }
         }
         if !m.local && m.systeme != "deleted" && service.accepte("react") {
@@ -257,6 +352,105 @@ struct Bulle: View {
         }
         .font(.caption2)
         .foregroundStyle(m.fromMe ? Theme.heureEnvoyee : Theme.textePale)
+    }
+}
+
+/**
+ * The message replied to: « ↩ Alexandre t'a répondu », then the quoted text in a
+ * smaller, dimmer bubble, tucked under the top of the real one (Messenger's look,
+ * Android's `Citee`). A quoted link: a small card; a quoted photo: a thumbnail.
+ */
+struct Citee: View {
+    @Environment(Depot.self) private var depot
+    let m: Msg
+    let c: Citation
+    let nomConv: String
+    let groupe: Bool
+    let avant: [Msg]
+
+    /// The quoted message, when the line has no author or for its link or photo.
+    private var cite: Msg? { messageCite(c, avant: avant) }
+
+    /// A group: first names; one-to-one: the whole name (a nickname like « Mon Amour ❤️ »).
+    private func prenom(_ n: String) -> String {
+        let n = n.trimmingCharacters(in: .whitespaces)
+        guard groupe, let i = n.firstIndex(of: " ") else { return n }
+        return String(n[..<i])
+    }
+
+    private var libelle: String {
+        let trouve = c.auteur == nil && !c.moi ? cite : nil
+        let citeMoi = c.moi || trouve?.fromMe == true
+        let auteur = c.auteur ?? trouve.flatMap { $0.fromMe ? nil : ($0.sender.isEmpty ? nomConv : $0.sender) }
+        let expediteur = prenom(m.sender.isEmpty ? nomConv : m.sender)
+        if m.fromMe && citeMoi { return t("Tu t'es répondu") }
+        if m.fromMe, let auteur { return t("Tu as répondu à") + " " + prenom(auteur) }
+        if !m.fromMe && citeMoi && !expediteur.isEmpty { return expediteur + " " + t("t'a répondu") }
+        if !m.fromMe, let auteur, !expediteur.isEmpty {
+            return prenom(auteur) == expediteur ? expediteur + " " + t("s'est répondu")
+                : expediteur + " " + t("a répondu à") + " " + prenom(auteur)
+        }
+        if m.fromMe { return t("Tu as répondu") }
+        return expediteur.isEmpty ? t("Réponse") : expediteur + " " + t("a répondu")
+    }
+
+    /// A quoted photo (« 📷 Photo »): the last earlier image from that side.
+    private var photo: Piece? {
+        guard c.texte.hasPrefix("📷") else { return nil }
+        if let x = cite, let p = x.attachments.first(where: \.estImage) { return p }
+        return avant.last { x in
+            x.attachments.contains(where: \.estImage) && (c.moi ? x.fromMe : (c.auteur != nil ? !x.fromMe : true))
+        }?.attachments.first(where: \.estImage)
+    }
+
+    var body: some View {
+        VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
+            Text("↩ " + libelle)
+                .font(.caption).foregroundStyle(Theme.textePale).lineLimit(1)
+                .padding(.horizontal, 6)
+            if !c.texte.isEmpty {
+                Group {
+                    if let p = photo {
+                        ImageDistante(chemin: depot.medias[p.mediaId], cote: 120, remplir: true) { Theme.surface }
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .onAppear { depot.demanderMedia(p) }
+                    } else if c.texte.hasPrefix("http") {
+                        lien
+                    } else {
+                        Text(c.texte).font(.subheadline).foregroundStyle(Theme.textePale).lineLimit(3)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
+                .frame(maxWidth: 280, alignment: .leading)
+                .background(Theme.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                .fixedSize(horizontal: false, vertical: true)
+                .offset(y: 6)
+                .padding(.top, -6)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    /// A quoted link: the service's preview (title, site) when the quoted message had one, otherwise its address.
+    private var lien: some View {
+        let a = cite?.apercu
+        let adresse = a?.url ?? c.texte
+        let hote = URL(string: adresse)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""
+        let titre = (a?.titre ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return HStack(spacing: 8) {
+            Image(systemName: "link")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.textePale)
+                .frame(width: 36, height: 36)
+                .background(Theme.fil.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(titre.isEmpty ? (hote.isEmpty ? c.texte : hote) : titre)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.texte).lineLimit(1)
+                Text(a.map { $0.site.isEmpty ? hote : $0.site } ?? c.texte)
+                    .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
+            }
+        }
     }
 }
 

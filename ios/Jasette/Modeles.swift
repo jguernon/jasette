@@ -131,6 +131,16 @@ enum Service: String, CaseIterable, Identifiable {
     var peutModifier: Bool { [.slack, .matrix, .xmpp, .zulip, .mastodon].contains(self) }
     var peutRetirer: Bool { [.slack, .groupme, .irc, .matrix, .xmpp, .zulip, .mastodon].contains(self) }
 
+    /**
+     * Can the bridge send a real reply to a message (`reply_to` on `send`,
+     * PROTOCOLE.md §5.1 bis)? Same list as Android's `Service.repondable`.
+     * Google: quoted in RCS only (no « Répondre » on an SMS or MMS, FilView).
+     */
+    var repondable: Bool {
+        [.google, .messenger, .instagram, .whatsapp, .signal, .x, .telegram, .discord, .matrix, .reddit,
+         .linkedin, .slack, .groupme, .mastodon, .xmpp, .zulip].contains(self) && accepte("send")
+    }
+
     /// The reactions offered in the message menu (iOS has no emoji picker
     /// yet): GroupMe's « like » and Mastodon's favourite, both ❤️.
     var reactions: [String] {
@@ -290,6 +300,13 @@ struct Reaction: Equatable {
     let fromMe: Bool
 }
 
+/// A link preview given by the service with the message (`link_preview`, §5.9): its text only.
+struct ApercuLien: Equatable {
+    let url: String
+    let titre: String
+    let site: String
+}
+
 struct Msg: Identifiable, Equatable {
     let id: String
     let conv: String
@@ -305,6 +322,9 @@ struct Msg: Identifiable, Equatable {
     var edited: Bool
     /// The service message code (§5.14), e.g. « deleted ».
     var systeme: String
+    /// Google Messages: « sms », « mms » or « rcs » (no reply to an SMS or MMS).
+    var kind: String
+    var apercu: ApercuLien?
 
     /// A local send not yet confirmed by the bridge.
     var local: Bool { id == tmpId }
@@ -322,6 +342,8 @@ struct Msg: Identifiable, Equatable {
         reactions = []
         edited = false
         systeme = ""
+        kind = ""
+        apercu = nil
     }
 
     init(_ o: [String: Any]) {
@@ -339,6 +361,12 @@ struct Msg: Identifiable, Equatable {
             .filter { !$0.emoji.isEmpty }
         edited = o.booleen("edited")
         systeme = o.chaine("system")
+        kind = o.chaine("kind")
+        if let a = o.objet("link_preview"), !a.chaine("url").isEmpty {
+            apercu = ApercuLien(url: a.chaine("url"), titre: a.chaine("title"), site: a.chaine("site"))
+        } else {
+            apercu = nil
+        }
     }
 
     /**
@@ -348,7 +376,8 @@ struct Msg: Identifiable, Equatable {
     func localPour(_ m: Msg) -> Bool {
         if !local || m.local { return false }
         if !m.tmpId.isEmpty && tmpId == m.tmpId { return true }
-        return m.fromMe && text == m.text && attachments.count == m.attachments.count && abs(m.time - time) < 600_000
+        // The echo of a reply starts with its quote line (§5.1 bis).
+        return m.fromMe && text == sansCitation(m.text) && attachments.count == m.attachments.count && abs(m.time - time) < 600_000
     }
 }
 

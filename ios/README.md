@@ -65,6 +65,12 @@ in client mode. Protocol: `serveur/PROTOCOLE.md`.
 - **Messages**: « (modifié) » (`edited`), and in the message menu « Modifier »
   (`edit`) / « Retirer » (`retirer`) on my messages where the bridge does it
   (`Service.peutModifier`, `peutRetirer`), ❤️ for GroupMe and Mastodon.
+- **Replies** (§5.1 bis, `Citation.swift`): a reply's quote line is shown
+  above its bubble like Messenger (« X t'a répondu », dimmed quote; a small
+  card for a quoted link, a thumbnail for « 📷 Photo »). « Répondre » in the
+  message menu sends `reply_to` where the bridge takes it
+  (`Service.repondable`, not on a Google SMS/MMS). « Enregistrer » saves a
+  message's images into Photos (add-only access, `Enregistrer.swift`).
 
 Not yet: push notifications, stories, voice messages, sending files,
 reactions, search, service login (done on desktop or on Android).
