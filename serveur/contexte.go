@@ -73,7 +73,8 @@ func masquerCle(cle string) string {
 type PointContexte struct {
 	// Genre: attend_ma_reponse (a question to me, unanswered),
 	// attend_sa_reponse (my question, unanswered), repondu (a question
-	// answered, possibly elsewhere or by someone else), contexte.
+	// answered, possibly elsewhere or by someone else), contexte, and
+	// provenance (an SMS from an unknown number: where it seems to come from, provenance.go).
 	Genre        string `json:"genre"`
 	Texte        string `json:"texte"`
 	Conversation string `json:"conversation"`
@@ -552,6 +553,18 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 		fil.Conversation, cmpOr(fil.Nom, "sans nom"), filJSON, cmpOr(strings.Join(autres, ", "), "aucune connue"), ailleursJSON, regles, langueTexte, time.Now().Format(time.RFC3339))
 
 	cl := clientClaude(cle)
+	// An SMS from an unknown number: where it comes from (web search), at the same time.
+	var prov chan string
+	if provenanceAPropos(fil) {
+		prov = make(chan string, 1)
+		go func() {
+			t, err := s.provenance(ctx, cl, fil, langue)
+			if err != nil {
+				logf("contexte : provenance : %v", err)
+			}
+			prov <- t
+		}()
+	}
 	p := paramsContexte(systemeAnalyse, anthropic.BetaOutputConfigEffortLow)
 	p.Tools = outilsContexte()
 	p.OutputConfig.Format = anthropic.BetaJSONOutputFormatParam{Schema: schemaAnalyse}
@@ -594,6 +607,19 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 	}
 	a.Points = gardes
 	a.Pertinent = a.Pertinent && len(a.Points) > 0
+	if prov != nil {
+		if t := <-prov; t != "" {
+			heure := ""
+			for i := len(fil.Messages) - 1; i >= 0; i-- {
+				if !fil.Messages[i].DeMoi {
+					heure = fil.Messages[i].Heure
+					break
+				}
+			}
+			a.Points = append([]PointContexte{{Genre: "provenance", Texte: t, Conversation: fil.Conversation, Heure: heure}}, a.Points...)
+			a.Pertinent = true
+		}
+	}
 	logf("contexte : analyse %s → pertinent=%v, %d point(s), %d recherche(s) (%d ms)",
 		fil.Service, a.Pertinent, len(a.Points), outils, time.Since(debut).Milliseconds())
 	return a, nil
