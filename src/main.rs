@@ -9255,15 +9255,18 @@ impl Jasette {
                         .flex_row()
                         .items_center()
                         .gap(px(8.))
+                        .max_w(px(300.))
                         .when_some(image, |d, chemin| {
-                            d.child(div().size(px(40.)).flex_none().rounded(rayon(8.)).overflow_hidden().child(img(chemin).size_full().object_fit(ObjectFit::Cover)))
+                            d.child(div().size(px(44.)).flex_none().rounded(rayon(8.)).overflow_hidden().child(img(chemin).size_full().object_fit(ObjectFit::Cover)))
                         })
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
+                                .flex_1()
                                 .min_w(px(0.))
-                                .child(div().line_clamp(2).font_weight(FontWeight::SEMIBOLD).text_color(th().texte).child(a.title.clone()))
+                                // One line: a title can carry line breaks.
+                                .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(th().texte).child(a.title.split_whitespace().collect::<Vec<_>>().join(" ")))
                                 .child(div().truncate().text_size(px(11.5)).child(a.domaine())),
                         ),
                 ),
