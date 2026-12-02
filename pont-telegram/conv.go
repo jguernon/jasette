@@ -276,7 +276,7 @@ func (p *Pont) refreshFolder(folder int) {
 			c.Unread, c.UnreadMark = d.UnreadCount, d.UnreadMark
 			c.Mentions = d.UnreadMentionsCount
 			c.TopID = max(c.TopID, d.TopMessage)
-			c.Hidden = false
+			c.Hidden = c.Hidden && p.quitte(k)
 			p.saveConv(k, c)
 			p.listDirty = true
 			p.mu.Unlock()
@@ -741,6 +741,12 @@ func (p *Pont) newChat(cmd Cmd) {
 	p.mu.Unlock()
 	emit("conversation", map[string]any{"item": item, "open": true})
 	go p.avatars([]string{conv})
+}
+
+// quitte: a group or channel I left. Call with p.mu.
+func (p *Pont) quitte(k string) bool {
+	pe := p.peers[k]
+	return pe != nil && pe.Kind != 'u' && pe.Left
 }
 
 func (p *Pont) peerKnown(k string) bool {
