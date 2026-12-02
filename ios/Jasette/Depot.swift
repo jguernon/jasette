@@ -518,7 +518,7 @@ final class Depot {
                 // Only the answers to our own requests (`req`).
                 if let d = decouverte, d.service == service, d.echec(v) { return }
                 if ou == "quitter_salon", quittesListe.removeValue(forKey: v.chaine("req")) != nil {
-                    erreur = "\(service.titre) : \(texteErreurSalon(v.chaine("code"), texte))"
+                    erreur = "\(service.titre) : \(texteErreurSalon(v.chaine("code"), texte, service: service, attente: v.entier("wait")))"
                 }
                 return
             default:
@@ -781,7 +781,7 @@ final class Depot {
         let d = Decouverte(s)
         decouverte = d
         d.reqServeurs = prochainReq()
-        commande(s, ["cmd": "serveurs_salons", "req": d.reqServeurs])
+        if s.chercheSalons { commande(s, ["cmd": "serveurs_salons", "req": d.reqServeurs]) }
         return d
     }
 
@@ -789,8 +789,13 @@ final class Depot {
 
     /// `chercher_salons` (limit 50); [suite]: the next page (« Plus »).
     func chercherSalons(suite: Bool = false) {
-        guard let d = decouverte else { return }
+        guard let d = decouverte, d.service.chercheSalons else { return }
         if suite && d.suivant.isEmpty { return }
+        // Telegram has no « most populated » list: nothing to ask without a query.
+        if d.service == .telegram && d.requete.trimmingCharacters(in: .whitespaces).count < 2 {
+            d.vider()
+            return
+        }
         let req = prochainReq()
         d.commencerRecherche(req, suite: suite)
         var cmd: [String: Any] = ["cmd": "chercher_salons", "text": d.requete.trimmingCharacters(in: .whitespaces),
@@ -823,7 +828,7 @@ final class Depot {
     /// « Quitter le salon » (`quitter_salon`): the bridge answers `deleted`, then `salon_quitte`.
     func quitterSalon(_ conv: String) {
         let s = Service.de(conv)
-        guard s.aUnAnnuaire else { return }
+        guard s.quitteSalons else { return }
         let req = prochainReq()
         if let d = decouverte, d.service == s {
             d.reqQuitter[req] = conv
