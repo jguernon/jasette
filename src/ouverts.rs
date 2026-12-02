@@ -1649,6 +1649,8 @@ impl Jasette {
         let texte = m.text.clone();
         self.ouverts.edition = Some((conv, msg.to_string()));
         self.barre_reactions = None;
+        self.options.menu = None;
+        self.options.reponse = None;
         self.saisie.update(cx, |s, cx| s.set_value(texte, window, cx));
         self.saisie.update(cx, |s, cx| s.focus(window, cx));
     }
@@ -1674,6 +1676,7 @@ impl Jasette {
     pub(crate) fn retirer_message(&mut self, msg: &str) {
         let Some(conv) = self.choisie.clone() else { return };
         self.barre_reactions = None;
+        self.options.menu = None;
         self.commande(json!({"cmd": "retirer", "conv": conv, "id": msg}));
     }
 
@@ -1711,29 +1714,13 @@ impl Jasette {
         )
     }
 
-    /// « Modifier » / « Retirer » in a message's bar (my messages, where supported).
+    /// « Modifier » / « Retirer » in a message's options menu (my messages, where supported).
     pub(crate) fn actions_message(&self, m: &Msg, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let svc = service_de(&m.conv);
         if !m.from_me || m.id == m.tmp_id || !m.system.is_empty() || !svc.ouvert() {
             return Vec::new();
         }
-        let bouton = |cle: String, ic: &'static str, texte: &'static str, couleur: Hsla| {
-            div()
-                .id(SharedString::from(cle))
-                .h(px(34.))
-                .px(px(10.))
-                .rounded(rayon(999.))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(6.))
-                .cursor_pointer()
-                .hover(|s| s.bg(th().survol))
-                .text_size(px(13.))
-                .text_color(couleur)
-                .child(icone(ic, 16., couleur))
-                .child(texte)
-        };
+        let bouton = crate::options::ligne_menu;
         let mut l = Vec::new();
         if svc.modifiable() && !m.text.is_empty() {
             let id = m.id.clone();
