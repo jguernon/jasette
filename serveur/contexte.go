@@ -79,6 +79,11 @@ type PointContexte struct {
 	Texte        string `json:"texte"`
 	Conversation string `json:"conversation"`
 	Heure        string `json:"heure,omitempty"`
+	// A provenance point only: the organisation it seems to come from, to
+	// offer as the conversation's custom contact (name, and the path of its
+	// icon kept like a contact photo, may be empty; icone.go).
+	ContactNom   string `json:"contact_nom,omitempty"`
+	ContactPhoto string `json:"contact_photo,omitempty"`
 }
 
 type AnalyseContexte struct {
@@ -470,14 +475,13 @@ func marquerPoint(conv, texte, etat string) error {
 	})
 }
 
-// filtrerPoints: without the points done, or put off and not yet due.
+// filtrerPoints: without the points done, or put off and not yet due. An
+// offered contact photo no longer on disk isn't offered anymore.
 func filtrerPoints(conv string, a AnalyseContexte) AnalyseContexte {
 	regles := reglesDe(conv)
-	if len(regles) == 0 {
-		return a
-	}
 	out := AnalyseContexte{Pertinent: a.Pertinent, Points: []PointContexte{}}
 	for _, p := range a.Points {
+		p.ContactPhoto = photoProposee(p.ContactPhoto)
 		cache := false
 		for _, r := range regles {
 			if r.Texte == strings.TrimSpace(p.Texte) {
@@ -554,15 +558,20 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 
 	cl := clientClaude(cle)
 	// An SMS from an unknown number: where it comes from (web search), at the same time.
-	var prov chan string
+	var prov chan PointContexte
 	if provenanceAPropos(fil) {
-		prov = make(chan string, 1)
+		prov = make(chan PointContexte, 1)
 		go func() {
-			t, err := s.provenance(ctx, cl, fil, langue)
+			p, err := s.provenance(ctx, cl, fil, langue)
 			if err != nil {
 				logf("contexte : provenance : %v", err)
 			}
-			prov <- t
+			pt := PointContexte{Genre: "provenance", Texte: p.Texte, ContactNom: p.Nom}
+			// Its icon: only its public name and domain go out (icone.go).
+			if p.Nom != "" {
+				pt.ContactPhoto = iconeOrganisation(ctx, p.Nom, p.Site)
+			}
+			prov <- pt
 		}()
 	}
 	p := paramsContexte(systemeAnalyse, anthropic.BetaOutputConfigEffortLow)
@@ -608,15 +617,15 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 	a.Points = gardes
 	a.Pertinent = a.Pertinent && len(a.Points) > 0
 	if prov != nil {
-		if t := <-prov; t != "" {
-			heure := ""
+		if pt := <-prov; pt.Texte != "" {
 			for i := len(fil.Messages) - 1; i >= 0; i-- {
 				if !fil.Messages[i].DeMoi {
-					heure = fil.Messages[i].Heure
+					pt.Heure = fil.Messages[i].Heure
 					break
 				}
 			}
-			a.Points = append([]PointContexte{{Genre: "provenance", Texte: t, Conversation: fil.Conversation, Heure: heure}}, a.Points...)
+			pt.Conversation = fil.Conversation
+			a.Points = append([]PointContexte{pt}, a.Points...)
 			a.Pertinent = true
 		}
 	}

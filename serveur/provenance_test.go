@@ -42,3 +42,31 @@ func TestNettoyerProvenance(t *testing.T) {
 		}
 	}
 }
+
+func TestLireProvenance(t *testing.T) {
+	p := lireProvenance("Selon le numéro et le contenu, ce message semble venir de Desjardins\n(numéro de ses alertes).\n\nNOM : Desjardins\n**SITE :** https://www.desjardins.com/fr/\n")
+	if p.Texte != "Selon le numéro et le contenu, ce message semble venir de Desjardins (numéro de ses alertes)." || p.Nom != "Desjardins" || p.Site != "www.desjardins.com" {
+		t.Fatalf("%+v", p)
+	}
+	// A scam: nothing proposed, even if named.
+	if p := lireProvenance("⚠️ Arnaque : ce numéro imite Postes Canada.\nNOM : Postes Canada"); p.Nom != "" || p.Texte == "" {
+		t.Fatalf("arnaque : %+v", p)
+	}
+	// Without NOM, no SITE either; a bad domain is dropped.
+	if p := lireProvenance("Une déduction du contenu.\nSITE : exemple.com"); p.Nom != "" || p.Site != "" {
+		t.Fatalf("sans nom : %+v", p)
+	}
+	if p := lireProvenance("Hydro-Québec.\nNOM : Hydro-Québec\nSITE : 127.0.0.1"); p.Nom != "Hydro-Québec" || p.Site != "" {
+		t.Fatalf("domaine : %+v", p)
+	}
+	if p := lireProvenance("RIEN"); p.Texte != "" || p.Nom != "" {
+		t.Fatalf("rien : %+v", p)
+	}
+	for v, attendu := range map[string]string{
+		"desjardins.com": "desjardins.com", "localhost": "", "intranet.local": "", "a b.com": "", "exemple.com/chemin?x": "exemple.com",
+	} {
+		if r := domaineOrganisation(v); r != attendu {
+			t.Errorf("domaineOrganisation(%q) = %q", v, r)
+		}
+	}
+}

@@ -19,10 +19,14 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
 /// One thing worth remembering, and the conversation where it was said.
 #[derive(Clone, Debug)]
 pub(super) struct Point {
-    /// attend_ma_reponse, attend_sa_reponse, repondu, contexte.
+    /// attend_ma_reponse, attend_sa_reponse, repondu, contexte, provenance.
     pub genre: String,
     pub texte: String,
     pub conv: String,
+    /// Provenance only: the organisation offered as the conversation's
+    /// custom contact, and its icon (a server path, may be empty).
+    pub contact_nom: String,
+    pub contact_photo: String,
 }
 
 /// The analysis of a conversation at one of its messages.
@@ -150,6 +154,35 @@ impl Jasette {
                 }
             })
             .detach();
+    }
+
+    /// « Ajouter « nom » à mes contacts » on a provenance point: the
+    /// conversation's custom contact, like the card's pencil, with the
+    /// organisation's name and its icon (already on the server: no upload).
+    fn ajouter_contact_propose(&mut self, conv: &str, nom: &str, photo: &str) {
+        let groupe = self.groupe_personne(conv).ids();
+        personne::relier_fiche(&mut self.reglages.personnes, &groupe, personne::nouvel_id());
+        let cle = personne::cle_contact_perso(&self.reglages.contacts_perso, &self.reglages.personnes, &groupe);
+        if cle.is_empty() {
+            return;
+        }
+        let photo = (!photo.is_empty()).then(|| photo.to_string());
+        personne::poser_contact_perso(&mut self.reglages.contacts_perso, &cle, nom, photo, false);
+        self.marques_changees();
+    }
+
+    /// The offered contact's name is already the conversation's.
+    fn contact_propose_pose(&self, conv: &str, nom: &str) -> bool {
+        personne::contact_perso_de(&self.reglages.contacts_perso, &self.reglages.personnes, conv).is_some_and(|(_, c)| c.nom == nom)
+    }
+
+    /// The local copy of an offered contact's icon (server path), if here.
+    fn icone_proposee(&self, chemin: &str) -> Option<PathBuf> {
+        if chemin.is_empty() {
+            return None;
+        }
+        let p = PathBuf::from(chemin);
+        if p.is_file() { Some(p) } else { self.pont_distant().and_then(|x| x.photo_locale(chemin)) }
     }
 
     pub(super) fn serveur_contexte(&self) -> Option<pont::ConfigServeur> {
@@ -280,6 +313,8 @@ impl Jasette {
                                         genre: p.get("genre").and_then(Value::as_str).unwrap_or("contexte").to_string(),
                                         texte: p.get("texte")?.as_str()?.to_string(),
                                         conv: p.get("conversation").and_then(Value::as_str).unwrap_or_default().to_string(),
+                                        contact_nom: p.get("contact_nom").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
+                                        contact_photo: p.get("contact_photo").and_then(Value::as_str).unwrap_or_default().to_string(),
                                     })
                                 })
                                 .collect()
@@ -289,6 +324,12 @@ impl Jasette {
                     Vec::new()
                 };
                 let recu = v.get("msg").and_then(Value::as_str).unwrap_or(&msg).to_string();
+                // An offered contact's icon: copied here to be shown.
+                if let Some(p) = this.pont_distant() {
+                    for pt in points.iter().filter(|pt| !pt.contact_photo.is_empty()) {
+                        p.prendre_photo(&pt.contact_photo);
+                    }
+                }
                 this.contexte.analyses.insert(id.clone(), Analyse { msg: recu, points });
                 cx.notify();
             });
@@ -733,7 +774,10 @@ impl Jasette {
                 .py(px(3.))
                 .rounded(rayon(8.))
                 .child(div().pt(px(2.)).child(logo(service_de(if cible.is_empty() { &id } else { &cible }), 14.)))
-                .child(div().flex_1().min_w(px(0.)).child(noms::texte_noms(&format!("{} {}", genre_libelle(&p.genre), p.texte), 13., 20., th().texte_fort)));
+                .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.)).child(noms::texte_noms(&format!("{} {}", genre_libelle(&p.genre), p.texte), 13., 20., th().texte_fort)).when(
+                    p.genre == "provenance" && !p.contact_nom.is_empty(),
+                    |d| d.child(self.ligne_contact_propose(i, &id, p, cx)),
+                ));
             if connue {
                 ligne = ligne.cursor_pointer().hover(|s| s.bg(th().survol)).on_click(cx.listener(move |this, _, _, cx| {
                     this.choisir(cible.clone());
@@ -773,6 +817,28 @@ impl Jasette {
             boite = boite.child(div().text_size(px(12.)).text_color(c(DANGER)).child(e));
         }
         Some(self.boite_volante(boite, None))
+    }
+
+    /// Under a provenance point: the organisation's icon and « Ajouter « nom »
+    /// à mes contacts », then « ✓ Ajouté ».
+    fn ligne_contact_propose(&self, i: usize, id: &str, p: &Point, cx: &mut Context<Self>) -> AnyElement {
+        let pose = self.contact_propose_pose(id, &p.contact_nom);
+        let mut ligne = div().flex().flex_row().items_center().gap(px(8.));
+        if let Some(icone) = self.icone_proposee(&p.contact_photo) {
+            ligne = ligne.child(avatar(&p.contact_nom, "", false, Some(&icone), 28.));
+        }
+        if pose {
+            return ligne.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(c(SUCCES)).child(tr("✓ Ajouté", "✓ Added"))).into_any_element();
+        }
+        let texte = if anglais() { format!("Add “{}” to my contacts", p.contact_nom) } else { format!("Ajouter « {} » à mes contacts", p.contact_nom) };
+        let (conv, nom, photo) = (id.to_string(), p.contact_nom.clone(), p.contact_photo.clone());
+        ligne
+            .child(bouton_texte(gpui::ElementId::Name(format!("contexte-contact-{i}").into()), texte, ACCENT).on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.ajouter_contact_propose(&conv, &nom, &photo);
+                cx.notify();
+            })))
+            .into_any_element()
     }
 
     /// « Continuité de conversation (Claude) », in the Jasette Server section.

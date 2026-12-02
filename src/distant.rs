@@ -1394,6 +1394,15 @@ impl PontDistant {
         self.cx.photo_locale(distant)
     }
 
+    /// Copies a contact photo (server path) here, on the photos' thread.
+    pub fn prendre_photo(&self, distant: &str) {
+        if distant.starts_with('/')
+            && let Some(tx) = verrou(&self.cx.photos_a_prendre).as_ref()
+        {
+            let _ = tx.send(distant.to_string());
+        }
+    }
+
     /// Has a custom contact photo arrived since last time?
     pub fn photos_nouvelles(&self) -> bool {
         self.cx.photos_nouvelles.swap(false, Ordering::SeqCst)

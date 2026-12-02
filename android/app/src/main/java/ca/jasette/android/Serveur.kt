@@ -881,6 +881,16 @@ class ConnexionServeur(
         }
     }
 
+    /**
+     * The local copy of a server contact photo (an offered contact's icon,
+     * ui/Continuite.kt), downloaded if needed. Blocking: off the main thread.
+     */
+    fun prendrePhoto(distant: String): String? {
+        if (!distant.startsWith("/")) return null
+        photoLocale(distant)?.let { return it }
+        return telecharger(distant)?.path?.also { photos[distant] = it }
+    }
+
     /** Local copy of a server file (nothing is resent if it hasn't changed). */
     private fun telecharger(distant: String): File? {
         vus[distant]?.let { (f, quand) ->
