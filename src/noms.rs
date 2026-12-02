@@ -49,9 +49,9 @@ fn puce_nom(nom: &str, taille: f32) -> Div {
         .flex()
         .flex_row()
         .items_center()
-        .gap(px(4.))
-        .pl(px(2.))
-        .pr(px(7.))
+        .gap(px(5.))
+        .pl(px(3.))
+        .pr(px(8.))
         .py(px(1.))
         .rounded(rayon(999.))
         .bg(alpha(th().accent, 0.12))
@@ -66,11 +66,17 @@ fn puce_nom(nom: &str, taille: f32) -> Div {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(taille * 0.62))
-                .line_height(px(rond))
-                .font_weight(FontWeight::BOLD)
-                .text_color(hsla(0., 0., 1., 1.))
-                .child(initiale),
+                // The letter in a box of its own height, centered both ways
+                // (a line as tall as the round left it low and off-center).
+                .child(
+                    div()
+                        .text_size(px(taille * 0.62))
+                        .line_height(px(taille * 0.62))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hsla(0., 0., 1., 1.))
+                        .text_center()
+                        .child(initiale),
+                ),
         )
         .child(div().text_size(px(taille * 0.95)).font_weight(FontWeight::SEMIBOLD).text_color(th().accent).child(nom.to_string()))
 }
