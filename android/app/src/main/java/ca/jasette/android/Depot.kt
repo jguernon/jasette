@@ -1229,6 +1229,7 @@ object Depot {
                     if (v.optBoolean("open") && c.group && g.service == service && System.currentTimeMillis() - g.depuis < 120_000) {
                         if (g.mood != null) Marques.choisirMood(c.id, g.mood)
                         if (g.emoji != null) Marques.choisirEmojiRapide(c.id, g.emoji)
+                        g.photoLocale?.let { p -> Thread({ poserPhotoLocaleGroupe(c.id, p) }, "photo-groupe").start() }
                         groupeAttendu = null
                     }
                 }
@@ -1820,13 +1821,42 @@ object Depot {
         val m = JSONArray()
         membres.forEach { m.put(it) }
         val cmd = JSONObject().put("cmd", "create_group").put("members", m).put("name", nom.trim())
-        if (photo != null) cmd.put("photo", photo)
-        groupeAttendu = if (mood != null || emoji != null) GroupeAttendu(service, mood, emoji, System.currentTimeMillis()) else null
+        // The service sets the photo itself, or Jasette keeps it (the group card's local photo).
+        val reelle = service in ChoixNouveau.PHOTO_GROUPE
+        if (photo != null && reelle) cmd.put("photo", photo)
+        val locale = photo.takeIf { !reelle }
+        groupeAttendu = if (mood != null || emoji != null || locale != null) GroupeAttendu(service, mood, emoji, locale, System.currentTimeMillis()) else null
         commande(service, cmd)
     }
 
-    /** The mood and quick emoji chosen for a group being created (applied when it opens, within 2 minutes). */
-    data class GroupeAttendu(val service: Service, val mood: String?, val emoji: String?, val depuis: Long)
+    /** The mood, quick emoji and local photo chosen for a group being created (applied when it opens, within 2 minutes). */
+    data class GroupeAttendu(val service: Service, val mood: String?, val emoji: String?, val photoLocale: String?, val depuis: Long)
+
+    /**
+     * The group card's « Changer la photo »: the service's own (`set_group_photo`,
+     * for everyone) when its bridge can, otherwise a photo Jasette keeps (`contacts_perso`
+     * under the group's id, photo only). [local]: a square JPEG here. Blocking upload: call off the main thread.
+     */
+    fun changerPhotoGroupe(conv: Conv, local: String): Boolean {
+        if (conv.service in ChoixNouveau.PHOTO_GROUPE) {
+            commande(conv.service, JSONObject().put("cmd", "set_group_photo").put("conv", conv.id).put("photo", local))
+            return true
+        }
+        return poserPhotoLocaleGroupe(conv.id, local)
+    }
+
+    /** A group's photo kept by Jasette alone (uploaded to the server first, in client mode). Blocking. */
+    fun poserPhotoLocaleGroupe(id: String, local: String): Boolean {
+        val chemin = if (avecServeur) runCatching { televerserPhotoPerso(java.io.File(local)) }.getOrNull() ?: return false else local
+        val m = ContactsPerso.poser(Marques.contactsPerso, id, "", chemin, false)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { Marques.changerContactsPerso(m) }
+        return true
+    }
+
+    /** « Retirer la photo locale »: the service's group image again. */
+    fun retirerPhotoLocaleGroupe(id: String) {
+        Marques.changerContactsPerso(Marques.contactsPerso - id)
+    }
     private var groupeAttendu: GroupeAttendu? = null
 
     /**
