@@ -1839,7 +1839,8 @@ object Depot {
      */
     fun changerPhotoGroupe(conv: Conv, local: String): Boolean {
         if (conv.service in ChoixNouveau.PHOTO_GROUPE) {
-            commande(conv.service, JSONObject().put("cmd", "set_group_photo").put("conv", conv.id).put("photo", local))
+            // commande(v): the conv id loses its service prefix, like every command.
+            commande(JSONObject().put("cmd", "set_group_photo").put("conv", conv.id).put("photo", local))
             return true
         }
         return poserPhotoLocaleGroupe(conv.id, local)
