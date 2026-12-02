@@ -333,10 +333,14 @@ impl Jasette {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(10.))
-                .px(px(14.))
+                // Lined up with the composer: the arrow under the service logo
+                // (42 px round button + 10 gap + the field's 12 px padding), the
+                // text under the field's text (20 px logo + 8 gap).
+                .gap(px(8.))
+                .pl(px(64.))
+                .pr(px(14.))
                 .pb(px(6.))
-                .child(icone("reply", 14., th().accent))
+                .child(div().w(px(20.)).flex_none().flex().justify_center().child(icone("reply", 16., th().accent)))
                 .child(
                     div()
                         .flex()
