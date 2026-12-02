@@ -110,6 +110,13 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val retireMessages get() = this in RETIRENT && accepte("retirer")
 
     /**
+     * Can the bridge send a real reply to a message (`reply_to` on `send`)?
+     * The one list to update when a bridge learns it (the desktop's `repondable`,
+     * src/options.rs). Google: quoted in RCS only (an SMS goes out without it).
+     */
+    val repondable get() = this in REPONDABLES && accepte("send")
+
+    /**
      * The only reactions the service takes, or null (any emoji). GroupMe:
      * a « like », shown as ❤️; Mastodon: a favourite, shown as ❤️.
      */
@@ -197,6 +204,14 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         /** Services whose bridge implements `edit` / `retirer` (SALONS.md §7). */
         private val MODIFIENT by lazy { setOf(SLACK, MATRIX, MASTODON, XMPP, ZULIP) }
         private val RETIRENT by lazy { setOf(SLACK, GROUPME, IRC, MATRIX, MASTODON, XMPP, ZULIP) }
+
+        /** The bridges that take `reply_to` on `send` ([repondable]). */
+        private val REPONDABLES by lazy {
+            setOf(
+                GOOGLE, MESSENGER, INSTAGRAM, WHATSAPP, SIGNAL, X, TELEGRAM, DISCORD, MATRIX, REDDIT,
+                LINKEDIN, SLACK, GROUPME, MASTODON, XMPP, ZULIP,
+            )
+        }
 
         /** The services served by the Meta bridge (one copy of the bridge per service). */
         val META = listOf(MESSENGER, INSTAGRAM)
@@ -570,7 +585,7 @@ fun prefixerMeta(v: JSONObject, service: Service) {
 /** The prefixed service of a command (and the prefixes are then removed), or null for Google. */
 fun deprefixerMeta(v: JSONObject): Service? {
     var service: Service? = null
-    for (k in listOf("conv", "media_id", "msg", "id")) {
+    for (k in listOf("conv", "media_id", "msg", "id", "reply_to")) {
         val s = v.opt(k) as? String ?: continue
         val sv = Service.prefixeDe(s) ?: continue
         v.put(k, s.removePrefix(sv.prefixe))

@@ -770,6 +770,13 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Glisser vers la droite" to "Swipe right",
     "Glisser vers la gauche" to "Swipe left",
     "Répondre" to "Reply",
+    // Message actions (long press, ui/Fil.kt) and « Transférer » (ui/Transfert.kt).
+    "Transférer" to "Forward",
+    "Répondre à %s" to "Replying to %s",
+    "vous-même" to "yourself",
+    "Pièce jointe" to "Attachment",
+    "Annuler la réponse" to "Cancel reply",
+    "Transféré à %s" to "Forwarded to %s",
     "Rien" to "Nothing",
     "Conversation archivée" to "Conversation archived",
     "Conversation désarchivée" to "Conversation unarchived",

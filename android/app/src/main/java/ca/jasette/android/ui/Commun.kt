@@ -428,6 +428,18 @@ object Icones {
     val doubleCoche by lazy {
         icone("done_all", "M18,7l-1.41,-1.41 -6.34,6.34 1.41,1.41L18,7zM22.24,5.59L11.66,16.17 7.48,12l-1.41,1.41L11.66,19l12,-12 -1.42,-1.41zM0.41,13.41L6,19l1.41,-1.41L1.83,12 0.41,13.41z")
     }
+    /** « Répondre » ("reply"; auto-mirrored like Glisser.kt's arrow). */
+    val repondre by lazy {
+        ImageVector.Builder("reply", 24.dp, 24.dp, 24f, 24f, autoMirror = true)
+            .addPath(addPathNodes("M10,9V5l-7,7 7,7v-4.1c5,0 8.5,1.6 11,5.1 -1,-5 -4,-10 -11,-11z"), fill = SolidColor(Color.Black))
+            .build()
+    }
+    /** « Transférer » ("forward"). */
+    val transferer by lazy {
+        ImageVector.Builder("forward", 24.dp, 24.dp, 24f, 24f, autoMirror = true)
+            .addPath(addPathNodes("M14,9V5l7,7 -7,7v-4.1c-5,0 -8.5,1.6 -11,5.1 1,-5 4,-10 11,-11z"), fill = SolidColor(Color.Black))
+            .build()
+    }
     val copier by lazy {
         icone("content_copy", "M16,1H4c-1.1,0 -2,0.9 -2,2v14h2V3h12V1zM19,5H8c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM19,21H8V7h11v14z")
     }
