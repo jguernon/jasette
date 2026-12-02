@@ -116,7 +116,7 @@ object Envoi {
      */
     fun envoyer(
         ctx: Context, conv: String, uris: List<Uri>, texte: String,
-        envoyes: (List<String>) -> Unit = {}, erreur: (String) -> Unit,
+        envoyes: (List<String>) -> Unit = {}, reponseA: String? = null, erreur: (String) -> Unit,
     ) {
         val appli = ctx.applicationContext
         val service = Service.de(conv)
@@ -195,10 +195,13 @@ object Envoi {
                 val tmps = ArrayList<String>()
                 pretes.forEachIndexed { i, p ->
                     val avec = if (i == 0 && service.texteAvecFichier) texte else ""
-                    tmps.add(Depot.envoyerFichier(conv, p.fichier, p.mime, p.nom, avec, p.vignette))
+                    // The reply (`reply_to`) rides on the first attachment.
+                    tmps.add(Depot.envoyerFichier(conv, p.fichier, p.mime, p.nom, avec, p.vignette, if (i == 0) reponseA else null))
                 }
                 // Google (or no attachment left): the text goes as a separate message.
-                if (!service.texteAvecFichier || pretes.isEmpty()) Depot.envoyer(conv, texte)?.let { tmps.add(it) }
+                if (!service.texteAvecFichier || pretes.isEmpty()) {
+                    Depot.envoyer(conv, texte, reponseA = if (pretes.isEmpty()) reponseA else null)?.let { tmps.add(it) }
+                }
                 envoyes(tmps)
                 if (erreurs.isNotEmpty()) erreur(erreurs.joinToString("\n"))
             }

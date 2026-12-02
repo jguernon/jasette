@@ -185,6 +185,11 @@ fun Fil(
     // « Modifier » and « Retirer » one of my messages (pont-irc/SALONS.md §7).
     var aModifier by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
     var aRetirer by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
+    // « Répondre »: the message replied to (the bar above the input; the next send
+    // carries `reply_to`). Forgotten when leaving the conversation.
+    var reponse by remember(id) { mutableStateOf<ca.jasette.android.Msg?>(null) }
+    // « Transférer »: the message to forward (the conversation picker).
+    var aTransferer by remember { mutableStateOf<ca.jasette.android.Msg?>(null) }
     var conteneur by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val pressePapiers = LocalClipboardManager.current
     var galerie by remember { mutableStateOf(false) }
@@ -254,6 +259,11 @@ fun Fil(
         val k = resultats.indexOf(courant)
         if (k > 0) allerA(resultats[k - 1])
     }
+
+    androidx.activity.compose.BackHandler(enabled = reponse != null && reaction == null) { reponse = null }
+    androidx.activity.compose.BackHandler(enabled = reaction != null) { reaction = null }
+    // Another conversation (two panes): no action bar left open.
+    LaunchedEffect(id) { reaction = null }
 
     // Open: load the messages, mark read, remove the notification.
     DisposableEffect(id) {
@@ -398,7 +408,28 @@ fun Fil(
                     if (conv?.request == true) DemandeMessage(id)
                     // Snapchat stopped (locked, log in again, unavailable): its text.
                     if (Service.de(id) == Service.SNAPCHAT) BandeauSnapchat()
-                    Saisie(id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true)
+                    // A long press on a bubble: its actions take the input's place
+                    // (Répondre, Transférer, Copier, Modifier, Effacer), until a choice or a tap outside.
+                    val choisi = reaction?.first
+                    val actions = choisi?.let { cm ->
+                        actionsMessage(
+                            cm,
+                            fermer = { reaction = null },
+                            repondre = { reponse = it; ca.jasette.android.Gestes.clavierPour = id },
+                            transferer = { aTransferer = it },
+                            copier = { pressePapiers.setText(AnnotatedString(it)) },
+                            modifier = { aModifier = it },
+                            retirer = { aRetirer = it },
+                        )
+                    }.orEmpty()
+                    if (actions.isNotEmpty()) BarreActions(actions)
+                    // Kept composed under the actions (hidden): the draft and attachments stay.
+                    Saisie(
+                        id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true,
+                        reponse = reponse, nomConv = entete?.let { nomAffiche(it) } ?: "",
+                        annulerReponse = { reponse = null },
+                        cache = actions.isNotEmpty(),
+                    )
                 }
             }
         },
@@ -464,10 +495,9 @@ fun Fil(
                     Message(
                         m, groupe = conv?.group == true || conv?.large == true, nomConv = entete?.let { nomAffiche(it) } ?: "", premier = premier, dernier = dernier,
                         surligne = if (recherche) q else "", courant = m.id == courant,
-                        // iMessage: reactions read-only; the bar still copies the text.
+                        // The reactions bar (if the service reacts) and the actions in place of the input.
                         reagir = { coords ->
-                            val sv = Service.de(m.conv)
-                            if (sv.reactions || m.text.isNotEmpty() || (m.fromMe && sv.retireMessages)) reaction = m to coords
+                            if (m.kind != "admin") reaction = m to coords
                         },
                         pop = pops.debut(m),
                     ) { plein = it }
@@ -510,71 +540,43 @@ fun Fil(
                     indication = null,
                 ) { reaction = null },
             )
-            val haut = base.localPositionOf(bulle, androidx.compose.ui.geometry.Offset.Zero)
-            val ecart = with(LocalDensity.current) { 6.dp.roundToPx() }
-            Box(
-                Modifier.fillMaxSize().layout { mesurable, contraintes ->
-                    val p = mesurable.measure(contraintes.copy(minWidth = 0, minHeight = 0))
-                    val gauche = haut.x.toInt()
-                    val droite = gauche + bulle.size.width
-                    val x = if (m.fromMe) droite - p.width else gauche
-                    var y = haut.y.toInt() - p.height - ecart
-                    if (y < 0) y = haut.y.toInt() + bulle.size.height + ecart
-                    layout(contraintes.maxWidth, contraintes.maxHeight) {
-                        p.place(
-                            x.coerceIn(0, maxOf(0, contraintes.maxWidth - p.width)),
-                            y.coerceIn(0, maxOf(0, contraintes.maxHeight - p.height)),
-                        )
-                    }
-                },
-            ) {
-                val sv = Service.de(m.conv)
-                // My own messages, confirmed, on a service that takes `edit` / `retirer`.
-                val mien = m.fromMe && !m.local
-                BarreReactions(
-                    m,
-                    reagit = sv.reactions,
-                    emojis = sv.emojisReaction ?: RAPIDES,
-                    tousEmojis = sv.emojisReaction == null,
-                    modifier = if (mien && sv.modifieMessages && m.text.isNotEmpty() && m.attachments.isEmpty()) {
-                        {
-                            reaction = null
-                            aModifier = m
-                        }
-                    } else {
-                        null
-                    },
-                    retirer = if (mien && sv.retireMessages) {
-                        {
-                            reaction = null
-                            aRetirer = m
-                        }
-                    } else {
-                        null
-                    },
-                    choisir = { e ->
-                        reaction = null
-                        Depot.reagir(m.conv, m.id, e)
-                    },
-                    plus = {
-                        reaction = null
-                        grilleMsg = m
-                    },
-                    copier = if (m.text.isNotEmpty()) {
-                        {
-                            reaction = null
-                            pressePapiers.setText(AnnotatedString(m.text))
-                        }
-                    } else {
-                        null
-                    },
-                    copierLien = ca.jasette.android.Liens.premier(m.text)?.let { u ->
-                        {
-                            reaction = null
-                            pressePapiers.setText(AnnotatedString(u))
+            val sv = Service.de(m.conv)
+            // Only the reactions float over the thread; the other actions are at the bottom.
+            if (sv.reactions) {
+                val ecart = with(LocalDensity.current) { 6.dp.roundToPx() }
+                Box(
+                    Modifier.fillMaxSize().layout { mesurable, contraintes ->
+                        val p = mesurable.measure(contraintes.copy(minWidth = 0, minHeight = 0))
+                        // Read at measure time: the bubble may move when the input gives way to the actions.
+                        val haut = if (bulle.isAttached && base.isAttached) base.localPositionOf(bulle, androidx.compose.ui.geometry.Offset.Zero)
+                            else androidx.compose.ui.geometry.Offset.Zero
+                        val gauche = haut.x.toInt()
+                        val droite = gauche + bulle.size.width
+                        val x = if (m.fromMe) droite - p.width else gauche
+                        var y = haut.y.toInt() - p.height - ecart
+                        if (y < 0) y = haut.y.toInt() + bulle.size.height + ecart
+                        layout(contraintes.maxWidth, contraintes.maxHeight) {
+                            p.place(
+                                x.coerceIn(0, maxOf(0, contraintes.maxWidth - p.width)),
+                                y.coerceIn(0, maxOf(0, contraintes.maxHeight - p.height)),
+                            )
                         }
                     },
-                )
+                ) {
+                    BarreReactions(
+                        m,
+                        emojis = sv.emojisReaction ?: RAPIDES,
+                        tousEmojis = sv.emojisReaction == null,
+                        choisir = { e ->
+                            reaction = null
+                            Depot.reagir(m.conv, m.id, e)
+                        },
+                        plus = {
+                            reaction = null
+                            grilleMsg = m
+                        },
+                    )
+                }
             }
         }
         }
@@ -623,6 +625,15 @@ fun Fil(
             },
             dismissButton = { TextButton(shape = formeBouton, onClick = { aRetirer = null }) { Text(t("Annuler"), color = P.texte) } },
         )
+    }
+
+    aTransferer?.let { m ->
+        val ctx = LocalContext.current
+        ChoixTransfert(m, fermer = { aTransferer = null }) { dest, nom ->
+            aTransferer = null
+            Transfert.envoyer(ctx, m, dest)
+            android.widget.Toast.makeText(ctx, t("Transféré à %s").format(nom), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     if (galerie) Galerie(liste, fermer = { galerie = false }) { plein = it }
@@ -1059,51 +1070,30 @@ private fun IconeCoche(c: Coche, surBulle: Boolean) {
 @Composable
 private fun BarreReactions(
     m: Msg,
-    reagit: Boolean,
     choisir: (String) -> Unit,
     plus: () -> Unit,
-    copier: (() -> Unit)?,
-    copierLien: (() -> Unit)? = null,
     /** The quick reactions; GroupMe and Mastodon: ❤️ only, and no « + » ([tousEmojis] false). */
     emojis: List<String> = RAPIDES,
     tousEmojis: Boolean = true,
-    modifier: (() -> Unit)? = null,
-    retirer: (() -> Unit)? = null,
 ) {
     val mienne = m.reactions.firstOrNull { it.fromMe }?.emoji
-    run {
-        Row(
-            Modifier.flottant(26.dp)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (reagit) for (e in emojis) {
-                Box(
-                    Modifier.size(42.dp).clip(formeRonde)
-                        .background(if (e == mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.35f)) else Color.Transparent)
-                        .clickable { choisir(e) },
-                    contentAlignment = Alignment.Center,
-                ) { Text(e, fontSize = 24.sp) }
-            }
-            if (reagit && tousEmojis) Box(
-                Modifier.size(38.dp).clip(formeRonde).background(P.choisi).clickable(onClick = plus),
+    Row(
+        Modifier.flottant(26.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (e in emojis) {
+            Box(
+                Modifier.size(42.dp).clip(formeRonde)
+                    .background(if (e == mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.35f)) else Color.Transparent)
+                    .clickable { choisir(e) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Add, t("Plus de réactions"), tint = P.texteFort, modifier = Modifier.size(20.dp)) }
-            if (copier != null) {
-                IconButton(onClick = copier) { Icon(Icones.copier, t("Copier le texte"), tint = P.icone) }
-            }
-            if (copierLien != null) {
-                IconButton(onClick = copierLien) {
-                    Text("🔗", fontSize = 20.sp, modifier = Modifier.semantics { contentDescription = t("Copier le lien") })
-                }
-            }
-            if (modifier != null) {
-                IconButton(onClick = modifier) { Icon(Icons.Filled.Edit, t("Modifier"), tint = P.icone) }
-            }
-            if (retirer != null) {
-                IconButton(onClick = retirer) { Icon(Icons.Filled.Delete, t("Retirer"), tint = P.danger) }
-            }
+            ) { Text(e, fontSize = 24.sp) }
         }
+        if (tousEmojis) Box(
+            Modifier.size(38.dp).clip(formeRonde).background(P.choisi).clickable(onClick = plus),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Add, t("Plus de réactions"), tint = P.texteFort, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -1320,8 +1310,19 @@ private fun DemandeMessage(conv: String) {
 }
 
 @Composable
-private fun Saisie(conv: String, actif: Boolean) {
+private fun Saisie(
+    conv: String,
+    actif: Boolean,
+    /** « Répondre »: the message replied to (the bar above the field), or null. */
+    reponse: Msg? = null,
+    nomConv: String = "",
+    annulerReponse: () -> Unit = {},
+    /** The message actions are shown instead: not drawn, its state kept. */
+    cache: Boolean = false,
+) {
     val ctx = LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(cache) { if (cache) focus.clearFocus() }
     var texte by remember(conv) { mutableStateOf("") }
     var champ by remember(conv) { mutableStateOf(TextFieldValue("")) }
     // A draft from « Répondre avec le contexte » (Continuite.kt).
@@ -1388,10 +1389,20 @@ private fun Saisie(conv: String, actif: Boolean) {
             ca.jasette.android.Gestes.clavierPour = null
         }
     }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+    Column(
+        Modifier.fillMaxWidth()
+            .let {
+                if (cache) it.layout { mesurable, contraintes ->
+                    mesurable.measure(contraintes)
+                    layout(contraintes.minWidth, 0) {}
+                } else it
+            }
+            .navigationBarsPadding().imePadding(),
+    ) {
         erreurEnvoi?.let {
             Text(it, color = P.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
         }
+        reponse?.let { BarreReponse(it, nomConv, annulerReponse) }
         if (pieces.isNotEmpty()) {
             LazyRow(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -1548,7 +1559,9 @@ private fun Saisie(conv: String, actif: Boolean) {
                         } else {
                             erreurEnvoi = null
                             val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fichiers", f)
-                            Envoi.envoyer(ctx, conv, listOf(u), "") { erreurEnvoi = it }
+                            val r = reponse?.id
+                            annulerReponse()
+                            Envoi.envoyer(ctx, conv, listOf(u), "", reponseA = r) { erreurEnvoi = it }
                         }
                     },
                     modifier = Modifier.size(HAUT_SAISIE).boutonEnvoi(),
@@ -1579,10 +1592,13 @@ private fun Saisie(conv: String, actif: Boolean) {
                     pieces.clear()
                     texte = ""
                     erreurEnvoi = null
+                    // « Répondre »: the send carries `reply_to`, then the bar is gone.
+                    val r = reponse?.id
+                    annulerReponse()
                     if (l.isEmpty()) {
-                        Depot.envoyer(conv, tx)
+                        Depot.envoyer(conv, tx, reponseA = r)
                     } else {
-                        Envoi.envoyer(ctx, conv, l, tx) { erreurEnvoi = it }
+                        Envoi.envoyer(ctx, conv, l, tx, reponseA = r) { erreurEnvoi = it }
                     }
                 },
                 enabled = peut,
@@ -1617,6 +1633,105 @@ private fun Saisie(conv: String, actif: Boolean) {
 
 /** The send bar's height: the +, the chip (at least) and the right button. */
 private val HAUT_SAISIE = 44.dp
+
+/**
+ * « Répondre à Alice » and the quoted text on one line, above the input, its
+ * text aligned with the field's (after the +, the chip's padding and the logo); ✕ cancels.
+ */
+@Composable
+private fun BarreReponse(m: Msg, nomConv: String, annuler: () -> Unit) {
+    val nom = when {
+        m.fromMe -> t("vous-même")
+        m.sender.isNotEmpty() -> m.sender
+        else -> nomConv
+    }
+    var texte = ca.jasette.android.sansCitation(m.text).replace('\n', ' ').trim()
+    if (texte.isEmpty()) m.attachments.firstOrNull()?.let { p ->
+        texte = if (p.name.isEmpty()) t("Pièce jointe") else "📎 ${p.name}"
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 6.dp + HAUT_SAISIE + 8.dp + 12.dp + 20.dp + 10.dp, end = 6.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                t("Répondre à %s").format(nom), color = P.texteFort, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (texte.isNotEmpty()) Text(texte, color = P.textePale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = annuler, modifier = Modifier.size(HAUT_SAISIE)) {
+            Icon(Icons.Filled.Close, t("Annuler la réponse"), tint = P.textePale, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** One of a message's actions (long press): its round button and label. */
+private class ActionMsg(
+    val icone: androidx.compose.ui.graphics.vector.ImageVector,
+    val libelle: String,
+    val danger: Boolean = false,
+    val agir: () -> Unit,
+)
+
+/**
+ * The actions of message [m], in the input's place: « Répondre » (where a real
+ * reply exists, [Service.repondable]), « Transférer », « Copier » (text),
+ * « Modifier » and « Effacer » (mine, where the service allows it).
+ * Each one closes the bar first ([fermer]).
+ */
+private fun actionsMessage(
+    m: Msg,
+    fermer: () -> Unit,
+    repondre: (Msg) -> Unit,
+    transferer: (Msg) -> Unit,
+    copier: (String) -> Unit,
+    modifier: (Msg) -> Unit,
+    retirer: (Msg) -> Unit,
+): List<ActionMsg> {
+    val sv = Service.de(m.conv)
+    // My own messages, confirmed, on a service that takes `edit` / `retirer`.
+    val mien = m.fromMe && !m.local
+    fun action(icone: androidx.compose.ui.graphics.vector.ImageVector, libelle: String, danger: Boolean = false, f: () -> Unit) =
+        ActionMsg(icone, libelle, danger) { fermer(); f() }
+    return buildList {
+        if (sv.repondable && !m.local) add(action(Icones.repondre, t("Répondre")) { repondre(m) })
+        if (Transfert.possible(m)) add(action(Icones.transferer, t("Transférer")) { transferer(m) })
+        if (m.text.isNotEmpty()) add(action(Icones.copier, t("Copier")) { copier(m.text) })
+        if (mien && sv.modifieMessages && m.text.isNotEmpty() && m.attachments.isEmpty()) {
+            add(action(Icons.Filled.Edit, t("Modifier")) { modifier(m) })
+        }
+        if (mien && sv.retireMessages) add(action(Icons.Filled.Delete, libelleEffacer(), danger = true) { retirer(m) })
+    }
+}
+
+/** « Effacer » (unsend): the table's « Effacer » is a field's « Clear » in English. */
+private fun libelleEffacer() = if (ca.jasette.android.Langue.anglais) "Unsend" else "Effacer"
+
+/** The message actions, like Messenger's: round buttons, a small label under each. */
+@Composable
+private fun BarreActions(actions: List<ActionMsg>) {
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        for (a in actions) {
+            Column(
+                Modifier.weight(1f).clip(forme(12.dp)).clickable(onClick = a.agir).padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(HAUT_SAISIE).boutonTheme(HAUT_SAISIE / 2), contentAlignment = Alignment.Center) {
+                    Icon(a.icone, null, tint = if (a.danger) P.danger else P.texteFort, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    a.libelle, color = if (a.danger) P.danger else P.texte, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 /**
  * The round quick-emoji button: a tap sends it alone, like a text

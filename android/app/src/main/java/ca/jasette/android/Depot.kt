@@ -1874,8 +1874,11 @@ object Depot {
         Marques.oublier(id)
     }
 
-    /** Sends a text; returns the tmp_id of the local bubble (to track the send), or null if there is nothing to send. */
-    fun envoyer(conv: String, texte: String, emojiRapide: Boolean = false): String? {
+    /**
+     * Sends a text; returns the tmp_id of the local bubble (to track the send), or null if there is nothing to send.
+     * [reponseA]: the id of the message replied to (`reply_to`, only where [Service.repondable]).
+     */
+    fun envoyer(conv: String, texte: String, emojiRapide: Boolean = false, reponseA: String? = null): String? {
         val t = texte.trim()
         if (t.isEmpty()) return null
         envoiSeq++
@@ -1888,6 +1891,7 @@ object Depot {
         messages[conv] = messages[conv].orEmpty() + local
         Sons.envoi(conv, emojiRapide)
         val cmd = JSONObject().put("cmd", "send").put("conv", conv).put("text", t).put("tmp_id", tmp)
+        if (reponseA != null && Service.de(conv).repondable) cmd.put("reply_to", reponseA)
         envois[tmp] = cmd.toString()
         commande(cmd)
         return tmp
@@ -1901,7 +1905,10 @@ object Depot {
      * away. In client mode, the server first receives the file (`put`).
      * [texte] goes with the file (Meta bridges only; Google sends it separately).
      */
-    fun envoyerFichier(conv: String, fichier: File, mime: String, nom: String, texte: String, vignette: String?): String {
+    fun envoyerFichier(
+        conv: String, fichier: File, mime: String, nom: String, texte: String, vignette: String?,
+        reponseA: String? = null,
+    ): String {
         envoiSeq++
         val maintenant = System.currentTimeMillis()
         val tmp = "jasette_${maintenant}_$envoiSeq"
@@ -1926,6 +1933,7 @@ object Depot {
         val cmd = JSONObject().put("cmd", "send_media").put("conv", conv).put("path", fichier.path)
             .put("tmp_id", tmp).put("mime", mime)
         if (texte.isNotEmpty()) cmd.put("text", texte)
+        if (reponseA != null && Service.de(conv).repondable) cmd.put("reply_to", reponseA)
         // commande() strips the prefixes in place: keep an intact copy.
         envois[tmp] = cmd.toString()
         commande(cmd)
