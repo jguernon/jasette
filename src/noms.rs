@@ -75,6 +75,8 @@ fn puce_nom(nom: &str, taille: f32) -> Div {
                         .font_weight(FontWeight::BOLD)
                         .text_color(hsla(0., 0., 1., 1.))
                         .text_center()
+                        // The font's glyphs sit a pixel left of center.
+                        .ml(px(1.))
                         .child(initiale),
                 ),
         )
