@@ -534,3 +534,27 @@ func atoi(s string) int {
 	}
 	return n
 }
+
+func TestCitationReponse(t *testing.T) {
+	p := newPont(context.Background())
+	p.moi = compte{ID: "1", DisplayName: "Moi"}
+	emma := compte{ID: "2", DisplayName: "Emma"}
+	p.convertir("c", &statut{ID: "10", Account: p.moi, Content: "<p>première</p>"})
+	p.convertir("c", &statut{ID: "11", Account: emma, Content: "<p>deuxième</p>", InReplyToID: "10"})
+	// The status right before: no quote (a direct thread chains them all).
+	if m := p.convertir("c", &statut{ID: "12", Account: emma, Content: "<p>suite</p>", InReplyToID: "11"}); m.Text != "suite" || m.ReplyTo != "11" {
+		t.Fatalf("suite : %q", m.Text)
+	}
+	// A reply to an older status: the quote line, built from the raw status.
+	m := p.convertir("c", &statut{ID: "13", Account: emma, Content: "<p>oui</p>", InReplyToID: "10"})
+	if m.Text != "↪ Vous : première\noui" || sansCitation(m) != "oui" {
+		t.Fatalf("réponse : %q", m.Text)
+	}
+	m = p.convertir("c", &statut{ID: "14", Account: p.moi, Content: "<p>vu</p>", InReplyToID: "11"})
+	if m.Text != "↪ Emma : deuxième\nvu" {
+		t.Fatalf("ma réponse : %q", m.Text)
+	}
+	if l := ligneCitation("", strings.Repeat("a", 81)); l != "↪ « "+strings.Repeat("a", 80)+"… »\n" {
+		t.Fatalf("longue : %q", l)
+	}
+}

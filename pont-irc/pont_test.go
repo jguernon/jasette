@@ -498,3 +498,18 @@ func TestCommandesRefusees(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestCitationReponse(t *testing.T) {
+	q := Message{Sender: "alice", Text: "↪ bob : avant\nla  réponse"}
+	m := Message{Text: "merci"}
+	citer(&m, ligneCitation(citationDe(q)))
+	if m.Text != "↪ alice : la réponse\nmerci" || corps(m) != "merci" {
+		t.Fatalf("citer : %q", m.Text)
+	}
+	if l := ligneCitation(citationDe(Message{FromMe: true, Text: strings.Repeat("x", 90)})); l != "Vous : "+strings.Repeat("x", 80)+"…" {
+		t.Fatalf("longue : %q", l)
+	}
+	if ligneCitation("bob", " ") != "" {
+		t.Fatal("rien à citer")
+	}
+}

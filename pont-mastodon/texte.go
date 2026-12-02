@@ -154,3 +154,35 @@ func plier(s string) string {
 		"î", "i", "ï", "i", "í", "i", "ô", "o", "ö", "o", "ó", "o", "ù", "u", "û", "u", "ü", "u", "ú", "u", "ç", "c", "ñ", "n")
 	return r.Replace(s)
 }
+
+// ligneCitation: a reply's first line, « ↪ Name : quoted text » (« ↪ « text » »
+// without a name): one line, the quoted message's own quote line left out,
+// 80 characters at most; "" if there is nothing to quote.
+func ligneCitation(qui, cite string) string {
+	if strings.HasPrefix(cite, "↪ ") {
+		if i := strings.IndexByte(cite, '\n'); i >= 0 {
+			cite = cite[i+1:]
+		}
+	}
+	cite = strings.Join(strings.Fields(cite), " ")
+	if cite == "" {
+		return ""
+	}
+	if r := []rune(cite); len(r) > 80 {
+		cite = string(r[:80]) + "…"
+	}
+	if qui == "" {
+		return "↪ « " + cite + " »\n"
+	}
+	return "↪ " + qui + " : " + cite + "\n"
+}
+
+// sansCitation: a reply's text without its quote line (previews).
+func sansCitation(m Message) string {
+	if m.ReplyTo != "" && strings.HasPrefix(m.Text, "↪ ") {
+		if i := strings.IndexByte(m.Text, '\n'); i >= 0 {
+			return m.Text[i+1:]
+		}
+	}
+	return m.Text
+}

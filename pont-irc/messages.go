@@ -93,7 +93,7 @@ func (r *reseau) convertir(e ircmsg.Message, genre string) (c *conv, m Message, 
 	if ok, rep := e.GetTag("+draft/reply"); ok && rep != "" {
 		m.ReplyTo = rep
 		if q := r.p.retrouver(c.ID, rep); q != nil {
-			m.ReplyText = shorten(q.Text, 120)
+			citer(&m, ligneCitation(citationDe(*q)))
 			m.ReplyToMe = q.FromMe && !moi
 		}
 	}
@@ -146,9 +146,9 @@ func noterDernier(c *conv, m Message) {
 		return
 	}
 	c.Dernier = m.Time
-	c.Apercu = shorten(m.Text, 120)
+	c.Apercu = shorten(corps(m), 120)
 	if c.canal && !m.FromMe && m.Kind != "admin" {
-		c.Apercu = shorten(m.Sender+" : "+m.Text, 120)
+		c.Apercu = shorten(m.Sender+" : "+corps(m), 120)
 	}
 	c.DeMoi = m.FromMe
 }
@@ -500,7 +500,7 @@ func (p *Pont) send(cmd Cmd) {
 				if etiquettes != nil {
 					m.ReplyTo = cmd.ReplyTo
 					if q := p.retrouver(cmd.Conv, cmd.ReplyTo); q != nil {
-						m.ReplyText = shorten(q.Text, 120)
+						citer(&m, ligneCitation(citationDe(*q)))
 					}
 				}
 			}

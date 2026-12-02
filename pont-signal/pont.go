@@ -842,6 +842,7 @@ func (p *Pont) messages(cmd Cmd) {
 // Call with p.mu: the UI's format, with up-to-date names.
 func (p *Pont) msgOut(r *msgRow) Message {
 	m := r.Message
+	m.Text = p.quoteLineOf(r) + m.Text
 	if r.SenderID != "" && !m.FromMe {
 		if n := p.contactName(r.SenderID); n != "" {
 			m.Sender = n
@@ -982,6 +983,14 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 		SenderID: me.String(),
 	}
 	r.Media = mediaSummary(atts)
+	if dm.Quote != nil {
+		if q := p.getMsg(cmd.ReplyTo); q != nil {
+			r.QuoteAuthor, r.QuoteText = q.SenderID, quotedOf(q)
+			if q.FromMe {
+				r.QuoteAuthor = me.String()
+			}
+		}
+	}
 	p.mu.Lock()
 	c.LastActivity = max(c.LastActivity, r.Time)
 	c.ReadWM = max(c.ReadWM, r.Time)

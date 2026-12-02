@@ -326,6 +326,15 @@ func (m *stMessage) origine() string {
 // sansReplique: the body without the fallback quote of a reply (XEP-0461
 // with XEP-0428 ranges, in Unicode code points).
 func (m *stMessage) sansReplique(body string) string {
+	_, texte := m.replique(body)
+	return texte
+}
+
+// replique: splits a reply's body into the quote its sender included for
+// the clients without XEP-0461 (the XEP-0428 fallback range or, for a
+// XEP-0461 reply without one, its leading "> " lines), flattened to one
+// line without the ">" marks, and the real text.
+func (m *stMessage) replique(body string) (cite, texte string) {
 	for _, f := range m.Fallbacks {
 		if f.For != nsReply {
 			continue
@@ -337,10 +346,33 @@ func (m *stMessage) sansReplique(body string) string {
 			if e1 != nil || e2 != nil || start < 0 || end > len(r) || start >= end {
 				continue
 			}
-			return strings.TrimLeft(string(r[:start])+string(r[end:]), "\n")
+			return sansChevrons(string(r[start:end])), strings.TrimLeft(string(r[:start])+string(r[end:]), "\n")
 		}
 	}
-	return body
+	if m.Reply == nil || !strings.HasPrefix(body, ">") {
+		return "", body
+	}
+	lignes := strings.SplitAfter(body, "\n")
+	n := 0
+	for n < len(lignes) && strings.HasPrefix(lignes[n], ">") {
+		n++
+	}
+	if n == len(lignes) {
+		return "", body // only quoted lines: keep them, it is the text
+	}
+	return sansChevrons(strings.Join(lignes[:n], "")), strings.TrimLeft(strings.Join(lignes[n:], ""), "\n")
+}
+
+// sansChevrons: quoted lines ("> text") as one line of text.
+func sansChevrons(s string) string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		l = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), ">"))
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func decodeMessage(raw []byte) (*stMessage, error) {

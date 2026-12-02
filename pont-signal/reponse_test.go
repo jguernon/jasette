@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -22,5 +23,24 @@ func TestQuoteFor(t *testing.T) {
 	}
 	if quoteFor(&msgRow{Message: Message{ID: "bad", Conv: "c"}}, "c") != nil {
 		t.Fatal("an unparsable id: no quote")
+	}
+}
+
+func TestQuoteLine(t *testing.T) {
+	if got := quoteLine("Vous", "↪ Marc : avant\nbonjour\n  toi"); got != "↪ Vous : bonjour toi\n" {
+		t.Fatalf("known author: %q", got)
+	}
+	if got := quoteLine("", "📷 Photo"); got != "↪ « 📷 Photo »\n" {
+		t.Fatalf("unknown author: %q", got)
+	}
+	long := quoteLine("A", strings.Repeat("é", 100))
+	if want := "↪ A : " + strings.Repeat("é", 80) + "…\n"; long != want {
+		t.Fatalf("long: %q", long)
+	}
+	if quoteLine("A", "  ") != "" {
+		t.Fatal("nothing to quote: no line")
+	}
+	if quotedOf(&msgRow{Message: Message{Attachments: []Attachment{{Mime: "video/mp4"}}}}) != "🎬 Vidéo" {
+		t.Fatal("attachment-only message: its summary")
 	}
 }
