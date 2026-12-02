@@ -14557,7 +14557,7 @@ fn boite_erreur(e: String) -> Div {
         .child(e)
 }
 
-fn bouton_texte(id: impl Into<gpui::ElementId>, texte: &'static str, couleur: u32) -> gpui::Stateful<Div> {
+fn bouton_texte(id: impl Into<gpui::ElementId>, texte: impl Into<SharedString>, couleur: u32) -> gpui::Stateful<Div> {
     div()
         .id(id)
         .flex_none()
@@ -14577,7 +14577,7 @@ fn bouton_texte(id: impl Into<gpui::ElementId>, texte: &'static str, couleur: u3
                 .shadow(ombre_flottante())
                 .hover(|s| s.bg(ega_snap(c(couleur))))
         })
-        .child(texte)
+        .child(texte.into())
 }
 
 fn ligne_info(nom: &'static str, valeur: String) -> impl IntoElement {

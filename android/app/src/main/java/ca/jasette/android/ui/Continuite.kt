@@ -71,9 +71,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ca.jasette.android.ContactsPerso
 import ca.jasette.android.Depot
 import ca.jasette.android.Langue
 import ca.jasette.android.Marques
+import ca.jasette.android.Personnes
 import ca.jasette.android.Service
 import ca.jasette.android.t
 import org.json.JSONArray
@@ -90,7 +92,19 @@ import org.json.JSONObject
  * given in Settings > Jasette Server. Only with a Jasette server.
  */
 object Continuite {
-    data class Point(val genre: String, val texte: String, val conv: String)
+    /**
+     * [contactNom], [contactPhoto]: provenance only, the organisation offered as
+     * the conversation's custom contact and its icon (server path, may be
+     * empty); [iconeLocale]: that icon's copy here, to show it.
+     */
+    data class Point(
+        val genre: String,
+        val texte: String,
+        val conv: String,
+        val contactNom: String = "",
+        val contactPhoto: String = "",
+        val iconeLocale: String? = null,
+    )
     data class Analyse(val msg: String, val points: List<Point>)
 
     private val principal = Handler(Looper.getMainLooper())
@@ -190,7 +204,15 @@ object Continuite {
                     for (i in 0 until l.length()) {
                         val p = l.optJSONObject(i) ?: continue
                         val texte = p.optString("texte")
-                        if (texte.isNotBlank()) points.add(Point(p.optString("genre", "contexte"), texte, p.optString("conversation")))
+                        if (texte.isBlank()) continue
+                        val photo = p.optString("contact_photo")
+                        val icone = if (photo.isEmpty()) null else runCatching { cx.prendrePhoto(photo) }.getOrNull()
+                        points.add(
+                            Point(
+                                p.optString("genre", "contexte"), texte, p.optString("conversation"),
+                                p.optString("contact_nom").trim(), photo, icone,
+                            ),
+                        )
                     }
                 }
                 val msg = v.optString("msg").ifEmpty { dernier.id }
@@ -203,6 +225,23 @@ object Continuite {
             }
         }, "serveur-contexte").start()
     }
+
+    /**
+     * « Ajouter « nom » à mes contacts » on a provenance point: the
+     * conversation's custom contact, like the card's pencil, with the
+     * organisation's name and its icon (already on the server: no upload).
+     */
+    fun ajouterContact(id: String, nom: String, photo: String) {
+        val ids = groupePersonne(id).ids
+        val personnes = ContactsPerso.relierFiche(Marques.personnes, ids, Personnes.nouvelId())
+        val cle = ContactsPerso.cle(Marques.contactsPerso, personnes, ids)
+        if (cle.isEmpty()) return
+        Marques.changerContactsPerso(ContactsPerso.poser(Marques.contactsPerso, cle, nom, photo.ifEmpty { null }, false), personnes)
+    }
+
+    /** The offered name is already the conversation's custom contact. */
+    fun contactPose(id: String, nom: String): Boolean =
+        ContactsPerso.de(Marques.contactsPerso, Marques.personnes, id)?.second?.nom == nom
 
     /** The analysis' points not done, nor put off and not yet due. */
     fun visibles(id: String): List<Point> {
@@ -491,10 +530,25 @@ private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> 
             verticalAlignment = Alignment.Top,
         ) {
             LogoService(Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
-            TexteNoms(
-                "${genreLibelle(p.genre)} ${p.texte}", P.texteFort, 16.sp, 22.sp,
-                modifier = Modifier.weight(1f).padding(start = 10.dp),
-            )
+            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TexteNoms("${genreLibelle(p.genre)} ${p.texte}", P.texteFort, 16.sp, 22.sp)
+                if (p.genre == "provenance" && p.contactNom.isNotEmpty()) ContactPropose(id, p)
+            }
+        }
+    }
+}
+
+/** Under a provenance point: the organisation's icon and « Ajouter « nom » à mes contacts », then « ✓ Ajouté ». */
+@Composable
+private fun ContactPropose(id: String, p: Continuite.Point) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (p.iconeLocale != null) AvatarAuteur(p.contactNom, p.iconeLocale, 32.dp)
+        if (Continuite.contactPose(id, p.contactNom)) {
+            Text(t("✓ Ajouté"), color = P.succes, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        } else {
+            OutlinedButton(onClick = { Continuite.ajouterContact(id, p.contactNom, p.contactPhoto) }, shape = formeBouton) {
+                Text(t("Ajouter « %s » à mes contacts").format(p.contactNom), color = P.accent, fontSize = 14.sp)
+            }
         }
     }
 }

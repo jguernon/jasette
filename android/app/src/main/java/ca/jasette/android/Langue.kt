@@ -152,6 +152,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Rédaction en cours…" to "Writing…",
     "Brouillon prêt" to "Draft ready",
     "Glissez : → fait, ← plus tard" to "Swipe: → done, ← later",
+    "Ajouter « %s » à mes contacts" to "Add “%s” to my contacts",
+    "✓ Ajouté" to "✓ Added",
     "Fait" to "Done",
     "❓ À répondre :" to "❓ To answer:",
     "⏳ En attente :" to "⏳ Waiting:",

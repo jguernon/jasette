@@ -252,6 +252,14 @@ impl Pont {
         }
     }
 
+    /// Copies a server's contact photo here in the background (like those of
+    /// the marks); `photos_nouvelles` tells when it arrived.
+    pub fn prendre_photo(&self, distant: &str) {
+        if let Genre::Distant(d) = &self.genre {
+            d.prendre_photo(distant);
+        }
+    }
+
     /// Has a custom contact photo arrived from the server since last time?
     pub fn photos_nouvelles(&self) -> bool {
         match &self.genre {
