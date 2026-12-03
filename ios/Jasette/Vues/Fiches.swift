@@ -20,6 +20,8 @@ struct FichePersonneView: View {
     let ancre: String
     @State private var lierOuvert = false
     @State private var edition = false
+    /// « Mettre en sourdine… » for all the person's linked conversations.
+    @State private var sourdine: DemandeSourdine?
 
     var body: some View {
         let g = depot.groupePersonne(ancre)
@@ -46,6 +48,14 @@ struct FichePersonneView: View {
                     .foregroundStyle(Theme.texteFort)
                     .multilineTextAlignment(.center)
                     .padding(.top, 6)
+                // Muted (Sourdine.swift): the crossed-out bell and until when.
+                if !lierOuvert, let fin = depot.echeanceSourdine(g.ids) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bell.slash.fill").font(.system(size: 13))
+                        Text(libelleSourdine(fin)).font(.system(size: 13))
+                    }
+                    .foregroundStyle(Theme.textePale)
+                }
                 autresNoms(g, nom)
                 Spacer().frame(height: 6)
                 if lierOuvert {
@@ -63,6 +73,7 @@ struct FichePersonneView: View {
         .background(Theme.fond.ignoresSafeArea())
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $edition) { EditionPersonneView(ancre: ancre) }
+        .fenetreSourdine($sourdine)
     }
 
     /// The names on the other services, if they differ.
@@ -141,6 +152,22 @@ struct FichePersonneView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "plus").font(.system(size: 18, weight: .semibold))
                     Text(t("Lier une autre conversation…")).font(.system(size: 15, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 10).padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // The person's mute: all their linked conversations (Sourdine.swift).
+            Button {
+                let ids = depot.groupePersonne(ancre).ids
+                depot.basculerSourdine(ids) { sourdine = DemandeSourdine(ids: ids, nom: depot.nomPersonne(g)) }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: ids.contains { depot.estEnSourdine($0) } ? "bell" : "bell.slash")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text(depot.texteSourdine(ids)).font(.system(size: 15, weight: .semibold))
                     Spacer()
                 }
                 .foregroundStyle(Theme.accent)
@@ -255,6 +282,9 @@ private struct LigneFiche<Boutons: View>: View {
                     Text(c.preview.isEmpty ? c.service.titre : ligneApercu(c))
                         .font(.system(size: 13)).foregroundStyle(c.unread ? Theme.texteFort : Theme.textePale).lineLimit(1)
                     Spacer(minLength: 4)
+                    if depot.estEnSourdine(c.id) {
+                        Image(systemName: "bell.slash.fill").font(.system(size: 11)).foregroundStyle(Theme.textePale)
+                    }
                     if c.time > 0 { Text(heureListe(c.time)).font(.system(size: 12)).foregroundStyle(Theme.textePale) }
                 }
                 if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(Theme.textePale).lineLimit(1) }

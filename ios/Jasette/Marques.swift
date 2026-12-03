@@ -94,7 +94,7 @@ struct Marques: Equatable {
 
     /// A field of the frame, as the protocol names it.
     enum Champ: String {
-        case head, favoris, epingles, archives
+        case head, favoris, epingles, archives, privees
         case groupesAuto = "groupes_auto"
         case sourdine, spam, poubelle
         case cacherApresJours = "cacher_apres_jours"
@@ -112,6 +112,7 @@ struct Marques: Equatable {
         case .favoris: return favoris
         case .epingles: return epingles
         case .archives: return archives
+        case .privees: return privees
         case .groupesAuto: return groupesAuto
         case .sourdine: return sourdine.mapValues { NSNumber(value: $0) }
         case .spam: return spam.mapValues { NSNumber(value: $0) }
@@ -284,6 +285,33 @@ extension Depot {
     func choisirOrdreServices(_ l: [Service]) {
         let cles = l.map(\.cle)
         changerMarques([.ordreServices]) { $0.ordreServices = cles }
+    }
+
+    /// Mutes [ids] until [echeance] (ms, 0: until turned back on), or turns them back on (nil); `sourdine` mark.
+    func poserSourdine(_ ids: [String], _ echeance: Int64?) {
+        let maintenant = maintenantMs()
+        changerMarques([.sourdine]) { m in
+            for id in ids where !id.isEmpty { m.sourdine[id] = echeance }
+            // Like the server: nothing expired is kept.
+            m.sourdine = m.sourdine.filter { $0.value == 0 || $0.value > maintenant }
+        }
+    }
+
+    /// The common expiry of several conversations (the card): 0 if one is endless, otherwise the furthest; nil: none muted.
+    func echeanceSourdine(_ ids: [String]) -> Int64? {
+        let l = ids.filter { estEnSourdine($0) }.compactMap { marques.sourdine[$0] }
+        if l.isEmpty { return nil }
+        return l.contains(0) ? 0 : l.max()
+    }
+
+    /// Makes private (at the end of the list) or not any more (`privees` mark, the Private list).
+    func rendrePrivee(_ id: String, _ oui: Bool) {
+        changerMarques([.privees]) { Marques.poser(&$0.privees, id, oui) }
+    }
+
+    /// All private ones become normal again (the Private list turned off).
+    func remettrePrivees() {
+        changerMarques([.privees]) { $0.privees = [] }
     }
 
     /// Jasette's archives (services that cannot archive): at the end of the list, or out of it.

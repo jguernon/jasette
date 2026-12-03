@@ -478,6 +478,59 @@ private let ANGLAIS: [String: String] = [
     // The floating + (ListeView.swift, Android's BoutonNouveau).
     "Nouveau message": "New message",
     "Nouvelle conversation : pas encore sur iOS.": "New conversation: not on iOS yet.",
+    // Swipes (Gestes.swift, Android's Gestes.kt and ui/Glisser.kt).
+    "Gestes": "Gestures",
+    "Rien": "Nothing",
+    "Conversation archivée": "Conversation archived",
+    "Conversation désarchivée": "Conversation unarchived",
+    "Conversation effacée": "Conversation deleted",
+    // Mute (Sourdine.swift, Android's ui/SourdineUi.kt).
+    "Réactiver les notifications": "Unmute",
+    "Mettre en sourdine…": "Mute…",
+    "Mettre en sourdine": "Mute",
+    "Les messages arrivent comme d'habitude, sans notification.": "Messages still arrive as usual, without notifications.",
+    "Pendant 1 heure": "For 1 hour",
+    "Pendant 8 heures": "For 8 hours",
+    "Pendant 24 heures": "For 24 hours",
+    "Pendant 1 semaine": "For 1 week",
+    "Jusqu'à ce que je la réactive": "Until I turn it back on",
+    // The Private list (Prive.swift, Vues/PriveViews.swift, Android's ui/Prive.kt).
+    "Liste privée": "Private list",
+    "Privées": "Private",
+    "Rendre privée": "Make private",
+    "Retirer des privées": "Remove from private",
+    "Verrouiller": "Lock",
+    "Conversations privées": "Private conversations",
+    "Entre ton code": "Enter your code",
+    "Code incorrect": "Wrong code",
+    "Trop d'essais : attends": "Too many tries: wait",
+    "La Liste privée n'est pas activée.": "The private list is not turned on.",
+    "Changer le code": "Change the code",
+    "Choisis un code à 6 chiffres": "Choose a 6-digit code",
+    "Entre le code une 2e fois": "Enter the code again",
+    "Les deux codes diffèrent : recommence.": "The codes don't match: try again.",
+    "Entre le code actuel": "Enter the current code",
+    "Désactiver la liste": "Turn off the list",
+    "Il reste des conversations privées :": "Private conversations left:",
+    "Qu'en fait-on ?": "What should happen to them?",
+    "Les remettre dans l'app (conseillé)": "Put them back in the app (recommended)",
+    "Les garder cachées": "Keep them hidden",
+    "Cachées, elles ne se verront plus avant de réactiver la Liste privée.": "Hidden, they won't show again until the private list is turned back on.",
+    "Confirmer : elles redeviennent normales": "Confirm: they become normal again",
+    "Aucune conversation privée : ajoutez-en par le menu d'une conversation.": "No private conversations: add some from a conversation's menu.",
+    "Des conversations cachées partout dans Jasette, qu'on rouvre ici ou par l'appui long sur l'icône de Jasette (« Jasette privé »), avec un code à 6 chiffres. Le code reste sur cet appareil.":
+        "Conversations hidden everywhere in Jasette, reopened here or with a long press on Jasette's icon (“Jasette privé”), with a 6-digit code. The code stays on this device.",
+    "conversation(s) rendue(s) privée(s) sur un autre appareil reste(nt) cachée(s) ici. Active la Liste privée pour les voir.":
+        "conversation(s) made private on another device stay hidden here. Turn on the private list to see them.",
+    "« Rendre privée » apparaît dans le menu d'une conversation. Une conversation privée ne donne aucune notification. La vue se reverrouille en arrière-plan, ou après 1 minute sans toucher l'écran. La liste des privées est partagée par le serveur Jasette ; le code, jamais.":
+        "“Make private” appears in a conversation's menu. A private conversation never notifies. The view locks again in the background, or after 1 minute without touching the screen. The private list is shared by the Jasette server; the code never is.",
+    // Message actions (FilView.swift, Android's ui/Fil.kt) and « Transférer » (Vues/Transfert.swift).
+    "Transférer": "Forward",
+    "Aucun résultat": "No results",
+    "Jasette privé": "Jasette private",
+    "Transféré à %s": "Forwarded to %s",
+    "Retirer le message ?": "Remove the message?",
+    "Il sera retiré pour tout le monde.": "It will be removed for everyone.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
