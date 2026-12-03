@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -285,6 +287,37 @@ private fun ChoixUnGeste(choisi: ActionGeste, choisir: (ActionGeste) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Settings → Gestures: the AI's points in a conversation (the ✨ list),
+ * explained here rather than in the list itself: right « Fait », left
+ * « Plus tard », in the colors they show while swiped.
+ */
+@Composable
+fun GestesPointsIA() {
+    Spacer(Modifier.height(4.dp))
+    Text(t("Points de l'IA dans une conversation"), color = P.textePale, fontSize = 13.sp)
+    Groupe {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((couleur, libelle, sens) in listOf(
+                Triple(P.succes, "✓ " + t("Fait"), t("Glisser vers la droite")),
+                Triple(P.averti, t("Plus tard") + " 🕒", t("Glisser vers la gauche")),
+            )) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        libelle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(forme(10.dp)).background(couleur).padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    Text(sens, color = P.texte, fontSize = 14.sp)
+                }
+            }
+            Text(
+                t("Pour les points que l'IA retient dans une conversation (si l'IA est activée sur votre serveur). « Plus tard » les cache trois heures."),
+                color = P.textePale, fontSize = 12.sp,
+            )
         }
     }
 }
