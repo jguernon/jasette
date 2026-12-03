@@ -61,6 +61,8 @@ struct FilView: View {
     @Environment(\.dismiss) private var quitter
 
     private var conv: Conv? { depot.conv(convId) }
+    /// The header's conversation: the loaded one, otherwise a marked one's card (CacheMarques.swift).
+    private var entete: Conv? { conv ?? (depot.absence(convId) != nil ? depot.convMarquee(convId) : nil) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
 
     var body: some View {
@@ -168,8 +170,12 @@ struct FilView: View {
                                 .font(.footnote)
                                 .padding(.vertical, 8)
                         }
-                        if depot.chargement == convId {
+                        if depot.chargement == convId && depot.absence(convId) != .deconnecte {
                             ProgressView().padding()
+                        }
+                        // A marked conversation whose service is not there: nothing to ask yet (Android's FilHorsLigne).
+                        if conv == nil, messages.isEmpty, let a = depot.absence(convId), a != .prete {
+                            filHorsLigne(a)
                         }
                         ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                             if i == 0 || !memeJour(messages[i - 1].time, m.time) {
@@ -299,19 +305,23 @@ struct FilView: View {
                 } label: {
                     HStack(spacing: 8) {
                         // A story's ring shows; tapping keeps the card (its « Voir la story » button is there).
-                        if let c = conv { AvatarConv(conv: c, taille: 30, logo: false, etincelle: true, story: true, presence: true, fondPoint: Theme.fond) }
+                        if let c = entete {
+                            AvatarConv(conv: c, taille: 30, logo: false, etincelle: true, story: true, presence: true, fondPoint: Theme.fond,
+                                       grise: depot.absence(convId)?.grise == true)
+                        }
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 5) {
-                                Text(conv.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+                                Text(entete.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
                                 // Muted (Sourdine.swift): the crossed-out bell.
                                 if depot.estEnSourdine(convId) {
                                     Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(Theme.textePale)
                                 }
                             }
-                            if let c = conv {
-                                // « Écrit… » or « Actif il y a 12 min » first (Presence.swift).
+                            if let c = entete {
+                                // « Écrit… » or « Actif il y a 12 min » first (Presence.swift); « déconnecté » for an absent one.
                                 let activite = depot.ecritDe(convId) != nil ? t("Écrit…") : depot.presenceDe(c).flatMap { texteActivite($0) }
-                                Text((activite.map { "\($0) · " } ?? "") + (c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)"))
+                                Text((activite.map { "\($0) · " } ?? "") + (c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
+                                     + (depot.absence(convId)?.indication.map { " · \($0)" } ?? ""))
                                     .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
                             }
                         }
@@ -322,7 +332,7 @@ struct FilView: View {
             }
             // The conversation's menu, the same as a long press in the list (Android's ⋮).
             ToolbarItem(placement: .topBarTrailing) {
-                if let c = conv {
+                if let c = entete {
                     Menu {
                         MenuConversation(conv: c, demanderSpam: { spam = $0 },
                                          demanderSourdine: { sourdine = DemandeSourdine(ids: [$0.id], nom: depot.nomAffiche($0)) },
@@ -336,6 +346,20 @@ struct FilView: View {
                 }
             }
         }
+    }
+
+    /// « Messenger n'est pas connecté » (or connecting), for an absent marked conversation.
+    private func filHorsLigne(_ a: Absence) -> some View {
+        let s = Service.de(convId)
+        return VStack(spacing: 8) {
+            Image(s.logo).resizable().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
+            Text(a == .chargement ? "\(s.titre) \(t("se connecte…"))" : "\(s.titre) \(t("n'est pas connecté"))")
+                .font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).multilineTextAlignment(.center)
+            Text(t("Les messages de cette conversation s'afficheront dès que le service sera connecté."))
+                .font(Theme.police(14)).foregroundStyle(Theme.textePale).multilineTextAlignment(.center)
+        }
+        .padding(32)
+        .padding(.top, 60)
     }
 
     /// The sheets and alerts over the thread.

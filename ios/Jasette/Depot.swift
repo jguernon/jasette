@@ -109,6 +109,11 @@ final class Depot {
     var presences: [String: Presence] = [:]
     var ecrits: [String: Ecrit] = [:]
 
+    /// The marked conversations' cards (CacheMarques.swift), for those not loaded.
+    @ObservationIgnored var cartesMarquees: [String: Conv] = [:]
+    @ObservationIgnored var avatarsMarques: [String: String] = [:]
+    @ObservationIgnored var cartesPrevues = false
+
     /// A conversation to open in place of the current one (a card's line).
     var aOuvrir: String?
     /// « Rechercher » / « Médias » chosen in a list's menu: done by the thread once open (id, action).
@@ -172,6 +177,7 @@ final class Depot {
     init() {
         config = Trousseau.lire()
         continuite.depot = self
+        if config != nil { (cartesMarquees, avatarsMarques) = CacheMarques.lire() }
         for m in CarnetServeurs.lire() {
             if let c = Trousseau.lire(compte: m.compte) {
                 supps.append(m)
@@ -219,6 +225,9 @@ final class Depot {
         attentesNotes = [:]
         storiesParService = [:]
         storiesIndispo = [:]
+        cartesMarquees = [:]
+        avatarsMarques = [:]
+        CacheMarques.effacer()
         presences = [:]
         ecrits = [:]
         messages = [:]
@@ -668,6 +677,7 @@ final class Depot {
             } else {
                 convs[service] = items
             }
+            noterCartes()
         case "conversation":
             guard let item = v.objet("item") else { return }
             let c = Conv(item)
@@ -679,10 +689,14 @@ final class Depot {
             convs[service] = l
             if archivesServices[service] != nil || c.archived { archivesServices[service] = a }
             if v.booleen("open") { conversationOuverte(c, service) }
+            noterCartes()
         case "avatar":
             let conv = v.chaine("conv")
             let path = v.chaine("path")
-            if !conv.isEmpty && !path.isEmpty { avatars[conv] = Routage.etiqueter(path, src) }
+            if !conv.isEmpty && !path.isEmpty {
+                avatars[conv] = Routage.etiqueter(path, src)
+                noterCartes()
+            }
         case "avatars_groupe":
             let conv = v.chaine("conv")
             let membres = v.objets("members").prefix(4).map { m in
@@ -930,8 +944,9 @@ final class Depot {
         case .service(let s):
             l = boite.filter { $0.service == s && !$0.large }
         case .favoris:
-            let b = Dictionary(boite.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            return marques.favoris.compactMap { b[$0] }.filter(montre)
+            // All of them, loaded or not: an absent one comes from its card (CacheMarques.swift), in the favorites' order.
+            return marques.favoris.filter { !estPrivee($0) }.map { convMarquee($0) }
+                .filter { montre($0) && !estEcartee($0) }
         case .archives:
             return toutesArchives.filter(montre)
         }
@@ -974,8 +989,9 @@ final class Depot {
 
     /// The Head: its loaded conversations, in its order (never private, spam or trash).
     var convsHead: [Conv] {
-        marques.head.compactMap { conv($0) }.filter {
-            !estPrivee($0.id) && !estEcartee($0) && services.contains($0.service.cle) && !servicesCaches.contains($0.service.cle)
+        // All its ids, loaded or not: an absent one comes from its card, grayed if its service is gone.
+        marques.head.filter { !estPrivee($0) }.map { convMarquee($0) }.filter {
+            !estEcartee($0) && !servicesCaches.contains($0.service.cle)
         }
     }
 

@@ -31,6 +31,8 @@ struct ListeView: View {
     @State private var recherche = ""
     /// The height of the blurred header and bottom bar over the list.
     @State private var bordsListe = EdgeInsets()
+    /// Favoris > « Réorganiser »: the rows are dragged by their handle (the `favoris` mark's order).
+    @State private var reorganiser = false
     @Environment(\.horizontalSizeClass) private var classeLargeur
     #if DEBUG
     @State private var essaiEcran: String?
@@ -48,8 +50,10 @@ struct ListeView: View {
                 .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }) { bordsListe = $0 }
             .overlay(alignment: .bottomTrailing) {
                 // The liquid glass +, like Android's BoutonNouveau (the ✨ button pressed).
-                BoutonNouveau { nouveau = true }
-                .padding(16)
+                if !reorganiser {
+                    BoutonNouveau { nouveau = true }
+                    .padding(16)
+                }
             }
             .overlay(alignment: .bottom) {
                 if let a = annonce {
@@ -86,6 +90,15 @@ struct ListeView: View {
                             Image(systemName: "number.square")
                         }
                         .accessibilityLabel(t("Découvrir des salons"))
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    // Favoris: « Réorganiser » (drag the rows), then « Terminé ».
+                    if filtre == .favoris && depot.favoris.count > 1 {
+                        Button { withAnimation { reorganiser.toggle() } } label: {
+                            Image(systemName: reorganiser ? "checkmark" : "arrow.up.arrow.down")
+                        }
+                        .accessibilityLabel(reorganiser ? t("Terminé") : t("Réorganiser"))
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -127,6 +140,7 @@ struct ListeView: View {
         .feuilleMood($mood)
         .onChange(of: filtre) {
             groupeOuvert = nil
+            reorganiser = false
             anciennesMontrees = false
             if filtre == .archives { depot.chargerArchives() }
         }
@@ -387,6 +401,20 @@ struct ListeView: View {
         let cachees = filtre == .tout && !anciennesMontrees ? depot.anciennesCachees : 0
         if l.isEmpty && head.isEmpty && cachees == 0 {
             vide
+        } else if filtre == .favoris && reorganiser {
+            // « Réorganiser »: each row's handle drags it; the order goes to the shared `favoris` mark.
+            List {
+                ForEach(l) { c in
+                    LigneConv(conv: c, epinglee: false, sourdine: depot.estEnSourdine(c.id))
+                        .listRowBackground(Theme.liste)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+                        .listRowSeparatorTint(Theme.traitFin)
+                }
+                .onMove { de, vers in depot.deplacerFavoris(l.map(\.id), de: de, vers: vers) }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.editMode, .constant(.active))
         } else if filtre == .groupes {
             // Grouped by parent (workspace, network, space, stream…), like the other clients' Canaux tab.
             List {
@@ -632,7 +660,13 @@ struct ListeView: View {
     #if DEBUG
     private func essai() async {
         switch Essai.valeur("essaiVue") {
-        case "favoris": filtre = .favoris
+        case "favoris":
+            filtre = .favoris
+            // `-essaiReorg 1`: « Réorganiser » open (display only: nothing is moved).
+            if Essai.valeur("essaiReorg") != nil {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                reorganiser = true
+            }
         case "canaux": filtre = .groupes
         case "archives": filtre = .archives
         default: break
@@ -693,14 +727,16 @@ struct LigneConv: View {
     var sourdine = false
 
     var body: some View {
+        // Not loaded (a favorite or Head of an absent service): its card, grayed when the service is gone.
+        let absente = depot.absence(conv.id)
         HStack(spacing: 12) {
             // A story's ring (§5.15): tapping it opens it; the rest of the row opens the conversation.
-            AvatarConv(conv: conv, etincelle: true, story: true, ouvrirStory: true, presence: true)
+            AvatarConv(conv: conv, etincelle: true, story: true, ouvrirStory: true, presence: true, grise: absente?.grise == true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(depot.nomAffiche(conv).isEmpty ? "…" : depot.nomAffiche(conv))
                         .font(Theme.police(Apparence.partagee.liste(17), conv.unread ? .bold : .semibold))
-                        .foregroundStyle(Theme.texteFort)
+                        .foregroundStyle(absente?.grise == true ? Theme.texte : Theme.texteFort)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     if sourdine {
@@ -709,9 +745,13 @@ struct LigneConv: View {
                     if epinglee {
                         Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.textePale)
                     }
-                    Text(heureListe(conv.time))
-                        .font(Theme.police(Apparence.partagee.liste(12)))
-                        .foregroundStyle(conv.unread ? Theme.accent : Theme.textePale)
+                    if let ind = absente?.indication {
+                        Text(ind).font(Theme.police(Apparence.partagee.liste(12))).italic().foregroundStyle(Theme.textePale)
+                    } else {
+                        Text(heureListe(conv.time))
+                            .font(Theme.police(Apparence.partagee.liste(12)))
+                            .foregroundStyle(conv.unread ? Theme.accent : Theme.textePale)
+                    }
                 }
                 HStack(alignment: .center) {
                     // Someone is typing: « Écrit… » in the accent color (Presence.swift).

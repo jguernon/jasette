@@ -47,13 +47,16 @@ struct GrilleHead: View {
         LazyVGrid(columns: colonnes, spacing: 4) {
             ForEach(convs) { c in
                 let note = depot.noteDe(c.id)
+                // Not loaded: its card (CacheMarques.swift), grayed with « déconnecté » when its service is gone.
+                let absente = depot.absence(c.id)
                 Button {
                     ouvrir(c.id)
                 } label: {
                     VStack(spacing: 5) {
                         // A near or past deadline (§10 bis): its ✨ top right, as in the list; the unread dot then moves top left.
                         // Tapping a story's ring opens it (§5.15); the rest of the cell opens the conversation.
-                        AvatarConv(conv: c, taille: avatar, etincelle: true, story: true, ouvrirStory: true, presence: true)
+                        AvatarConv(conv: c, taille: avatar, etincelle: true, story: true, ouvrirStory: true, presence: true,
+                                   grise: absente?.grise == true)
                             .overlay(alignment: depot.etincelle(c.id) != nil ? .topLeading : .topTrailing) {
                                 if c.unread {
                                     Circle().fill(Theme.accent).frame(width: 13, height: 13)
@@ -62,10 +65,13 @@ struct GrilleHead: View {
                             }
                         Text(prenom(c))
                             .font(.system(size: police))
-                            .foregroundStyle(c.unread ? Theme.texteFort : Theme.texte)
+                            .foregroundStyle(c.unread ? Theme.texteFort : absente?.grise == true ? Theme.textePale : Theme.texte)
                             .fontWeight(c.unread ? .semibold : .regular)
                             .lineLimit(1)
                             .padding(.horizontal, 4)
+                        if let ind = absente?.indication {
+                            Text(ind).font(.system(size: police * 0.85)).italic().foregroundStyle(Theme.textePale).lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, espaceNote ? 8 + police * 1.6 : 8)
@@ -101,6 +107,8 @@ struct GrilleHead: View {
 
     /// A person's first name; a group's whole name.
     private func prenom(_ c: Conv) -> String {
+        // Never seen (neither loaded nor kept): no name, only the generic avatar and the logo.
+        if c.name.isEmpty && depot.conv(c.id) == nil { return "" }
         let n = depot.nomAffiche(c)
         let nom = n.isEmpty ? t("Sans nom") : n
         if c.group { return nom }
