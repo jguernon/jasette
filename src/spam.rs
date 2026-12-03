@@ -321,11 +321,15 @@ impl Jasette {
             t("Tout vider").to_string()
         };
         let mut haut = div().flex().flex_row().items_center().gap(px(8.)).pb(px(10.)).child(
-            div().flex_1().text_size(px(12.5)).text_color(th().texte_pale).child(if anglais() {
-                format!("{} conversation(s) · no notifications, out of the inbox", l.len())
-            } else {
-                format!("{} conversation(s) · sans notification, hors de la boîte", l.len())
-            }),
+            // Two lines, like Android: the count, then what it means.
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .text_size(px(12.5))
+                .text_color(th().texte_pale)
+                .child(format!("{} conversation(s)", l.len()))
+                .child(if anglais() { "No notifications, out of the inbox" } else { "Sans notification, hors de la boîte" }),
         );
         if !oui.is_empty() {
             haut = haut.child(
@@ -411,7 +415,7 @@ impl Jasette {
                                 .child(div().truncate().text_size(px(12.)).text_color(th().texte_pale).child(detail)),
                         ),
                 )
-                .child(bouton_texte(SharedString::from(format!("spam-pas-{}", c.id)), t("Ce n'est pas du spam"), ACCENT_2).on_click(
+                .child(bouton_icone(SharedString::from(format!("spam-pas-{}", c.id)), "circle-check", t("Pas du spam"), super::c(ACCENT_2), false).on_click(
                     cx.listener(move |this, _, _, cx| {
                         this.pas_spam(&id_p);
                         cx.notify();
@@ -419,19 +423,14 @@ impl Jasette {
                 ));
             if supprimable {
                 rang = rang.child(
-                    div()
-                        .id(SharedString::from(format!("spam-suppr-{}", c.id)))
-                        .px(px(12.))
-                        .py(px(6.))
-                        .rounded(rayon(999.))
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .cursor_pointer()
-                        .text_color(th().danger)
-                        .bg(alpha(th().danger, if confirmer { 0.18 } else { 0.08 }))
-                        .hover(|s| s.bg(alpha(th().danger, 0.22)))
-                        .child(if confirmer { t("Confirmer la suppression") } else { t("Supprimer") })
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                    bouton_icone(
+                        SharedString::from(format!("spam-suppr-{}", c.id)),
+                        "trash",
+                        if confirmer { t("Confirmer la suppression") } else { t("Supprimer") },
+                        th().danger,
+                        confirmer,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
                             if this.spam.confirmer.as_deref() == Some(id_s.as_str()) {
                                 this.supprimer_conversation(&id_s);
                                 this.spam.confirmer = None;
@@ -516,4 +515,27 @@ mod essais {
         assert!(!notification_permise(&vide, &sourdine, "m:1", maint));
         assert!(notification_permise(&vide, &sourdine, "m:1", maint + 1));
     }
+}
+
+/// A row's action, like Android's: its icon, then its text, in its color,
+/// without a fill (a light one on hover, or while it waits for a confirmation).
+fn bouton_icone(id: SharedString, nom: &str, texte: impl Into<SharedString>, couleur: Hsla, marque: bool) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.))
+        .px(px(10.))
+        .py(px(6.))
+        .rounded(rayon(999.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .text_color(couleur)
+        .when(marque, |d| d.bg(alpha(couleur, 0.16)))
+        .hover(|s| s.bg(alpha(couleur, 0.12)))
+        .child(icone(nom, 16., couleur))
+        .child(texte.into())
 }

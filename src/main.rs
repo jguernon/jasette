@@ -15191,6 +15191,7 @@ fn t(fr: &'static str) -> &'static str {
         "Marquer comme spam et envoyer STOP" => "Mark as spam and send STOP",
         "Envoie le message STOP à ce numéro pour te désinscrire." => "Sends the message STOP to this number to unsubscribe.",
         "Ce n'est pas du spam" => "Not spam",
+        "Pas du spam" => "Not spam",
         "Tout vider" => "Empty all",
         "Supprimer" => "Delete",
         "Spam" => "Spam",
