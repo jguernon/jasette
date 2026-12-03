@@ -466,7 +466,8 @@ internal fun libelleEcheance(echeance: String, aujourdhui: java.time.LocalDate =
             if (it.minute == 0) "${it.hour} h" else "${it.hour} h %02d".format(it.minute)
         }
     }
-    return "📅 " + if (h == null) date else "$date $h"
+    // Capitalized: « Aujourd'hui 21 h 30 », « Today 5 PM ».
+    return "📅 " + (if (h == null) date else "$date $h").replaceFirstChar { it.uppercase() }
 }
 
 /** Is the due date already past (a date alone: at the end of that day)? */
@@ -481,14 +482,27 @@ internal fun echeancePassee(echeance: String, maintenant: java.time.LocalDateTim
 
 /** The due date in a chip like the names' (Noms.kt): accent, a softer red once past. */
 @Composable
-private fun PuceEcheance(texte: String, passee: Boolean) {
+private fun PuceEcheance(texte: String, passee: Boolean, taille: androidx.compose.ui.unit.TextUnit = 16.sp) {
     val couleur = if (passee) Color(0xFFF87171) else P.accent
+    // The names' chip measures (Noms.kt: PuceNom, for the same text size): the
+    // height of its round (× 1.15) plus 2 dp above and below, 1 dp outside,
+    // 8 dp at the end (and at the start too, having no round), the text at 95 %.
+    val rond = taille.value * 1.15f
     Text(
-        texte, color = couleur, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        texte, color = couleur, fontSize = (taille.value * 0.95f).sp, fontWeight = FontWeight.SemiBold,
+        lineHeight = rond.sp, maxLines = 1,
+        style = androidx.compose.ui.text.TextStyle(
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+            ),
+        ),
         modifier = Modifier
+            .padding(1.dp)
             .background(couleur.copy(alpha = 0.12f), RoundedCornerShape(50))
             .border(1.dp, couleur.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
 
