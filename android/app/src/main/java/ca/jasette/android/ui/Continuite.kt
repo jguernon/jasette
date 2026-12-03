@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -481,7 +482,8 @@ fun EtincelleEcheance(conv: String, taille: androidx.compose.ui.unit.Dp, modifie
         // White sparkles on a blue disc (red when late).
         Icon(
             iconeEtincelles, if (retard) t("Échéance passée") else t("Échéance proche"), tint = Color.White,
-            modifier = Modifier.size(d * 0.62f),
+            // The drawing sits a little low in its box: up a pixel, centered in the disc.
+            modifier = Modifier.size(d * 0.62f).offset(y = (-1).dp),
         )
     }
 }
