@@ -21,6 +21,11 @@ struct ListeView: View {
     @State private var moi = false
     /// A short notice at the bottom (Android's snackbar), with « Annuler » when there is something to undo.
     @State private var annonce: Annonce?
+    /// « Mettre en sourdine… »: the conversation waiting for its duration.
+    @State private var sourdine: DemandeSourdine?
+    #if DEBUG
+    @State private var essaiEcran: String?
+    #endif
 
     var body: some View {
         NavigationStack(path: $chemin) {
@@ -79,6 +84,12 @@ struct ListeView: View {
         .sheet(isPresented: $reglages) {
             ReglagesView()
         }
+        // The Private list's view (Prive.swift): from Réglages or the icon's quick action.
+        .fullScreenCover(isPresented: Binding(get: { Prive.partage.vueOuverte }, set: { Prive.partage.vueOuverte = $0 })) {
+            VuePrivee().environment(depot)
+        }
+        // A conversation that became private (here or on another device) leaves the normal app.
+        .onChange(of: depot.marques.privees) { _, l in chemin.removeAll { l.contains($0) } }
         .sheet(isPresented: $moi, onDismiss: { depot.oublierResultatsNotes() }) {
             MoiView()
         }
@@ -86,6 +97,7 @@ struct ListeView: View {
         .onChange(of: depot.aOuvrir) { _, id in
             guard let id else { return }
             depot.aOuvrir = nil
+            if depot.estPrivee(id) { return }
             chemin = [id]
         }
         .sheet(item: $decouvrir) { s in
@@ -95,6 +107,7 @@ struct ListeView: View {
             }
         }
         .confirmationSpam($spam)
+        .fenetreSourdine($sourdine)
         .onChange(of: filtre) {
             groupeOuvert = nil
             anciennesMontrees = false
@@ -104,6 +117,14 @@ struct ListeView: View {
             Button(t("OK"), role: .cancel) {}
         }
         #if DEBUG
+        .sheet(isPresented: Binding(get: { essaiEcran != nil }, set: { if !$0 { essaiEcran = nil } })) {
+            if essaiEcran == "gestes" {
+                NavigationStack { ReglagesGestes() }.preferredColorScheme(.dark)
+            } else {
+                PaveCode(titre: t("Conversations privées"), sousTitre: t("Entre ton code"), verifie: false, annuler: { essaiEcran = nil }) { _ in nil }
+                    .preferredColorScheme(.dark)
+            }
+        }
         .task { await essai() }
         #endif
     }
@@ -293,7 +314,7 @@ struct ListeView: View {
                 }
             }
             if !head.isEmpty {
-                GrilleHead(convs: head, ouvrir: { chemin.append($0) }, demanderSpam: { spam = $0 })
+                GrilleHead(convs: head, ouvrir: { chemin.append($0) }, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine)
                     .listRowBackground(Theme.liste)
                     .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
                     .listRowSeparatorTint(Theme.traitFin)
@@ -384,7 +405,52 @@ struct ListeView: View {
         .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
         .listRowSeparatorTint(Theme.traitFin)
         .contextMenu {
-            MenuConversation(conv: c, demanderSpam: { spam = $0 })
+            MenuConversation(conv: c, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine)
+        }
+        // The swipes (Gestes.swift): right and left, as set in Réglages > Conversations > Gestes.
+        .swipeActions(edge: .leading, allowsFullSwipe: true) { boutonGeste(Gestes.partage.droite, c) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) { boutonGeste(Gestes.partage.gauche, c) }
+    }
+
+    private func demanderSourdine(_ c: Conv) {
+        sourdine = DemandeSourdine(ids: [c.id], nom: depot.nomAffiche(c))
+    }
+
+    /// A swipe's revealed button: the action's color and icon (gray when it can't be done here).
+    @ViewBuilder private func boutonGeste(_ a: ActionGeste, _ c: Conv) -> some View {
+        if a != .rien {
+            let archivee = depot.estArchivee(c)
+            Button(role: a == .supprimer || (a == .archiver && c.peutArchiver) ? .destructive : nil) {
+                agir(a, c, archivee: archivee)
+            } label: {
+                Label(a == .archiver && archivee ? t("Désarchiver") : a.nom, systemImage: a.icone(archivee: archivee))
+            }
+            .tint(a.couleur(possible: a != .archiver || c.peutArchiver))
+        }
+    }
+
+    /// Android's RangeeGlissable `agir`: the action, and a notice with « Annuler » when it can be undone.
+    private func agir(_ a: ActionGeste, _ c: Conv, archivee: Bool) {
+        let id = c.id
+        switch a {
+        case .rien:
+            break
+        case .repondre:
+            Gestes.partage.clavierPour = id
+            chemin.append(id)
+        case .archiver:
+            guard c.peutArchiver else {
+                annoncer(t("Archivée par le service : désarchive-la dans son app."))
+                return
+            }
+            depot.archiver(id, !archivee)
+            annoncer(archivee ? t("Conversation désarchivée") : t("Conversation archivée")) {
+                depot.archiver(id, archivee)
+            }
+        case .supprimer:
+            // Into Jasette's trash (Réglages > Poubelle), never deleted at the service.
+            depot.effacer(id)
+            annoncer(t("Conversation effacée")) { depot.remettre(id) }
         }
     }
 
@@ -430,6 +496,11 @@ struct ListeView: View {
         if Essai.valeur("essaiEcran") == "reglages" {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             reglages = true
+        }
+        // `-essaiEcran gestes` / `pave`: Réglages > Gestes, the Private keypad (display only, nothing set).
+        if let e = Essai.valeur("essaiEcran"), e == "gestes" || e == "pave" {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            essaiEcran = e
         }
         if Essai.valeur("essaiEcran") == "moi" {
             try? await Task.sleep(nanoseconds: 2_500_000_000)

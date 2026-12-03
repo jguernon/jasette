@@ -11,6 +11,10 @@ struct MenuConversation: View {
     let conv: Conv
     /// « Marquer comme spam »: the confirmation (with STOP for a one-to-one Google conversation).
     let demanderSpam: (Conv) -> Void
+    /// « Mettre en sourdine… »: the durations window.
+    var demanderSourdine: (Conv) -> Void = { _ in }
+    /// The conversation leaves the current view (archived, private, deleted): the open thread closes.
+    var retiree: (String) -> Void = { _ in }
 
     var body: some View {
         let c = conv
@@ -32,6 +36,13 @@ struct MenuConversation: View {
             depot.poserEpingle(id, !epinglee)
         } label: {
             Label(epinglee ? t("Désépingler") : t("Épingler en haut"), systemImage: epinglee ? "pin.slash" : "pin")
+        }
+        // Mute (Sourdine.swift): only silences notifications.
+        let muette = depot.estEnSourdine(id)
+        Button {
+            depot.basculerSourdine([id]) { demanderSourdine(c) }
+        } label: {
+            Label(depot.texteSourdine([id]), systemImage: muette ? "bell" : "bell.slash")
         }
         Divider()
         // Automatic grouping, corrected by hand (`groupes_auto` mark): offered even
@@ -75,6 +86,16 @@ struct MenuConversation: View {
                 Label(t("Marquer comme spam"), systemImage: "exclamationmark.octagon")
             }
         }
+        // Private list: only if it is enabled on this device.
+        if Prive.partage.actif {
+            let privee = depot.estPrivee(id)
+            Button {
+                depot.rendrePrivee(id, !privee)
+                retiree(id)
+            } label: {
+                Label(privee ? t("Retirer des privées") : t("Rendre privée"), systemImage: privee ? "lock.open" : "lock")
+            }
+        }
         if c.large && c.service.quitteSalons {
             Button(role: .destructive) {
                 depot.quitterSalon(id)
@@ -85,6 +106,7 @@ struct MenuConversation: View {
         let archivee = depot.estArchivee(c)
         Button {
             depot.archiver(id, !archivee)
+            retiree(id)
         } label: {
             Label(archivee ? t("Désarchiver") : t("Archiver"), systemImage: archivee ? "tray.and.arrow.up" : "archivebox")
         }
@@ -95,6 +117,7 @@ struct MenuConversation: View {
         Divider()
         Button(role: .destructive) {
             depot.effacer(id)
+            retiree(id)
         } label: {
             Label(t("Supprimer"), systemImage: "trash")
         }

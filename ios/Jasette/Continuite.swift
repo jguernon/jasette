@@ -866,7 +866,8 @@ private struct CarteSujet: View {
 }
 
 /// Réglages > Conversations: « Points de l'IA dans une conversation », the two sides of a point's swipe and « Inverser ».
-struct ReglagesPointsIA: View {
+/// The AI points' swipe sides (also in Réglages > Conversations > Gestes, like Android's GestesPointsIA).
+struct SectionPointsIA: View {
     @Environment(Depot.self) private var depot
 
     var body: some View {
@@ -874,23 +875,21 @@ struct ReglagesPointsIA: View {
         let fait = (Theme.succes, "✓ " + t("Fait"))
         let tard = (Theme.averti, t("Plus tard") + " 🕒")
         let (droite, gauche) = ct.iaInverse ? (tard, fait) : (fait, tard)
-        Form {
-            Section {
-                ForEach([(droite, t("Glisser vers la droite")), (gauche, t("Glisser vers la gauche"))], id: \.1) { e in
-                    let (c, sens) = e
-                    HStack(spacing: 12) {
-                        Text(c.1).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(c.0, in: RoundedRectangle(cornerRadius: 10))
-                        Text(sens)
-                    }
+        Section {
+            ForEach([(droite, t("Glisser vers la droite")), (gauche, t("Glisser vers la gauche"))], id: \.1) { e in
+                let (c, sens) = e
+                HStack(spacing: 12) {
+                    Text(c.1).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(c.0, in: RoundedRectangle(cornerRadius: 10))
+                    Text(sens)
                 }
-                Toggle(t("Inverser"), isOn: $ct.iaInverse)
-            } footer: {
-                Text(t("Pour les points que l'IA retient dans une conversation (si l'IA est activée sur votre serveur). « Plus tard » les cache trois heures."))
             }
+            Toggle(t("Inverser"), isOn: $ct.iaInverse)
+        } header: {
+            Text(t("Points de l'IA dans une conversation"))
+        } footer: {
+            Text(t("Pour les points que l'IA retient dans une conversation (si l'IA est activée sur votre serveur). « Plus tard » les cache trois heures."))
         }
-        .navigationTitle(t("Points de l'IA dans une conversation"))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

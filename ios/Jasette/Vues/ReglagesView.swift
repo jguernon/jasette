@@ -52,6 +52,12 @@ struct ReglagesView: View {
 
                 SectionClassement()
 
+                SectionPrive {
+                    fermer()
+                    // Once Réglages is closed: the view opens over the list.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Prive.partage.vueOuverte = true }
+                }
+
                 Section {
                     ForEach(depot.supps) { m in
                         carte(m)

@@ -30,6 +30,7 @@ struct GrilleHead: View {
     let convs: [Conv]
     let ouvrir: (String) -> Void
     let demanderSpam: (Conv) -> Void
+    var demanderSourdine: (Conv) -> Void = { _ in }
 
     private let colonnes = Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
 
@@ -61,7 +62,7 @@ struct GrilleHead: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    MenuConversation(conv: c, demanderSpam: demanderSpam)
+                    MenuConversation(conv: c, demanderSpam: demanderSpam, demanderSourdine: demanderSourdine)
                 }
             }
         }

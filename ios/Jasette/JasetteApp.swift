@@ -9,6 +9,8 @@ import SwiftUI
 @main
 struct JasetteApp: App {
     @State private var depot = Depot()
+    /// The icon's « Jasette privé » quick action (Prive.swift).
+    @UIApplicationDelegateAdaptor(DelegueApp.self) private var delegue
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
