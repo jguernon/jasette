@@ -41,7 +41,7 @@ How they were made: the demo server (`-demo`, FR on 127.0.0.1:47991, EN on
 deleted afterwards, status bar overridden (9:41, full bars, 100 %), dark
 appearance; the screens opened with the Debug launch arguments
 (`-essaiAdresse 127.0.0.1:47991 -essaiCode 246810`, `-essaiOuvrir`,
-`-essaiBas 1`, `-essaiIA ouvrir`, `-essaiTheme verre -essaiTeinte lavande`,
+`-essaiIA ouvrir`, `-essaiTheme verre -essaiTeinte lavande`,
 `-essaiVue canaux`, `-essaiRecherche dimanche|Sunday`, `-essaiFiche 1`,
 `-essaiEcran reglages -essaiReglages apparence`). Captions: HTML rendered by
 headless Chromium (generator kept outside git, in `.cache/appstore/gen/`).
