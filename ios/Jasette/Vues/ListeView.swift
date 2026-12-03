@@ -324,7 +324,12 @@ struct ListeView: View {
                 }
             }
             if !head.isEmpty {
-                GrilleHead(convs: head, ouvrir: { chemin.append($0) }, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine)
+                GrilleHead(convs: head, ouvrir: { chemin.append($0) }, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine,
+                           demanderMood: { mood = DemandeMood(id: $0.id, nom: depot.nomAffiche($0)) },
+                           actionFil: { c, a in
+                               depot.actionFil = (c.id, a)
+                               chemin = [c.id]
+                           })
                     .listRowBackground(Theme.liste)
                     .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
                     .listRowSeparatorTint(Theme.traitFin)

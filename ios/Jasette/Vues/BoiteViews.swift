@@ -31,6 +31,9 @@ struct GrilleHead: View {
     let ouvrir: (String) -> Void
     let demanderSpam: (Conv) -> Void
     var demanderSourdine: (Conv) -> Void = { _ in }
+    /// « Mood », « Rechercher » and « Médias », as in the list's menu.
+    var demanderMood: ((Conv) -> Void)?
+    var actionFil: ((Conv, String) -> Void)?
 
     private let colonnes = Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
 
@@ -62,7 +65,8 @@ struct GrilleHead: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    MenuConversation(conv: c, demanderSpam: demanderSpam, demanderSourdine: demanderSourdine)
+                    MenuConversation(conv: c, demanderSpam: demanderSpam, demanderSourdine: demanderSourdine,
+                                     demanderMood: demanderMood, actionFil: actionFil.map { f in { f(c, $0) } })
                 }
             }
         }
