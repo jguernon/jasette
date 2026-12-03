@@ -1,5 +1,9 @@
 # Phone SMS and Google Play
 
+> **Done (December 3, 2026): option 1.** The `play` flavor removes the four SMS
+> permissions (`app/src/play/AndroidManifest.xml`) and `Depot.smsActif` stays
+> false there. The website APK (`complet`) keeps the feature.
+
 Notes for later (Google Play publication on hold since November 25, 2026).
 
 ## What was added

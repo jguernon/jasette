@@ -55,7 +55,8 @@ Source: [Data safety, Play Console Help](https://support.google.com/googleplay/a
 - **Processed only on the device**: data that never leaves the
   device does not have to be declared. That is the case for **contacts** (Jasette
   reads them for photos and names, without ever sending them), settings and
-  marks (Head, Favorites, pins, archives) in Standalone mode.
+  marks (Head, Favorites, pins, archives), which otherwise only go to the
+  user's own server.
 - **End-to-end encryption**: data unreadable by any
   intermediary, *the developer included*, is exempt. Here it covers
   **only** WhatsApp, Signal and Messenger's encrypted conversations, not
@@ -132,14 +133,11 @@ English):
 > for messaging services the user already has. Without signing in to at least
 > one of them, the app shows only its welcome screen and settings.
 >
-> **To test:** on first launch, choose **Standalone**. Open **Settings ›
-> Accounts › Instagram** (or Messenger) and sign in on the service's own
-> official login page. Conversations appear within a few seconds. Sending a
-> message, a reaction or a photo works as in the official app.
->
-> **Test account (Instagram):** user `TO FILL IN` / password `TO FILL IN`. This
-> dedicated test account has no two-factor authentication, and its login is
-> not tied to a phone or email you can't reach.
+> **To test:** TO REWRITE once the demo mode exists (`RISQUES.md`, point 4):
+> « on first launch, tap **Try the demo** ». The Play version is a client of
+> the user's own Jasette server (no standalone mode, no embedded bridge):
+> without the demo mode, the reviewer would need a reachable test server
+> (address + pairing code), which is not practical.
 >
 > **Contacts permission:** requested only when you tap **New message** or turn
 > on **Settings › Contact photos**. Denying it keeps the app fully usable.
@@ -219,6 +217,14 @@ That is normal, nothing to fix.
 **No.**
 
 ## 12. Sensitive permissions declaration
+
+### No SMS permission, no package installation
+
+The `play` variant (the AAB) declares **neither** `READ_SMS`, `SEND_SMS`,
+`RECEIVE_SMS`, `RECEIVE_MMS` **nor** `REQUEST_INSTALL_PACKAGES`: they are removed
+from its manifest (`app/src/play/AndroidManifest.xml`), checked in the merged
+manifest. So no « SMS and Call Log » declaration form, and Play handles the
+updates. (The website APK, `complet`, keeps them: see `SMS.md`.)
 
 ### READ_CONTACTS (Contacts)
 
