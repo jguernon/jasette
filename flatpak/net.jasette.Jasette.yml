@@ -58,7 +58,7 @@ modules:
       - type: git
         url: https://github.com/protocolbuffers/protobuf.git
         tag: v29.3
-        commit: b407e8416e3893036aee5af9a12bd9b6a0e2b2e6
+        commit: 03970ea461fe4148e6257bcdc4361c8cd4995bbc
 
   # libsignal-ffi (static library) for the Signal bridge, at the version
   # mautrix-signal requires (pkg/libsignalgo/signalversion). Build-only.
