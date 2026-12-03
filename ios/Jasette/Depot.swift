@@ -121,6 +121,13 @@ final class Depot {
     /// « Nouveau message »: the people search and what waits for the bridge (Nouveau.swift).
     @ObservationIgnored let recherche = RechercheContacts()
 
+    /// The services unchecked in Réglages > Comptes > « Dans la boîte de réception » (on this device, like Android's ServicesCaches).
+    var servicesCaches: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "services_caches") ?? []) {
+        didSet { UserDefaults.standard.set(Array(servicesCaches).sorted(), forKey: "services_caches") }
+    }
+    /// Link previews read by the server (nil inside: none), and the addresses already asked.
+    var apercusLiens: [String: ApercuLien?] = [:]
+    @ObservationIgnored var apercusDemandes: Set<String> = []
     /// The open conversation and the app in the foreground.
     var ouverte: String?
     private(set) var premierPlan = false
@@ -481,6 +488,25 @@ final class Depot {
     /// Paired with a main server (connected or not).
     var estJumele: Bool { config != nil }
 
+    /**
+     * Réglages > Apparence > « Aperçus des liens »: the preview the server read for
+     * [url] (§5.9), asked once per address and run (nil: not yet, or none).
+     */
+    func apercuLien(_ url: String) -> ApercuLien? {
+        if let r = apercusLiens[url] { return r }
+        guard Apparence.partagee.apercus, !apercusDemandes.contains(url), let cx = connexion, etatLien == .branche else { return nil }
+        apercusDemandes.insert(url)
+        Task {
+            if let o = await cx.demanderApercu(url), var a = ApercuLien(o) {
+                if a.image.hasPrefix("/") { a.image = Routage.etiqueter(a.image, .principal) }
+                apercusLiens[url] = a
+            } else {
+                apercusLiens[url] = .some(nil)
+            }
+        }
+        return nil
+    }
+
     /// A `contexte` request to the main server (§10), its reply as is.
     func commandeContexte(_ requete: [String: Any], secondes: Double, partiel: ((String) -> Void)? = nil) async throws -> [String: Any] {
         guard let cx = connexion else { throw ErreurLien(texte: t("Pas de connexion au serveur Jasette.")) }
@@ -746,6 +772,8 @@ final class Depot {
             envois[m.tmpId] = nil
             envoisFichiers[m.tmpId] = nil
         }
+        // Réglages > Sons: in the open conversation, a new message from someone else.
+        if !m.fromMe { Sons.partage.recu(m.conv, temps: m.time, self) }
         if var liste = messages[m.conv] {
             if let i = liste.firstIndex(where: { $0.id == m.id || (!m.tmpId.isEmpty && $0.tmpId == m.tmpId) || $0.localPour(m) }) {
                 liste[i] = m
@@ -822,20 +850,23 @@ final class Depot {
 
     /// A view's conversations (never the private ones, §5.5 « Règle des privées »).
     /// [anciennes]: the Inbox also shows those hidden by `cacher_apres_jours`.
-    func liste(_ f: Filtre, anciennes: Bool = false) -> [Conv] {
+    func liste(_ f: Filtre, anciennes: Bool = false, caches: Bool = false) -> [Conv] {
         var l: [Conv]
+        // Réglages > Comptes > « Dans la boîte de réception »: an unchecked service is absent from the
+        // Inbox, Favorites and Archives (not from its own view nor from the search).
+        let montre = { (c: Conv) in caches || !self.servicesCaches.contains(c.service.cle) }
         switch f {
         case .tout:
-            l = boite.filter { !$0.large && (anciennes || !tropAncienne($0)) }
+            l = boite.filter { !$0.large && (anciennes || !tropAncienne($0)) && montre($0) }
         case .groupes:
             l = boite.filter(\.large)
         case .service(let s):
             l = boite.filter { $0.service == s && !$0.large }
         case .favoris:
             let b = Dictionary(boite.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            return marques.favoris.compactMap { b[$0] }
+            return marques.favoris.compactMap { b[$0] }.filter(montre)
         case .archives:
-            return toutesArchives
+            return toutesArchives.filter(montre)
         }
         let rang = Dictionary(epingles.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         return l.sorted { a, b in
@@ -858,9 +889,9 @@ final class Depot {
         let pli = plier(q.trimmingCharacters(in: .whitespaces))
         let source: [Conv]
         switch f {
-        case .tout, .groupes: source = liste(.tout, anciennes: true) + boite.filter(\.large).sorted { $0.time > $1.time }
+        case .tout, .groupes: source = liste(.tout, anciennes: true, caches: true) + boite.filter(\.large).sorted { $0.time > $1.time }
         case .service(let s): source = boite.filter { $0.service == s }.sorted { $0.time > $1.time }
-        default: source = liste(f)
+        default: source = liste(f, caches: true)
         }
         guard !pli.isEmpty else { return source }
         return source.filter { c in
@@ -876,7 +907,9 @@ final class Depot {
 
     /// The Head: its loaded conversations, in its order (never private, spam or trash).
     var convsHead: [Conv] {
-        marques.head.compactMap { conv($0) }.filter { !estPrivee($0.id) && !estEcartee($0) && services.contains($0.service.cle) }
+        marques.head.compactMap { conv($0) }.filter {
+            !estPrivee($0.id) && !estEcartee($0) && services.contains($0.service.cle) && !servicesCaches.contains($0.service.cle)
+        }
     }
 
     /// Unread conversations in a view (the tab badges). Grouped promotions don't count.
@@ -1041,9 +1074,10 @@ final class Depot {
 
     /// Sends a text (only on a user action): a local bubble shows it right away.
     /// [reponseA]: the id of the message replied to (`reply_to`, only where Service.repondable).
-    func envoyer(_ conv: String, _ texte: String, reponseA: String? = nil) {
+    func envoyer(_ conv: String, _ texte: String, reponseA: String? = nil, emojiRapide: Bool = false) {
         let t = texte.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        Sons.partage.envoi(conv, emoji: emojiRapide, self)
         envoiSeq += 1
         let maintenant = Int64(Date().timeIntervalSince1970 * 1000)
         let tmp = "jasette_\(maintenant)_\(envoiSeq)"

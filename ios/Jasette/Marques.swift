@@ -48,6 +48,12 @@ struct Marques: Equatable {
     var garderArchives = false
     /// `presence_en_ligne`: « Afficher qui est en ligne et qui écrit » (absent = true).
     var presenceEnLigne = true
+    /// `sons_conversation`: the open conversation's sound set, « bulle », « bois », « verre » or « aucun » (Sons.swift).
+    var sonsConversation = "bulle"
+    /// `notes_musique`: the device that shares what Spotify plays (Android only; read here, never changed).
+    var notesMusique = ""
+    /// `stories`: « Afficher les stories Facebook et Instagram » (false by default; the server passes it to the bridges).
+    var stories = false
 
     /// The conversations linked in a person card.
     var lieesAUnePersonne: Set<String> { Set(personnes.flatMap(\.convs)) }
@@ -99,6 +105,14 @@ struct Marques: Equatable {
         notesContacts = m["notes_contacts"] == nil ? true : m.booleen("notes_contacts")
         garderArchives = m.booleen("garder_archives")
         presenceEnLigne = m["presence_en_ligne"] == nil ? true : m.booleen("presence_en_ligne")
+        // A boolean from the first clients: true « bulle », false « aucun »; an unknown name: « bulle ».
+        if let b = m["sons_conversation"] as? Bool {
+            sonsConversation = b ? "bulle" : "aucun"
+        } else if let j = m["sons_conversation"] as? String {
+            sonsConversation = Sons.JEUX.contains { $0.0 == j } ? j : "bulle"
+        }
+        stories = m.booleen("stories")
+        notesMusique = m.chaine("notes_musique")
         moods = Marques.moodsDe(m, "moods", max: 64)
         emojis = Marques.moodsDe(m, "emojis", max: 32)
     }
@@ -118,6 +132,8 @@ struct Marques: Equatable {
         case notesContacts = "notes_contacts"
         case garderArchives = "garder_archives"
         case presenceEnLigne = "presence_en_ligne"
+        case sonsConversation = "sons_conversation"
+        case stories
     }
 
     /// The value of [c] for the frame.
@@ -155,6 +171,8 @@ struct Marques: Equatable {
         case .notesContacts: return notesContacts
         case .garderArchives: return garderArchives
         case .presenceEnLigne: return presenceEnLigne
+        case .sonsConversation: return sonsConversation
+        case .stories: return stories
         }
     }
 
@@ -301,7 +319,6 @@ extension Depot {
         changerMarques([.cacherApresJours]) { $0.cacherApresJours = j < 0 || j > 3650 ? 0 : j }
     }
 
-    /// The service order (Settings > « Dans la boîte de réception »).
     /// « Garder les conversations archivées hors de la boîte de réception » (shared by the server).
     func choisirGarderArchives(_ oui: Bool) {
         changerMarques([.garderArchives]) { $0.garderArchives = oui }
@@ -317,6 +334,17 @@ extension Depot {
         changerMarques([.notesContacts]) { $0.notesContacts = oui }
     }
 
+    /// Réglages > Sons: the conversation sound set (shared by the server).
+    func choisirSons(_ jeu: String) {
+        changerMarques([.sonsConversation]) { $0.sonsConversation = jeu }
+    }
+
+    /// « Afficher les stories Facebook et Instagram » (the server passes it to the bridges).
+    func choisirStories(_ oui: Bool) {
+        changerMarques([.stories]) { $0.stories = oui }
+    }
+
+    /// The service order (Settings > « Dans la boîte de réception »).
     func choisirOrdreServices(_ l: [Service]) {
         let cles = l.map(\.cle)
         changerMarques([.ordreServices]) { $0.ordreServices = cles }

@@ -17,8 +17,6 @@ struct JasetteApp: App {
         WindowGroup {
             Racine()
                 .environment(depot)
-                .preferredColorScheme(.dark)
-                .tint(Theme.accent)
         }
         .onChange(of: phase, initial: true) { _, p in
             depot.passerPremierPlan(p == .active)
@@ -42,6 +40,11 @@ struct Racine: View {
             }
         }
         .background(Theme.fond.ignoresSafeArea())
+        // Réglages > Apparence (Apparence.swift): light or dark controls, the accent, and EGA's IBM font.
+        .preferredColorScheme(Theme.schema)
+        .tint(Theme.accent)
+        .font(Theme.ega ? .custom(POLICE_IBM, size: 17, relativeTo: .body) : .body)
+        .fontDesign(Theme.ega ? .monospaced : .default)
         // The copies of files sent (videos, voice messages) are erased two days later.
         .task { await Task.detached(priority: .background) { Envoi.menage() }.value }
     }

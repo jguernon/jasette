@@ -366,11 +366,52 @@ struct Reaction: Equatable {
     let fromMe: Bool
 }
 
-/// A link preview given by the service with the message (`link_preview`, §5.9): its text only.
+/// A link preview (§5.9): given by the service with the message (`link_preview`), or read by the server (`apercu`).
 struct ApercuLien: Equatable {
     let url: String
     let titre: String
     let site: String
+    var description = ""
+    /// A server path (the media folder), or an https address to fetch.
+    var image = ""
+    var imageUrl = ""
+
+    init(url: String, titre: String, site: String, description: String = "", image: String = "", imageUrl: String = "") {
+        self.url = url
+        self.titre = titre
+        self.site = site
+        self.description = description
+        self.image = image
+        self.imageUrl = imageUrl
+    }
+
+    /// From a `link_preview` or `apercu` object; nil without an address, or without a title and a description.
+    init?(_ a: [String: Any]) {
+        let url = a.chaine("url")
+        guard !url.isEmpty, !a.chaine("title").isEmpty || !a.chaine("description").isEmpty else { return nil }
+        self.init(url: url, titre: a.chaine("title"), site: a.chaine("site"), description: a.chaine("description"),
+                  image: a.chaine("image"), imageUrl: a.chaine("image_url"))
+    }
+
+    /// The domain shown under the card.
+    var domaine: String {
+        guard let h = URL(string: url)?.host ?? URL(string: "https://" + url)?.host else { return "" }
+        return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    }
+}
+
+/// The text's first address (http(s) or www.), to open (`www.…` becomes `https://www.…`).
+func premierLien(_ texte: String) -> String? {
+    guard texte.contains("://") || texte.lowercased().contains("www.") else { return nil }
+    guard let d = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+    for r in d.matches(in: texte, range: NSRange(texte.startIndex..., in: texte)) {
+        guard let plage = Range(r.range, in: texte) else { continue }
+        let brut = String(texte[plage])
+        let bas = brut.lowercased()
+        if bas.hasPrefix("http://") || bas.hasPrefix("https://") { return brut }
+        if bas.hasPrefix("www.") { return "https://" + brut }
+    }
+    return nil
 }
 
 struct Msg: Identifiable, Equatable {
@@ -429,7 +470,7 @@ struct Msg: Identifiable, Equatable {
         systeme = o.chaine("system")
         kind = o.chaine("kind")
         if let a = o.objet("link_preview"), !a.chaine("url").isEmpty {
-            apercu = ApercuLien(url: a.chaine("url"), titre: a.chaine("title"), site: a.chaine("site"))
+            apercu = ApercuLien(a) ?? ApercuLien(url: a.chaine("url"), titre: a.chaine("title"), site: a.chaine("site"))
         } else {
             apercu = nil
         }
