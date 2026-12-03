@@ -629,7 +629,9 @@ impl Jasette {
                 .hover(|s| s.bg(th().survol))
         } else {
             bouton
-                .bg(if ouvert { alpha(th().accent, 0.45) } else { hsla(0., 0., 1., 0.10) })
+                // No backdrop blur in GPUI: a darker, more opaque veil so the
+                // thread under it doesn't show through (glass without the blur).
+                .bg(if ouvert { alpha(th().accent, 0.6) } else { hsla(0., 0., 0.16, 0.72) })
                 .border_1()
                 .border_color(hsla(0., 0., 1., 0.35))
                 .shadow(vec![BoxShadow {
@@ -639,7 +641,7 @@ impl Jasette {
                     spread_radius: px(0.),
                     inset: false,
                 }])
-                .hover(|s| s.bg(hsla(0., 0., 1., 0.18)))
+                .hover(|s| s.bg(hsla(0., 0., 0.24, 0.78)))
                 // The highlight: a band at the top, fading toward the middle.
                 .child(
                     div()
