@@ -335,39 +335,42 @@ struct Bulle: View {
                 if let c = cit?.0 {
                     Citee(m: m, c: c, nomConv: nomConv, groupe: groupe, avant: avant)
                 }
-                ForEach(Array(m.attachments.enumerated()), id: \.offset) { _, p in
-                    if p.estImage {
-                        ImagePiece(p: p)
-                    } else {
-                        Text("📎 " + (p.name.isEmpty ? t("📎 Pièce jointe") : p.name))
-                            .font(.subheadline)
-                            .padding(10)
-                            .foregroundStyle(m.fromMe ? .white : Theme.texteFort)
-                            .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                // The body (attachments and bubble), with the reactions chip straddling its bottom edge (Android's Reactions).
+                VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
+                    ForEach(Array(m.attachments.enumerated()), id: \.offset) { _, p in
+                        if p.estImage {
+                            ImagePiece(p: p)
+                        } else {
+                            Text("📎 " + (p.name.isEmpty ? t("📎 Pièce jointe") : p.name))
+                                .font(.subheadline)
+                                .padding(10)
+                                .foregroundStyle(m.fromMe ? .white : Theme.texteFort)
+                                .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                        }
+                    }
+                    if !m.text.isEmpty || m.attachments.isEmpty {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(texte.isEmpty ? "…" : texte)
+                                .font(.body)
+                                .foregroundStyle(m.fromMe ? Color.white : Theme.texteFort)
+                            pied
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
                     }
                 }
-                if !m.text.isEmpty || m.attachments.isEmpty {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(texte.isEmpty ? "…" : texte)
-                            .font(.body)
-                            .foregroundStyle(m.fromMe ? Color.white : Theme.texteFort)
-                        pied
+                .overlay(alignment: m.fromMe ? .bottomTrailing : .bottomLeading) {
+                    // Flush with the bubble's edge (its right for mine, its left for the others), half over its bottom.
+                    if !m.reactions.isEmpty {
+                        PastilleReactions(reactions: m.reactions).offset(y: 12)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-                } else {
-                    pied.padding(.horizontal, 6)
                 }
-                if !m.reactions.isEmpty {
-                    Text(m.reactions.map(\.emoji).joined())
-                        .font(.caption)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        // Dark gray, a hairline black border, nothing behind the emoji.
-                        .background(Color(hex: 0x2c2c2e), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.black, lineWidth: 1 / UIScreen.main.scale))
+                if !(!m.text.isEmpty || m.attachments.isEmpty) {
+                    pied.padding(.horizontal, 6).padding(.top, m.reactions.isEmpty ? 0 : 16)
                 }
             }
+            .padding(.bottom, !m.reactions.isEmpty && (!m.text.isEmpty || m.attachments.isEmpty) ? 20 : 0)
             .contentShape(Rectangle())
             .contextMenu { menu }
             if !m.fromMe { Spacer(minLength: 50) }
@@ -442,6 +445,41 @@ struct Bulle: View {
         }
         .font(.caption2)
         .foregroundStyle(m.fromMe ? Theme.heureEnvoyee : Theme.textePale)
+    }
+}
+
+/**
+ * The reactions chip, riding on the bottom of the bubble (Android's `Reactions`): emojis
+ * grouped with their count. Dark gray, a hairline black border, nothing behind the
+ * emoji (mine is told by a bold count, not a tint).
+ */
+struct PastilleReactions: View {
+    let reactions: [Reaction]
+
+    var body: some View {
+        var ordre: [String] = []
+        var groupes: [String: [Reaction]] = [:]
+        for r in reactions {
+            if groupes[r.emoji] == nil { ordre.append(r.emoji) }
+            groupes[r.emoji, default: []].append(r)
+        }
+        return HStack(spacing: 4) {
+            ForEach(ordre, id: \.self) { e in
+                let l = groupes[e] ?? []
+                HStack(spacing: 2) {
+                    Text(e).font(.system(size: 14))
+                    if l.count > 1 {
+                        Text("\(l.count)")
+                            .font(.system(size: 12, weight: l.contains(where: \.fromMe) ? .semibold : .regular))
+                            .foregroundStyle(Color(hex: 0xEBEBEB))
+                    }
+                }
+                .padding(.horizontal, 3)
+            }
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Color(hex: 0x2c2c2e), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.black, lineWidth: 1 / UIScreen.main.scale))
     }
 }
 
