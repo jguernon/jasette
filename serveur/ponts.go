@@ -443,6 +443,8 @@ func (p *Pont) recu(ligne []byte) {
 		// Jasette archives: a received message brings the conversation back to
 		// the Inbox (the marks go out before the message).
 		srv.desarchiverSiRecu(p.svc, ligne)
+		// Speaks of a date, money or a promise: its analysis, a little later (echeances.go).
+		srv.surMessage(p.svc, ligne)
 		p.cache.message(ligne)
 	case "conversations":
 		archive := tete.Folder == "archive"
