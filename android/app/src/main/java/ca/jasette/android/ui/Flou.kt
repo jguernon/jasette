@@ -300,12 +300,17 @@ private val STYLE_CLAIR = GlassStyle.regular.then {
  * haze-glass where available (API 31+), otherwise a light veil; on top, the
  * top edge highlight and a light rim (as on the +).
  */
-fun Modifier.verreClair(etat: dev.chrisbanes.haze.HazeState?, forme: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp)): Modifier =
+fun Modifier.verreClair(
+    etat: dev.chrisbanes.haze.HazeState?,
+    forme: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    // What the glass bends and blurs: the thread (the ✨ button), or the list (the home screen's +).
+    liste: Boolean = false,
+): Modifier =
     this
         .shadow(8.dp, forme, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.4f))
         .then(
             if (etat != null && Build.VERSION.SDK_INT >= 31) {
-                Modifier.hazeGlass(HazeInput.Sources(etat, SELECTION_FIL), STYLE_CLAIR)
+                Modifier.hazeGlass(HazeInput.Sources(etat, if (liste) SELECTION_LISTE else SELECTION_FIL), STYLE_CLAIR)
             } else {
                 Modifier.background(Color.White.copy(alpha = 0.16f), forme)
             },
@@ -368,7 +373,7 @@ fun BoutonNouveau(onClick: () -> Unit) {
             }
             .size(56.dp)
             .shadow(2.dp, forme, ambientColor = Color.White, spotColor = Color.White.copy(alpha = 0.2f))
-            .verreClair(LocalFlou.current, forme)
+            .verreClair(LocalFlou.current, forme, liste = true)
             .background(P.accent.copy(alpha = 0.35f))
             .clickable(interactionSource = interactions, indication = ripple(color = Color.White), onClick = onClick)
             .semantics { role = Role.Button },
