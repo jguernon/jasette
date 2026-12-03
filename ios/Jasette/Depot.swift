@@ -58,6 +58,10 @@ final class Depot {
     @ObservationIgnored private var demandesMedias: Set<String> = []
     /// The thumbnails of the files being sent from here (`local:` media ids, Envoi.swift).
     var vignettesLocales: [String: UIImage] = [:]
+    /// The sends not yet confirmed, to try again after a failure (Android's `envois`): tmp_id → command.
+    @ObservationIgnored private var envois: [String: [String: Any]] = [:]
+    /// The same for files: uploaded again, then sent.
+    @ObservationIgnored var envoisFichiers: [String: EnvoiFichier] = [:]
 
     // MARK: The marks (§5.5, Marques.swift)
 
@@ -731,6 +735,10 @@ final class Depot {
     }
 
     private func recevoirMessage(_ m: Msg) {
+        if !m.tmpId.isEmpty {
+            envois[m.tmpId] = nil
+            envoisFichiers[m.tmpId] = nil
+        }
         if var liste = messages[m.conv] {
             if let i = liste.firstIndex(where: { $0.id == m.id || (!m.tmpId.isEmpty && $0.tmpId == m.tmpId) || $0.localPour(m) }) {
                 liste[i] = m
@@ -1015,7 +1023,37 @@ final class Depot {
         messages[conv, default: []].append(local)
         var cmd: [String: Any] = ["cmd": "send", "conv": conv, "text": t, "tmp_id": tmp]
         if let reponseA, Service.de(conv).repondable { cmd["reply_to"] = reponseA }
+        envois[tmp] = cmd
         commande(cmd)
+    }
+
+    /// « Échec de l'envoi · Réessayer » is offered (this run still knows the send).
+    func peutReessayer(_ m: Msg) -> Bool {
+        m.local && m.status == "ÉCHEC" && (envois[m.tmpId] != nil || envoisFichiers[m.tmpId] != nil)
+    }
+
+    /// Sends again a message or file whose send failed (same tmp_id; a file is uploaded again).
+    func reessayer(_ m: Msg) {
+        guard peutReessayer(m) else { return }
+        let tmp = m.tmpId
+        messages[m.conv] = messages[m.conv]?.map { x in
+            var x = x
+            if x.tmpId == tmp && x.local { x.status = "ENVOI" }
+            return x
+        }
+        if let e = envoisFichiers[tmp] {
+            televerserEtEnvoyer(m.conv, tmp, e)
+        } else if let cmd = envois[tmp] {
+            commande(cmd)
+        }
+    }
+
+    /// Throws away a send that failed: its bubble goes, nothing is sent.
+    func oublierEnvoi(_ m: Msg) {
+        guard m.local else { return }
+        envois[m.tmpId] = nil
+        envoisFichiers[m.tmpId] = nil
+        messages[m.conv]?.removeAll { $0.local && $0.tmpId == m.tmpId }
     }
 
     /// A local bubble (a file being sent), at the end of the thread.

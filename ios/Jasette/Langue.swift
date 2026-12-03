@@ -595,6 +595,7 @@ private let ANGLAIS: [String: String] = [
     "Notifications": "Notifications",
     "iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.": "iOS refuses them: allow them in Settings > Jasette > Notifications.",
     "Seulement quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes) : iOS ne garde pas la connexion au serveur en arrière-plan. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas.": "Only while Jasette is open or was just left (about 25 seconds): iOS doesn't keep the connection to the server in the background. Muted, private or spam conversations don't notify.",
+    "Échec de l'envoi · Réessayer": "Failed to send · Retry",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
