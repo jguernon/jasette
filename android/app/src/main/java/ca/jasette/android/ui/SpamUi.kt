@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -140,8 +141,9 @@ fun SectionSpam(ouvrir: (String) -> Unit) {
     val (oui, non) = aViderSpam(liste)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            if (Langue.anglais) "${liste.size} conversation(s) · no notifications, out of the inbox"
-            else "${liste.size} conversation(s) · sans notification, hors de la boîte",
+            // Two lines: the count, then what it means.
+            if (Langue.anglais) "${liste.size} conversation(s)\nNo notifications, out of the inbox"
+            else "${liste.size} conversation(s)\nSans notification, hors de la boîte",
             color = P.textePale, fontSize = 13.sp, modifier = Modifier.weight(1f),
         )
         if (oui.isNotEmpty()) {
@@ -171,17 +173,24 @@ fun SectionSpam(ouvrir: (String) -> Unit) {
                         )
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 50.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(shape = formeBouton, onClick = { Marques.pasSpam(c.id) }) {
+                // On one line in both languages: « Supprimer » / « Delete » never
+                // breaks; short of room, « Pas du spam » ends with « … ».
+                val marge = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 50.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(shape = formeBouton, contentPadding = marge, onClick = { Marques.pasSpam(c.id) }, modifier = Modifier.weight(1f, fill = false)) {
                         Icon(Icons.Filled.CheckCircle, null, tint = P.accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(t("Ce n'est pas du spam"), color = P.accent)
+                        Text(t("Pas du spam"), color = P.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (c.peutSupprimer) {
-                        TextButton(shape = formeBouton, onClick = { aSupprimer = c }) {
+                        TextButton(shape = formeBouton, contentPadding = marge, onClick = { aSupprimer = c }) {
                             Icon(Icons.Filled.Delete, null, tint = P.danger, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(t("Supprimer"), color = P.danger)
+                            Text(t("Supprimer"), color = P.danger, maxLines = 1, softWrap = false)
                         }
                     }
                 }
