@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.6" date="2026-12-03">
+      <description>
+        <p>Remember: send a message to the AI by hand, which makes a point of it. Share offers only people and groups of people. Clearer Spam screen.</p>
+        <p xml:lang="fr">Se rappeler : envoyer un message à l'IA à la main, qui en fait un point. Le partage ne propose plus que des personnes et des groupes de gens. Écran Spam plus clair.</p>
+      </description>
+    </release>
     <release version="1.0.5" date="2026-12-03">
       <description>
         <p>Deadlines: a promise with a date (« I'll pay you back on the 15th ») is spotted by itself and a small ✨ shows on the person's avatar the day before, red when late. The ✨ bubble shows the date with Done and Later.</p>
