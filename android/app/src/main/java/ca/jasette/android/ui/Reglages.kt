@@ -1753,7 +1753,7 @@ private fun ChoixTheme() {
         androidx.compose.material3.HorizontalDivider(color = P.filet)
         // The Live preview: the sky, the shiny blue bar, a photo with a green frame.
         LigneTheme(
-            Theme.LIVE, "Live", t("Bleu ciel brillant, photos au cadre vert, comme une messagerie des années 2000."),
+            Theme.LIVE, "Live", t("Bleu ciel brillant, photos au cadre vert, style messagerie rétro."),
             Modifier.border(1.dp, bordVignette, forme(14.dp)).background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(couleur(0x5f9fe8), couleur(0x9cc7f4), couleur(0xd7e9fb)),
@@ -1786,7 +1786,7 @@ private fun ChoixTheme() {
         androidx.compose.material3.HorizontalDivider(color = P.filet)
         // The Sirène preview: a gray Windows 2000 window, green title bar, sunken list.
         LigneTheme(
-            Theme.SIRENE, "Sirène", t("Gris de Windows 2000, barre de titre verte, coins carrés."),
+            Theme.SIRENE, "Sirène", t("Gris rétro, reliefs biseautés, barre de titre verte, coins carrés."),
             Modifier.background(couleur(GRIS_2000)).relief(enfonce = false),
         ) {
             Column(Modifier.padding(2.dp)) {

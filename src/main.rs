@@ -11455,7 +11455,7 @@ impl Jasette {
                                 "t-live",
                                 Theme::Live,
                                 "Live",
-                                t("Bleu ciel brillant, photos au cadre vert, comme une messagerie des années 2000."),
+                                t("Bleu ciel brillant, photos au cadre vert, style messagerie rétro."),
                                 retro::apercu_live(),
                             ))
                             .child(separateur())
@@ -11463,7 +11463,7 @@ impl Jasette {
                                 "t-sirene",
                                 Theme::Sirene,
                                 "Sirène",
-                                t("Gris de Windows 2000, barre de titre verte, coins carrés."),
+                                t("Gris rétro, reliefs biseautés, barre de titre verte, coins carrés."),
                                 retro::apercu_sirene(),
                             )),
                     )
@@ -15193,8 +15193,8 @@ fn t(fr: &'static str) -> &'static str {
         "Fichiers" => "Files",
         "Rien ici pour l'instant." => "Nothing here yet.",
         "Seize couleurs et police IBM, comme un PC de 1984." => "Sixteen colors and the IBM font, like a 1984 PC.",
-        "Bleu ciel brillant, photos au cadre vert, comme une messagerie des années 2000." => "Glossy sky blue, photos in a green frame, like a 2000s messenger.",
-        "Gris de Windows 2000, barre de titre verte, coins carrés." => "Windows 2000 gray, green title bar, square corners.",
+        "Bleu ciel brillant, photos au cadre vert, style messagerie rétro." => "Glossy sky blue, photos in a green frame, retro messenger style.",
+        "Gris rétro, reliefs biseautés, barre de titre verte, coins carrés." => "Retro gray, beveled edges, green title bar, square corners.",
         "En ligne" => "Online",
         "Hors ligne" => "Offline",
         "services connectés" => "services connected",
