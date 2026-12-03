@@ -99,32 +99,32 @@ Jasette réunit tes conversations de Telegram, Bluesky, IRC, Matrix, Mastodon, X
 
 Sans intermédiaire : l'app ne parle qu'à ton propre serveur Jasette, qui garde tes sessions. Il n'y a pas de « nuage Jasette », pas de compte Jasette, pas de publicité, pas de pistage. Le code est ouvert (AGPL-3.0).
 
-★ UNE SEULE BOÎTE
+UNE SEULE BOÎTE
 • Toutes tes conversations, tous services confondus, avec leurs vrais groupes, photos et réactions.
 • Le Head : la grille de visages de tes gens les plus importants, en tête de ta boîte.
 • Favoris, épingles et archives.
 • Canaux : tes serveurs, espaces et réseaux rangés en accordéons, avec leurs salons.
 • Recherche : un mot, et Jasette retrouve les conversations de tous tes services à la fois.
 
-★ POUR CEUX QUI JASENT BEAUCOUP
+POUR CEUX QUI JASENT BEAUCOUP
 • Réactions, réponses citées, messages modifiés, photos et messages vocaux.
 • La fiche d'une personne : relie ses conversations d'un service à l'autre, mets-la en sourdine.
 • L'essentiel (optionnel) : ton serveur peut noter les points à retenir de chaque conversation, avec ta propre clé d'IA. Rien n'est envoyé sans ton geste.
 
-★ TON SERVEUR, TES SESSIONS
+TON SERVEUR, TES SESSIONS
 • Jumelage par code à six chiffres, puis un code de vérification à comparer.
 • Connexion TLS 1.3 avec certificat épinglé ; identifiants gardés dans le trousseau iOS.
 • Notifications, même app fermée, envoyées par ton propre serveur (avec ta clé APNs).
 
-★ À TON GOÛT
+À TON GOÛT
 • Cinq thèmes : Sombre, Verre (huit teintes), EGA, Live et Sirène.
 • Une ambiance par conversation, la taille des messages, la grille du Head.
 • Interface en français ou en anglais.
 
-★ VIE PRIVÉE
+VIE PRIVÉE
 Tes messages et tes sessions restent sur ton appareil et sur ton propre serveur. Le développeur ne reçoit rien et ne voit rien.
 
-★ À SAVOIR
+À SAVOIR
 Jasette est un projet indépendant. Il n'est ni affilié, ni approuvé, ni commandité par les services auxquels ton serveur se connecte. Les noms des services sont des marques de leurs propriétaires respectifs et ne servent ici qu'à indiquer avec quoi Jasette fonctionne. Utilise Jasette dans le respect des conditions de chaque service.
 ```
 
@@ -137,32 +137,32 @@ Jasette brings your conversations from Telegram, Bluesky, IRC, Matrix, Mastodon,
 
 No middleman: the app only talks to your own Jasette server, which keeps your sessions. There is no « Jasette cloud », no Jasette account, no ads, no tracking. The code is open (AGPL-3.0).
 
-★ ONE INBOX
+ONE INBOX
 • All your conversations, across services, with their real groups, photos and reactions.
 • The Head: a grid of your most important people's faces at the top of your inbox.
 • Favorites, pins and archives.
 • Channels: your servers, spaces and networks as accordions, with their rooms.
 • Search: one word, and Jasette finds conversations across all your services at once.
 
-★ FOR PEOPLE WHO CHAT A LOT
+FOR PEOPLE WHO CHAT A LOT
 • Reactions, quoted replies, edited messages, photos and voice messages.
 • A person's card: link their conversations across services, mute them.
 • What matters (optional): your server can note the points to remember from each conversation, with your own AI key. Nothing is sent without your action.
 
-★ YOUR SERVER, YOUR SESSIONS
+YOUR SERVER, YOUR SESSIONS
 • Pairing with a six-digit code, then a verification code to compare.
 • TLS 1.3 with a pinned certificate; credentials kept in the iOS Keychain.
 • Notifications, even with the app closed, sent by your own server (with your APNs key).
 
-★ YOUR WAY
+YOUR WAY
 • Five themes: Dark, Glass (eight tints), EGA, Live and Sirène.
 • A mood per conversation, message size, the Head's grid.
 • French or English interface.
 
-★ PRIVACY
+PRIVACY
 Your messages and sessions stay on your device and on your own server. The developer receives nothing and sees nothing.
 
-★ GOOD TO KNOW
+GOOD TO KNOW
 Jasette is an independent project. It is not affiliated with, endorsed or sponsored by the services your server connects to. Service names are trademarks of their respective owners and are only used here to say what Jasette works with. Use Jasette in accordance with each service's terms.
 ```
 
