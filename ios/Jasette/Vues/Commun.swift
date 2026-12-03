@@ -119,11 +119,12 @@ struct AvatarConv: View {
         }
         .overlay(alignment: .topTrailing) {
             if etincelle, let retard = depot.etincelle(conv.id) {
-                // Same rim as the service logo; red-tinted when the deadline is past.
-                Text("✨")
-                    .font(.system(size: taille * 0.22))
-                    .frame(width: taille * 0.36, height: taille * 0.36)
-                    .background(Circle().fill(retard ? Theme.danger : Theme.surface))
+                // White sparkles on a blue disc (red when the deadline is past), same rim as the service logo.
+                Image(systemName: "sparkles")
+                    .font(.system(size: taille * 0.2, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: taille * 0.38, height: taille * 0.38)
+                    .background(Circle().fill(retard ? Theme.danger : Theme.accent))
                     .overlay(Circle().stroke(Theme.liste, lineWidth: 2))
                     .offset(x: 3, y: -3)
                     .accessibilityLabel(t(retard ? "Échéance passée" : "Échéance proche"))
