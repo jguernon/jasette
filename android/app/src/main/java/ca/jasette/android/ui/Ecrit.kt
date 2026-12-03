@@ -91,18 +91,16 @@ fun BulleEcrit(e: Ecrit, groupe: Boolean) {
 /** « écrit… » in place of the preview in the list, with three small animated dots. */
 @Composable
 fun ApercuEcrit(taille: TextUnit, couleur: Color, modifier: Modifier = Modifier) {
-    val carre = P.ega || P.retro
-    Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(t("Écrit"), color = couleur, fontSize = taille, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Spacer(Modifier.width(4.dp))
+    // Three real « . » in the same font and size, aligned on the word's
+    // baseline: at the height of an ordinary period after the word.
+    Row(modifier) {
+        Text(t("Écrit"), Modifier.alignByBaseline(), color = couleur, fontSize = taille, fontWeight = FontWeight.SemiBold, maxLines = 1)
         for (i in 0 until 3) {
             val s = sautPoint(i)
-            Box(
-                Modifier.padding(bottom = (taille.value * 0.3f).dp).size(3.dp).alpha(0.35f + 0.65f * s)
-                    .clip(if (carre) androidx.compose.ui.graphics.RectangleShape else formeRonde).background(couleur),
+            Text(
+                ".", Modifier.alignByBaseline().alpha(0.35f + 0.65f * s),
+                color = couleur, fontSize = taille, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
-            Spacer(Modifier.width(2.dp))
         }
-        Spacer(Modifier.height(0.dp))
     }
 }
