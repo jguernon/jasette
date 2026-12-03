@@ -283,6 +283,18 @@ struct Conv: Identifiable, Equatable {
     }
 }
 
+/// A near or past deadline (§10 bis): a continuity point with a due date.
+struct Echeance: Equatable {
+    let texte: String
+    let genre: String
+    /// « 2026-12-15 » or « 2026-12-15T17:00 ».
+    let echeance: String
+    /// When it is due, in ms (a date alone: 23:59 that day).
+    let quand: Int64
+    /// Already past.
+    let retard: Bool
+}
+
 /// An attachment. The key (base64) is sent back to the bridge as is.
 struct Piece: Equatable {
     let mediaId: String

@@ -87,6 +87,8 @@ struct AvatarConv: View {
     let conv: Conv
     var taille: CGFloat = 52
     var logo = true
+    /// The ✨ of a near deadline (§10 bis), top right; only in the list.
+    var etincelle = false
 
     var body: some View {
         ImageDistante(chemin: depot.avatars[conv.id], cote: taille) {
@@ -113,6 +115,18 @@ struct AvatarConv: View {
                     .clipShape(RoundedRectangle(cornerRadius: taille * 0.11))
                     .overlay(RoundedRectangle(cornerRadius: taille * 0.11).stroke(Theme.liste, lineWidth: 2))
                     .offset(x: 3, y: 3)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if etincelle, let retard = depot.etincelle(conv.id) {
+                // Same rim as the service logo; red-tinted when the deadline is past.
+                Text("✨")
+                    .font(.system(size: taille * 0.22))
+                    .frame(width: taille * 0.36, height: taille * 0.36)
+                    .background(Circle().fill(retard ? Theme.danger : Theme.surface))
+                    .overlay(Circle().stroke(Theme.liste, lineWidth: 2))
+                    .offset(x: 3, y: -3)
+                    .accessibilityLabel(t(retard ? "Échéance passée" : "Échéance proche"))
             }
         }
     }

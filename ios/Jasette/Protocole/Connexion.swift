@@ -22,6 +22,8 @@ final class ConnexionServeur: @unchecked Sendable {
         case erreur(String)
         case evenement(svc: String, ev: [String: Any])
         case marques([String: Any])
+        /// A `contexte` frame (§10): a reply, or the deadlines broadcast (id 0).
+        case contexte([String: Any])
         case coupe
     }
 
@@ -92,6 +94,17 @@ final class ConnexionServeur: @unchecked Sendable {
     /// Asks the server to replay [svc]'s last known state and lists (§5.2).
     func rejouer(_ svc: String) {
         envoyerLigne(ecrireJSON(["rejouer": svc]))
+    }
+
+    /// A `contexte` request (§10), e.g. {"action": "echeances"}; a fresh id is added.
+    func contexte(_ requete: [String: Any]) {
+        var r = requete
+        r["id"] = avecVerrou { () -> Int in
+            let id = prochain
+            prochain += 1
+            return id
+        }
+        envoyerLigne(ecrireJSON(["contexte": r]))
     }
 
     private func envoyerLigne(_ ligne: String) {
@@ -215,6 +228,8 @@ final class ConnexionServeur: @unchecked Sendable {
             if let ev = v.objet("ev") { remettre(.evenement(svc: svc, ev: ev)) }
         } else if let m = v.objet("marques") {
             remettre(.marques(m))
+        } else if let c = v.objet("contexte") {
+            remettre(.contexte(c))
         } else if let p = v["ping"] {
             l.ecrire(["pong": p])
         } else if let r = v.objet("fichier") ?? v.objet("depose") {
