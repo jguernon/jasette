@@ -45,8 +45,37 @@ import androidx.lifecycle.LifecycleOwner
  * message, then the recent ones); without any face, the home screen is the list.
  */
 
+/**
+ * A small diary of the car sessions, kept in the app's external files
+ * (Android/data/ca.jasette/files/voiture.log, read with adb): whether Android
+ * Auto binds the service, with which host and Car API level. The system log
+ * is gone an hour later; this stays (the last 200 lines).
+ */
+object JournalVoiture {
+    fun note(ctx: android.content.Context, texte: String) {
+        android.util.Log.i("JasetteVoiture", texte)
+        try {
+            val f = java.io.File(ctx.getExternalFilesDir(null) ?: return, "voiture.log")
+            val l = (if (f.exists()) f.readLines() else emptyList()).takeLast(199) +
+                (java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date()) + " " + texte)
+            f.writeText(l.joinToString("\n") + "\n")
+        } catch (_: Exception) {
+        }
+    }
+}
+
 /** The service that Android Auto launches. */
 class JasetteVoitureService : CarAppService() {
+    override fun onCreate() {
+        super.onCreate()
+        JournalVoiture.note(this, "service créé")
+    }
+
+    override fun onDestroy() {
+        JournalVoiture.note(this, "service détruit")
+        super.onDestroy()
+    }
+
     override fun createHostValidator(): HostValidator =
         // Development build: any host (the Desktop Head Unit); otherwise Google's hosts.
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
@@ -54,11 +83,18 @@ class JasetteVoitureService : CarAppService() {
             .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
             .build()
 
-    override fun onCreateSession(): Session = SessionVoiture()
+    override fun onCreateSession(): Session {
+        JournalVoiture.note(this, "session : hôte ${hostInfo?.packageName ?: "?"} (uid ${hostInfo?.uid ?: "?"})")
+        return SessionVoiture()
+    }
 }
 
 class SessionVoiture : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
+        JournalVoiture.note(
+            carContext,
+            "écran : Car API ${carContext.carAppApiLevel}, ${carContext.resources.displayMetrics.widthPixels}×${carContext.resources.displayMetrics.heightPixels}",
+        )
         // The bridges must be running: the foreground service starts the store.
         if (!Depot.demarre) try {
             PontService.lancer(carContext)
