@@ -7818,15 +7818,15 @@ impl Jasette {
                             .child(
                                 div()
                                     .absolute()
-                                    .right(px(-3.))
-                                    .bottom(px(-1.))
-                                    .child(logo(service_de(&conv.id), (mesures.avatar / 3.).round().max(12.))),
+                                    .right(px(0.))
+                                    .bottom(px(0.))
+                                    .child(logo(service_de(&conv.id), (mesures.avatar * 0.36).round().max(12.))),
                             )
                             // A near or past deadline (§10 bis): ✨ top right, as in the list
                             // (the unread dot then moves top left).
                             .children(
-                                self.badge_echeance(&conv.id, (mesures.avatar / 3.).round().max(12.))
-                                    .map(|b| div().absolute().right(px(-3.)).top(px(-1.)).child(b)),
+                                self.badge_echeance(&conv.id, (mesures.avatar * 0.36).round().max(12.))
+                                    .map(|b| div().absolute().right(px(0.)).top(px(0.)).child(b)),
                             )
                             .when(conv.unread, |d| {
                                 let echeance = self.contexte.echeance_de(&conv.id).is_some();
@@ -8018,13 +8018,15 @@ impl Jasette {
                             .child(div().relative().child(self.avatar_liste_story(format!("story-rangee-{}", conv.id), conv, 50., cx)).when(self.en_ligne(conv), |d| {
                                 d.child(presence::point_presence(50., if choisie { th().choisi } else { th().liste }))
                             }))
+                            // As on Android: the service logo bottom right and the ✨ top
+                            // right, both 36 % of the avatar (18 px), flush with its edges.
                             .when(badge, |d| {
-                                d.child(div().absolute().right(px(-3.)).bottom(px(7.)).child(logo(service_de(&conv.id), 20.)))
+                                d.child(div().absolute().right(px(0.)).bottom(px(10.)).child(logo(service_de(&conv.id), 18.)))
                             })
                             // A near or past deadline (§10 bis): ✨ top right.
                             .children(
-                                self.badge_echeance(&conv.id, 20.)
-                                    .map(|b| div().absolute().right(px(-3.)).top(px(7.)).child(b)),
+                                self.badge_echeance(&conv.id, 18.)
+                                    .map(|b| div().absolute().right(px(0.)).top(px(10.)).child(b)),
                             ),
                     )
                     .child(
