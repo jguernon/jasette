@@ -54,6 +54,8 @@ struct Marques: Equatable {
     var notesMusique = ""
     /// `stories`: « Afficher les stories Facebook et Instagram » (false by default; the server passes it to the bridges).
     var stories = false
+    /// `stories_ouvertes`: id → time (ms) of the most recent story opened from Jasette (§5.15, Stories.swift).
+    var storiesOuvertes: [String: Int64] = [:]
 
     /// The conversations linked in a person card.
     var lieesAUnePersonne: Set<String> { Set(personnes.flatMap(\.convs)) }
@@ -112,6 +114,7 @@ struct Marques: Equatable {
             sonsConversation = Sons.JEUX.contains { $0.0 == j } ? j : "bulle"
         }
         stories = m.booleen("stories")
+        storiesOuvertes = nombres("stories_ouvertes").filter { !$0.key.isEmpty && $0.value > 0 }
         notesMusique = m.chaine("notes_musique")
         moods = Marques.moodsDe(m, "moods", max: 64)
         emojis = Marques.moodsDe(m, "emojis", max: 32)
@@ -134,6 +137,7 @@ struct Marques: Equatable {
         case presenceEnLigne = "presence_en_ligne"
         case sonsConversation = "sons_conversation"
         case stories
+        case storiesOuvertes = "stories_ouvertes"
     }
 
     /// The value of [c] for the frame.
@@ -173,6 +177,7 @@ struct Marques: Equatable {
         case .presenceEnLigne: return presenceEnLigne
         case .sonsConversation: return sonsConversation
         case .stories: return stories
+        case .storiesOuvertes: return storiesOuvertes.mapValues { NSNumber(value: $0) }
         }
     }
 

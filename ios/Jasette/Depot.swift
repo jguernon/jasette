@@ -99,6 +99,15 @@ final class Depot {
     @ObservationIgnored var attentesNotes: [Service: String] = [:]
     @ObservationIgnored var seqNotes = 0
 
+    // MARK: Contacts' stories (§5.15, Stories.swift); presence and « typing » (§5.10, §5.11, Presence.swift)
+
+    /// The stories received, by service then by conversation (prefixed id).
+    var storiesParService: [Service: [String: Story]] = [:]
+    /// Why a service gives none (`indispo`), under the setting.
+    var storiesIndispo: [Service: String] = [:]
+    var presences: [String: Presence] = [:]
+    var ecrits: [String: Ecrit] = [:]
+
     /// A conversation to open in place of the current one (a card's line).
     var aOuvrir: String?
     /// « Rechercher » / « Médias » chosen in a list's menu: done by the thread once open (id, action).
@@ -207,6 +216,10 @@ final class Depot {
         notesContacts = [:]
         resultatsNotes = [:]
         attentesNotes = [:]
+        storiesParService = [:]
+        storiesIndispo = [:]
+        presences = [:]
+        ecrits = [:]
         messages = [:]
         medias = [:]
         echecsMedias = []
@@ -423,6 +436,8 @@ final class Depot {
         avatars = avatars.filter { !du($0.key) }
         mosaiques = mosaiques.filter { !du($0.key) }
         oublierMoi(s)
+        oublierStories(s)
+        oublierPresences(s)
         medias = medias.filter { !du($0.key) }
         echecsMedias = echecsMedias.filter { !du($0) }
         demandesMedias = demandesMedias.filter { !du($0) }
@@ -579,6 +594,8 @@ final class Depot {
             let avant = etats[svc]
             let apres = v.chaine("state")
             etats[svc] = apres
+            // The bridge no longer listens: its presence is worthless.
+            if apres != "ready" { oublierPresences(service) }
             if apres == "ready" && avant != "ready" {
                 // The server replays its kept list; we request it again anyway (read-only).
                 commande(service, ["cmd": "conversations", "count": 50])
@@ -593,6 +610,7 @@ final class Depot {
                 archivesServices[service] = nil
                 comptes[svc] = nil
                 oublierMoi(service)
+                oublierStories(service)
                 if service == .matrix { cleManquante = false }
             }
             if apres == "ready" || apres == "unpaired" {
@@ -690,6 +708,12 @@ final class Depot {
             AmisSnapchat.partage.recevoirAmiAjoute(v)
         case "note_moi", "note_result", "notes":
             recevoirNote(v, service)
+        case "stories":
+            recevoirStories(v, service)
+        case "presence":
+            recevoirPresence(v)
+        case "typing":
+            recevoirEcrit(v)
         case "media":
             let id = v.chaine("media_id")
             demandesMedias.remove(id)
@@ -812,6 +836,8 @@ final class Depot {
             envois[m.tmpId] = nil
             envoisFichiers[m.tmpId] = nil
         }
+        // A message from that conversation: its « … » go (§5.11).
+        if !m.fromMe { finEcrit(m.conv) }
         // Réglages > Sons: in the open conversation, a new message from someone else.
         if !m.fromMe { Sons.partage.recu(m.conv, temps: m.time, self) }
         if var liste = messages[m.conv] {

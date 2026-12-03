@@ -197,6 +197,10 @@ struct FilView: View {
                                 .opacity(appui?.m.id == m.id ? 0 : 1)
                                 .id(m.id)
                         }
+                        // Someone is typing (§5.11): a received bubble with three bouncing dots.
+                        if let e = depot.ecritDe(convId) {
+                            BulleEcrit(e: e, groupe: conv?.group ?? false).id("ecrit")
+                        }
                         Color.clear.frame(height: 4).id("fin")
                     }
                     .padding(.horizontal, 10)
@@ -212,6 +216,9 @@ struct FilView: View {
                 .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }) { bordsFil = $0 }
                 .onChange(of: messages.last?.id) { _, _ in
                     if !recherche { withAnimation { defile.scrollTo("fin", anchor: .bottom) } }
+                }
+                .onChange(of: depot.ecritDe(convId) != nil) { _, oui in
+                    if oui && !recherche { withAnimation { defile.scrollTo("fin", anchor: .bottom) } }
                 }
                 .onChange(of: courant) { _, id in
                     if let id { withAnimation { defile.scrollTo(id, anchor: .center) } }
@@ -291,7 +298,8 @@ struct FilView: View {
                     fiche = true
                 } label: {
                     HStack(spacing: 8) {
-                        if let c = conv { AvatarConv(conv: c, taille: 30, logo: false, etincelle: true) }
+                        // A story's ring shows; tapping keeps the card (its « Voir la story » button is there).
+                        if let c = conv { AvatarConv(conv: c, taille: 30, logo: false, etincelle: true, story: true, presence: true, fondPoint: Theme.fond) }
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 5) {
                                 Text(conv.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
@@ -301,7 +309,9 @@ struct FilView: View {
                                 }
                             }
                             if let c = conv {
-                                Text(c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
+                                // « Écrit… » or « Actif il y a 12 min » first (Presence.swift).
+                                let activite = depot.ecritDe(convId) != nil ? t("Écrit…") : depot.presenceDe(c).flatMap { texteActivite($0) }
+                                Text((activite.map { "\($0) · " } ?? "") + (c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)"))
                                     .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
                             }
                         }
