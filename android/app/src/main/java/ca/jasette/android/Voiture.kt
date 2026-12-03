@@ -172,13 +172,21 @@ object ConvVoiture {
         }
     }
 
-    /** A grid face: the round avatar (or the faces icon), the name, « Nouveau » if unread. */
+    /**
+     * A grid face: the round avatar (or the faces icon), the name, « Nouveau »
+     * if unread, otherwise « ✨ Échéance » / « ✨ En retard » for a near or
+     * past deadline (§10 bis).
+     */
     fun visage(ctx: Context, c: Conv, ouvrir: () -> Unit): GridItem {
         val icone = icone(ctx, c) ?: CarIcon.Builder(IconCompat.createWithResource(ctx, R.drawable.ic_visages)).build()
         val g = GridItem.Builder().setTitle(nomAffiche(c).ifEmpty { Service.de(c.id).court })
             .setImage(icone, GridItem.IMAGE_TYPE_LARGE)
             .setOnClickListener { ouvrir() }
-        if (c.unread) g.setText(t("Nouveau"))
+        if (c.unread) {
+            g.setText(t("Nouveau"))
+        } else if (ca.jasette.android.ui.Continuite.echeanceDe(c.id) != null) {
+            g.setText(if (ca.jasette.android.ui.Continuite.enRetard(c.id)) t("✨ En retard") else t("✨ Échéance"))
+        }
         return g.build()
     }
 
