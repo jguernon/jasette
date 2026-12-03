@@ -1,6 +1,6 @@
 Un serveur Jasette est requis (gratuit, Linux, Mac ou Windows) : cette app s'y branche. Serveur et version complète : jasette.net/downloads
 
-Jasette réunit tes conversations de Google Messages (SMS et RCS), Messenger, Instagram, WhatsApp, Signal et X dans une seule boîte de réception, triées dans l'ordre où elles arrivent.
+Jasette réunit tes conversations de Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP, Zulip et plus dans une seule boîte de réception, triées dans l'ordre où elles arrivent. Jusqu'à 20 messageries réunies, selon ce que fournit ton serveur Jasette.
 
 Sans intermédiaire : Jasette parle à chaque service depuis ton propre serveur Jasette. Il n'y a pas de « nuage Jasette », pas de compte Jasette, pas de publicité, pas de pistage. Le code est ouvert (AGPL-3.0) : chacun peut vérifier ce qu'il fait.
 
@@ -29,6 +29,6 @@ Sans intermédiaire : Jasette parle à chaque service depuis ton propre serveur 
 Tes messages, tes sessions et tes réglages restent sur ton téléphone et sur ton propre serveur. Le développeur ne reçoit rien et ne voit rien. Les sauvegardes automatiques de l'app sont désactivées. Un service au premier plan, signalé par une notification permanente, garde les connexions ouvertes pour recevoir tes messages.
 
 ★ À SAVOIR
-Jasette est un projet indépendant. Il n'est ni affilié, ni approuvé, ni commandité par Google, Meta (Messenger, Instagram, WhatsApp), Signal ou X. Les noms des services sont des marques de leurs propriétaires respectifs et ne servent ici qu'à indiquer avec quoi Jasette fonctionne. Jasette utilise les mêmes protocoles que les versions web et « appareil lié » de ces services, qui ne sont pas des interfaces officielles : un service peut changer et briser une connexion à tout moment. Utilise Jasette dans le respect des conditions de chaque service.
+Jasette est un projet indépendant. Il n'est ni affilié, ni approuvé, ni commandité par les services auxquels il se connecte. Les noms des services sont des marques de leurs propriétaires respectifs et ne servent ici qu'à indiquer avec quoi Jasette fonctionne. Un service peut changer et briser une connexion à tout moment. Utilise Jasette dans le respect des conditions de chaque service.
 
 Code source : github.com/jguernon/jasette
