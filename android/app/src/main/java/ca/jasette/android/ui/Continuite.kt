@@ -448,7 +448,8 @@ internal fun libelleEcheance(echeance: String, aujourdhui: java.time.LocalDate =
 fun EtincelleEcheance(conv: String, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     if (Continuite.echeanceDe(conv) == null) return
     val retard = Continuite.enRetard(conv)
-    val d = (taille * 0.38f).coerceAtLeast(18.dp)
+    // Exactly the service badge's size (Avatar: taille × 0.36, same 2 dp rim).
+    val d = taille * 0.36f
     Box(
         modifier.size(d).clip(formeRonde).background(P.fond).padding(2.dp).clip(formeRonde)
             .background(if (retard) P.danger else P.accentPlein),

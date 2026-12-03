@@ -947,7 +947,7 @@ impl Jasette {
     /// (§10 bis): a small disc in `fond` (the row's background), on red when
     /// late; its tooltip says which. The caller places it (list: top right;
     /// Head: top left, the unread dot being top right there).
-    pub(super) fn badge_echeance(&self, conv: &str, taille: f32, fond: Hsla) -> Option<AnyElement> {
+    pub(super) fn badge_echeance(&self, conv: &str, taille: f32) -> Option<AnyElement> {
         let retard = self.contexte.echeance_de(conv)?;
         let premiere = self.contexte.echeances.get(conv).and_then(|l| l.iter().find(|e| e.retard == retard).or(l.first()));
         let quand = premiere.and_then(|e| echeance_courte(&e.echeance, chrono::Local::now().date_naive(), anglais()));
@@ -967,10 +967,9 @@ impl Jasette {
                 .items_center()
                 .justify_center()
                 .when(!carre, |d| d.rounded(px(taille)))
+                // The same size as the service logo below it, no rim (like the logo).
                 .bg(disque)
-                .border_2()
-                .border_color(fond)
-                .child(icone("sparkles", (taille * 0.62).round(), c(0xffffff)))
+                .child(icone("sparkles", (taille * 0.66).round(), c(0xffffff)))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(aide.clone()).build(w, cx))
                 .into_any_element(),
         )
