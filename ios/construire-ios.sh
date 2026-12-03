@@ -2,8 +2,14 @@
 # Jasette iOS — builds on the Mac (run by paquets/empaqueter-ios.sh):
 #   construire-ios.sh ipa          unsigned .ipa → ~/Developer/jasette-ios/sortie/
 #   construire-ios.sh simulateur   Jasette.app (Debug) for the iOS simulator
+#   construire-ios.sh appareil     Jasette.app (Debug) SIGNED for development (team
+#                                  424VAJ2F8A, automatic signing, push in APNs' sandbox),
+#                                  installed on the iPhone plugged into the Mac
 # Variables: JASETTE_VERSION (1.0.1), JASETTE_BUILD (number of commits),
-#             JASETTE_IPA (name of the .ipa file).
+#             JASETTE_IPA (name of the .ipa file);
+#             appareil: JASETTE_EQUIPE (Team ID, 424VAJ2F8A), JASETTE_APPAREIL
+#             (devicectl identifier or name; default: the only iPhone/iPad
+#             available), JASETTE_INSTALLER=non (build only).
 # Everything stays in ~/Developer/jasette-ios (XcodeGen in outils/, DerivedData
 # in derive/). Gentle build: -jobs 4.
 set -euo pipefail
@@ -48,8 +54,53 @@ simulateur)
 	xcodebuild "${COMMUN[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' build -quiet
 	ls -d "$DERIVE/Build/Products/Debug-iphonesimulator/Jasette.app"
 	;;
+appareil)
+	# Signed: Xcode's account (Settings > Accounts) creates or updates the
+	# development certificate and profile (App ID ca.jasette.ios with Push).
+	# Over ssh the login keychain is locked (codesign: errSecInternalComponent):
+	# it is unlocked first, with the Mac's password typed by the user.
+	if [[ -n "${SSH_CONNECTION:-}" ]] && ! security show-keychain-info "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
+		echo "== trousseau du Mac verrouillé (ssh) : mot de passe de session du Mac"
+		security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"
+	fi
+	xcodebuild "${COMMUN[@]}" -configuration Debug -destination 'generic/platform=iOS' build -quiet \
+		-allowProvisioningUpdates DEVELOPMENT_TEAM="${JASETTE_EQUIPE:-424VAJ2F8A}" \
+		CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
+	APP="$DERIVE/Build/Products/Debug-iphoneos/Jasette.app"
+	[[ -d "$APP" ]] || { echo "Jasette.app absent : $APP" >&2; exit 1; }
+	codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - 2>/dev/null | grep -E 'aps-environment|team-identifier' || true
+	if [[ "${JASETTE_INSTALLER:-oui}" == non ]]; then
+		ls -d "$APP"
+		exit 0
+	fi
+	# The device: JASETTE_APPAREIL, else the only iPhone/iPad available (paired,
+	# developer mode on: Settings > Privacy & Security > Developer Mode).
+	J="$(mktemp -t jasette-appareils)"
+	trap 'rm -f "$J"' EXIT
+	xcrun devicectl list devices --quiet --json-output "$J" >/dev/null
+	ID="$(/usr/bin/python3 - "$J" "${JASETTE_APPAREIL:-}" <<'PY'
+import json, sys
+voulu = sys.argv[2]
+l = []
+for d in json.load(open(sys.argv[1]))["result"]["devices"]:
+    nom = d.get("deviceProperties", {}).get("name", "")
+    if voulu:
+        if voulu in (d.get("identifier"), nom):
+            l.append(d)
+    elif d.get("hardwareProperties", {}).get("platform") == "iOS" and d.get("connectionProperties", {}).get("pairingState") == "paired":
+        l.append(d)
+for d in l:
+    print(d["identifier"], d.get("deviceProperties", {}).get("name", ""), file=sys.stderr)
+if len(l) == 1:
+    print(l[0]["identifier"])
+PY
+)"
+	[[ -n "$ID" ]] || { echo "appareil introuvable ou ambigu : JASETTE_APPAREIL=<identifiant> (xcrun devicectl list devices)" >&2; exit 1; }
+	echo "== installation sur $ID"
+	xcrun devicectl device install app --device "$ID" "$APP"
+	;;
 *)
-	echo "usage : construire-ios.sh ipa|simulateur" >&2
+	echo "usage : construire-ios.sh ipa|simulateur|appareil" >&2
 	exit 2
 	;;
 esac

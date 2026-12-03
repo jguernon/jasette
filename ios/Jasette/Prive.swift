@@ -199,6 +199,8 @@ final class DelegueApp: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // The notifications' delegate, before a tap on one can be delivered (Notifs.swift).
         _ = Notifs.partage
+        // The APNs token is asked at each launch (it can change; Push.swift).
+        if Notifs.partage.actives { Push.partage.inscrire() }
         return true
     }
 

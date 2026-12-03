@@ -134,6 +134,8 @@ final class Depot {
     @ObservationIgnored private var envoiSeq = 0
     /// The background grace period's task (Notifs.swift).
     @ObservationIgnored private var sursis: UIBackgroundTaskIdentifier = .invalid
+    /// The latest grace period (an older one's timer does nothing).
+    @ObservationIgnored private var sursisNo = 0
 
     // MARK: Service accounts and channels (open-protocol services)
 
@@ -233,38 +235,63 @@ final class Depot {
 
     /// The app comes to the foreground (connect) or leaves it: with notifications on (Notifs.swift),
     /// the connection stays about 25 s more (a background task) so a reply right after leaving is announced.
+    /// Then it is closed properly: the server pushes (APNs, Push.swift) only to a device not connected,
+    /// and sees a connection that just vanished only after 90 s.
     func passerPremierPlan(_ oui: Bool) {
         premierPlan = oui
         if oui {
+            sursisNo += 1
             finSursis()
             brancher()
             if let o = ouverte { Notifs.partage.effacer(o) }
-        } else if Notifs.partage.actives && connexion != nil {
+            Notifs.partage.remettreBadge()
+        } else if connexion != nil || !connexionsSupp.isEmpty {
             guard sursis == .invalid else { return }
+            sursisNo += 1
+            let no = sursisNo
             sursis = UIApplication.shared.beginBackgroundTask(withName: "jasette-sursis") { [weak self] in
-                self?.finSursis(debrancher: true)
+                // iOS ends the time given: close now, and give the task back at once.
+                MainActor.assumeIsolated { self?.finSursis(debrancher: true, attendre: false) }
             }
+            let secondes: UInt64 = Notifs.partage.actives ? 25 : 0
             Task {
-                try? await Task.sleep(nanoseconds: 25_000_000_000)
-                if !premierPlan { finSursis(debrancher: true) }
+                if secondes > 0 { try? await Task.sleep(nanoseconds: secondes * 1_000_000_000) }
+                // Back in the foreground meanwhile (or left again: a newer grace period counts).
+                guard no == sursisNo, !premierPlan else { return }
+                finSursis(debrancher: true)
             }
         } else {
             debrancher()
         }
     }
 
-    /// Ends the background grace period ([debrancher]: and closes the connections, as before).
-    private func finSursis(debrancher fermer: Bool = false) {
+    /**
+     * Ends the background grace period ([debrancher]: and closes the
+     * connections). NWConnection.cancel() closes gracefully (TLS
+     * close_notify, then FIN) on its own queue: with [attendre], the
+     * background task is kept one more second so that it is written before
+     * iOS suspends the app, and the server knows at once this device is gone.
+     */
+    private func finSursis(debrancher fermer: Bool = false, attendre: Bool = true) {
+        let tache = sursis
+        sursis = .invalid
         if fermer && !premierPlan { debrancher() }
-        if sursis != .invalid {
-            UIApplication.shared.endBackgroundTask(sursis)
-            sursis = .invalid
+        guard tache != .invalid else { return }
+        if fermer && attendre {
+            Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                UIApplication.shared.endBackgroundTask(tache)
+            }
+        } else {
+            UIApplication.shared.endBackgroundTask(tache)
         }
     }
 
     /// One connection per server, each reconnecting on its own.
     private func brancher() {
         guard let c = config, premierPlan else { return }
+        // A new APNs token, or notifications turned off: told to the connected servers at once.
+        Push.partage.surChangement = { [weak self] in self?.envoyerPush() }
         if connexion == nil {
             connexion = ConnexionServeur(config: c) { [weak self] n in self?.recevoir(n) }
         }
@@ -277,6 +304,13 @@ final class Depot {
             }
             connexionsSupp[id]?.demarrer()
         }
+    }
+
+    /// The `apns` frame to every connected server (the others get it after `auth`).
+    private func envoyerPush() {
+        guard let f = Push.partage.trame() else { return }
+        _ = connexion?.envoyerDirect(["apns": f])
+        for cx in connexionsSupp.values { _ = cx.envoyerDirect(["apns": f]) }
     }
 
     private func debrancher() {
@@ -416,6 +450,10 @@ final class Depot {
             if let o = ouverte, source(Service.de(o)) == .principal { demanderFil(o) }
             // The deadlines are asked once per connection; then broadcast when they change.
             connexion?.contexte(["action": "echeances"])
+            // The APNs token, at every connection (PROTOCOLE.md §11.1; nothing without a token).
+            if let f = Push.partage.trame() { _ = connexion?.envoyerDirect(["apns": f]) }
+        case .apns(let a):
+            Push.partage.reponse(a)
         case .erreur(let texte):
             erreurLien = texte
         case .coupe:
@@ -445,11 +483,13 @@ final class Depot {
                 if let i = l.firstIndex(where: { $0.id == id }) { l[i].offerts = s }
             }
             if let o = ouverte, source(Service.de(o)) == .supp(id) { demanderFil(o) }
+            // Its services' messages are pushed by it: it gets the token too (its answer is not shown).
+            if let f = Push.partage.trame() { _ = connexionsSupp[id]?.envoyerDirect(["apns": f]) }
         case .erreur(let texte):
             erreursSupp[id] = texte
         case .coupe:
             etatsSupp[id] = .reconnexion
-        case .marques, .contexte:
+        case .marques, .contexte, .apns:
             break
         case .evenement(let svc, let ev):
             guard let s = Service(rawValue: svc), source(s) == .supp(id) else { return }

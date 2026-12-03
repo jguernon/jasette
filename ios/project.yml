@@ -35,5 +35,10 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: NO
         # No identity: ad hoc signing on the simulator, unsigned .ipa
-        # (AltStore / SideStore re-sign it themselves).
+        # (AltStore / SideStore re-sign it themselves). construire-ios.sh appareil
+        # signs for development (team 424VAJ2F8A, automatic signing).
         CODE_SIGN_IDENTITY: "-"
+        # Push notifications (aps-environment): only a signed build carries them
+        # (construire-ios.sh appareil, or Xcode); the unsigned builds leave this empty.
+        CODE_SIGN_ENTITLEMENTS: $(JASETTE_DROITS)
+        JASETTE_DROITS: Jasette/Jasette.entitlements

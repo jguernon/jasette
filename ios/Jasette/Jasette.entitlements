@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push notifications (Push.swift). « development » here: a build signed for
+	     development (Xcode, empaqueter-ios.sh appareil) gets APNs' sandbox; an
+	     archive exported for ad hoc, TestFlight or the App Store gets « production »
+	     from Xcode. The unsigned builds (simulator, AltStore .ipa) carry nothing. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

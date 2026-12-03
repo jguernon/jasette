@@ -5,8 +5,8 @@ iOS cannot run the bridges (background, long sessions):
 the app only talks to the user's server, like Android or the desktop
 in client mode. Protocol: `serveur/PROTOCOLE.md`.
 
-> Limited version (alpha): client of a Jasette Server, without push
-> notifications or service login.
+> Limited version (alpha): client of a Jasette Server, without service
+> login. Push notifications need a signed build (see « Push notifications »).
 
 ## What this version does
 
@@ -72,7 +72,7 @@ in client mode. Protocol: `serveur/PROTOCOLE.md`.
   (`Service.repondable`, not on a Google SMS/MMS). « Enregistrer » saves a
   message's images into Photos (add-only access, `Enregistrer.swift`).
 
-Not yet: push notifications, stories, voice messages, sending files,
+Not yet: stories, voice messages, sending files,
 reactions, search, service login (done on desktop or on Android).
 
 ## Building
@@ -82,6 +82,7 @@ From the PC (the Mac: `ssh macminitc`, Xcode, folder `~/Developer/jasette-ios/`)
 ```sh
 paquets/empaqueter-ios.sh              # .cache/paquets/jasette-<version>-ios.ipa (unsigned)
 paquets/empaqueter-ios.sh simulateur   # Jasette.app (Debug) for the simulator
+paquets/empaqueter-ios.sh appareil     # Jasette.app SIGNED (development), installed on the plugged iPhone
 ```
 
 The script copies `ios/` to the Mac, waits until no other build is
@@ -118,6 +119,32 @@ with a **paid developer account**, the signature lasts **1 year**.
 iOS 16+ also requires enabling **Developer Mode** (Settings >
 Privacy & Security).
 
+## On a real iPhone, signed (push notifications)
+
+`paquets/empaqueter-ios.sh appareil` builds Jasette.app in Debug **signed
+for development** with the paid account (`xcodebuild -allowProvisioningUpdates
+DEVELOPMENT_TEAM=424VAJ2F8A CODE_SIGN_STYLE=Automatic`): Xcode's account on
+the Mac (Xcode > Settings > Accounts) creates the App ID `ca.jasette.ios`
+with Push and the « iOS Team Provisioning Profile » (`aps-environment` =
+`development`, from `Jasette/Jasette.entitlements`). Then
+`xcrun devicectl device install app` installs it on the iPhone found by
+`xcrun devicectl list devices` (the only paired iPhone/iPad, or
+`JASETTE_APPAREIL=<identifier or name>`).
+
+- Over ssh the Mac's login keychain is locked (codesign:
+  `errSecInternalComponent`): the script asks for the **Mac's session
+  password** (`security unlock-keychain`, in a terminal: `ssh -t`). Run it
+  from an interactive terminal.
+- The iPhone: plugged in (or on the same network) and trusted, **Developer
+  Mode** on (Settings > Privacy & Security > Developer Mode, then restart),
+  and registered in the account (Xcode does it on the first build when it
+  is connected). The first launch may need Settings > General > VPN & Device
+  Management > trust the developer.
+- `JASETTE_INSTALLER=non paquets/empaqueter-ios.sh appareil`: build only.
+- A development build lasts the profile's time (1 year with the paid
+  account); its pushes go through APNs' **sandbox** (the app tells the
+  server `env: "sandbox"`).
+
 ## Trying it without a real account
 
 `essai/pont-factice` imitates a bridge (conversations, messages, avatars, a
@@ -148,17 +175,19 @@ xcrun simctl io $U screenshot ios-liste.png ; xcrun simctl shutdown $U
 
 ## Push notifications (APNs)
 
-Today (Notifs.swift, Réglages > Notifications, off by default): **local**
-notifications only, while the app is connected: in the foreground for
-another conversation than the open one, and for about 25 s after leaving
-it (a background task keeps the connection, then closes it). Muted,
-private and spam conversations never notify. Nothing arrives once the
-app has been in the background longer, or when it is closed.
+**In the app** (`Push.swift`, `Notifs.swift`, Réglages > Notifications, off
+by default): while the app is connected, **local** notifications: in the
+foreground for another conversation than the open one, and for about 25 s
+after leaving it (a background task keeps the connection). At the end of
+that task the app **closes its connection properly** (`NWConnection.cancel`:
+TLS close_notify and FIN, the task kept 1 s more so that it is written),
+since the server pushes only to a device **not connected** (a vanished
+connection is seen only after 90 s). Without notifications, the
+connection is closed as soon as the app leaves the foreground.
 
-iOS does not let an app keep a connection in the background: the rest
-must come from **APNs**. The **Jasette server sends** them **itself**, with
-the **user's APNs key (.p8)**, no third-party service. The server side is
-done (`serveur/apns.go`, PROTOCOLE.md §11); the app side is still to do.
+The **Jasette server sends** the rest **itself** through APNs, with the
+user's APNs key (.p8), no third-party service (`serveur/apns.go`,
+PROTOCOLE.md §11):
 
 - **Server** (once): `jasette-serveur -apns-cle AuthKey_XXXXXXXXXX.p8
   -apns-id <Key ID> -apns-equipe <Team ID>` (paid developer account:
@@ -166,23 +195,35 @@ done (`serveur/apns.go`, PROTOCOLE.md §11); the app side is still to do.
   The key is copied into the server's data folder (0600); never in this
   repository. `jasette-serveur -apns etat` shows the state and the
   registered devices. Without a key, push is simply off.
-- **App**: the Push Notifications capability (`aps-environment`
-  entitlement: `development` for Xcode builds, `production` otherwise),
-  `registerForRemoteNotifications()`, then, after each `{"auth":"ok"}`,
-  the frame
-  `{"apns":{"jeton":"<device token, hex>","env":"production"|"sandbox","langue":"fr"|"en"}}`
-  (answer `{"apns":{"ok":true,"actif":…}}`); `"jeton":""` when the user
-  turns notifications off.
-- **What the server sends**: for each new incoming message, to each
-  registered device that is **not connected** right now (a connected app
-  notifies locally; so the app must close its connection when its
-  background task ends), with Android's exclusions (private list: nothing
-  at all; spam, mute, trash, `large` spaces: nothing), at most one push per
-  conversation every 5 s. Payload: `aps.alert` (`title` = conversation
-  name, `body` = preview, « Sender : » in a group), `sound: default`,
-  `thread-id` = prefixed conversation id, `badge` = conversations notified
-  since the last connection, `mutable-content: 1`, and `conv` / `svc` at
-  the top level: open `conv` when the notification is tapped.
+- **App**: turning Notifications on asks iOS's permission, then
+  `registerForRemoteNotifications()` (again at each launch while on); the
+  token comes to `DelegueApp` (`didRegisterForRemoteNotificationsWithDeviceToken`).
+  After each `{"auth":"ok"}` (main server and extra servers) and whenever the
+  token changes, the frame
+  `{"apns":{"jeton":"<hex>","env":"sandbox"|"production","langue":"fr"|"en"}}`.
+  No token (simulator without APNs, AltStore/SideStore copy): **no frame**.
+  The main server's answer is shown under the switch: « Notifications même
+  app fermée : actives », or why not (no APNs key on the server, refused,
+  no push entitlement in this copy, waiting for an old server). Turned off:
+  `"jeton":""` (kept until a server acknowledges it) and
+  `unregisterForRemoteNotifications()`.
+- **`env`**: read from the `aps-environment` entitlement of the app's
+  `embedded.mobileprovision` (`development` → `sandbox`, `production` →
+  `production`). No embedded profile = App Store or TestFlight (Apple
+  removes it) → `production`. Simulator → `sandbox`.
+- **Entitlement**: `Jasette/Jasette.entitlements` (`aps-environment` =
+  `development`) through `CODE_SIGN_ENTITLEMENTS` = `$(JASETTE_DROITS)` in
+  `project.yml`. Only a signed build carries it; the unsigned `.ipa` and the
+  simulator build are unchanged. An archive exported for ad hoc, TestFlight
+  or the App Store gets `production` from Xcode.
+- **Received**: `aps.alert` (`title` = conversation, `body` = preview),
+  `thread-id` = `conv` = the prefixed conversation id, `badge`. A tap opens
+  `conv` (the same path as the local notifications); in the foreground a
+  push is not shown (the local notifications already announce). The badge
+  goes back to 0 when the app opens; a conversation read removes its
+  notifications.
+- **Simulator test**: `xcrun simctl push <udid> ca.jasette.ios essai.apns`
+  with the payload above (only shown once Jasette is allowed to notify).
 - An app re-signed by AltStore/SideStore with a free Apple ID **cannot**
-  receive push: it needs the paid account (and the app signed with
-  the App ID that carries the Push capability), so TestFlight, App Store or ad hoc.
+  receive push (no Push capability): it needs the paid account, so
+  `empaqueter-ios.sh appareil`, ad hoc, TestFlight or the App Store.

@@ -4,8 +4,8 @@
 // foreground (a banner for another conversation than the open one) and
 // for about 25 s after leaving it (the connection is kept that long with
 // a background task, then closed as before). Muted (sourdine), spam and
-// private conversations never notify. Real notifications with the app
-// closed need APNs on the server's side (see the iOS README).
+// private conversations never notify. With the app closed, the Jasette
+// server sends push notifications through APNs (Push.swift, PROTOCOLE.md §11).
 
 import Foundation
 import UIKit
@@ -43,12 +43,19 @@ final class Notifs: NSObject, UNUserNotificationCenterDelegate {
     func activer(_ oui: Bool) async -> Bool {
         guard oui else {
             actives = false
+            Push.partage.desinscrire()
             return true
         }
         let c = UNUserNotificationCenter.current()
         let ok = (try? await c.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         actives = ok
+        if ok { Push.partage.inscrire() }
         return ok
+    }
+
+    /// The app opened: the icon's badge (set by the server's pushes) goes back to 0.
+    func remettreBadge() {
+        UNUserNotificationCenter.current().setBadgeCount(0)
     }
 
     /// A message received: a notification, unless off, from me, too old, or its conversation is open on screen.
@@ -83,6 +90,12 @@ final class Notifs: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // A push while the app is open (the server sends none to a connected device, but a race
+        // is possible): the local notifications already announce it, nothing is doubled.
+        if notification.request.trigger is UNPushNotificationTrigger {
+            completionHandler([])
+            return
+        }
         completionHandler([.banner, .list, .sound])
     }
 

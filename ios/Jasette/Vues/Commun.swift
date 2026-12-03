@@ -9,7 +9,7 @@ struct BandeauLimite: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "info.circle.fill").foregroundStyle(Theme.averti)
-            Text(t("Version limitée (alpha) : client d'un Serveur Jasette, sans notifications push ni connexion des services."))
+            Text(t("Version limitée (alpha) : client d'un Serveur Jasette, sans connexion des services."))
                 .font(.footnote)
                 .foregroundStyle(Theme.texte)
                 .fixedSize(horizontal: false, vertical: true)

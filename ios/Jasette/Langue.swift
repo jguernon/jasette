@@ -75,8 +75,8 @@ private let ANGLAIS: [String: String] = [
     "Reconnexion…": "Reconnecting…",
     "Connecté à ton serveur Jasette": "Connected to your Jasette server",
     "Hors ligne": "Offline",
-    "Version limitée (alpha) : client d'un Serveur Jasette, sans notifications push ni connexion des services.":
-        "Limited version (alpha): a client for a Jasette Server, without push notifications or service sign-in.",
+    "Version limitée (alpha) : client d'un Serveur Jasette, sans connexion des services.":
+        "Limited version (alpha): a client for a Jasette Server, without service sign-in.",
 
     // The list.
     "Tout": "All",
@@ -163,8 +163,8 @@ private let ANGLAIS: [String: String] = [
     "Chaque service passe par un seul serveur. Les marques (épinglées, archives…) restent sur le serveur principal.":
         "Each service goes through one server only. Marks (pinned, archives…) stay on the main server.",
     "Impossible d'enregistrer ce serveur dans le trousseau.": "Could not save this server in the Keychain.",
-    "Les notifications push et la connexion des services viendront dans une prochaine version. Jasette se met à jour quand l'app est ouverte.":
-        "Push notifications and service sign-in will come in a later version. Jasette refreshes while the app is open.",
+    "La connexion des services viendra dans une prochaine version. Jasette se met à jour quand l'app est ouverte.":
+        "Service sign-in will come in a later version. Jasette refreshes while the app is open.",
 
     // Bridge service messages (§5.14).
     "🚫 Message retiré": "🚫 Message removed",
@@ -594,7 +594,15 @@ private let ANGLAIS: [String: String] = [
     // Local notifications (Notifs.swift).
     "Notifications": "Notifications",
     "iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.": "iOS refuses them: allow them in Settings > Jasette > Notifications.",
-    "Seulement quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes) : iOS ne garde pas la connexion au serveur en arrière-plan. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas.": "Only while Jasette is open or was just left (about 25 seconds): iOS doesn't keep the connection to the server in the background. Muted, private or spam conversations don't notify.",
+    "Quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes), l'app annonce elle-même les messages ; ensuite, ton serveur Jasette envoie des notifications push par Apple, si cette copie de l'app y a droit et que le serveur a une clé APNs. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas.": "While Jasette is open or was just left (about 25 seconds), the app announces messages itself; after that, your Jasette server sends push notifications through Apple, if this copy of the app is allowed to receive them and the server has an APNs key. Muted, private or spam conversations don't notify.",
+    // Push notifications (Push.swift).
+    "Notifications même app fermée : en attente d'iOS…": "Notifications with the app closed: waiting for iOS…",
+    "Notifications même app fermée : en attente du serveur Jasette (s'il ne répond pas, mettez-le à jour).": "Notifications with the app closed: waiting for the Jasette server (if it doesn't answer, update it).",
+    "Notifications même app fermée : actives": "Notifications with the app closed: on",
+    "Notifications même app fermée : indisponibles, le serveur Jasette n'a pas de clé APNs (jasette-serveur -apns-cle).": "Notifications with the app closed: unavailable, the Jasette server has no APNs key (jasette-serveur -apns-cle).",
+    "Notifications même app fermée : refusées par le serveur Jasette": "Notifications with the app closed: refused by the Jasette server",
+    "erreur inconnue": "unknown error",
+    "Notifications même app fermée : indisponibles, cette copie de Jasette n'a pas le droit aux notifications push (AltStore ou SideStore avec un identifiant Apple gratuit, ou simulateur).": "Notifications with the app closed: unavailable, this copy of Jasette isn't allowed to receive push notifications (AltStore or SideStore with a free Apple ID, or the simulator).",
     "Échec de l'envoi · Réessayer": "Failed to send · Retry",
     "Indisponible": "Unavailable",
     "Écouter le message vocal": "Play the voice message",
