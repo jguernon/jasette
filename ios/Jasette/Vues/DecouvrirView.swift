@@ -21,7 +21,7 @@ struct DecouvrirView: View {
                 if let d { contenu(d) } else { ProgressView() }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle("\(service.chercheSalons ? t("Découvrir") : t("Rejoindre un groupe")) · \(service.titre)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -47,7 +47,7 @@ struct DecouvrirView: View {
                 // WhatsApp: no directory, only an invite link.
                 Section {
                     Text(t("WhatsApp n'a pas d'annuaire : colle le lien d'invitation d'un groupe ou d'une communauté."))
-                        .font(.footnote).foregroundStyle(Theme.texte)
+                        .font(Theme.police(13)).foregroundStyle(Theme.texte)
                 }
             }
             if service.chercheSalons { Section {
@@ -77,7 +77,7 @@ struct DecouvrirView: View {
 
             if let e = d.erreur {
                 Section {
-                    Text(e).font(.footnote).foregroundStyle(Theme.danger)
+                    Text(e).font(Theme.police(13)).foregroundStyle(Theme.danger)
                 }
             }
 
@@ -162,12 +162,12 @@ struct DecouvrirView: View {
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(r.nom).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
-                    if r.cle { Image(systemName: "key.fill").font(.caption).foregroundStyle(Theme.averti) }
-                    if r.invitation { Image(systemName: "envelope.fill").font(.caption).foregroundStyle(Theme.averti) }
+                    Text(r.nom).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                    if r.cle { Image(systemName: "key.fill").font(Theme.police(12)).foregroundStyle(Theme.averti) }
+                    if r.invitation { Image(systemName: "envelope.fill").font(Theme.police(12)).foregroundStyle(Theme.averti) }
                 }
                 if !r.sujet.isEmpty {
-                    Text(r.sujet).font(.caption).foregroundStyle(Theme.texte).lineLimit(2)
+                    Text(r.sujet).font(Theme.police(12)).foregroundStyle(Theme.texte).lineLimit(2)
                 }
                 HStack(spacing: 8) {
                     if r.membres >= 0 {
@@ -177,7 +177,7 @@ struct DecouvrirView: View {
                     if r.cle { Text(t("clé requise")) }
                     if !r.alias.isEmpty && r.alias != r.nom { Text(r.alias).lineLimit(1) }
                 }
-                .font(.caption2)
+                .font(Theme.police(11))
                 .foregroundStyle(Theme.textePale)
             }
             Spacer(minLength: 6)
@@ -191,7 +191,7 @@ struct DecouvrirView: View {
                     }
                     .buttonStyle(.borderedProminent)
                 } else {
-                    Text(t("Rejoint")).font(.footnote).foregroundStyle(Theme.succes)
+                    Text(t("Rejoint")).font(Theme.police(13)).foregroundStyle(Theme.succes)
                 }
             } else {
                 Button(t("Rejoindre")) { depot.rejoindreSalon(id: r.id) }

@@ -54,7 +54,7 @@ struct MoiView: View {
                 }
                 .padding(.bottom, 16)
             }
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle(t("Moi"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.fond, for: .navigationBar)
@@ -137,7 +137,7 @@ struct MoiView: View {
                                 Text(nom).font(.system(size: 13))
                                     .foregroundStyle(actif ? Color.white : Theme.texte)
                                     .padding(.horizontal, 12).padding(.vertical, 6)
-                                    .background(actif ? Theme.accent : Theme.surface, in: Capsule())
+                                    .background(actif ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                             }
                             .buttonStyle(.plain)
                         }
@@ -155,7 +155,7 @@ struct MoiView: View {
                 Image(systemName: coche ? "checkmark.square.fill" : "square")
                     .font(.system(size: 20)).foregroundStyle(coche ? Theme.accent : Theme.textePale)
                 if let logo {
-                    Image(logo.logo).resizable().frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
+                    Image(logo.logo).resizable().frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titre).font(.system(size: 15)).foregroundStyle(Theme.texteFort)
@@ -208,7 +208,7 @@ struct MoiView: View {
                     .overlay(alignment: .bottomTrailing) {
                         if let logo {
                             Image(logo.logo).resizable().frame(width: 16, height: 16)
-                                .clipShape(RoundedRectangle(cornerRadius: 4)).offset(x: 3, y: 3)
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 4)).offset(x: 3, y: 3)
                         }
                     }
             }
@@ -249,8 +249,8 @@ struct BulleQuoiDeNeuf: View {
             if let actuelle {
                 Text(actuelle.text).font(.system(size: 15)).foregroundStyle(Theme.texteFort)
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.traitFin, lineWidth: 1))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16).stroke(Theme.traitFin, lineWidth: 1))
                 if actuelle.source == "musique" {
                     Text(t("🎵 La musique remplace ta note pendant que tu écoutes")).font(.system(size: 12)).foregroundStyle(Theme.textePale)
                 }
@@ -261,8 +261,8 @@ struct BulleQuoiDeNeuf: View {
                 .lineLimit(1...3)
                 .textInputAutocapitalization(.sentences)
                 .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(reste < 0 ? Theme.danger : Color.clear, lineWidth: 1))
+                .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20))
+                .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20).stroke(reste < 0 ? Theme.danger : Color.clear, lineWidth: 1))
             Text(choisis.isEmpty ? t("Aucun service compatible connecté.") : "\(reste) \(t("caractères restants"))")
                 .font(.system(size: 12)).foregroundStyle(reste < 0 ? Theme.danger : Theme.textePale)
                 .padding(.horizontal, 16)
@@ -284,7 +284,7 @@ struct BulleQuoiDeNeuf: View {
             ForEach(depot.servicesMontres.filter { depot.resultatsNotes[$0] != nil }) { s in
                 if let r = depot.resultatsNotes[s] {
                     HStack(spacing: 8) {
-                        Image(s.logo).resizable().frame(width: 16, height: 16).clipShape(RoundedRectangle(cornerRadius: 4))
+                        Image(s.logo).resizable().frame(width: 16, height: 16).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 4))
                         if r.enCours {
                             Text("\(s.titre) : \(t("publication…"))").foregroundStyle(Theme.textePale)
                         } else if let e = r.erreur {
@@ -300,8 +300,8 @@ struct BulleQuoiDeNeuf: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.liste, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.traitFin, lineWidth: 1))
+        .background(Theme.liste, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20))
+        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20).stroke(Theme.traitFin, lineWidth: 1))
         .padding(.horizontal, 16).padding(.vertical, 6)
     }
 }

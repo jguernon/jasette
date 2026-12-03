@@ -804,6 +804,9 @@ private let ANGLAIS: [String: String] = [
     "salons": "channels",
     "Déplier": "Expand",
     "Replier": "Collapse",
+    // Live's bubble-less thread.
+    "%s dit (%s) :": "%s says (%s):",
+    "Moi (%s) :": "Me (%s):",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

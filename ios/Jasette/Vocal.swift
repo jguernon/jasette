@@ -285,7 +285,7 @@ struct PieceVocale: View {
                     ProgressView().tint(fort).controlSize(.small)
                 } else if joue {
                     HStack(spacing: 5) {
-                        ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: 2).fill(fort).frame(width: 6, height: 20) }
+                        ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: Theme.carre ? 0 : 2).fill(fort).frame(width: 6, height: 20) }
                     }
                 } else {
                     Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(fort)
@@ -296,7 +296,7 @@ struct PieceVocale: View {
                 ForEach(0..<BARRES_VOCAL, id: \.self) { i in
                     let h = onde?.barres[i] ?? 0.15
                     let jouee = (Double(i) + 0.5) / Double(BARRES_VOCAL) <= fraction
-                    RoundedRectangle(cornerRadius: 2).fill(jouee ? fort : pale).frame(width: 3, height: 4 + 26 * h)
+                    RoundedRectangle(cornerRadius: Theme.carre ? 0 : 2).fill(jouee ? fort : pale).frame(width: 3, height: 4 + 26 * h)
                 }
             }
             .frame(height: 30)
@@ -306,14 +306,14 @@ struct PieceVocale: View {
         }
         .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 9)
         .background {
-            let forme = RoundedRectangle(cornerRadius: 20)
+            let forme = RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20)
             if deMoi {
                 if let mood { forme.fill(mood.envoye) } else { forme.fill(Theme.accent) }
             } else {
                 forme.fill(mood?.recue ?? Theme.surface)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 20))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20))
         .onTapGesture { toucher() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(joue ? t("Pause") : t("Écouter le message vocal"))
@@ -381,7 +381,7 @@ struct PieceVideo: View {
                 VStack {
                     Spacer()
                     Text(echec ? t("Indisponible · réessayer") : attente ? t("Téléchargement…") : (p.name.isEmpty ? t("Vidéo") : p.name))
-                        .font(.caption)
+                        .font(Theme.police(12))
                         .foregroundStyle(echec ? Theme.danger : Theme.texte)
                         .lineLimit(1)
                         .padding(8)
@@ -389,8 +389,8 @@ struct PieceVideo: View {
             }
         }
         .frame(width: 240, height: 240 / ratio)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
         .onTapGesture {
             if url != nil {
                 lire = true

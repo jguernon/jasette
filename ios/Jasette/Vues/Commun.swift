@@ -59,8 +59,8 @@ struct BadgeExperimental: View {
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
             .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
+            .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
+            .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
     }
 }
 
@@ -146,7 +146,7 @@ struct AvatarConv: View {
                 .frame(width: cote, height: cote)
                 .clipped()
                 .clipShape(forme)
-                .overlay(forme.stroke(Theme.sirene ? Color(hex: 0x808080) : .clear, lineWidth: 1))
+                .cadreAvatar(cote)
         } else {
             ImageDistante(chemin: photo, cote: cote) {
                 ZStack {
@@ -169,7 +169,7 @@ struct AvatarConv: View {
             .frame(width: cote, height: cote)
             .clipped()
             .clipShape(forme)
-            .overlay(forme.stroke(Theme.sirene ? Color(hex: 0x808080) : .clear, lineWidth: 1))
+            .cadreAvatar(cote)
         }
     }
 }

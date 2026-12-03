@@ -151,7 +151,7 @@ struct GrilleEmojis: View {
                     .textInputAutocapitalization(.never)
             }
             .padding(.horizontal, 12).frame(height: 40)
-            .background(Theme.champ, in: Capsule())
+            .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             .padding(.horizontal, 12).padding(.top, 14)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
@@ -186,7 +186,7 @@ struct GrilleEmojis: View {
                 .padding(.horizontal, 8)
             }
         }
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .presentationBackground(Theme.fond)
     }

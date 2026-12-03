@@ -45,19 +45,19 @@ struct CompteServiceView: View {
             Section {
                 HStack(spacing: 10) {
                     Image(service.logo).resizable().frame(width: 32, height: 32)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(service.titre).font(.headline)
+                        Text(service.titre).font(Theme.police(17, .semibold))
                         if let c = depot.comptes[service.cle] {
-                            Text(c).font(.caption).foregroundStyle(Theme.textePale)
+                            Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                         }
                     }
                     Spacer()
                     Circle().fill(pret ? Theme.succes : Theme.averti).frame(width: 8, height: 8)
-                    Text(texteEtatService(etat)).font(.footnote).foregroundStyle(Theme.textePale)
+                    Text(texteEtatService(etat)).font(Theme.police(13)).foregroundStyle(Theme.textePale)
                 }
                 if let e = depot.erreursConnexion[service.cle] {
-                    Text(e).font(.footnote).foregroundStyle(Theme.danger)
+                    Text(e).font(Theme.police(13)).foregroundStyle(Theme.danger)
                 }
             }
 
@@ -80,7 +80,7 @@ struct CompteServiceView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .navigationTitle(service.titre)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -134,18 +134,18 @@ struct CompteServiceView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Circle().fill(couleurReseau(r.etat)).frame(width: 8, height: 8).padding(.top, 6)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(r.nom).font(.body.weight(.semibold))
+                        Text(r.nom).font(Theme.police(17, .semibold))
                         Text("\(r.hote):\(r.port)\(r.tls ? " · TLS" : "") · \(r.pseudoActuel.isEmpty ? r.pseudo : r.pseudoActuel)")
-                            .font(.caption).foregroundStyle(Theme.textePale).lineLimit(1)
-                        Text(texteEtatReseau(r.etat)).font(.caption).foregroundStyle(Theme.textePale)
+                            .font(Theme.police(12)).foregroundStyle(Theme.textePale).lineLimit(1)
+                        Text(texteEtatReseau(r.etat)).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                         if !r.erreur.isEmpty {
-                            Text(r.erreur).font(.caption).foregroundStyle(Theme.danger)
+                            Text(r.erreur).font(Theme.police(12)).foregroundStyle(Theme.danger)
                         }
                     }
                     Spacer()
                     Button(t("Retirer"), role: .destructive) { aRetirer = r }
                         .buttonStyle(.borderless)
-                        .font(.footnote)
+                        .font(Theme.police(13))
                 }
             }
         }
@@ -227,7 +227,7 @@ struct CompteServiceView: View {
                     Label(t("Saisir la clé de récupération"), systemImage: "key.fill")
                         .foregroundStyle(Theme.averti)
                     Text(t("Sans elle, les anciens messages chiffrés restent illisibles. Elle se trouve dans Element : Paramètres › Sécurité (« clé de sécurité »)."))
-                        .font(.footnote).foregroundStyle(Theme.texte)
+                        .font(Theme.police(13)).foregroundStyle(Theme.texte)
                     SecureField(t("Clé de récupération"), text: $code)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -236,7 +236,7 @@ struct CompteServiceView: View {
                         code = ""
                     }
                     if let r = depot.resultatCle, !r.isEmpty {
-                        Text(r).font(.footnote).foregroundStyle(Theme.danger)
+                        Text(r).font(Theme.police(13)).foregroundStyle(Theme.danger)
                     }
                 }
             } else if depot.resultatCle == "" {
@@ -269,7 +269,7 @@ struct CompteServiceView: View {
             if let url = depot.urlsOAuth[service.cle] {
                 Section {
                     Text(t("Connecte-toi sur ton instance et autorise Jasette, puis copie le code affiché et colle-le ici."))
-                        .font(.footnote).foregroundStyle(Theme.texte)
+                        .font(Theme.police(13)).foregroundStyle(Theme.texte)
                     Button {
                         if let u = URL(string: url) { ouvrirURL(u) }
                     } label: {
@@ -286,7 +286,7 @@ struct CompteServiceView: View {
                 champ(t("Instance (mastodon.social)"), $serveur, clavier: .URL)
                 HStack {
                     ForEach(["mastodon.social", "mstdn.ca", "piaille.fr"], id: \.self) { s in
-                        Button(s) { serveur = s }.buttonStyle(.bordered).font(.caption)
+                        Button(s) { serveur = s }.buttonStyle(.bordered).font(Theme.police(12))
                     }
                 }
                 bouton(t("Se connecter"), actif: !vide(serveur)) {

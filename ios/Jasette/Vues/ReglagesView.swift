@@ -80,7 +80,7 @@ struct ReglagesView: View {
                 .listRowBackground(Theme.surface)
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle(t("Réglages"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: SectionReglages.self) { s in
@@ -124,7 +124,7 @@ struct ReglagesView: View {
             Text(t(s.nom)).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.texteFort)
                 .lineLimit(1).fixedSize()
             Spacer(minLength: 10)
-            Text(resume(s) ?? "").font(.subheadline).foregroundStyle(Theme.textePale).lineLimit(1)
+            Text(resume(s) ?? "").font(Theme.police(15)).foregroundStyle(Theme.textePale).lineLimit(1)
         }
     }
 
@@ -188,7 +188,7 @@ struct PageReglages: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
-                .background(Theme.fond.ignoresSafeArea())
+                .background(FondTheme().ignoresSafeArea())
                 .navigationTitle(t(section.nom))
                 .navigationBarTitleDisplayMode(.inline)
             }
@@ -217,12 +217,12 @@ private struct PageComptes: View {
                         if let ok = r.2 {
                             Image(systemName: ok ? "checkmark" : "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(r.1)
                         }
-                        Text(r.0).font(.subheadline).foregroundStyle(r.1)
+                        Text(r.0).font(Theme.police(15)).foregroundStyle(r.1)
                     }
                 }
                 Button { details.toggle() } label: {
                     HStack(spacing: 4) {
-                        Text(t("Détails")).font(.footnote)
+                        Text(t("Détails")).font(Theme.police(13))
                         Image(systemName: details ? "chevron.down" : "chevron.right").font(.system(size: 11))
                     }
                     .foregroundStyle(Theme.textePale)
@@ -250,9 +250,9 @@ private struct PageComptes: View {
                 ForEach(Array(liste.enumerated()), id: \.element) { i, s in
                     let montre = !depot.servicesCaches.contains(s.cle)
                     HStack(spacing: 12) {
-                        Image(s.logo).resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 8))
+                        Image(s.logo).resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                             .saturation(montre ? 1 : 0).opacity(montre ? 1 : 0.6)
-                        Text(s.titre).font(.body.weight(.semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
+                        Text(s.titre).font(Theme.police(17, .semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
                         Spacer()
                         Button { deplacer(liste, i, -1) } label: { Image(systemName: "chevron.up") }
                             .buttonStyle(.borderless).disabled(i == 0 || !depot.marquesRecues)
@@ -284,9 +284,9 @@ private struct PageComptes: View {
                     HStack(spacing: 12) {
                         AvatarGroupe(groupe: g, taille: 28)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(t(g.nomLong)).font(.body.weight(.semibold))
+                            Text(t(g.nomLong)).font(Theme.police(17, .semibold))
                             if let p = g.precision {
-                                Text("(\(t(p)))").font(.caption).foregroundStyle(Theme.textePale)
+                                Text("(\(t(p)))").font(Theme.police(12)).foregroundStyle(Theme.textePale)
                             }
                         }
                     }
@@ -307,7 +307,7 @@ private struct PageComptes: View {
             // What a service is missing (`indispo`), under the box.
             if depot.marques.stories {
                 ForEach(depot.storiesIndispo.sorted { $0.key.titre < $1.key.titre }, id: \.key) { s, raison in
-                    Text("\(s.titre)\(t(" : "))\(t(raison))").font(.footnote).foregroundStyle(Theme.averti)
+                    Text("\(s.titre)\(t(" : "))\(t(raison))").font(Theme.police(13)).foregroundStyle(Theme.averti)
                 }
             }
         }
@@ -359,7 +359,7 @@ private struct LigneService: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(s.logo).resizable().frame(width: 26, height: 26)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 7))
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(s.titre)
@@ -368,21 +368,21 @@ private struct LigneService: View {
                 if s == .snapchat {
                     // Server-only: its login (warning, then web.snapchat.com) is in its page.
                     if let b = depot.blocageSnap {
-                        Text(b.ligne).font(.caption).foregroundStyle(Theme.danger)
+                        Text(b.ligne).font(Theme.police(12)).foregroundStyle(Theme.danger)
                     }
                 }
                 if let c = depot.comptes[s.cle] {
-                    Text(c).font(.caption).foregroundStyle(Theme.textePale)
+                    Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                 }
                 if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {
-                    Text("\(t("via")) \(m.nom)").font(.caption).foregroundStyle(Theme.textePale)
+                    Text("\(t("via")) \(m.nom)").font(Theme.police(12)).foregroundStyle(Theme.textePale)
                 }
                 if s == .matrix && depot.cleManquante {
-                    Text(t("Saisir la clé de récupération")).font(.caption).foregroundStyle(Theme.averti)
+                    Text(t("Saisir la clé de récupération")).font(Theme.police(12)).foregroundStyle(Theme.averti)
                 }
             }
             Spacer()
-            Text(texteEtatService(depot.etats[s.cle])).font(.footnote).foregroundStyle(Theme.textePale)
+            Text(texteEtatService(depot.etats[s.cle])).font(Theme.police(13)).foregroundStyle(Theme.textePale)
         }
     }
 }
@@ -404,11 +404,11 @@ private struct PageNotifications: View {
                 }
             }))
             if refus {
-                Text(t("iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.")).font(.footnote).foregroundStyle(Theme.danger)
+                Text(t("iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.")).font(Theme.police(13)).foregroundStyle(Theme.danger)
             }
             // Push (Push.swift): the server's notifications while Jasette is closed.
             if actives, let e = Push.partage.texteEtat {
-                Text(e).font(.footnote).foregroundStyle(Push.partage.etatBon ? Theme.accent : Theme.textePale)
+                Text(e).font(Theme.police(13)).foregroundStyle(Push.partage.etatBon ? Theme.accent : Theme.textePale)
             }
         } footer: {
             Text(t("Quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes), l'app annonce elle-même les messages ; ensuite, ton serveur Jasette envoie des notifications push par Apple, si cette copie de l'app y a droit et que le serveur a une clé APNs. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas."))
@@ -421,7 +421,7 @@ private struct PageNotifications: View {
                     Image(systemName: "bell.fill").font(.system(size: 20)).foregroundStyle(Theme.accent)
                     LibelleReglage(t("Notifications d'iOS"), t("Sons, bannières, pastilles et notifications sur l'écran verrouillé se règlent dans iOS."))
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.textePale)
+                    Image(systemName: "chevron.right").font(Theme.police(13)).foregroundStyle(Theme.textePale)
                 }
                 .contentShape(Rectangle())
             }
@@ -570,14 +570,14 @@ private struct PageQuoiDeNeuf: View {
                 Toggle(isOn: Binding(get: { tout || sel.contains(s.cle) },
                                      set: { _ in depot.choisirNotesServices(Notes.basculer(sel, s.cle, compatibles.map(\.cle))) })) {
                     HStack(spacing: 10) {
-                        Image(s.logo).resizable().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 6))
+                        Image(s.logo).resizable().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
                         Text(s.titre)
                     }
                 }
             }
             if compatibles.isEmpty {
                 Text(t("Aucun service compatible connecté (Instagram, Messenger, WhatsApp, Telegram, Bluesky…)."))
-                    .font(.footnote).foregroundStyle(Theme.textePale)
+                    .font(Theme.police(13)).foregroundStyle(Theme.textePale)
             }
         } header: {
             Text(t("Publier sur :"))
@@ -633,8 +633,8 @@ struct LibelleReglage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(titre).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
-            Text(detail).font(.footnote).foregroundStyle(Theme.textePale)
+            Text(titre).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
+            Text(detail).font(Theme.police(13)).foregroundStyle(Theme.textePale)
         }
     }
 }
@@ -653,7 +653,7 @@ private struct ChoixTheme: View {
                         .overlay(RoundedRectangle(cornerRadius: th == .ega || th == .sirene ? 0 : 14).stroke(Color.gray.opacity(0.5), lineWidth: 1))
                     LibelleReglage(nom(th), detail(th))
                     Spacer(minLength: 0)
-                    if ap.theme == th { Image(systemName: "checkmark").foregroundStyle(Theme.accent).font(.body.weight(.semibold)) }
+                    if ap.theme == th { Image(systemName: "checkmark").foregroundStyle(Theme.accent).font(Theme.police(17, .semibold)) }
                 }
                 .contentShape(Rectangle())
             }
@@ -709,8 +709,8 @@ private struct ChoixTheme: View {
                 VStack(alignment: .leading, spacing: 5) {
                     LinearGradient(colors: [Color(hex: 0x7db6f2), Color(hex: 0x2a6fcf)], startPoint: .top, endPoint: .bottom).frame(height: 13)
                     HStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xf08a5d)).frame(width: 12, height: 12)
-                            .padding(2).background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x4bb52a)))
+                        RoundedRectangle(cornerRadius: Theme.carre ? 0 : 3).fill(Color(hex: 0xf08a5d)).frame(width: 12, height: 12)
+                            .padding(2).background(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 3).fill(Color(hex: 0x4bb52a)))
                         VStack(alignment: .leading, spacing: 3) {
                             Rectangle().fill(Color(hex: 0x12335e)).frame(width: 18, height: 3)
                             Rectangle().fill(Color(hex: 0x4d6c92)).frame(width: 13, height: 3)
@@ -762,7 +762,7 @@ private struct ChoixTeinte: View {
             .opacity(actif ? 1 : 0.35)
             .padding(.vertical, 4)
             if !actif {
-                Text(t("Choisissez le thème Verre pour changer de teinte.")).font(.footnote).foregroundStyle(Theme.textePale)
+                Text(t("Choisissez le thème Verre pour changer de teinte.")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             }
         } header: {
             Text(actif ? "\(t("Teinte du verre")) · \(t(ap.teinte.nom))" : t("Teinte du verre"))
@@ -787,7 +787,7 @@ private struct ChoixGrilleHead: View {
                                 .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(actif ? Theme.accent : Theme.traitFin, lineWidth: actif ? 2 : 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12).stroke(actif ? Theme.accent : Theme.traitFin, lineWidth: actif ? 2 : 1))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -834,19 +834,19 @@ private struct ChoixTailleMessages: View {
             VStack(spacing: 8) {
                 Text(t("On se voit au chalet vendredi ?")).font(.system(size: taille)).foregroundStyle(Theme.texteFort)
                     .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.bordBulle, lineWidth: 1))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).stroke(Theme.bordBulle, lineWidth: 1))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(t("Oui ! J'apporte les guimauves.")).font(.system(size: taille)).foregroundStyle(Theme.surAccent)
                     .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(Theme.degrade, in: RoundedRectangle(cornerRadius: 18))
+                    .background(Theme.degrade, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18))
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(12)
-            .background(Theme.fil, in: RoundedRectangle(cornerRadius: 14))
+            .background(Theme.fil, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
             .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             Text(t("Texte des messages : %d %%").replacingOccurrences(of: "%d %%", with: "\(Int((ap.tailleMessages * 100).rounded())) %"))
-                .font(.footnote).foregroundStyle(Theme.textePale)
+                .font(Theme.police(13)).foregroundStyle(Theme.textePale)
             Toggle(isOn: Binding(get: { ap.listeGrosse }, set: { ap.choisirListeGrosse($0) })) {
                 LibelleReglage(t("Liste des conversations plus grosse"), t("Noms, aperçus et Head plus gros"))
             }
@@ -894,7 +894,7 @@ private struct ChoixVolets: View {
                                        oui ? t("La liste et la conversation côte à côte quand l'écran est large (iPad).")
                                            : t("La liste, puis la conversation en plein écran, comme sur un téléphone."))
                         Spacer(minLength: 0)
-                        if ap.deuxVolets == oui { Image(systemName: "checkmark").foregroundStyle(Theme.accent).font(.body.weight(.semibold)) }
+                        if ap.deuxVolets == oui { Image(systemName: "checkmark").foregroundStyle(Theme.accent).font(Theme.police(17, .semibold)) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -922,12 +922,12 @@ private struct ChoixIcone: View {
                         VStack(spacing: 6) {
                             Image(b ? "ApercuIconeBlanche" : "ApercuIconeSombre").resizable()
                                 .frame(width: 64, height: 64)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.gray.opacity(0.3), lineWidth: 1))
-                            Text(b ? t("Blanche") : t("Sombre")).font(.footnote).foregroundStyle(choisie ? Theme.texteFort : Theme.texte)
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
+                                .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14).stroke(Color.gray.opacity(0.3), lineWidth: 1))
+                            Text(b ? t("Blanche") : t("Sombre")).font(Theme.police(13)).foregroundStyle(choisie ? Theme.texteFort : Theme.texte)
                         }
                         .padding(12)
-                        .background(choisie ? Theme.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 16))
+                        .background(choisie ? Theme.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
                     }
                     .buttonStyle(.plain)
                 }
@@ -973,7 +973,7 @@ private struct PageServeur: View {
                 Text(texteEtat(depot.etatLien, court: false)).foregroundStyle(Theme.textePale)
             }
             if let e = depot.erreurLien, depot.etatLien != .branche {
-                Text(e).font(.footnote).foregroundStyle(Theme.danger)
+                Text(e).font(Theme.police(13)).foregroundStyle(Theme.danger)
             }
         }
         Section {
@@ -1029,30 +1029,30 @@ private struct PageServeur: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(m.nom).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
-                    Text(depot.configsSupp[m.id]?.adresse ?? "").font(.caption).foregroundStyle(Theme.textePale)
+                    Text(m.nom).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
+                    Text(depot.configsSupp[m.id]?.adresse ?? "").font(Theme.police(12)).foregroundStyle(Theme.textePale)
                         .lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
                 Circle().fill(etat == .branche ? Theme.succes : Theme.averti).frame(width: 8, height: 8)
-                Text(texteEtat(etat, court: true)).font(.footnote).foregroundStyle(Theme.textePale)
+                Text(texteEtat(etat, court: true)).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             }
             if let e = depot.erreursSupp[m.id], etat != .branche {
-                Text(e).font(.footnote).foregroundStyle(Theme.danger)
+                Text(e).font(Theme.police(13)).foregroundStyle(Theme.danger)
             }
             let offerts = Service.allCases.filter { (m.offerts ?? []).contains($0.cle) }
             if m.offerts == nil {
-                Text(t("En attente de la première connexion…")).font(.footnote).foregroundStyle(Theme.textePale)
+                Text(t("En attente de la première connexion…")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             } else if offerts.isEmpty {
-                Text(t("Ce serveur n'offre aucun service.")).font(.footnote).foregroundStyle(Theme.textePale)
+                Text(t("Ce serveur n'offre aucun service.")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             } else {
-                Text(t("Utiliser ce serveur pour :")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.textePale)
+                Text(t("Utiliser ce serveur pour :")).font(Theme.police(13, .semibold)).foregroundStyle(Theme.textePale)
                 ForEach(offerts) { s in
                     Toggle(isOn: Binding(get: { m.routes.contains(s.cle) },
                                          set: { depot.router(s, vers: m.id, $0) })) {
                         HStack(spacing: 8) {
                             Image(s.logo).resizable().frame(width: 22, height: 22)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
                             Text(s.titre)
                         }
                     }
@@ -1097,11 +1097,11 @@ private struct PageLangue: View {
                             Text(titre).foregroundStyle(Theme.texteFort)
                             if v == "auto" {
                                 Text("\(t("Celle du téléphone")) (\(Langue.telephoneFrancais ? "Français" : "English"))")
-                                    .font(.footnote).foregroundStyle(Theme.textePale)
+                                    .font(Theme.police(13)).foregroundStyle(Theme.textePale)
                             }
                         }
                         Spacer()
-                        if l.choix == v { Image(systemName: "checkmark").foregroundStyle(Theme.accent).font(.body.weight(.semibold)) }
+                        if l.choix == v { Image(systemName: "checkmark").foregroundStyle(Theme.accent).font(Theme.police(17, .semibold)) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -1121,7 +1121,7 @@ private struct PageAPropos: View {
                 Text(versionAffichee).foregroundStyle(Theme.textePale)
             }
             Text(t("Jasette se met à jour quand l'app est ouverte."))
-                .font(.footnote).foregroundStyle(Theme.textePale)
+                .font(Theme.police(13)).foregroundStyle(Theme.textePale)
         }
     }
 }

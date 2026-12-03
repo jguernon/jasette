@@ -101,7 +101,7 @@ struct NouveauxAmisSnapchat: View {
                     .foregroundStyle(pret ? ENCRE_SNAP : Theme.textePale)
                     .lineLimit(1)
                     .padding(.horizontal, 16).padding(.vertical, 9)
-                    .background(pret ? JAUNE_SNAP : Theme.surface, in: Capsule())
+                    .background(pret ? JAUNE_SNAP : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             }
             .buttonStyle(.plain)
             .disabled(!pret)
@@ -121,21 +121,21 @@ struct NouveauxAmisSnapchat: View {
     private func ligne(_ u: UtilisateurSnap) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(u.nom.isEmpty ? u.pseudo : u.nom).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
-                if !u.pseudo.isEmpty { Text("@" + u.pseudo).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1) }
+                Text(u.nom.isEmpty ? u.pseudo : u.nom).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                if !u.pseudo.isEmpty { Text("@" + u.pseudo).font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1) }
             }
             Spacer(minLength: 8)
             if u.ami {
-                Text(t("Déjà ami")).font(.footnote).foregroundStyle(Theme.textePale)
+                Text(t("Déjà ami")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             } else if u.demande {
-                Text(t("Demande envoyée")).font(.footnote).foregroundStyle(Theme.textePale)
+                Text(t("Demande envoyée")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             } else {
                 let enCours = amis.ajoutsEnCours.contains(u.id)
                 Button { amis.ajouter(u.id, depot) } label: {
                     Text(enCours ? t("Envoi…") : t("Ajouter"))
                         .font(.system(size: 14, weight: .bold)).foregroundStyle(ENCRE_SNAP)
                         .padding(.horizontal, 16).padding(.vertical, 7)
-                        .background(JAUNE_SNAP, in: Capsule())
+                        .background(JAUNE_SNAP, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                 }
                 .buttonStyle(.plain)
                 .disabled(enCours)

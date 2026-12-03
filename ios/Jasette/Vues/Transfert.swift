@@ -83,7 +83,7 @@ struct ChoixTransfert: View {
                                 Text(nom).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
                                 HStack(spacing: 6) {
                                     Image(c.service.logo).resizable().frame(width: 14, height: 14)
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 4))
                                     Text(c.service.titre).font(.system(size: 13)).foregroundStyle(Theme.textePale).lineLimit(1)
                                 }
                             }
@@ -97,7 +97,7 @@ struct ChoixTransfert: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .searchable(text: $filtre, placement: .navigationBarDrawer(displayMode: .always))
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle(t("Transférer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

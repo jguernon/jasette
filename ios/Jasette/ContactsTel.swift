@@ -246,7 +246,7 @@ struct LigneAccesContacts: View {
         if ct.refusee {
             HStack(spacing: 10) {
                 Circle().fill(Theme.danger).frame(width: 8, height: 8)
-                Text(t("Accès aux contacts refusé")).font(.subheadline).foregroundStyle(Theme.texteFort)
+                Text(t("Accès aux contacts refusé")).font(Theme.police(15)).foregroundStyle(Theme.texteFort)
                 Spacer(minLength: 0)
                 Button(t("Paramètres")) {
                     if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }

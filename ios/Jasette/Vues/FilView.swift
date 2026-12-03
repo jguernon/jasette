@@ -167,7 +167,7 @@ struct FilView: View {
                     LazyVStack(spacing: 4) {
                         if depot.plusAnciens[convId] == true {
                             Button(t("Messages plus anciens")) { depot.plusVieux(convId) }
-                                .font(.footnote)
+                                .font(Theme.police(13))
                                 .padding(.vertical, 8)
                         }
                         if depot.chargement == convId && depot.absence(convId) != .deconnecte {
@@ -180,10 +180,10 @@ struct FilView: View {
                         ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                             if i == 0 || !memeJour(messages[i - 1].time, m.time) {
                                 Text(jourFil(m.time))
-                                    .font(.caption.weight(.semibold))
+                                    .font(Theme.police(12, .semibold))
                                     .foregroundStyle(Theme.texteFort)
                                     .padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(Theme.surface, in: Capsule())
+                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                                     .padding(.vertical, 8)
                             }
                             // (A reply's line already names its author: « Martin a répondu à Christ ».)
@@ -195,6 +195,7 @@ struct FilView: View {
                                   avant: Array(messages[..<i]),
                                   courant: recherche && m.id == courant,
                                   dernier: i + 1 >= messages.count || messages[i + 1].fromMe != m.fromMe || messages[i + 1].sender != m.sender,
+                                  premier: i == 0 || messages[i - 1].fromMe != m.fromMe || messages[i - 1].sender != m.sender,
                                   declencher: essaiAppui == m.id,
                                   appuiLong: { m, cadre in
                                       focus = false
@@ -252,21 +253,21 @@ struct FilView: View {
             // Snapchat stopped (locked, log in again, unavailable): its text.
             if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(b.ligne).font(.footnote)
-                    Text(t("Reconnectez-vous dans Réglages → Comptes → Snapchat.")).font(.caption.weight(.semibold))
+                    Text(b.ligne).font(Theme.police(13))
+                    Text(t("Reconnectez-vous dans Réglages → Comptes → Snapchat.")).font(Theme.police(12, .semibold))
                 }
                 .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
+                .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
+                .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
                 .padding(.horizontal, 10).padding(.vertical, 6)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group {
                 if conv?.readOnly == true {
-                    Text(t("Lecture seule")).font(.footnote).foregroundStyle(Theme.textePale).padding(10)
+                    Text(t("Lecture seule")).font(Theme.police(13)).foregroundStyle(Theme.textePale).padding(10)
                         .frame(maxWidth: .infinity)
                 } else {
                     // The AI's list open: the input bar fades out, out of reach. A long press:
@@ -282,16 +283,16 @@ struct FilView: View {
             .fondBarre(depot.mood(convId)?.bas, bords: .bottom)
         }
         .background {
-            if let m = depot.mood(convId) { FondMood(m: m).ignoresSafeArea() } else { Theme.fil.ignoresSafeArea() }
+            if let m = depot.mood(convId) { FondMood(m: m).ignoresSafeArea() } else { FondTheme(couche: Theme.fil).overlay(Theme.verre ? Theme.fil : .clear).ignoresSafeArea() }
         }
         .environment(\.moodFil, depot.mood(convId))
         .overlay(alignment: .bottom) {
             if let annonce {
                 Text(annonce)
-                    .font(.footnote)
+                    .font(Theme.police(13))
                     .foregroundStyle(Theme.texteFort)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Theme.surface, in: Capsule())
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                     .padding(.bottom, 70)
                     .transition(.opacity)
             }
@@ -311,10 +312,10 @@ struct FilView: View {
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 5) {
-                                Text(entete.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+                                Text(entete.map { depot.nomAffiche($0) } ?? "").font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
                                 // Muted (Sourdine.swift): the crossed-out bell.
                                 if depot.estEnSourdine(convId) {
-                                    Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(Theme.textePale)
+                                    Image(systemName: "bell.slash.fill").font(Theme.police(11)).foregroundStyle(Theme.textePale)
                                 }
                             }
                             if let c = entete {
@@ -322,7 +323,7 @@ struct FilView: View {
                                 let activite = depot.ecritDe(convId) != nil ? t("Écrit…") : depot.presenceDe(c).flatMap { texteActivite($0) }
                                 Text((activite.map { "\($0) · " } ?? "") + (c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
                                      + (depot.absence(convId)?.indication.map { " · \($0)" } ?? ""))
-                                    .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
+                                    .font(Theme.police(11)).foregroundStyle(Theme.textePale).lineLimit(1)
                             }
                         }
                     }
@@ -464,17 +465,17 @@ struct FilView: View {
                             } else {
                                 VStack(spacing: 4) {
                                     Image(systemName: "doc").font(.system(size: 22))
-                                    Text(p.nom).font(.caption2).lineLimit(2).multilineTextAlignment(.center)
+                                    Text(p.nom).font(Theme.police(11)).lineLimit(2).multilineTextAlignment(.center)
                                 }
                                 .foregroundStyle(Theme.texte).padding(6)
                             }
                         }
                         .frame(width: 72, height: 72)
                         .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
                         .overlay(alignment: .bottomLeading) {
                             if p.mime.hasPrefix("video/") {
-                                Image(systemName: "video.fill").font(.caption2).foregroundStyle(.white).padding(5)
+                                Image(systemName: "video.fill").font(Theme.police(11)).foregroundStyle(.white).padding(5)
                             }
                         }
                         Button { pieces.removeAll { $0.id == p.id } } label: {
@@ -548,9 +549,9 @@ struct FilView: View {
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(t("Répondre à %s").replacingOccurrences(of: "%s", with: nom))
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                    .font(Theme.police(13, .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
                 if !texte.isEmpty {
-                    Text(texte).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                    Text(texte).font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -588,7 +589,7 @@ struct FilView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+                .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20))
                 Button(action: envoyerVocal) {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 34))
@@ -671,7 +672,7 @@ struct FilView: View {
                 .focused($focus)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+                .champTheme(20)
                 .foregroundStyle(Theme.texteFort)
             if vide && vocalPermis { micro }
             if vide, let e = depot.emojiRapide(convId) {
@@ -686,9 +687,13 @@ struct FilView: View {
                 .accessibilityLabel(e)
             } else if !(vide && vocalPermis) {
                 Button(action: envoyer) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 34))
-                        .foregroundStyle(vide ? Theme.textePale : Theme.accent)
+                    if Theme.retro {
+                        BoutonEnvoiRetro(actif: !vide)
+                    } else {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(vide ? Theme.textePale : Theme.accent)
+                    }
                 }
                 .disabled(vide)
                 .accessibilityLabel(t("Envoyer"))
@@ -871,10 +876,10 @@ struct FilView: View {
                     .submitLabel(.search)
                     .onSubmit(plusAncien)
                     .autocorrectionDisabled()
-                if !compteur.isEmpty { Text(compteur).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1).fixedSize() }
+                if !compteur.isEmpty { Text(compteur).font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1).fixedSize() }
             }
             .padding(.horizontal, 12).frame(height: 38)
-            .background(Theme.champ, in: Capsule())
+            .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             Button(action: plusAncien) { Image(systemName: "chevron.up").frame(width: 36, height: 36) }
                 .disabled(!peutAncien)
                 .accessibilityLabel(t("Résultat précédent"))
@@ -943,6 +948,8 @@ struct Bulle: View {
     var courant = false
     /// The last of a run (the next one is from someone else): its time, even without « l'heure de chaque message ».
     var dernier = true
+    /// The first of a run: in Live and Sirène, its header (« Camille dit (19:24) : »).
+    var premier = true
     /// The copy shown in front of a long press (no gesture of its own).
     var apercu = false
     /// `-essaiFil appui`: its long press opens by itself (display check).
@@ -962,12 +969,18 @@ struct Bulle: View {
     private var cit: (Citation, String)? { citation(m.text) }
     private var texte: String { cit?.1 ?? m.text }
 
+    /// Live and Sirène: no bubbles, a header per run and the text indented below (Android's Retro.kt), without a Mood.
+    private var sansBulle: Bool { Theme.retro && mood == nil }
+
     var body: some View {
+        let sans = sansBulle
         HStack {
-            if m.fromMe { Spacer(minLength: 50) }
-            VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
-                if let nom, !nom.isEmpty {
-                    Text(nom).font(.caption.weight(.semibold)).foregroundStyle(Theme.expediteur).padding(.leading, 12)
+            if m.fromMe && !sans { Spacer(minLength: 50) }
+            VStack(alignment: m.fromMe && !sans ? .trailing : .leading, spacing: 3) {
+                if sans {
+                    if premier || apercu { EnteteLigne(qui: m.fromMe ? monNom : (m.sender.isEmpty ? nomConv : m.sender), moi: m.fromMe, quand: heureBulle(m.time)) }
+                } else if let nom, !nom.isEmpty {
+                    Text(nom).font(Theme.police(12, .semibold)).foregroundStyle(Theme.expediteur).padding(.leading, 12)
                 }
                 if let c = cit?.0 {
                     Citee(m: m, c: c, nomConv: nomConv, groupe: groupe, avant: avant)
@@ -983,25 +996,28 @@ struct Bulle: View {
                             PieceVideo(deMoi: m.fromMe, p: p)
                         } else {
                             Text("📎 " + (p.name.isEmpty ? t("📎 Pièce jointe") : p.name))
-                                .font(.subheadline)
+                                .font(Theme.police(15))
                                 .padding(10)
                                 .foregroundStyle(m.fromMe ? .white : Theme.texteFort)
-                                .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                                .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
                         }
                     }
                     if !m.text.isEmpty || m.attachments.isEmpty {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(texte.isEmpty ? "…" : texte)
                                 .font(Theme.police(17 * Apparence.partagee.tailleMessages))
-                                .foregroundStyle(m.fromMe ? (mood?.texteEnvoye ?? Color.white) : Theme.texteFort)
-                            if let a = apercuLien { CarteLien(a: a, deMoi: m.fromMe) }
-                            pied
+                                .foregroundStyle(sans ? couleurTexteLigne(m.fromMe)
+                                    : m.fromMe ? (mood?.texteEnvoye ?? Color.white) : Theme.texteFort)
+                                .frame(maxWidth: sans ? .infinity : nil, alignment: .leading)
+                            if let a = apercuLien { CarteLien(a: a, deMoi: m.fromMe && !sans) }
+                            if !sans || m.edited || m.local || m.status == "ÉCHEC" { pied }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background { fondBulle }
+                        .padding(.leading, sans ? retraitLigne : 12)
+                        .padding(.trailing, sans ? 0 : 12)
+                        .padding(.vertical, sans ? 1 : 7)
+                        .background { if !sans { fondBulle } }
                         .overlay {
-                            if courant { RoundedRectangle(cornerRadius: 18).stroke(Color.yellow, lineWidth: 2.5) }
+                            if courant { RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).stroke(Color.yellow, lineWidth: 2.5) }
                         }
                         .onTapGesture { if echec { depot.reessayer(m) } }
                     }
@@ -1018,7 +1034,7 @@ struct Bulle: View {
                 // A send that failed (Android's bubble in « Échec »): a tap tries again.
                 if depot.peutReessayer(m) {
                     Button { depot.reessayer(m) } label: {
-                        Text(t("Échec de l'envoi · Réessayer")).font(.caption).foregroundStyle(Theme.danger)
+                        Text(t("Échec de l'envoi · Réessayer")).font(Theme.police(12)).foregroundStyle(Theme.danger)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                     }
                     .buttonStyle(.plain)
@@ -1028,7 +1044,7 @@ struct Bulle: View {
             .contentShape(Rectangle())
             .modifier(MenuEchec(actif: echec && !apercu) { menuEchec })
             .onLongPressGesture(minimumDuration: 0.4) { appuyer() }
-            if !m.fromMe { Spacer(minLength: 50) }
+            if !m.fromMe || sans { Spacer(minLength: sans ? 0 : 50) }
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("fil")) }) { if !apercu { cadre.r = $0 } }
         .task(id: declencher) {
@@ -1061,9 +1077,15 @@ struct Bulle: View {
         return depot.apercuLien(u)
     }
 
+    /// My name for the bubble-less thread: the service account's (a first name), otherwise nil (« Moi »).
+    private var monNom: String? {
+        let n = (depot.comptes[service.cle] ?? "").trimmingCharacters(in: .whitespaces)
+        return !n.isEmpty && !n.contains("@") && n.filter(\.isLetter).count >= 2 ? n : nil
+    }
+
     /// The bubble's fill: the mood's gradient for mine, its tint for the others', otherwise the theme's.
     @ViewBuilder private var fondBulle: some View {
-        let forme = RoundedRectangle(cornerRadius: 18)
+        let forme = RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18)
         if m.fromMe {
             if let mood { forme.fill(mood.envoye) } else { forme.fill(Theme.degrade) }
         } else {
@@ -1090,7 +1112,7 @@ struct Bulle: View {
                 Text(jour ? "\(jourFil(m.time)) · \(heureBulle(m.time))" : heureBulle(m.time))
             }
         }
-        .font(.caption2)
+        .font(Theme.police(11))
         .foregroundStyle(m.fromMe ? (mood?.heureEnvoyee ?? Theme.heureEnvoyee) : Theme.textePale)
     }
 }
@@ -1125,7 +1147,7 @@ struct PastilleReactions: View {
             }
         }
         .padding(.horizontal, 7).padding(.vertical, 2)
-        .background(Color(hex: 0x2c2c2e), in: Capsule())
+        .background(Color(hex: 0x2c2c2e), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
         .overlay(Capsule().strokeBorder(Color.black, lineWidth: 1 / UIScreen.main.scale))
     }
 }
@@ -1181,24 +1203,24 @@ struct Citee: View {
     var body: some View {
         VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
             Text("↩ " + libelle)
-                .font(.caption).foregroundStyle(Theme.textePale).lineLimit(1)
+                .font(Theme.police(12)).foregroundStyle(Theme.textePale).lineLimit(1)
                 .padding(.horizontal, 6)
             if !c.texte.isEmpty {
                 Group {
                     if let p = photo {
                         ImageDistante(chemin: depot.medias[p.mediaId], cote: 120, remplir: true) { Theme.surface }
                             .frame(width: 64, height: 64)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 10))
                             .onAppear { depot.demanderMedia(p) }
                     } else if c.texte.hasPrefix("http") {
                         lien
                     } else {
-                        Text(c.texte).font(.subheadline).foregroundStyle(Theme.textePale).lineLimit(3)
+                        Text(c.texte).font(Theme.police(15)).foregroundStyle(Theme.textePale).lineLimit(3)
                     }
                 }
                 .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
                 .frame(maxWidth: 280, alignment: .leading)
-                .background(Theme.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                .background(Theme.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
                 .fixedSize(horizontal: false, vertical: true)
                 .offset(y: 6)
                 .padding(.top, -6)
@@ -1218,12 +1240,12 @@ struct Citee: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.textePale)
                 .frame(width: 36, height: 36)
-                .background(Theme.fil.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.fil.opacity(0.6), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
             VStack(alignment: .leading, spacing: 1) {
                 Text(titre.isEmpty ? (hote.isEmpty ? c.texte : hote) : titre)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.texte).lineLimit(1)
+                    .font(Theme.police(13, .semibold)).foregroundStyle(Theme.texte).lineLimit(1)
                 Text(a.map { $0.site.isEmpty ? hote : $0.site } ?? c.texte)
-                    .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
+                    .font(Theme.police(11)).foregroundStyle(Theme.textePale).lineLimit(1)
             }
         }
     }
@@ -1245,7 +1267,7 @@ struct ImagePiece: View {
             // A file being sent from here: its own thumbnail.
             Image(uiImage: v).resizable().scaledToFill()
                 .frame(width: 240, height: 240 / ratio)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
                 .overlay {
                     if p.mime.hasPrefix("video/") {
                         Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(.white.opacity(0.9))
@@ -1257,14 +1279,14 @@ struct ImagePiece: View {
                 Theme.surface
                 if echec {
                     Button(t("Image non reçue · Réessayer")) { depot.reessayerMedia(p) }
-                        .font(.caption)
+                        .font(Theme.police(12))
                 } else {
                     ProgressView()
                 }
             }
         }
         .frame(width: 240, height: 240 / ratio)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
         .onAppear { depot.demanderMedia(p) }
         }
     }
@@ -1323,19 +1345,19 @@ struct CarteLien: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 if !a.titre.isEmpty {
-                    Text(a.titre).font(.subheadline.weight(.semibold)).foregroundStyle(encre).lineLimit(2)
+                    Text(a.titre).font(Theme.police(15, .semibold)).foregroundStyle(encre).lineLimit(2)
                 }
                 if !a.description.isEmpty {
-                    Text(a.description).font(.footnote).foregroundStyle(pale).lineLimit(3)
+                    Text(a.description).font(Theme.police(13)).foregroundStyle(pale).lineLimit(3)
                 }
-                Text(a.site.isEmpty ? a.domaine : a.site).font(.caption).foregroundStyle(pale).lineLimit(1)
+                Text(a.site.isEmpty ? a.domaine : a.site).font(Theme.police(12)).foregroundStyle(pale).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: 260)
         .background(deMoi ? Color.white.opacity(0.14) : Theme.champ)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
         .padding(.top, 4)
         .contentShape(Rectangle())
         .onTapGesture {

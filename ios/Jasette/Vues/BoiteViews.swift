@@ -211,8 +211,8 @@ struct BoutonCopierCode: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: copie ? "checkmark" : "doc.on.doc").font(.caption)
-                Text(copie ? t("Copié") : t("Copier")).font(.footnote.weight(.semibold))
+                Image(systemName: copie ? "checkmark" : "doc.on.doc").font(Theme.police(12))
+                Text(copie ? t("Copié") : t("Copier")).font(Theme.police(13, .semibold))
             }
             .foregroundStyle(copie ? Theme.succes : Theme.texte)
             .padding(.horizontal, 10)

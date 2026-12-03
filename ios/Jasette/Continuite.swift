@@ -491,11 +491,11 @@ struct PuceEcheance: View {
     var body: some View {
         let couleur = passee ? Color(hex: 0xf87171) : Theme.accent
         Text(texte)
-            .font(.subheadline.weight(.semibold))
+            .font(Theme.police(15, .semibold))
             .foregroundStyle(couleur)
             .lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(couleur.opacity(0.12), in: Capsule())
+            .background(couleur.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             .overlay(Capsule().stroke(couleur.opacity(0.35), lineWidth: 1))
     }
 }
@@ -516,7 +516,7 @@ extension View {
      * before, a blur with the tint under it and a thin white rim ([bord]: its opacity).
      */
     @ViewBuilder func verre(teinte: Color?, bord: Double = 0.18) -> some View {
-        let forme = RoundedRectangle(cornerRadius: 16)
+        let forme = RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16)
         if #available(iOS 26, *) {
             // A barely-there fill under the glass: the whole shape takes the touch, never the row below.
             self.background(Color.black.opacity(0.001), in: forme)
@@ -554,7 +554,7 @@ struct BoutonBrillant: View {
                 .shadow(color: .white.opacity(0.2 + 0.6 * v), radius: 2 + 12 * v)
         }
         .buttonStyle(StyleAppui())
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
         .scaleEffect(pop)
         .accessibilityLabel(t("À retenir (vous seul le voyez)"))
         .onAppear { apparaitre() }
@@ -575,8 +575,8 @@ private extension View {
         self
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.fond, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.traitFin, lineWidth: 1))
+            .background(Theme.fond, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18))
+            .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).stroke(Theme.traitFin, lineWidth: 1))
             .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
     }
 }
@@ -637,7 +637,7 @@ private struct ListeContinuite: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(redige ? t("Rédaction en cours…") : t("À retenir (vous seul le voyez)"))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .font(Theme.police(15, .semibold)).foregroundStyle(Theme.accent)
                 Spacer()
                 Button { withAnimation { ct.ouvert = nil } } label: {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.textePale)
@@ -647,7 +647,7 @@ private struct ListeContinuite: View {
             }
             if redige {
                 Text(texteNoms(ct.enCours + "▍", couleur: Theme.texteFort))
-                    .font(.body)
+                    .font(Theme.police(17))
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ForEach(points, id: \.texte) { p in
@@ -657,13 +657,13 @@ private struct ListeContinuite: View {
                     Text(t("Répondre avec le contexte"))
                         .font(.system(size: 15)).foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.textePale.opacity(0.5), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20).stroke(Theme.textePale.opacity(0.5), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
             }
             if let e = ct.erreurFil, e.conv == id {
-                Text(e.texte).font(.footnote).foregroundStyle(Theme.danger)
+                Text(e.texte).font(Theme.police(13)).foregroundStyle(Theme.danger)
             }
         }
         .carte()
@@ -693,7 +693,7 @@ private struct PointGlissable: View {
         ZStack {
             if dx != 0 {
                 let (couleur, libelle) = fond(dx > 0 ? versDroite : versGauche)
-                RoundedRectangle(cornerRadius: 12).fill(couleur)
+                RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12).fill(couleur)
                     .overlay(alignment: dx > 0 ? .leading : .trailing) {
                         Text(libelle).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 16)
                     }
@@ -701,11 +701,11 @@ private struct PointGlissable: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(Service.de(p.conv.isEmpty ? id : p.conv).logo)
                     .resizable().frame(width: 18, height: 18)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(texteNoms("\(genreLibelle(p.genre)) \(p.texte)", couleur: Theme.texteFort))
-                        .font(.body)
+                        .font(Theme.police(17))
                         .fixedSize(horizontal: false, vertical: true)
                     if let e = libelleEcheance(p.echeance) {
                         PuceEcheance(texte: e, passee: echeancePassee(p.echeance))
@@ -717,13 +717,13 @@ private struct PointGlissable: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 4).padding(.vertical, 8)
-            .background(Theme.fond, in: RoundedRectangle(cornerRadius: 12))
+            .background(Theme.fond, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
             .contentShape(Rectangle())
             .onTapGesture { if connue { ouvrir(p.conv) } }
             .offset(x: dx)
         }
         .background(GeometryReader { g in Color.clear.onAppear { largeur = g.size.width } })
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
         .highPriorityGesture(
             DragGesture(minimumDistance: 16)
                 .onChanged { g in
@@ -832,7 +832,7 @@ private struct CarteSujet: View {
             HStack(spacing: 8) {
                 if ecrit != nil { ProgressView().controlSize(.small).tint(Theme.accent) }
                 Text(ecrit != nil ? t("Résumé en cours…") : t("Sujet en cours (vous seul le voyez)"))
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .font(Theme.police(12, .semibold)).foregroundStyle(Theme.accent)
                 Spacer()
                 Button { withAnimation { ct.ouvert = nil } } label: {
                     Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.textePale)
@@ -844,7 +844,7 @@ private struct CarteSujet: View {
             if let texte, texte != "▍" {
                 ScrollView {
                     Text(texteNoms(texte, couleur: Theme.texteFort))
-                        .font(.body)
+                        .font(Theme.police(17))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .defaultScrollAnchor(.bottom)
@@ -853,15 +853,15 @@ private struct CarteSujet: View {
             }
             if ecrit == nil {
                 if let r, r.a != dernier {
-                    Text(t("Nouveaux messages depuis ce résumé.")).font(.footnote).foregroundStyle(Theme.textePale)
+                    Text(t("Nouveaux messages depuis ce résumé.")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
                     boutonContour(t("Mettre à jour")) { ct.resumer(id) }
                 } else if r == nil && erreur != nil {
                     boutonContour(t("Réessayer")) { ct.resumer(id) }
                 } else if r == nil {
-                    Text(t("Rien à résumer pour l'instant.")).font(.footnote).foregroundStyle(Theme.textePale)
+                    Text(t("Rien à résumer pour l'instant.")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
                 }
             }
-            if let erreur { Text(erreur).font(.footnote).foregroundStyle(Theme.danger) }
+            if let erreur { Text(erreur).font(Theme.police(13)).foregroundStyle(Theme.danger) }
         }
         .carte()
     }
@@ -870,7 +870,7 @@ private struct CarteSujet: View {
         Button(action: action) {
             Text(titre).font(.system(size: 15)).foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.textePale.opacity(0.5), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20).stroke(Theme.textePale.opacity(0.5), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -892,7 +892,7 @@ struct SectionPointsIA: View {
                 HStack(spacing: 12) {
                     Text(c.1).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(c.0, in: RoundedRectangle(cornerRadius: 10))
+                        .background(c.0, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 10))
                     Text(sens)
                 }
             }

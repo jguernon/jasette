@@ -59,7 +59,7 @@ struct PaveCode: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .onAppear { message = messageInitial }
         .task(id: verifie) {
             while verifie && !Task.isCancelled {
@@ -80,7 +80,7 @@ struct PaveCode: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Theme.texteFort)
                     .frame(width: 72, height: 56)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ch == "<" ? t("Effacer") : String(ch))
@@ -117,7 +117,7 @@ struct VuePrivee: View {
                     Button(t("Fermer")) { p.vueOuverte = false }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.fond.ignoresSafeArea())
+                .background(FondTheme().ignoresSafeArea())
             } else if !p.deverrouille {
                 PaveCode(titre: t("Conversations privées"), sousTitre: t("Entre ton code"), verifie: true,
                          annuler: { p.vueOuverte = false }) { c in
@@ -149,7 +149,7 @@ struct VuePrivee: View {
             Group {
                 if l.isEmpty {
                     Text(t("Aucune conversation privée : ajoutez-en par le menu d'une conversation."))
-                        .font(.callout).foregroundStyle(Theme.textePale).multilineTextAlignment(.center)
+                        .font(Theme.police(16)).foregroundStyle(Theme.textePale).multilineTextAlignment(.center)
                         .padding(30)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -174,7 +174,7 @@ struct VuePrivee: View {
                     .scrollContentBackground(.hidden)
                 }
             }
-            .background(Theme.liste.ignoresSafeArea())
+            .background(FondTheme(couche: Theme.liste).ignoresSafeArea())
             .navigationTitle(t("Privées"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.fond, for: .navigationBar)
@@ -275,7 +275,7 @@ struct SectionPrive: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t("Liste privée"))
                     Text(t("Des conversations cachées partout dans Jasette, qu'on rouvre ici ou par l'appui long sur l'icône de Jasette (« Jasette privé »), avec un code à 6 chiffres. Le code reste sur cet appareil."))
-                        .font(.footnote).foregroundStyle(Theme.textePale)
+                        .font(Theme.police(13)).foregroundStyle(Theme.textePale)
                 }
             }
             if p.actif {
@@ -371,7 +371,7 @@ struct SectionPrive: View {
                     }
                     .foregroundStyle(Theme.danger)
                     Text(t("Cachées, elles ne se verront plus avant de réactiver la Liste privée."))
-                        .font(.footnote).foregroundStyle(Theme.textePale).multilineTextAlignment(.center)
+                        .font(Theme.police(13)).foregroundStyle(Theme.textePale).multilineTextAlignment(.center)
                 } else {
                     Button(t("Confirmer : elles redeviennent normales")) {
                         depot.remettrePrivees()
@@ -384,7 +384,7 @@ struct SectionPrive: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
         }
     }
 }

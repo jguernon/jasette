@@ -77,7 +77,7 @@ struct ReglagesGestes: View {
             SectionPointsIA()
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .navigationTitle(t("Gestes"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -88,9 +88,9 @@ struct ReglagesGestesSections: View {
     var body: some View {
         @Bindable var g = Gestes.partage
         Section {
-            Text(t("Glisser vers la droite")).font(.footnote).foregroundStyle(Theme.textePale)
+            Text(t("Glisser vers la droite")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             ChoixUnGeste(choisi: $g.droite)
-            Text(t("Glisser vers la gauche")).font(.footnote).foregroundStyle(Theme.textePale)
+            Text(t("Glisser vers la gauche")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             ChoixUnGeste(choisi: $g.gauche)
         } header: {
             Text(t("Gestes"))
@@ -122,8 +122,8 @@ private struct ChoixUnGeste: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(actif ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(actif ? Theme.accent : .clear, lineWidth: 1.5))
+                    .background(actif ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12).stroke(actif ? Theme.accent : .clear, lineWidth: 1.5))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

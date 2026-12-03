@@ -22,11 +22,11 @@ struct JumelageView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 14) {
                     Image("Logo").resizable().frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 15))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Jasette").font(.largeTitle.bold()).foregroundStyle(Theme.texteFort)
+                        Text("Jasette").font(Theme.police(34, .bold)).foregroundStyle(Theme.texteFort)
                         Text(surAjout == nil ? t("Utiliser mon serveur Jasette") : t("Ajouter un serveur"))
-                            .font(.subheadline).foregroundStyle(Theme.textePale)
+                            .font(Theme.police(15)).foregroundStyle(Theme.textePale)
                     }
                 }
                 .padding(.top, 24)
@@ -38,16 +38,16 @@ struct JumelageView: View {
                 }
 
                 if let erreur {
-                    Text(erreur).font(.callout).foregroundStyle(Theme.danger)
+                    Text(erreur).font(Theme.police(16)).foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(versionAffichee).font(.caption2).foregroundStyle(Theme.textePale)
+                Text(versionAffichee).font(Theme.police(11)).foregroundStyle(Theme.textePale)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 30)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         #if DEBUG
         .task { await essai() }
         #endif
@@ -56,7 +56,7 @@ struct JumelageView: View {
     private var formulaire: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(t("Sur un appareil déjà jumelé : Réglages > Serveur Jasette > Jumeler un appareil (ou, sur le serveur : jasette-serveur --jumeler). Entre ici son adresse et le code affiché."))
-                .font(.callout).foregroundStyle(Theme.texte)
+                .font(Theme.police(16)).foregroundStyle(Theme.texte)
                 .fixedSize(horizontal: false, vertical: true)
             champ(t("Adresse du serveur"), texte: $adresse, exemple: "100.64.0.1 · serveur.tail1234.ts.net:47800")
                 .keyboardType(.URL)
@@ -79,12 +79,12 @@ struct JumelageView: View {
 
     private func champ(_ titre: String, texte: Binding<String>, exemple: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(titre).font(.footnote.weight(.semibold)).foregroundStyle(Theme.textePale)
+            Text(titre).font(Theme.police(13, .semibold)).foregroundStyle(Theme.textePale)
             TextField(exemple, text: texte)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(12)
-                .background(Theme.champ, in: RoundedRectangle(cornerRadius: 10))
+                .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 10))
                 .foregroundStyle(Theme.texteFort)
         }
     }
@@ -92,14 +92,14 @@ struct JumelageView: View {
     private func confirmation(_ v: Jumelage.Verification) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("\(t("Le serveur")) \(v.adresse) \(t("affiche-t-il ce code de vérification ?"))")
-                .font(.body).foregroundStyle(Theme.texte)
+                .font(Theme.police(17)).foregroundStyle(Theme.texte)
                 .fixedSize(horizontal: false, vertical: true)
             Text(groupe(v.codeVerification))
                 .font(.system(size: 44, weight: .bold, design: .monospaced))
                 .foregroundStyle(Theme.texteFort)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 12))
             Button {
                 Task { await jumeler(v) }
             } label: {
