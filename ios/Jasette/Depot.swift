@@ -934,9 +934,14 @@ final class Depot {
      * there. [garder] « contact »: a custom contact's photo, kept (§5.5).
      */
     func televerser(_ donnees: Data, nom: String, garder: String? = nil, vers s: Service? = nil) async throws -> String {
+        try await televerser(.donnees(donnees), nom: nom, garder: garder, vers: s)
+    }
+
+    /// The same from a file read chunk by chunk (a video, a voice message), or bytes.
+    func televerser(_ src: SourceDepot, nom: String, garder: String? = nil, vers s: Service? = nil) async throws -> String {
         let cx: ConnexionServeur? = if let s { connexion(source(s)) } else { connexion }
         guard let cx else { throw ErreurLien(texte: t("serveur injoignable")) }
-        return try await cx.televerser(donnees, nom: nom, garder: garder)
+        return try await cx.televerser(src, nom: nom, garder: garder)
     }
 
     /// Sends a text alone (« Marquer comme spam et envoyer STOP »), only on an explicit tap.

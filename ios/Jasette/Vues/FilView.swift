@@ -427,8 +427,8 @@ struct FilView: View {
             for item in l {
                 let video = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
                 if video, let f = try? await item.loadTransferable(type: FichierPhotos.self) {
+                    // The copy stays in Envoi.dossier: the upload reads it chunk by chunk (erased two days later).
                     if let p = await Task.detached(operation: { Envoi.fichier(f.url) }).value { lues.append(p) }
-                    try? FileManager.default.removeItem(at: f.url)
                 } else if let d = try? await item.loadTransferable(type: Data.self) {
                     let type = item.supportedContentTypes.first
                     let ext = type?.preferredFilenameExtension ?? "jpg"

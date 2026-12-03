@@ -13,16 +13,47 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// A file chosen for sending, read and ready (an image upright, HEIC made JPEG).
+/**
+ * A file chosen for sending: an image read and made upright (HEIC made JPEG),
+ * kept as bytes; anything else (video, document, voice message) stays a file
+ * in Envoi.dossier, read chunk by chunk when uploaded (never whole in memory).
+ */
 struct PieceAEnvoyer: Identifiable {
     let id = UUID()
-    let donnees: Data
+    let donnees: Data?
+    let fichier: URL?
     let nom: String
     let mime: String
     /// The thumbnail (an image or a video's first frame).
     let vignette: UIImage?
     var w: Int64 = 0
     var h: Int64 = 0
+    /// Size in bytes.
+    let taille: Int64
+
+    init(donnees: Data, nom: String, mime: String, vignette: UIImage?, w: Int64 = 0, h: Int64 = 0) {
+        self.donnees = donnees
+        fichier = nil
+        self.nom = nom
+        self.mime = mime
+        self.vignette = vignette
+        self.w = w
+        self.h = h
+        taille = Int64(donnees.count)
+    }
+
+    init(fichier: URL, nom: String, mime: String, vignette: UIImage?) {
+        donnees = nil
+        self.fichier = fichier
+        self.nom = nom
+        self.mime = mime
+        self.vignette = vignette
+        let t = (try? fichier.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        taille = Int64(t)
+    }
+
+    /// What `put` reads.
+    var source: SourceDepot { donnees.map { .donnees($0) } ?? .fichier(fichier ?? URL(fileURLWithPath: "/dev/null")) }
 }
 
 /// A video (or any file) from the photo picker, copied out of its sandbox.
@@ -83,19 +114,27 @@ enum Envoi {
         return PieceAEnvoyer(donnees: jpeg, nom: (base.isEmpty ? "photo" : base) + ".jpg", mime: "image/jpeg", vignette: vignette, w: w, h: h)
     }
 
-    /// Any file (video, document): its bytes, and a thumbnail for a video.
+    /**
+     * Any file (video, document, voice message): an image is read (made upright),
+     * anything else stays a file, copied into [dossier] if it is not there
+     * already (a picked file loses its access, a camera's is erased).
+     */
     static func fichier(_ url: URL, nom: String? = nil, mime connu: String? = nil) -> PieceAEnvoyer? {
-        guard let d = try? Data(contentsOf: url) else { return nil }
         let n = nom ?? url.lastPathComponent
         let m = connu.flatMap { $0.isEmpty ? nil : $0 } ?? mime(n)
-        if m.hasPrefix("image/"), let p = image(d, nom: n, mime: m) { return p }
+        if m.hasPrefix("image/"), let d = try? Data(contentsOf: url), let p = image(d, nom: n, mime: m) { return p }
+        var u = url
+        if url.deletingLastPathComponent().standardizedFileURL.path != dossier.standardizedFileURL.path {
+            u = dossier.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+            guard (try? FileManager.default.copyItem(at: url, to: u)) != nil else { return nil }
+        }
         var v: UIImage?
         if m.hasPrefix("video/") {
-            let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            let g = AVAssetImageGenerator(asset: AVURLAsset(url: u))
             g.appliesPreferredTrackTransform = true
             if let cg = try? g.copyCGImage(at: .zero, actualTime: nil) { v = reduire(UIImage(cgImage: cg), 300) }
         }
-        return PieceAEnvoyer(donnees: d, nom: n, mime: m, vignette: v)
+        return PieceAEnvoyer(fichier: u, nom: n, mime: m, vignette: v)
     }
 
     static func reduire(_ ui: UIImage, _ cote: CGFloat) -> UIImage {
@@ -123,7 +162,7 @@ enum Envoi {
     /// Why [p] can't go to [s], or nil.
     static func refus(_ p: PieceAEnvoyer, _ s: Service) -> String? {
         let l = limite(s)
-        if Int64(p.donnees.count) > l {
+        if p.taille > l {
             return "« \(p.nom) » \(t("est trop gros pour")) \(s.titre) (\(l >> 20) \(t("Mo au plus")))."
         }
         if s == .snapchat && !Snapchat.photoPermise(p.mime) {
@@ -176,7 +215,7 @@ extension Depot {
         ajouterLocal(local)
         Task {
             do {
-                let chemin = try await televerser(p.donnees, nom: p.nom, vers: s)
+                let chemin = try await televerser(p.source, nom: p.nom, vers: s)
                 var cmd: [String: Any] = ["cmd": "send_media", "conv": conv, "path": chemin, "tmp_id": tmp, "mime": p.mime]
                 if !texte.isEmpty { cmd["text"] = texte }
                 if let reponseA, s.repondable { cmd["reply_to"] = reponseA }

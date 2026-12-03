@@ -40,6 +40,8 @@ struct Racine: View {
             }
         }
         .background(Theme.fond.ignoresSafeArea())
+        // The copies of files sent (videos, voice messages) are erased two days later.
+        .task { await Task.detached(priority: .background) { Envoi.menage() }.value }
     }
 }
 

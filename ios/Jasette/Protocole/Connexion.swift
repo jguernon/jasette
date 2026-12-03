@@ -308,6 +308,14 @@ final class ConnexionServeur: @unchecked Sendable {
      * custom contact photo. Fails if the connection is down or drops.
      */
     func televerser(_ donnees: Data, nom: String, garder: String? = nil) async throws -> String {
+        try await televerser(.donnees(donnees), nom: nom, garder: garder)
+    }
+
+    /**
+     * The same from [source]: a file is read chunk by chunk, each chunk written
+     * once the previous one has left, so a 200 MiB video never sits in memory.
+     */
+    func televerser(_ source: SourceDepot, nom: String, garder: String? = nil) async throws -> String {
         let (flux, c) = AsyncStream<[String: Any]>.makeStream()
         let (id, l) = avecVerrou { () -> (Int, Lien?) in
             let id = prochain
@@ -317,18 +325,40 @@ final class ConnexionServeur: @unchecked Sendable {
         }
         defer { _ = avecVerrou { attentes.removeValue(forKey: id) } }
         guard let l else { throw ErreurLien(texte: t("serveur injoignable")) }
-        let morceau = 256 * 1024
-        var debut = 0
+        let morceau = 192 * 1024
+        var lecteur: FileHandle?
+        defer { try? lecteur?.close() }
+        var reste: Data
+        switch source {
+        case .donnees(let d): reste = d
+        case .fichier(let u):
+            do { lecteur = try FileHandle(forReadingFrom: u) } catch { throw ErreurLien(texte: t("lecture impossible")) }
+            reste = Data()
+        }
+        var premier = true
+        var fin = false
         repeat {
-            let fin = min(debut + morceau, donnees.count)
-            var put: [String: Any] = ["id": id, "donnees": donnees.subdata(in: debut..<fin).base64EncodedString(), "fin": fin >= donnees.count]
-            if debut == 0 {
+            let bout: Data
+            if let f = lecteur {
+                bout = (try? f.read(upToCount: morceau)) ?? Data()
+                fin = bout.count < morceau
+            } else {
+                bout = reste.prefix(morceau)
+                reste = reste.dropFirst(bout.count)
+                fin = reste.isEmpty
+            }
+            var put: [String: Any] = ["id": id, "donnees": bout.base64EncodedString(), "fin": fin]
+            if premier {
                 put["nom"] = nom
                 if let garder { put["garder"] = garder }
+                premier = false
             }
-            l.ecrire(["put": put])
-            debut = fin
-        } while debut < donnees.count
+            do {
+                try await l.ecrireAttendu(["put": put])
+            } catch {
+                throw ErreurLien(texte: t("connexion fermée"))
+            }
+        } while !fin
         // The server answers at the end (or as soon as there is an error); 120 s at most.
         let chien = Task {
             try? await Task.sleep(nanoseconds: 120_000_000_000)
@@ -470,4 +500,10 @@ actor Limiteur {
     func rendre() {
         if file.isEmpty { libres += 1 } else { file.removeFirst().resume() }
     }
+}
+
+/// What an upload (`put`, §6.2) reads: bytes in memory, or a file read chunk by chunk.
+enum SourceDepot {
+    case donnees(Data)
+    case fichier(URL)
 }
