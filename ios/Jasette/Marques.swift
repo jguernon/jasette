@@ -31,9 +31,19 @@ struct Marques: Equatable {
     var poubelle: [String: Int64] = [:]
     var cacherApresJours = 0
     var ordreServices: [String] = []
-    /// Read only: the conversations linked in a person card, and those named by hand (« contacts »).
-    var lieesAUnePersonne: Set<String> = []
-    var contactsPerso: Set<String> = []
+    /// `personnes`: conversations linked by hand into a person (the card, Personnes.swift).
+    var personnes: [Personne] = []
+    /// `personnes_refus`: the « Pas la même personne » pairs, sorted.
+    var personnesRefus: [Refus] = []
+    /// `contacts_perso`: the name and photo chosen by hand (the card's pencil); a group: its photo only.
+    var contactsPerso: [String: ContactPerso] = [:]
+    /// `notes_services`: where « Quoi de neuf ? » publishes (["tout"]: every compatible service).
+    var notesServices: [String] = ["tout"]
+    /// Read only: `notes_contacts` (the contacts' Instagram notes are relayed).
+    var notesContacts = false
+
+    /// The conversations linked in a person card.
+    var lieesAUnePersonne: Set<String> { Set(personnes.flatMap(\.convs)) }
 
     init() {}
 
@@ -65,10 +75,21 @@ struct Marques: Equatable {
         let j = Int(m.entier("cacher_apres_jours"))
         cacherApresJours = j < 0 || j > 3650 ? 0 : j
         ordreServices = uniques(m.chaines("ordre_services"))
-        var liees = Set<String>()
-        for p in m.objets("personnes") { for c in p.chaines("convs") { liees.insert(c) } }
-        lieesAUnePersonne = liees
-        contactsPerso = Set((m.objet("contacts_perso") ?? [:]).keys)
+        personnes = Personnes.nettoyer(m.objets("personnes").map {
+            Personne(id: $0.chaine("id"), convs: $0.chaines("convs"), principal: $0.chaine("principal"))
+        })
+        personnesRefus = Personnes.nettoyerRefus(((m["personnes_refus"] as? [Any]) ?? []).compactMap { p in
+            guard let l = p as? [Any], l.count == 2, let a = l[0] as? String, let b = l[1] as? String else { return nil }
+            return Refus(a, b)
+        })
+        var c: [String: ContactPerso] = [:]
+        for (id, v) in m.objet("contacts_perso") ?? [:] {
+            guard let e = v as? [String: Any] else { continue }
+            c[id] = ContactPerso(nom: e.chaine("nom"), photo: e.chaine("photo"), google: e.booleen("google"))
+        }
+        contactsPerso = ContactsPerso.nettoyer(c)
+        if m["notes_services"] is [Any] { notesServices = servicesNotes(m.chaines("notes_services")) }
+        notesContacts = m.booleen("notes_contacts")
     }
 
     /// A field of the frame, as the protocol names it.
@@ -78,6 +99,10 @@ struct Marques: Equatable {
         case sourdine, spam, poubelle
         case cacherApresJours = "cacher_apres_jours"
         case ordreServices = "ordre_services"
+        case personnes
+        case personnesRefus = "personnes_refus"
+        case contactsPerso = "contacts_perso"
+        case notesServices = "notes_services"
     }
 
     /// The value of [c] for the frame.
@@ -93,6 +118,22 @@ struct Marques: Equatable {
         case .poubelle: return poubelle.mapValues { NSNumber(value: $0) }
         case .cacherApresJours: return cacherApresJours
         case .ordreServices: return ordreServices
+        case .personnes:
+            return personnes.map { p -> [String: Any] in
+                var o: [String: Any] = ["id": p.id, "convs": p.convs]
+                if !p.principal.isEmpty { o["principal"] = p.principal }
+                return o
+            }
+        case .personnesRefus: return personnesRefus.map { [$0.a, $0.b] }
+        case .contactsPerso:
+            return contactsPerso.mapValues { c -> [String: Any] in
+                var e: [String: Any] = [:]
+                if !c.nom.isEmpty { e["nom"] = c.nom }
+                if !c.photo.isEmpty { e["photo"] = c.photo }
+                if c.google { e["google"] = true }
+                return e
+            }
+        case .notesServices: return notesServices
         }
     }
 

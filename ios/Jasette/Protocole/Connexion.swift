@@ -247,6 +247,50 @@ final class ConnexionServeur: @unchecked Sendable {
         }
     }
 
+    // MARK: - Uploading (§6.2)
+
+    /**
+     * Uploads [donnees] (`put`, 256 KiB chunks) and returns the server's
+     * path (`depose.chemin`). [garder] « contact »: the server keeps it as a
+     * custom contact photo. Fails if the connection is down or drops.
+     */
+    func televerser(_ donnees: Data, nom: String, garder: String? = nil) async throws -> String {
+        let (flux, c) = AsyncStream<[String: Any]>.makeStream()
+        let (id, l) = avecVerrou { () -> (Int, Lien?) in
+            let id = prochain
+            prochain += 1
+            attentes[id] = c
+            return (id, lien)
+        }
+        defer { _ = avecVerrou { attentes.removeValue(forKey: id) } }
+        guard let l else { throw ErreurLien(texte: t("serveur injoignable")) }
+        let morceau = 256 * 1024
+        var debut = 0
+        repeat {
+            let fin = min(debut + morceau, donnees.count)
+            var put: [String: Any] = ["id": id, "donnees": donnees.subdata(in: debut..<fin).base64EncodedString(), "fin": fin >= donnees.count]
+            if debut == 0 {
+                put["nom"] = nom
+                if let garder { put["garder"] = garder }
+            }
+            l.ecrire(["put": put])
+            debut = fin
+        } while debut < donnees.count
+        // The server answers at the end (or as soon as there is an error); 120 s at most.
+        let chien = Task {
+            try? await Task.sleep(nanoseconds: 120_000_000_000)
+            if !Task.isCancelled { c.finish() }
+        }
+        defer { chien.cancel() }
+        for await m in flux {
+            let e = m.chaine("erreur")
+            if !e.isEmpty { throw ErreurLien(texte: e) }
+            let chemin = m.chaine("chemin")
+            if !chemin.isEmpty { return chemin }
+        }
+        throw ErreurLien(texte: t("le serveur n'a pas confirmé le dépôt"))
+    }
+
     // MARK: - Files (§6.1)
 
     /// The local name of a server file: SHA-256 of the path (16 bytes) and its extension.

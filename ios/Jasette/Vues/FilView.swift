@@ -22,6 +22,8 @@ struct FilView: View {
     @State private var reponse: Msg?
     /// « Image enregistrée dans Photos » for a moment.
     @State private var annonce: String?
+    /// The person's card or the group card (tapping the header).
+    @State private var fiche = false
 
     private var conv: Conv? { depot.conv(convId) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
@@ -65,7 +67,7 @@ struct FilView: View {
                             Bulle(m: m,
                                   nom: (conv?.group ?? false) && !m.fromMe && (i == 0 || messages[i - 1].sender != m.sender)
                                       && !m.text.hasPrefix("↪ ") ? m.sender : nil,
-                                  nomConv: conv?.name ?? "",
+                                  nomConv: conv.map { depot.nomAffiche($0) } ?? "",
                                   groupe: conv?.group ?? false,
                                   avant: Array(messages[..<i]),
                                   repondre: { reponse = $0; focus = true },
@@ -108,16 +110,30 @@ struct FilView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HStack(spacing: 8) {
-                    if let c = conv { AvatarConv(conv: c, taille: 30, logo: false) }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(conv?.name ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
-                        if let c = conv {
-                            Text(c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
-                                .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
+                // Tapping the name or avatar opens the person's card, or the group card (not a large space).
+                Button {
+                    fiche = true
+                } label: {
+                    HStack(spacing: 8) {
+                        if let c = conv { AvatarConv(conv: c, taille: 30, logo: false) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(conv.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+                            if let c = conv {
+                                Text(c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
+                                    .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
+                            }
                         }
                     }
                 }
+                .buttonStyle(.plain)
+                .disabled(conv == nil || conv?.large == true)
+            }
+        }
+        .sheet(isPresented: $fiche) {
+            if conv?.group == true {
+                FicheGroupeView(convId: convId)
+            } else {
+                FichePersonneView(ancre: convId)
             }
         }
         .alert(t("Modifier le message"), isPresented: Binding(get: { aModifier != nil }, set: { if !$0 { aModifier = nil } }),
@@ -134,6 +150,12 @@ struct FilView: View {
         .onAppear { depot.ouvrir(convId) }
         .onDisappear { depot.fermer(convId) }
         #if DEBUG
+        .task {
+            // `-essaiFiche 1`: the card opens by itself (display check only).
+            guard Essai.valeur("essaiFiche") != nil else { return }
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            fiche = true
+        }
         .task {
             guard let t = Essai.valeur("essaiTexte") else { return }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -154,7 +176,7 @@ struct FilView: View {
 
     /// « Répondre à Alice » and the quoted text on one line, above the input; ✕ cancels.
     private func barreReponse(_ m: Msg) -> some View {
-        let nom = m.fromMe ? t("vous-même") : (m.sender.isEmpty ? (conv?.name ?? "") : m.sender)
+        let nom = m.fromMe ? t("vous-même") : (m.sender.isEmpty ? (conv.map { depot.nomAffiche($0) } ?? "") : m.sender)
         var texte = sansCitation(m.text).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         if texte.isEmpty, let p = m.attachments.first {
             texte = p.estImage ? "📷 Photo" : (p.name.isEmpty ? t("📎 Pièce jointe") : "📎 \(p.name)")

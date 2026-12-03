@@ -46,6 +46,8 @@ final class Depot {
 
     private(set) var convs: [Service: [Conv]] = [:]
     private(set) var avatars: [String: String] = [:]
+    /// The mosaic of a group without its own image (`avatars_groupe`, §5.13): its first members (2 to 4).
+    private(set) var mosaiques: [String: [MembreMosaique]] = [:]
     private(set) var messages: [String: [Msg]] = [:]
     private(set) var plusAnciens: [String: Bool] = [:]
     /// The conversation whose messages we are waiting for (loading indicator).
@@ -65,6 +67,32 @@ final class Depot {
     @ObservationIgnored var enVolMarques: (id: Int, ops: [OpMarque])?
     @ObservationIgnored var attenteMarques: [OpMarque] = []
     @ObservationIgnored var idMarques = 0
+
+    // MARK: Me: my photo on each service (`avatar_moi`), my « Quoi de neuf ? » notes (§5.12, Notes.swift)
+
+    var avatarsMoi: [Service: String] = [:]
+    /// My avatar's choice on this device (Android's `avatar_source`): a service key, « fichier » or « initiale »; empty: not chosen yet.
+    var avatarSource: String = UserDefaults.standard.string(forKey: "avatarSource") ?? "" {
+        didSet { UserDefaults.standard.set(avatarSource, forKey: "avatarSource") }
+    }
+    /// « Choisir une image… »: its copy in the app's files (name only).
+    var avatarFichier: String? = UserDefaults.standard.string(forKey: "avatarFichier") {
+        didSet { UserDefaults.standard.set(avatarFichier, forKey: "avatarFichier") }
+    }
+    /// The Instagram audience of my notes (0 mutual followers, 1 close friends), kept on this device.
+    var audienceNotes: Int = UserDefaults.standard.integer(forKey: "notesAudience") {
+        didSet { UserDefaults.standard.set(audienceNotes, forKey: "notesAudience") }
+    }
+    var notesMoi: [Service: NoteMoi] = [:]
+    /// The contacts' Instagram notes (`notes`), by conversation, when `notes_contacts` is on.
+    var notesContacts: [String: NoteContact] = [:]
+    /// The last publication's result per service (in progress, ✓ or the error).
+    var resultatsNotes: [Service: ResultatNote] = [:]
+    @ObservationIgnored var attentesNotes: [Service: String] = [:]
+    @ObservationIgnored var seqNotes = 0
+
+    /// A conversation to open in place of the current one (a card's line).
+    var aOuvrir: String?
 
     // MARK: The services' archives (`folder: archive`), asked when the Archives view opens
 
@@ -147,6 +175,12 @@ final class Depot {
         comptes = [:]
         convs = [:]
         avatars = [:]
+        mosaiques = [:]
+        avatarsMoi = [:]
+        notesMoi = [:]
+        notesContacts = [:]
+        resultatsNotes = [:]
+        attentesNotes = [:]
         messages = [:]
         medias = [:]
         echecsMedias = []
@@ -303,6 +337,8 @@ final class Depot {
         messages = messages.filter { !du($0.key) }
         plusAnciens = plusAnciens.filter { !du($0.key) }
         avatars = avatars.filter { !du($0.key) }
+        mosaiques = mosaiques.filter { !du($0.key) }
+        oublierMoi(s)
         medias = medias.filter { !du($0.key) }
         echecsMedias = echecsMedias.filter { !du($0) }
         demandesMedias = demandesMedias.filter { !du($0) }
@@ -426,6 +462,7 @@ final class Depot {
                 convs[service] = nil
                 archivesServices[service] = nil
                 comptes[svc] = nil
+                oublierMoi(service)
                 if service == .matrix { cleManquante = false }
             }
             if apres == "ready" || apres == "unpaired" {
@@ -496,6 +533,25 @@ final class Depot {
             let conv = v.chaine("conv")
             let path = v.chaine("path")
             if !conv.isEmpty && !path.isEmpty { avatars[conv] = Routage.etiqueter(path, src) }
+        case "avatars_groupe":
+            let conv = v.chaine("conv")
+            let membres = v.objets("members").prefix(4).map { m in
+                MembreMosaique(nom: m.chaine("name"), couleur: m.chaine("color"),
+                               photo: m.chaine("path").isEmpty ? nil : Routage.etiqueter(m.chaine("path"), src))
+            }
+            guard !conv.isEmpty, !membres.isEmpty else { return }
+            mosaiques[conv] = Array(membres)
+            // An earlier version kept the first member's photo as the group's image: the mosaic instead.
+            if let a = avatars[conv], membres.contains(where: { $0.photo == a }) { avatars[conv] = nil }
+        case "avatar_moi":
+            let path = v.chaine("path")
+            if !path.isEmpty {
+                avatarsMoi[service] = Routage.etiqueter(path, src)
+                // As on Android: as soon as a photo exists, it is used by default.
+                if avatarSource.isEmpty { avatarSource = service.cle }
+            }
+        case "note_moi", "note_result", "notes":
+            recevoirNote(v, service)
         case "media":
             let id = v.chaine("media_id")
             demandesMedias.remove(id)
@@ -809,13 +865,23 @@ final class Depot {
         connexion?.envoyerDirect(["marques": corps]) ?? false
     }
 
+    /**
+     * Uploads a file to the main server (`put`, §6.2) and returns its path
+     * there. [garder] « contact »: a custom contact's photo, kept (§5.5).
+     */
+    func televerser(_ donnees: Data, nom: String, garder: String? = nil, vers s: Service? = nil) async throws -> String {
+        let cx: ConnexionServeur? = if let s { connexion(source(s)) } else { connexion }
+        guard let cx else { throw ErreurLien(texte: t("serveur injoignable")) }
+        return try await cx.televerser(donnees, nom: nom, garder: garder)
+    }
+
     /// Sends a text alone (« Marquer comme spam et envoyer STOP »), only on an explicit tap.
     func envoyerStop(_ id: String) { envoyer(id, "STOP") }
 
     // MARK: - Commands
 
     /// To the connection serving [s]; never a command its bridge does not take.
-    private func commande(_ s: Service, _ cmd: [String: Any]) {
+    func commande(_ s: Service, _ cmd: [String: Any]) {
         guard s.accepte(cmd["cmd"] as? String ?? "") else { return }
         connexion(source(s))?.envoyer(svc: s.cle, cmd: s.deprefixer(cmd))
     }

@@ -68,7 +68,8 @@ struct GrilleHead: View {
 
     /// A person's first name; a group's whole name.
     private func prenom(_ c: Conv) -> String {
-        let nom = c.name.isEmpty ? t("Sans nom") : c.name
+        let n = depot.nomAffiche(c)
+        let nom = n.isEmpty ? t("Sans nom") : n
         if c.group { return nom }
         return nom.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? nom
     }
@@ -76,6 +77,7 @@ struct GrilleHead: View {
 
 /// An automatic group's row in the inbox; a tap opens it.
 struct RangeeGroupe: View {
+    @Environment(Depot.self) private var depot
     let groupe: GroupeAuto
     let membres: [Conv]
     let ouvrir: () -> Void
@@ -125,11 +127,11 @@ struct RangeeGroupe: View {
         let texte: String
         switch groupe {
         case .codes:
-            if let (c, code) = dernierCode(membres) { texte = "\(c.name)\(sep)\(code)" } else { texte = "\(recent.name)\(sep)\(recent.preview)" }
+            if let (c, code) = dernierCode(membres) { texte = "\(depot.nomAffiche(c))\(sep)\(code)" } else { texte = "\(depot.nomAffiche(recent))\(sep)\(recent.preview)" }
         case .promos:
-            texte = membres.sorted { $0.time > $1.time }.map(\.name).joined(separator: ", ")
+            texte = membres.sorted { $0.time > $1.time }.map { depot.nomAffiche($0) }.joined(separator: ", ")
         case .rdv, .argent, .avis:
-            texte = "\(recent.name)\(sep)\(ligneApercu(recent))"
+            texte = "\(depot.nomAffiche(recent))\(sep)\(ligneApercu(recent))"
         }
         return texte.replacingOccurrences(of: "\n", with: " ")
     }

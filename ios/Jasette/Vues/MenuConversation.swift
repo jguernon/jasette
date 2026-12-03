@@ -121,7 +121,7 @@ struct ConfirmationSpam: ViewModifier {
             }
             Button(t("Annuler"), role: .cancel) {}
         } message: { c in
-            Text("\(c.name)\n\(t("Elle quitte la boîte de réception, ne notifie plus et va dans Réglages > Spam."))")
+            Text("\(depot.nomAffiche(c))\n\(t("Elle quitte la boîte de réception, ne notifie plus et va dans Réglages > Spam."))")
         }
     }
 }
