@@ -423,6 +423,11 @@ fun Fil(
                             copier = { pressePapiers.setText(AnnotatedString(it)) },
                             modifier = { aModifier = it },
                             retirer = { aRetirer = it },
+                            retenir = if (Continuite.peutRetenir(id)) { mm ->
+                                Continuite.retenir(id, ca.jasette.android.sansCitation(mm.text))
+                                // The same system notice as « Copié ».
+                                android.widget.Toast.makeText(contexteApp, t("Je vais m'en rappeler !"), android.widget.Toast.LENGTH_SHORT).show()
+                            } else null,
                             enregistrer = { mm ->
                                 val ctx = contexteApp
                                 Thread({
@@ -1734,6 +1739,8 @@ private fun actionsMessage(
     modifier: (Msg) -> Unit,
     retirer: (Msg) -> Unit,
     enregistrer: (Msg) -> Unit,
+    // « Se rappeler »: null where the AI isn't on (Continuite.peutRetenir).
+    retenir: ((Msg) -> Unit)? = null,
 ): List<ActionMsg> {
     val sv = Service.de(m.conv)
     // My own messages, confirmed, on a service that takes `edit` / `retirer`.
@@ -1752,6 +1759,8 @@ private fun actionsMessage(
         if (mien && sv.retireMessages) add(action(Icons.Filled.Delete, libelleEffacer(), danger = true) { retirer(m) })
         // An image: « Enregistrer », last (on the right).
         if (ca.jasette.android.Enregistrer.images(m).isNotEmpty()) add(action(Icones.enregistrer, t("Enregistrer")) { enregistrer(m) })
+        // « Se rappeler », the very last: the AI makes a point of this message.
+        if (retenir != null && m.text.isNotBlank() && !m.local) add(action(iconeEtincelles, t("Se rappeler")) { retenir(m) })
     }
 }
 

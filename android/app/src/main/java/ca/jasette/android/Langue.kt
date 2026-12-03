@@ -222,6 +222,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Le serveur n'a pas pu ouvrir le port MCP :" to "The server could not open the MCP port:",
     "Régénérer le jeton" to "Regenerate token",
     "Copié" to "Copied",
+    "Se rappeler" to "Remember",
+    "Je vais m'en rappeler !" to "I'll remember that!",
     "Sur une machine qui joint le serveur, dans un terminal :" to "On a machine that can reach the server, in a terminal:",
     "claude.ai joint le serveur depuis Internet : il lui faut une adresse HTTPS publique qui mène au port MCP. Au choix (à installer vous-même) : Tailscale Funnel (tailscale funnel PORT), Cloudflare Tunnel (cloudflared), ou un mandataire inverse (Caddy, nginx) avec un certificat." to
         "claude.ai reaches the server from the Internet: it needs a public HTTPS address leading to the MCP port. Your choice (to install yourself): Tailscale Funnel (tailscale funnel PORT), Cloudflare Tunnel (cloudflared), or a reverse proxy (Caddy, nginx) with a certificate.",

@@ -282,6 +282,22 @@ impl Jasette {
                 )),
             );
         }
+        // « Se rappeler »: the AI makes a point of this message (src/contexte.rs).
+        if !m.text.trim().is_empty() && self.peut_retenir(&m.conv) {
+            let conv = m.conv.clone();
+            let texte = self.texte_original(m);
+            carte = carte.child(
+                ligne_menu(format!("retenir-{}", m.id), "jasette-etincelles", tr("Se rappeler", "Remember"), th().texte).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.options.menu = None;
+                        this.retenir(&conv, &texte, cx);
+                        this.confirmer(tr("Je vais m'en rappeler !", "I'll remember that!").to_string(), cx);
+                        cx.notify();
+                    },
+                )),
+            );
+        }
         // « Modifier » and « Retirer » (my messages, src/ouverts.rs).
         let actions = self.actions_message(m, cx);
         if !actions.is_empty() {
