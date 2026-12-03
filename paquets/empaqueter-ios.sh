@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Jasette — the iOS app (limited version, alpha), built on the Mac from this PC:
+# Jasette — the iOS app (a client for a Jasette server), built on the Mac from this PC:
 #   .cache/paquets/jasette-<version>-ios.ipa   UNSIGNED .ipa, for AltStore / SideStore
 #                                               (which re-sign it with the user's Apple ID)
 #
@@ -33,7 +33,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 [[ -n "$VERSION" ]] || { echo "version introuvable dans Cargo.toml" >&2; exit 1; }
 BUILD="$(git rev-list --count HEAD)"
 IPA="jasette-$VERSION-ios.ipa"
-echo "== Jasette iOS $VERSION alpha ($BUILD), sur $MAC"
+echo "== Jasette iOS $VERSION ($BUILD), sur $MAC"
 
 echo "== rsync → $MAC:~/$DISTANT/src"
 ssh "$MAC" "mkdir -p ~/$DISTANT/src"
