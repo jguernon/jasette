@@ -33,6 +33,8 @@
 	<string>Jasette utilise l'appareil photo pour prendre une photo ou une vidéo à envoyer.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Jasette utilise le micro pour enregistrer les messages vocaux et le son des vidéos que vous envoyez.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Jasette propose tes contacts dans « Nouveau message » et reconnaît leurs numéros. Tes contacts restent sur ce téléphone : ils ne sont jamais envoyés au serveur ni aux services.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Jasette enregistre dans Photos les images que vous choisissez d'enregistrer.</string>
 	<key>NSLocalNetworkUsageDescription</key>

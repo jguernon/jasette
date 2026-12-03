@@ -609,6 +609,10 @@ private let ANGLAIS: [String: String] = [
     "Indisponible · réessayer": "Unavailable · retry",
     "Téléchargement…": "Downloading…",
     "Vidéo": "Video",
+    "Accès aux contacts": "Contacts access",
+    "Paramètres": "Settings",
+    "Accès aux contacts refusé": "Contacts access denied",
+    "Jasette peut montrer les photos de tes contacts et les proposer dans « Nouveau message ». Tes contacts restent sur ce téléphone : ils ne sont jamais envoyés au serveur ni aux services.": "Jasette can show your contacts' photos and suggest them in “New message”. Your contacts stay on this phone: they are never sent to the server or to the services.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
