@@ -111,6 +111,11 @@ var contexteEtat struct {
 }
 
 func (c *Client) trameContexte(brut json.RawMessage) {
+	if modeDemo {
+		// Points written in advance, never a call to Claude (demo_ia.go).
+		c.trameContexteDemo(brut)
+		return
+	}
 	var t struct {
 		ID       int64    `json:"id"`
 		Action   string   `json:"action"`

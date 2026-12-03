@@ -40,6 +40,8 @@ type Pont struct {
 	srv *Serveur
 	// interne: the bridge runs inside the server (claude.go), not as a process.
 	interne bool
+	// demo: a simulated bridge (demo mode, demo_pont.go), also inside.
+	demo bool
 
 	muEntree sync.Mutex
 	entree   io.WriteCloser // nil when the bridge is stopped
@@ -185,6 +187,15 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 		svc: svc, srv: srv, dernier: map[string][]byte{}, demandes: map[string]demande{}, presence: map[string][]byte{}, avatars: map[string][]byte{},
 		prechargeFini: make(chan struct{}, 1), aPrecharger: make(chan struct{}, 1),
 		reveil: make(chan []byte, 1),
+	}
+	if modeDemo {
+		// demo_pont.go: made-up conversations, no binary, no network.
+		if !contient(servicesDemo, svc) {
+			return nil, errors.New("service absent de la démo : " + svc)
+		}
+		p.interne, p.demo, p.bin = true, true, "(démo)"
+		p.cache = chargerCache(svc)
+		return p, nil
 	}
 	switch svc {
 	case "claude":

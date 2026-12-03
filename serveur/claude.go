@@ -411,7 +411,11 @@ func (p *Pont) executerInterne() error {
 	}()
 	sortieL, sortieE := io.Pipe()
 	go func() {
-		pontClaude(entreeL, sortieE, dossierClaude())
+		if p.demo {
+			pontDemo(p.svc, entreeL, sortieE)
+		} else {
+			pontClaude(entreeL, sortieE, dossierClaude())
+		}
 		_ = sortieE.Close()
 	}()
 	logf("[%s] pont lancé (interne)", p.svc)

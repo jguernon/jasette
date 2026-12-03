@@ -21,6 +21,8 @@
 //	jasette-serveur --apns-cle KEY.p8 --apns-id KEYID --apns-equipe TEAMID
 //	                                  installs the APNs key (iOS push, apns.go)
 //	jasette-serveur --apns etat|retirer   APNs state / removes the key
+//	jasette-serveur -demo [-donnees DOSSIER] [-demo-code 246810] [-demo-langue fr|en]
+//	                                  demo server: simulated bridges (DEMO.md)
 //
 // Data lives in <Jasette data>/serveur (JASETTE_DATA, otherwise
 // ~/.local/share/jasette). Logs go to stderr; no token or cookie is
@@ -67,7 +69,31 @@ func main() {
 	apnsEquipe := flag.String("apns-equipe", "", "Team ID du compte développeur Apple (10 caractères)")
 	apnsSujet := flag.String("apns-sujet", apnsSujetDefaut, "bundle id de l'app iOS (sujet APNs)")
 	funnelAction := flag.String("funnel", "", "sans Tailscale sur les autres appareils (Tailscale Funnel, moins sécuritaire) : etat, ouvrir, fermer")
+	demo := flag.Bool("demo", false, "mode démo : ponts simulés, conversations inventées, aucun accès réseau sortant (DEMO.md)")
+	donnees := flag.String("donnees", "", "mode démo : dossier de données (défaut : <XDG data>/jasette-demo ; jamais celui de Jasette)")
+	demoCodeFlag := flag.String("demo-code", codeDemoDefaut, "mode démo : code de jumelage permanent (6 chiffres)")
+	demoLangue := flag.String("demo-langue", "fr", "mode démo : langue des conversations (fr ou en)")
 	flag.Parse()
+
+	if *demo {
+		if err := preparerDemo(*donnees, *demoCodeFlag, *demoLangue); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if *apercu != "" || *apnsCle != "" || *apnsAction != "" || *mcpAction != "" || *funnelAction != "" {
+			fmt.Fprintln(os.Stderr, "mode démo : -apercu, -apns, -mcp et -funnel sont indisponibles (aucun accès réseau sortant)")
+			os.Exit(2)
+		}
+		portDonne := false
+		flag.Visit(func(f *flag.Flag) { portDonne = portDonne || f.Name == "port" })
+		if !portDonne {
+			*port = portDemo
+		}
+		*services = servicesDemoChaine()
+	} else if *donnees != "" || *demoLangue != "fr" || *demoCodeFlag != codeDemoDefaut {
+		fmt.Fprintln(os.Stderr, "-donnees, -demo-code et -demo-langue : seulement avec -demo")
+		os.Exit(2)
+	}
 
 	switch {
 	case *apercu != "":
@@ -117,6 +143,12 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 	cert, fp, err := chargerCertificat()
 	if err != nil {
 		return fmt.Errorf("certificat : %w", err)
+	}
+	if modeDemo {
+		// demo.go: the drawn files and the first marks, before the bridges.
+		if err := demarrerDemo(); err != nil {
+			return err
+		}
 	}
 	srv := &Serveur{
 		clients:   map[*Client]struct{}{},
@@ -181,7 +213,14 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 		go p.prechargeur()
 	}
 	srv.mcp = nouveauServiceMCP(srv, hoteMCP, portMCP)
-	go srv.mcp.surveiller()
+	if modeDemo {
+		// No MCP in the demo (its tools would only read made-up messages).
+		v := codeVerification(codeDemo, fp)
+		logf("MODE DÉMO : données dans %s, aucun accès réseau sortant", dataDir())
+		logf("MODE DÉMO : code de jumelage permanent %s %s (vérification %s %s)", codeDemo[:3], codeDemo[3:], v[:3], v[3:])
+	} else {
+		go srv.mcp.surveiller()
+	}
 	go srv.surveillerRevocations()
 	go srv.nettoyerDepots()
 	go srv.surveillerEcheances()

@@ -154,6 +154,9 @@ func (s *Serveur) garderEcheances(conv string, points []PointContexte) {
 // listeEcheances: the deadlines to show now (within a day, or past by less
 // than a week), without the points marked done or put off; soonest first.
 func listeEcheances() []Echeance {
+	if modeDemo {
+		return echeancesDemo()
+	}
 	maintenant := time.Now()
 	r := []Echeance{}
 	for conv, l := range lireEcheances() {
@@ -196,7 +199,7 @@ func (s *Serveur) annoncerEcheances(toujours bool) {
 	if pareille && !toujours {
 		return
 	}
-	trame, _ := json.Marshal(map[string]any{"contexte": map[string]any{"id": 0, "action": "echeances", "echeances": l, "actif": lireConfigContexte().Cle != ""}})
+	trame, _ := json.Marshal(map[string]any{"contexte": map[string]any{"id": 0, "action": "echeances", "echeances": l, "actif": modeDemo || lireConfigContexte().Cle != ""}})
 	s.mu.Lock()
 	s.diffuserVerrouille(append(trame, '\n'))
 	s.mu.Unlock()
