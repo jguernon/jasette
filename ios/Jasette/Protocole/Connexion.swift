@@ -36,6 +36,8 @@ final class ConnexionServeur: @unchecked Sendable {
     private var lien: Lien?
     private var enAttente: [String] = []
     private var attentes: [Int: AsyncStream<[String: Any]>.Continuation] = [:]
+    /// `contexte` requests streamed (`flux`): their `partiel` frames, by id.
+    private var partiels: [Int: (String) -> Void] = [:]
     private var prochain = 1
     private var tache: Task<Void, Never>?
     private var dernierRecu = Date()
@@ -105,6 +107,45 @@ final class ConnexionServeur: @unchecked Sendable {
             return id
         }
         envoyerLigne(ecrireJSON(["contexte": r]))
+    }
+
+    /**
+     * « Continuité de conversation » (serveur/contexte.go, §10): a `contexte`
+     * request and its reply as is ([secondes] at most). With [partiel], the
+     * request is streamed (`flux`) and the text so far is given as it comes
+     * (on the connection's thread). Fails if not connected or no reply.
+     */
+    func commandeContexte(_ requete: [String: Any], secondes: Double, partiel: ((String) -> Void)? = nil) async throws -> [String: Any] {
+        let (flux, c) = AsyncStream<[String: Any]>.makeStream()
+        let (id, l) = avecVerrou { () -> (Int, Lien?) in
+            let id = prochain
+            prochain += 1
+            attentes[id] = c
+            if let partiel { partiels[id] = partiel }
+            return (id, lien)
+        }
+        defer {
+            avecVerrou {
+                attentes.removeValue(forKey: id)
+                partiels.removeValue(forKey: id)
+            }
+        }
+        guard let l else { throw ErreurLien(texte: t("Pas de connexion au serveur Jasette.")) }
+        var r = requete
+        r["id"] = id
+        if partiel != nil { r["flux"] = true }
+        l.ecrire(["contexte": r])
+        let chien = Task {
+            try? await Task.sleep(nanoseconds: UInt64(secondes * 1_000_000_000))
+            if !Task.isCancelled { c.finish() }
+        }
+        defer { chien.cancel() }
+        for await m in flux {
+            // The connection lost while waiting (see the loop): an error, like the server's.
+            if m["fin"] != nil, m.chaine("erreur") == t("connexion perdue") { throw ErreurLien(texte: m.chaine("erreur")) }
+            return m
+        }
+        throw ErreurLien(texte: t("Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour."))
     }
 
     /// A frame sent only if connected right now (the marks, §5.5: nothing is queued
@@ -206,6 +247,7 @@ final class ConnexionServeur: @unchecked Sendable {
                 lien = nil
                 let a = Array(attentes.values)
                 attentes.removeAll()
+                partiels.removeAll()
                 return a
             }
             // File requests in progress fail right away.
@@ -237,7 +279,18 @@ final class ConnexionServeur: @unchecked Sendable {
         } else if let m = v.objet("marques") {
             remettre(.marques(m))
         } else if let c = v.objet("contexte") {
-            remettre(.contexte(c))
+            // A reply to `commandeContexte` (its id), a streamed part, or a broadcast (id 0).
+            let id = Int(c.entier("id"))
+            let (attente, partiel) = avecVerrou { (attentes[id], partiels[id]) }
+            if id != 0, let attente {
+                if c["partiel"] != nil {
+                    partiel?(c.chaine("partiel"))
+                } else {
+                    attente.yield(c)
+                }
+            } else {
+                remettre(.contexte(c))
+            }
         } else if let p = v["ping"] {
             l.ecrire(["pong": p])
         } else if let r = v.objet("fichier") ?? v.objet("depose") {

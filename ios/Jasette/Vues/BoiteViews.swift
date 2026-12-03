@@ -40,8 +40,9 @@ struct GrilleHead: View {
                     ouvrir(c.id)
                 } label: {
                     VStack(spacing: 5) {
+                        // A near or past deadline (§10 bis): its ✨ top right, as in the list; the unread dot then moves top left.
                         AvatarConv(conv: c, taille: 54, etincelle: true)
-                            .overlay(alignment: .topLeading) {
+                            .overlay(alignment: depot.etincelle(c.id) != nil ? .topLeading : .topTrailing) {
                                 if c.unread {
                                     Circle().fill(Theme.accent).frame(width: 13, height: 13)
                                         .overlay(Circle().stroke(Theme.liste, lineWidth: 2))

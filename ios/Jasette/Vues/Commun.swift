@@ -87,7 +87,7 @@ struct AvatarConv: View {
     let conv: Conv
     var taille: CGFloat = 52
     var logo = true
-    /// The ✨ of a near deadline (§10 bis), top right; only in the list.
+    /// The ✨ of a near deadline (§10 bis), top right (list, Head, the thread's header).
     var etincelle = false
     /// Its own photo and name only (a person card's lines), not the ones chosen by hand or its person's.
     var propre = false

@@ -43,6 +43,7 @@ struct FilView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
                 .padding(.horizontal, 10).padding(.top, 6)
             }
+            ZStack(alignment: .topTrailing) {
             ScrollViewReader { defile in
                 ScrollView {
                     LazyVStack(spacing: 4) {
@@ -73,7 +74,8 @@ struct FilView: View {
                                   repondre: { reponse = $0; focus = true },
                                   modifier: { aModifier = $0; texteModif = $0.text },
                                   retirer: { aRetirer = $0 },
-                                  enregistrer: enregistrer)
+                                  enregistrer: enregistrer,
+                                  retenir: depot.continuite.peutRetenir(convId) ? retenir : nil)
                                 .id(m.id)
                         }
                         Color.clear.frame(height: 4).id("fin")
@@ -87,10 +89,27 @@ struct FilView: View {
                     withAnimation { defile.scrollTo("fin", anchor: .bottom) }
                 }
             }
+            // The AI's list open: the thread blurred and darkened behind, out of reach; a touch closes it.
+            if continuiteOuverte {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(0.3))
+                    .ignoresSafeArea(edges: .bottom)
+                    .onTapGesture { withAnimation { depot.continuite.ouvert = nil } }
+                    .transition(.opacity)
+            }
+            // « Continuité de conversation » (Continuite.swift): the ✨ button at the top right, for me only.
+            BandeContinuite(id: convId) { cible in
+                depot.continuite.ouvert = nil
+                depot.aOuvrir = cible
+            }
+            }
             if conv?.readOnly == true {
                 Text(t("Lecture seule")).font(.footnote).foregroundStyle(Theme.textePale).padding(10)
             } else {
+                // The AI's list open: the input bar fades out, out of reach.
                 saisie
+                    .opacity(continuiteOuverte ? 0.25 : 1)
+                    .allowsHitTesting(!continuiteOuverte)
             }
         }
         .background(Theme.fil.ignoresSafeArea())
@@ -115,7 +134,7 @@ struct FilView: View {
                     fiche = true
                 } label: {
                     HStack(spacing: 8) {
-                        if let c = conv { AvatarConv(conv: c, taille: 30, logo: false) }
+                        if let c = conv { AvatarConv(conv: c, taille: 30, logo: false, etincelle: true) }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(conv.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
                             if let c = conv {
@@ -148,13 +167,33 @@ struct FilView: View {
             Button(t("Annuler"), role: .cancel) {}
         }
         .onAppear { depot.ouvrir(convId) }
-        .onDisappear { depot.fermer(convId) }
+        .onDisappear {
+            depot.fermer(convId)
+            if depot.continuite.ouvert == convId { depot.continuite.ouvert = nil }
+        }
+        // The AI's analysis of this conversation (or a group's summary already made), at each new message.
+        .task(id: depot.continuite.cleTache(convId)) { depot.continuite.ouverture(convId) }
+        // « Répondre avec le contexte »: the draft lands in the send field.
+        .onChange(of: depot.continuite.brouillon?.texte) { _, _ in prendreBrouillon() }
+        .onAppear { prendreBrouillon() }
         #if DEBUG
         .task {
             // `-essaiFiche 1`: the card opens by itself (display check only).
             guard Essai.valeur("essaiFiche") != nil else { return }
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             fiche = true
+        }
+        .task {
+            // `-essaiIA ouvrir`: the AI's list (or a group's summary already made) opens by itself once there (display only).
+            guard Essai.valeur("essaiIA") != nil else { return }
+            for _ in 0..<120 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let ct = depot.continuite
+                if !ct.visibles(convId).isEmpty || ct.resumes[convId] != nil {
+                    ct.ouvert = convId
+                    return
+                }
+            }
         }
         .task {
             guard let t = Essai.valeur("essaiTexte") else { return }
@@ -229,6 +268,25 @@ struct FilView: View {
         reponse = nil
     }
 
+    private var continuiteOuverte: Bool { depot.continuite.ouvert == convId }
+
+    private func prendreBrouillon() {
+        guard let b = depot.continuite.brouillon, b.conv == convId else { return }
+        depot.continuite.brouillon = nil
+        texte = b.texte
+        focus = true
+    }
+
+    /// « Se rappeler »: the AI makes a point of this message; a short « Je vais m'en rappeler ! ».
+    private func retenir(_ m: Msg) {
+        depot.continuite.retenir(convId, sansCitation(m.text))
+        Task {
+            withAnimation { annonce = t("Je vais m'en rappeler !") }
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            withAnimation { annonce = nil }
+        }
+    }
+
     /// « Enregistrer »: the message's images into Photos, then a short notice.
     private func enregistrer(_ m: Msg) {
         Task {
@@ -257,6 +315,8 @@ struct Bulle: View {
     var modifier: (Msg) -> Void = { _ in }
     var retirer: (Msg) -> Void = { _ in }
     var enregistrer: (Msg) -> Void = { _ in }
+    /// « Se rappeler »: nil where the AI isn't on (Continuite.peutRetenir).
+    var retenir: ((Msg) -> Void)? = nil
 
     private var service: Service { Service.de(m.conv) }
     /// My own message, confirmed and not already removed.
@@ -356,6 +416,14 @@ struct Bulle: View {
                 retirer(m)
             } label: {
                 Label(t("Retirer"), systemImage: "trash")
+            }
+        }
+        // « Se rappeler », the very last: the AI makes a point of this message.
+        if let retenir, !m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !m.local {
+            Button {
+                retenir(m)
+            } label: {
+                Label(t("Se rappeler"), systemImage: "sparkles")
             }
         }
     }

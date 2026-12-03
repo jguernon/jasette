@@ -106,6 +106,8 @@ final class Depot {
     /// The near or past deadlines, by conversation (soonest first); empty
     /// when the continuity is off. A ✨ on the conversation's avatar.
     private(set) var echeances: [String: [Echeance]] = [:]
+    /// « Continuité de conversation »: the AI's points, the group summaries (Continuite.swift).
+    @ObservationIgnored let continuite = Continuite()
 
     /// The open conversation and the app in the foreground.
     var ouverte: String?
@@ -136,6 +138,7 @@ final class Depot {
 
     init() {
         config = Trousseau.lire()
+        continuite.depot = self
         for m in CarnetServeurs.lire() {
             if let c = Trousseau.lire(compte: m.compte) {
                 supps.append(m)
@@ -196,6 +199,7 @@ final class Depot {
         archivesDemandees = []
         archivesRecues = []
         echeances = [:]
+        continuite.oublier()
         ouverte = nil
         erreursConnexion = [:]
         connexionsEnCours = []
@@ -407,9 +411,12 @@ final class Depot {
         }
     }
 
-    /// A `contexte` frame: only the deadlines list is used here (iOS has no continuity band).
+    /// A `contexte` frame not waited for: the deadlines (the broadcast, or the reply after connecting).
     private func recevoirContexte(_ c: [String: Any]) {
-        guard c.chaine("action") == "echeances", c.chaine("erreur").isEmpty else { return }
+        guard c.chaine("action") == "echeances" else { return }
+        if c["actif"] != nil { continuite.actif = c.booleen("actif") }
+        // An error (an older server) leaves the list as it was, unless off.
+        guard c.chaine("erreur").isEmpty || continuite.actif == false else { return }
         var l: [String: [Echeance]] = [:]
         if c.booleen("actif") {
             for e in c.objets("echeances") {
@@ -421,6 +428,24 @@ final class Depot {
             }
         }
         echeances = l
+    }
+
+    /// A point marked (done, later): its ✨ goes at once (the server broadcasts the new list to every device).
+    func retirerEcheance(_ conv: String, _ texte: String) {
+        guard var l = echeances[conv], l.contains(where: { $0.texte == texte }) else { return }
+        l.removeAll { $0.texte == texte }
+        echeances[conv] = l.isEmpty ? nil : l
+    }
+
+    /// Connected to the main server right now (the continuity lives there).
+    var brancheServeur: Bool { connexion != nil && etatLien == .branche }
+    /// Paired with a main server (connected or not).
+    var estJumele: Bool { config != nil }
+
+    /// A `contexte` request to the main server (§10), its reply as is.
+    func commandeContexte(_ requete: [String: Any], secondes: Double, partiel: ((String) -> Void)? = nil) async throws -> [String: Any] {
+        guard let cx = connexion else { throw ErreurLien(texte: t("Pas de connexion au serveur Jasette.")) }
+        return try await cx.commandeContexte(requete, secondes: secondes, partiel: partiel)
     }
 
     /// The ✨ of a conversation: nil without a near deadline, true when one is past.

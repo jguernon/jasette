@@ -409,7 +409,15 @@ struct ListeView: View {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             moi = true
         }
-        guard let id = Essai.valeur("essaiOuvrir") else { return }
+        guard var id = Essai.valeur("essaiOuvrir") else { return }
+        // `-essaiOuvrir echeance`: the first conversation with a deadline's ✨.
+        if id == "echeance" {
+            for _ in 0..<40 where depot.echeances.isEmpty {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            guard let e = depot.echeances.keys.sorted().first else { return }
+            id = e
+        }
         for _ in 0..<40 where depot.conv(id) == nil {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
