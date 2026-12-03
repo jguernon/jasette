@@ -495,11 +495,30 @@ struct PuceEcheance: View {
 }
 
 /// A touch: shrinks with a bounce, like the home screen's +.
-private struct StyleAppui: ButtonStyle {
+struct StyleAppui: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.5), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    /**
+     * The see-through glass of the ✨ and + buttons (rounded 16 pt): Apple's real
+     * Liquid Glass from iOS 26 (`glassEffect`, tinted, reacting to the touch);
+     * before, a blur with the tint under it and a thin white rim ([bord]: its opacity).
+     */
+    @ViewBuilder func verre(teinte: Color?, bord: Double = 0.18) -> some View {
+        let forme = RoundedRectangle(cornerRadius: 16)
+        if #available(iOS 26, *) {
+            self.glassEffect(.regular.tint(teinte).interactive(), in: forme)
+        } else {
+            self
+                .background(.ultraThinMaterial, in: forme)
+                .background(teinte ?? .clear, in: forme)
+                .overlay(forme.stroke(.white.opacity(bord), lineWidth: 1))
+        }
     }
 }
 
@@ -520,9 +539,7 @@ struct BoutonBrillant: View {
                 .foregroundStyle(.white)
                 .opacity(neuf ? 0.45 + 0.55 * v : 0.95)
                 .frame(width: 56, height: 56)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .background(ouvert ? Theme.accent.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.18 + 0.3 * v), lineWidth: 1))
+                .verre(teinte: ouvert ? Theme.accent.opacity(0.35) : nil, bord: 0.18 + 0.3 * v)
                 // A white halo whose intensity breathes while new.
                 .shadow(color: .white.opacity(0.2 + 0.6 * v), radius: 2 + 12 * v)
         }

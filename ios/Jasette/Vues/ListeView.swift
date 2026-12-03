@@ -19,6 +19,8 @@ struct ListeView: View {
     @State private var spam: Conv?
     /// The « Moi » screen (my avatar, « Quoi de neuf ? »).
     @State private var moi = false
+    /// A short notice at the bottom (Android's snackbar), with « Annuler » when there is something to undo.
+    @State private var annonce: Annonce?
 
     var body: some View {
         NavigationStack(path: $chemin) {
@@ -26,6 +28,20 @@ struct ListeView: View {
                 bandeauEtat
                 if montrePuces { filtres }
                 contenu
+            }
+            .overlay(alignment: .bottomTrailing) {
+                // The liquid glass +, like Android's BoutonNouveau (the ✨ button pressed).
+                BoutonNouveau {
+                    annoncer(t("Nouvelle conversation : pas encore sur iOS."))
+                }
+                .padding(16)
+            }
+            .overlay(alignment: .bottom) {
+                if let a = annonce {
+                    BandeAnnonce(annonce: a) { annonce = nil }
+                        .padding(.horizontal, 12).padding(.bottom, 84)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             .background(Theme.liste.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { barreBas }
@@ -90,6 +106,16 @@ struct ListeView: View {
         #if DEBUG
         .task { await essai() }
         #endif
+    }
+
+    /// Shows [texte] for 4 s; [annuler]: the « Annuler » button.
+    private func annoncer(_ texte: String, annuler: (() -> Void)? = nil) {
+        let a = Annonce(texte: texte, annuler: annuler)
+        withAnimation { annonce = a }
+        Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if annonce?.id == a.id { withAnimation { annonce = nil } }
+        }
     }
 
     /// The service chips: in the Inbox and a service's view only.
@@ -466,5 +492,55 @@ struct LigneConv: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// A notice at the bottom of the list.
+struct Annonce: Identifiable {
+    let id = UUID()
+    let texte: String
+    let annuler: (() -> Void)?
+}
+
+/// The notice's bar: its text, and « Annuler » when it can be undone.
+struct BandeAnnonce: View {
+    let annonce: Annonce
+    let fermer: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(annonce.texte).font(.subheadline).foregroundStyle(Theme.texteFort)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let annuler = annonce.annuler {
+                Button(t("Annuler")) {
+                    annuler()
+                    fermer()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.traitFin, lineWidth: 1))
+        .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
+    }
+}
+
+/// The floating + (56 pt), exactly the ✨ button pressed: the glass tinted with the accent, a white icon.
+struct BoutonNouveau: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .verre(teinte: Theme.accent.opacity(0.35))
+                .shadow(color: .white.opacity(0.2), radius: 2)
+        }
+        .buttonStyle(StyleAppui())
+        .accessibilityLabel(t("Nouveau message"))
     }
 }
