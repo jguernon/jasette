@@ -402,8 +402,12 @@ private struct PageNotifications: View {
             if refus {
                 Text(t("iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.")).font(.footnote).foregroundStyle(Theme.danger)
             }
+            // Push (Push.swift): the server's notifications while Jasette is closed.
+            if actives, let e = Push.partage.texteEtat {
+                Text(e).font(.footnote).foregroundStyle(Push.partage.etatBon ? Theme.accent : Theme.textePale)
+            }
         } footer: {
-            Text(t("Seulement quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes) : iOS ne garde pas la connexion au serveur en arrière-plan. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas."))
+            Text(t("Quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes), l'app annonce elle-même les messages ; ensuite, ton serveur Jasette envoie des notifications push par Apple, si cette copie de l'app y a droit et que le serveur a une clé APNs. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas."))
         }
         Section {
             Button {
@@ -1114,7 +1118,7 @@ private struct PageAPropos: View {
                 Spacer()
                 Text(versionAffichee).foregroundStyle(Theme.textePale)
             }
-            Text(t("Les notifications push et la connexion des services viendront dans une prochaine version. Jasette se met à jour quand l'app est ouverte."))
+            Text(t("La connexion des services viendra dans une prochaine version. Jasette se met à jour quand l'app est ouverte."))
                 .font(.footnote).foregroundStyle(Theme.textePale)
         }
     }

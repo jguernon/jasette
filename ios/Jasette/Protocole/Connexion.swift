@@ -6,8 +6,9 @@
 // refusal), answers keepalives, cuts off after 90 s of silence, and
 // downloads the server's files (`get`) into a local cache.
 //
-// The app only connects in the foreground: iOS does not let it live in
-// the background (no push notifications in this version).
+// The app only connects in the foreground (and a short grace period after
+// leaving it): iOS does not let it live in the background; the server then
+// sends push notifications (Push.swift, PROTOCOLE.md §11).
 
 import CryptoKit
 import Foundation
@@ -24,6 +25,8 @@ final class ConnexionServeur: @unchecked Sendable {
         case marques([String: Any])
         /// A `contexte` frame (§10): a reply, or the deadlines broadcast (id 0).
         case contexte([String: Any])
+        /// The answer to the `apns` registration (§11.1).
+        case apns([String: Any])
         case coupe
     }
 
@@ -317,6 +320,8 @@ final class ConnexionServeur: @unchecked Sendable {
             } else {
                 remettre(.contexte(c))
             }
+        } else if let a = v.objet("apns") {
+            remettre(.apns(a))
         } else if let p = v["ping"] {
             l.ecrire(["pong": p])
         } else if let r = v.objet("fichier") ?? v.objet("depose") ?? v.objet("apercu") {

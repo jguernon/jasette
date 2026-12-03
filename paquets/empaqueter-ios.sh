@@ -5,6 +5,9 @@
 #
 #   paquets/empaqueter-ios.sh               the .ipa
 #   paquets/empaqueter-ios.sh simulateur    only Jasette.app for the simulator (testing)
+#   paquets/empaqueter-ios.sh appareil      Jasette.app SIGNED for development (push in
+#                                           APNs' sandbox), installed on the iPhone plugged
+#                                           into the Mac (see ios/README.md, « Sur un vrai iPhone »)
 #
 # 1. rsync ios/ to the Mac (~/Developer/jasette-ios/src);
 # 2. wait: no build while another one is running (cargo, rustc,
@@ -42,8 +45,15 @@ ssh "$MAC" 'n=0; while pgrep -x cargo >/dev/null || pgrep -x rustc >/dev/null ||
 
 q() { printf '%q' "$1"; }
 ENV="JASETTE_VERSION=$(q "$VERSION") JASETTE_BUILD=$(q "$BUILD") JASETTE_IPA=$(q "$IPA")"
+# appareil: the Team ID, the device, and JASETTE_INSTALLER=non (build only).
+for v in JASETTE_EQUIPE JASETTE_APPAREIL JASETTE_INSTALLER; do
+	[[ -n "${!v:-}" ]] && ENV+=" $v=$(q "${!v}")"
+done
 echo "== construction ($MODE)"
-ssh "$MAC" "cd ~/$DISTANT/src && env $ENV caffeinate -i bash construire-ios.sh $(q "$MODE")"
+# appareil: a terminal, for the Mac's password (its keychain is locked over ssh).
+TTY=()
+[[ "$MODE" == appareil && -t 0 ]] && TTY=(-t)
+ssh "${TTY[@]}" "$MAC" "cd ~/$DISTANT/src && env $ENV caffeinate -i bash construire-ios.sh $(q "$MODE")"
 
 if [[ "$MODE" == ipa ]]; then
 	echo "== rapatriement"
