@@ -471,6 +471,7 @@ type convPont struct {
 	Archived bool     `json:"archived"`
 	Members  []string `json:"members"`
 	ReadOnly bool     `json:"read_only"`
+	Large    bool     `json:"large"`
 }
 
 type msgPont struct {
