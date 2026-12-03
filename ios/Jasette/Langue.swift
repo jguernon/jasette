@@ -591,6 +591,10 @@ private let ANGLAIS: [String: String] = [
     "Résultat suivant": "Next result",
     "Tu viens au chalet vendredi ?": "Coming to the cabin on Friday?",
     "Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide.": "A button right of the message box sends it in one tap when the box is empty.",
+    // Local notifications (Notifs.swift).
+    "Notifications": "Notifications",
+    "iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.": "iOS refuses them: allow them in Settings > Jasette > Notifications.",
+    "Seulement quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes) : iOS ne garde pas la connexion au serveur en arrière-plan. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas.": "Only while Jasette is open or was just left (about 25 seconds): iOS doesn't keep the connection to the server in the background. Muted, private or spam conversations don't notify.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

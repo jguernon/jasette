@@ -73,6 +73,8 @@ struct ReglagesView: View {
                     Text(t("Chaque service passe par un seul serveur. Les marques (épinglées, archives…) restent sur le serveur principal."))
                 }
 
+                SectionNotifications()
+
                 Section(t("Langue")) {
                     Picker(t("Langue"), selection: $langue.choix) {
                         Text(t("Automatique")).tag("auto")
@@ -236,3 +238,26 @@ struct ReglagesView: View {
     }
 }
 
+
+/// « Notifications »: local only, while Jasette is open or just left (Notifs.swift).
+private struct SectionNotifications: View {
+    @State private var actives = Notifs.partage.actives
+    @State private var refus = false
+
+    var body: some View {
+        Section {
+            Toggle(t("Notifications"), isOn: Binding(get: { actives }, set: { oui in
+                Task {
+                    let ok = await Notifs.partage.activer(oui)
+                    actives = Notifs.partage.actives
+                    refus = oui && !ok
+                }
+            }))
+            if refus {
+                Text(t("iOS les refuse : autorise-les dans Réglages > Jasette > Notifications.")).font(.footnote).foregroundStyle(Theme.danger)
+            }
+        } footer: {
+            Text(t("Seulement quand Jasette est ouvert ou vient d'être quitté (environ 25 secondes) : iOS ne garde pas la connexion au serveur en arrière-plan. Les conversations en sourdine, privées ou marquées comme spam ne notifient pas."))
+        }
+    }
+}
