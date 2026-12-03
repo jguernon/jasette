@@ -164,6 +164,13 @@ final class Depot {
     private(set) var reseauxIRC: [ReseauIRC] = []
     /// Snapchat (experimental): its stop state, if any (Snapchat.swift).
     private(set) var blocageSnap: BlocageSnap?
+    /// Linking by QR code (`qr`: WhatsApp, Signal, Telegram, Discord), the code to type in WhatsApp (`pair_code`),
+    /// Telegram's application set (`api`) and step (`login_step`), Discord's scanned QR (`qr_scanned`): ConnexionServices.swift.
+    var qrs: [String: String] = [:]
+    var codesAssociation: [String: String] = [:]
+    var apiTelegram: Bool?
+    var etapeTelegram: EtapeTelegram?
+    var qrLuDiscord: String?
     /// Matrix: the recovery key is needed (`chiffrement` needs_key).
     private(set) var cleManquante = false
     /// Matrix: the answer to `cle_recuperation` (nil: none yet; "" success).
@@ -254,6 +261,11 @@ final class Depot {
         cleManquante = false
         resultatCle = nil
         decouverte = nil
+        qrs = [:]
+        codesAssociation = [:]
+        apiTelegram = nil
+        etapeTelegram = nil
+        qrLuDiscord = nil
     }
 
     /// The app comes to the foreground (connect) or leaves it: with notifications on (Notifs.swift),
@@ -457,6 +469,8 @@ final class Depot {
         urlsOAuth[cle] = nil
         if s == .irc { reseauxIRC = [] }
         if s == .matrix { cleManquante = false; resultatCle = nil }
+        if s == .telegram { apiTelegram = nil }
+        finLiaison(s)
     }
 
     // MARK: - Events from the server
@@ -626,17 +640,33 @@ final class Depot {
             if apres == "ready" || apres == "unpaired" {
                 connexionsEnCours.remove(svc)
                 urlsOAuth[svc] = nil
+                finLiaison(service)
             }
         case "paired":
             connexionsEnCours.remove(svc)
             erreursConnexion[svc] = nil
             urlsOAuth[svc] = nil
+            finLiaison(service)
         case "login_step":
             connexionsEnCours.remove(svc)
             if v.chaine("step") == "oauth" {
                 let url = v.chaine("url")
                 if !url.isEmpty { urlsOAuth[svc] = url }
+            } else if service == .telegram {
+                etapeTelegram = EtapeTelegram(etape: v.chaine("step"), via: v.chaine("via"), indice: v.chaine("hint"), encore: v.booleen("retry"))
             }
+        case "qr":
+            let code = v.chaine("code").isEmpty ? v.chaine("data") : v.chaine("code")
+            if !code.isEmpty { qrs[svc] = code }
+        case "pair_code":
+            if !v.chaine("code").isEmpty {
+                codesAssociation[svc] = v.chaine("code")
+                qrs[svc] = nil
+            }
+        case "qr_scanned":
+            if service == .discord { qrLuDiscord = v.chaine("name") }
+        case "api":
+            if service == .telegram { apiTelegram = v.booleen("set") }
         case "reseaux":
             if service == .irc { reseauxIRC = v.objets("items").map(ReseauIRC.init) }
         case "chiffrement":
@@ -774,7 +804,7 @@ final class Depot {
             let texte = v.chaine("text")
             let ou = v.chaine("where")
             switch ou {
-            case "login", "login_code", "pair", "reseau", "ajouter_reseau", "retirer_reseau":
+            case "login", "login_code", "login_password", "pair", "pair_phone", "api", "reseau", "ajouter_reseau", "retirer_reseau":
                 connexionsEnCours.remove(svc)
                 erreursConnexion[svc] = texte.isEmpty ? t("Connexion refusée.") : texte
                 return

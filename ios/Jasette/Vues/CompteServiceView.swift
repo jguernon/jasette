@@ -1,15 +1,16 @@
 // Jasette iOS — connecting a service from the phone, through the server
-// (Settings › Services › a service). Only the services whose login is plain
-// protocol commands: IRC (networks), Matrix (password, recovery key), XMPP,
-// Zulip, Mastodon (OAuth page + code), GroupMe (pasted token). Slack needs
-// the login window of Jasette on a computer. Passwords, keys and tokens
-// only travel in the command: nothing is kept on the device.
+// (Settings › Services › a service): IRC (networks), Matrix (password,
+// recovery key), XMPP, Zulip, Mastodon (OAuth page + code), GroupMe (pasted
+// token) here; WhatsApp, Signal, Telegram, Discord, Bluesky and the login
+// windows (Google, Messenger, Instagram, X, Reddit, LinkedIn, Slack, GroupMe,
+// Snapchat) in ConnexionServices.swift, with « Déconnecter ». Passwords, keys
+// and tokens only travel in the command: nothing is kept on the device.
 
 import SwiftUI
 
 extension Service {
     /// The services with a settings page on iOS.
-    var aUnePageCompte: Bool { [.slack, .groupme, .irc, .matrix, .mastodon, .xmpp, .zulip].contains(self) }
+    var aUnePageCompte: Bool { ![.claude, .imessage].contains(self) }
 }
 
 struct CompteServiceView: View {
@@ -67,8 +68,10 @@ struct CompteServiceView: View {
             case .xmpp: xmpp
             case .zulip: zulip
             case .groupme: groupme
-            default: surOrdinateur
+            default: EmptyView()
             }
+            // The other ways in (QR, codes, login windows), or « Déconnecter » once connected.
+            ConnexionService(service: service)
 
             Section {
                 EmptyView()
@@ -118,13 +121,6 @@ struct CompteServiceView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .keyboardType(clavier)
-    }
-
-    private var surOrdinateur: some View {
-        Section {
-            Text(t("Connectez-vous depuis Jasette sur ordinateur : la connexion à ce service passe par une fenêtre de connexion."))
-                .font(.footnote).foregroundStyle(Theme.texte)
-        }
     }
 
     // MARK: IRC
@@ -348,7 +344,6 @@ struct CompteServiceView: View {
     // MARK: GroupMe
 
     @ViewBuilder private var groupme: some View {
-        surOrdinateur
         if !pret {
             Section {
                 SecureField(t("Jeton d'accès (dev.groupme.com)"), text: $code)
