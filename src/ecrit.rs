@@ -122,12 +122,12 @@ impl Jasette {
 
 /// « écrit… » in the list: in the accent color, with three small animated dots.
 pub(crate) fn apercu_ecrit(taille: f32) -> Div {
-    let carre = th().ega || retro::retro();
-    // The dots on the text baseline, like a « … ».
-    let mut points = div().flex().flex_row().items_end().gap(px(2.)).pb(px((taille * 0.3).round()));
+    // Three real « . » in the same font and size: they sit on the text's
+    // baseline, at the height of an ordinary period after the word.
+    let mut points = div().flex().flex_row().items_end();
     for i in 0..3usize {
         points = points.child(
-            div().size(px(3.)).when(!carre, |d| d.rounded(px(3.))).bg(th().accent).with_animation(
+            div().child(".").with_animation(
                 ("ecrit-liste", i),
                 Animation::new(Duration::from_millis(1200)).repeat(),
                 move |d, t| {
@@ -142,7 +142,6 @@ pub(crate) fn apercu_ecrit(taille: f32) -> Div {
         .flex()
         .flex_row()
         .items_end()
-        .gap(px(3.))
         .text_size(px(taille))
         .text_color(th().accent)
         .font_weight(FontWeight::SEMIBOLD)
