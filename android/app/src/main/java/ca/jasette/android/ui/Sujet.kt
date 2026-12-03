@@ -155,7 +155,8 @@ fun BandeSujet(id: String) {
     val ouvert = Continuite.ouvert == id
     val clavier = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
+    // The same margins as the home screen's + (16 dp: the Scaffold's FAB spacing), right and under the header.
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.End) {
         BoutonBrillant("sujet\u0000$id", neuf, ouvert) {
             // The keyboard closes, the field lets go.
             clavier?.hide()
