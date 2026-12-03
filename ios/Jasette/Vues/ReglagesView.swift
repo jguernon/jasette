@@ -676,8 +676,8 @@ private struct ChoixTheme: View {
         case .sombre: return t("Aplats gris et fil noir, bulles plates.")
         case .verre: return t("Verre clair sur halos pastel.")
         case .ega: return t("Seize couleurs et police IBM, comme un PC de 1984.")
-        case .live: return t("Bleu ciel brillant, photos au cadre vert, comme une messagerie des années 2000.")
-        case .sirene: return t("Gris de Windows 2000, barre de titre verte, coins carrés.")
+        case .live: return t("Bleu ciel brillant, photos au cadre vert, style messagerie rétro.")
+        case .sirene: return t("Gris rétro, reliefs biseautés, barre de titre verte, coins carrés.")
         }
     }
 
