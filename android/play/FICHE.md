@@ -14,7 +14,7 @@ android/play/metadata/android/
 │   └── images/
 │       ├── icon.png             512 × 512, 24-bit PNG without transparency
 │       ├── featureGraphic.png   1024 × 500 (banner)
-│       ├── phoneScreenshots/    TO BE TAKEN (see below)
+│       ├── phoneScreenshots/    see android/play/captures/ (below)
 │       ├── sevenInchScreenshots/   optional
 │       └── tenInchScreenshots/     optional
 └── en-US/                       English (United States), same structure
@@ -58,6 +58,44 @@ with these brands. They are only named in the description, with the
   messageries. Une seule app. » / « All your messengers. One app. »), in the
   page's colors (coral → pink → purple → blue gradient, Unbounded font).
   Sources: `.cache/play-visuels/` (outside git), rendered with headless Chrome.
+
+## Screenshots and graphics (taken 2026-12-03)
+
+Ready to upload, in `android/play/captures/`:
+
+```
+captures/
+├── fr-CA/                     phone screenshots, 1080 × 1920 (9:16), framed with a caption
+│   ├── 01-boite.png           inbox + Head, dark; the 7 service icons « et plus »
+│   ├── 02-groupe.png          group (Telegram): reactions, quoted reply, voice message
+│   ├── 03-mood.png            Maya's conversation: Océan Mood, photo, reaction
+│   ├── 04-canaux.png          Canaux tab: one accordion per service
+│   ├── 05-recherche.png       search « samedi » (Telegram + Matrix)
+│   ├── 06-services.png        Réglages › Comptes: the 7 services, reorderable
+│   ├── 07-verre.png           Verre theme (light)
+│   └── 08-ega.png             EGA theme
+├── en-US/                     the same in English (01-inbox, 02-group, 03-mood,
+│                              04-channels, 05-search, 06-services, 07-glass, 08-ega)
+└── graphiques/
+    ├── feature-graphic-fr-CA.png   1024 × 500: icon, « Toutes tes messageries. Une seule app. »,
+    │                               the 7 service icons « et plus »
+    ├── feature-graphic-en-US.png   1024 × 500, same in English (« and more »)
+    └── icon-512.png                512 × 512, no transparency (same as metadata/…/icon.png)
+```
+
+How they were made: the `play` variant (debug APK) in an Android 14 emulator
+(AOSP image, software emulation), paired with a local demo server
+(`jasette-serveur -demo`, FR then `-demo-langue en`, `serveur/DEMO.md`), so
+every conversation is made up. Status bar in demo mode (14:45, full battery).
+Only the demo's services appear (Telegram, Bluesky, IRC, Matrix, Mastodon,
+XMPP, Zulip); captions use the 7 icons followed by « et plus » / « and more »
+and « Jusqu'à 20 messageries réunies, selon ce que fournit ton serveur
+Jasette ». Frames and captions: HTML rendered with headless Chromium (sources
+in `.cache/captures-play/`, outside git). No AI points screenshot (the ✨ list
+did not open in the emulator).
+
+The older instructions below (a fake server and a guest profile on a phone)
+are kept for later re-takes.
 
 ## Screenshots: to be taken by Jonathan
 
