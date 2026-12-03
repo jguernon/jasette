@@ -1,0 +1,6 @@
+/* Jasette iOS — the usage descriptions in French (same as Info.plist). */
+"NSCameraUsageDescription" = "Jasette utilise l'appareil photo pour prendre une photo ou une vidéo à envoyer.";
+"NSMicrophoneUsageDescription" = "Jasette utilise le micro pour enregistrer les messages vocaux et le son des vidéos que tu envoies.";
+"NSContactsUsageDescription" = "Jasette propose tes contacts dans « Nouveau message » et montre leurs photos. Tes contacts restent sur cet appareil : ils ne sont jamais envoyés au serveur ni aux services.";
+"NSPhotoLibraryAddUsageDescription" = "Jasette enregistre dans Photos les images que tu choisis d'enregistrer.";
+"NSLocalNetworkUsageDescription" = "Jasette se branche à ton serveur Jasette, qui peut être sur ton réseau local.";

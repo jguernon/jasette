@@ -1,0 +1,6 @@
+/* Jasette iOS — the usage descriptions in English. */
+"NSCameraUsageDescription" = "Jasette uses the camera to take a photo or video to send.";
+"NSMicrophoneUsageDescription" = "Jasette uses the microphone to record voice messages and the sound of the videos you send.";
+"NSContactsUsageDescription" = "Jasette suggests your contacts in “New message” and shows their photos. Your contacts stay on this device: they are never sent to the server or to the services.";
+"NSPhotoLibraryAddUsageDescription" = "Jasette saves to Photos the images you choose to save.";
+"NSLocalNetworkUsageDescription" = "Jasette connects to your Jasette server, which may be on your local network.";

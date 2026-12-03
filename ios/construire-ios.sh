@@ -5,11 +5,17 @@
 #   construire-ios.sh appareil     Jasette.app (Debug) SIGNED for development (team
 #                                  424VAJ2F8A, automatic signing, push in APNs' sandbox),
 #                                  installed on the iPhone plugged into the Mac
-# Variables: JASETTE_VERSION (1.0.1), JASETTE_BUILD (number of commits),
+#   construire-ios.sh appstore     Release archive signed for distribution, exported
+#                                  for App Store Connect (method app-store-connect,
+#                                  aps-environment checked = production), then sent to
+#                                  App Store Connect with the Xcode account of the Mac
+# Variables: JASETTE_VERSION (1.0.6), JASETTE_BUILD (number of commits),
 #             JASETTE_IPA (name of the .ipa file);
 #             appareil: JASETTE_EQUIPE (Team ID, 424VAJ2F8A), JASETTE_APPAREIL
 #             (devicectl identifier or name; default: the only iPhone/iPad
-#             available), JASETTE_INSTALLER=non (build only).
+#             available), JASETTE_INSTALLER=non (build only);
+#             appstore: JASETTE_EQUIPE, JASETTE_ENVOYER=non (archive and export
+#             only, nothing sent to Apple).
 # Everything stays in ~/Developer/jasette-ios (XcodeGen in outils/, DerivedData
 # in derive/). Gentle build: -jobs 4.
 set -euo pipefail
@@ -29,6 +35,15 @@ cd "$ICI"
 
 COMMUN=(-project Jasette.xcodeproj -scheme Jasette -derivedDataPath "$DERIVE" -jobs 4
 	MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD")
+
+# Over ssh the login keychain is locked (codesign: errSecInternalComponent):
+# it is unlocked first, with the Mac's password typed by the user (ssh -t).
+deverrouiller() {
+	if [[ -n "${SSH_CONNECTION:-}" ]] && ! security show-keychain-info "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
+		echo "== trousseau du Mac verrouillé (ssh) : mot de passe de session du Mac"
+		security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"
+	fi
+}
 
 case "$MODE" in
 ipa)
@@ -57,12 +72,7 @@ simulateur)
 appareil)
 	# Signed: Xcode's account (Settings > Accounts) creates or updates the
 	# development certificate and profile (App ID ca.jasette.ios with Push).
-	# Over ssh the login keychain is locked (codesign: errSecInternalComponent):
-	# it is unlocked first, with the Mac's password typed by the user.
-	if [[ -n "${SSH_CONNECTION:-}" ]] && ! security show-keychain-info "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
-		echo "== trousseau du Mac verrouillé (ssh) : mot de passe de session du Mac"
-		security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"
-	fi
+	deverrouiller
 	xcodebuild "${COMMUN[@]}" -configuration Debug -destination 'generic/platform=iOS' build -quiet \
 		-allowProvisioningUpdates DEVELOPMENT_TEAM="${JASETTE_EQUIPE:-424VAJ2F8A}" \
 		CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
@@ -99,8 +109,77 @@ PY
 	echo "== installation sur $ID"
 	xcrun devicectl device install app --device "$ID" "$APP"
 	;;
+appstore)
+	# Automatic signing: the archive is signed for development (Xcode's rule),
+	# then -exportArchive re-signs it for distribution with the App Store
+	# profile that Xcode's account creates (aps-environment becomes
+	# « production »: the entitlements file keeps « development » for the
+	# development builds). The export is made locally first, its entitlements
+	# checked, and only then sent to App Store Connect.
+	EQUIPE="${JASETTE_EQUIPE:-424VAJ2F8A}"
+	deverrouiller
+	ARCHIVE="$SORTIE/Jasette-$VERSION-$BUILD.xcarchive"
+	EXPORT="$SORTIE/appstore"
+	rm -rf "$ARCHIVE" "$EXPORT"
+	echo "== archive (Release, $VERSION ($BUILD), équipe $EQUIPE)"
+	xcodebuild "${COMMUN[@]}" -configuration Release -destination 'generic/platform=iOS' \
+		-archivePath "$ARCHIVE" archive -quiet \
+		-allowProvisioningUpdates DEVELOPMENT_TEAM="$EQUIPE" \
+		CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
+	[[ -d "$ARCHIVE/Products/Applications/Jasette.app" ]] || { echo "Jasette.app absent de l'archive" >&2; exit 1; }
+	options() { # $1: export | upload
+		cat >"$SORTIE/ExportOptions-$1.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>$1</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>teamID</key>
+	<string>$EQUIPE</string>
+	<key>uploadSymbols</key>
+	<true/>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>
+PLIST
+		echo "$SORTIE/ExportOptions-$1.plist"
+	}
+	echo "== export App Store (local)"
+	xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" \
+		-exportOptionsPlist "$(options export)" -allowProvisioningUpdates -quiet
+	IPA="$EXPORT/Jasette.ipa"
+	[[ -f "$IPA" ]] || { echo "Jasette.ipa absent : $EXPORT" >&2; exit 1; }
+	# The exported app's entitlements and version, read from the .ipa.
+	T="$(mktemp -d -t jasette-appstore)"
+	trap 'rm -rf "$T"' EXIT
+	(cd "$T" && unzip -q "$IPA")
+	APP="$T/Payload/Jasette.app"
+	DROITS="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - 2>/dev/null || true)"
+	APS="$(/usr/bin/python3 -c 'import json,sys; print(json.loads(sys.stdin.read() or "{}").get("aps-environment",""))' <<<"$DROITS")"
+	V="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+	B="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+	echo "   version $V ($B), aps-environment = ${APS:-absent}"
+	[[ "$APS" == production ]] || { echo "aps-environment n'est pas « production » : rien n'est envoyé" >&2; exit 1; }
+	[[ "$V" == "$VERSION" && "$B" == "$BUILD" ]] || { echo "version inattendue ($V ($B) au lieu de $VERSION ($BUILD))" >&2; exit 1; }
+	ls -la "$IPA"
+	if [[ "${JASETTE_ENVOYER:-oui}" == non ]]; then
+		echo "== JASETTE_ENVOYER=non : rien n'est envoyé à Apple ($ARCHIVE, $IPA)"
+		exit 0
+	fi
+	echo "== envoi à App Store Connect (compte Xcode du Mac)"
+	xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$SORTIE/appstore-envoi" \
+		-exportOptionsPlist "$(options upload)" -allowProvisioningUpdates
+	rm -rf "$SORTIE/appstore-envoi"
+	echo "== envoyé : $VERSION ($BUILD). Le build apparaît dans App Store Connect > TestFlight après son traitement."
+	;;
 *)
-	echo "usage : construire-ios.sh ipa|simulateur|appareil" >&2
+	echo "usage : construire-ios.sh ipa|simulateur|appareil|appstore" >&2
 	exit 2
 	;;
 esac

@@ -202,8 +202,8 @@ Push notifications need the server owner's own APNs key and are not active on th
 - Export compliance: the app uses TLS only (standard encryption, exempt);
   `Info.plist` already declares `ITSAppUsesNonExemptEncryption`.
 - The build: a Release archive signed for distribution (not the unsigned
-  `.ipa` of `empaqueter-ios.sh`), uploaded with Xcode or Transporter.
-- `ios/README.md` still says « alpha »; the app itself shows « 1.0.6 (567) »
+  `.ipa` of `empaqueter-ios.sh`): `paquets/empaqueter-ios.sh appstore`.
+- `ios/README.md` no longer says « alpha »; the app itself shows « 1.0.6 (567) »
   in Réglages, without « alpha ».
 
 ## Internal notes: review risks (do not paste anywhere public)
