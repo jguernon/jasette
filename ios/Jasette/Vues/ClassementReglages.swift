@@ -50,6 +50,8 @@ struct SectionClassement: View {
                 NavigationLink(t("Dans la boîte de réception")) { OrdreServicesView() }
                     .disabled(!depot.marquesRecues)
             }
+            // The two sides of an AI point's swipe (Continuite.swift), on this device.
+            NavigationLink(t("Points de l'IA dans une conversation")) { ReglagesPointsIA() }
             NavigationLink {
                 SpamView()
             } label: {
