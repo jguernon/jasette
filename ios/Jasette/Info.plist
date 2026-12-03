@@ -29,6 +29,10 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Jasette utilise l'appareil photo pour prendre une photo ou une vidéo à envoyer.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Jasette enregistre le son des vidéos que vous prenez pour les envoyer.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Jasette enregistre dans Photos les images que vous choisissez d'enregistrer.</string>
 	<key>NSLocalNetworkUsageDescription</key>

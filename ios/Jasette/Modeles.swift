@@ -326,6 +326,16 @@ struct Piece: Equatable {
 
     var estImage: Bool { mime.hasPrefix("image/") }
 
+    /// A file being sent from here (Envoi.swift).
+    init(mediaId: String, mime: String, name: String, w: Int64, h: Int64) {
+        self.mediaId = mediaId
+        key = ""
+        self.mime = mime
+        self.name = name
+        self.w = w
+        self.h = h
+    }
+
     init(_ o: [String: Any]) {
         mediaId = o.chaine("media_id")
         key = o.chaine("key")
