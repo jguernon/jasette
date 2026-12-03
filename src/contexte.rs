@@ -648,7 +648,7 @@ impl Jasette {
                 )
         };
         let teinte = if plat { th().accent } else { hsla(0., 0., 1., 1.) };
-        let etoile = move |o: f32| div().flex().items_center().justify_center().opacity(o).child(icone("sparkles", 22., teinte));
+        let etoile = move |o: f32| div().flex().items_center().justify_center().opacity(o).child(icone("jasette-etincelles", 22., teinte));
         let bouton = if neuf {
             // Shines while not looked at: only the intensity changes, nothing
             // moves (glass: the star and a white halo; plain: the border and the star).
@@ -832,7 +832,7 @@ impl Jasette {
                 .flex_row()
                 .items_center()
                 .gap(px(6.))
-                .child(icone("sparkles", 14., th().accent))
+                .child(icone("jasette-etincelles", 14., th().accent))
                 .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(th().accent).child(tr(
                     "À retenir (vous seul le voyez)",
                     "Worth remembering (only you see this)",

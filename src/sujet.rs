@@ -171,7 +171,7 @@ impl Jasette {
                 .flex_row()
                 .items_center()
                 .gap(px(6.))
-                .child(if en_cours.is_some() { super::contexte::roue(14.).into_any_element() } else { icone("sparkles", 14., th().accent).into_any_element() })
+                .child(if en_cours.is_some() { super::contexte::roue(14.).into_any_element() } else { icone("jasette-etincelles", 14., th().accent).into_any_element() })
                 .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(th().accent).child(if en_cours.is_some() {
                     tr("Résumé en cours…", "Summarizing…")
                 } else {
