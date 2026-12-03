@@ -95,6 +95,8 @@ final class Depot {
 
     /// A conversation to open in place of the current one (a card's line).
     var aOuvrir: String?
+    /// « Rechercher » / « Médias » chosen in a list's menu: done by the thread once open (id, action).
+    var actionFil: (id: String, action: String)?
 
     // MARK: The services' archives (`folder: archive`), asked when the Archives view opens
 

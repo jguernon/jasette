@@ -106,6 +106,7 @@ struct VuePrivee: View {
     @State private var chemin: [String] = []
     @State private var spam: Conv?
     @State private var sourdine: DemandeSourdine?
+    @State private var mood: DemandeMood?
 
     var body: some View {
         let p = Prive.partage
@@ -161,7 +162,12 @@ struct VuePrivee: View {
                         .listRowSeparatorTint(Theme.traitFin)
                         .contextMenu {
                             MenuConversation(conv: c, demanderSpam: { spam = $0 },
-                                             demanderSourdine: { sourdine = DemandeSourdine(ids: [$0.id], nom: depot.nomAffiche($0)) })
+                                             demanderSourdine: { sourdine = DemandeSourdine(ids: [$0.id], nom: depot.nomAffiche($0)) },
+                                             demanderMood: { mood = DemandeMood(id: $0.id, nom: depot.nomAffiche($0)) },
+                                             actionFil: { a in
+                                                 depot.actionFil = (c.id, a)
+                                                 chemin = [c.id]
+                                             })
                         }
                     }
                     .listStyle(.plain)
@@ -191,6 +197,7 @@ struct VuePrivee: View {
         .onChange(of: depot.marques.privees) { _, l in chemin.removeAll { !l.contains($0) } }
         .confirmationSpam($spam)
         .fenetreSourdine($sourdine)
+        .feuilleMood($mood)
     }
 }
 

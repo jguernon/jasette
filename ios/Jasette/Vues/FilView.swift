@@ -38,13 +38,103 @@ struct FilView: View {
     @State private var fichiers = false
     @State private var camera = false
     @State private var lecture = false
+    /// « Mood »: its sheet; the thread's colors come from the conversation's mood.
+    @State private var demandeMood: DemandeMood?
+    /// « Rechercher » in the loaded messages: the query, the current result, more history awaited.
+    @State private var recherche = false
+    @State private var requete = ""
+    @State private var courant: String?
+    @State private var attendPlus = false
+    @FocusState private var focusRecherche: Bool
+    /// « Médias »: the gallery of the loaded messages' attachments.
+    @State private var galerie = false
     @Environment(\.dismiss) private var quitter
 
     private var conv: Conv? { depot.conv(convId) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
 
     var body: some View {
+        avecFenetres
+        .onAppear {
+            depot.ouvrir(convId)
+            // « Rechercher » / « Médias » chosen in a list's menu.
+            if let a = depot.actionFil, a.id == convId {
+                depot.actionFil = nil
+                faire(a.action)
+            }
+            // « Répondre » swipe (Gestes.swift): the cursor in the input, the keyboard up.
+            if Gestes.partage.clavierPour == convId {
+                Gestes.partage.clavierPour = nil
+                Task {
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    focus = true
+                }
+            }
+        }
+        .onDisappear {
+            depot.fermer(convId)
+            if depot.continuite.ouvert == convId { depot.continuite.ouvert = nil }
+        }
+        // The AI's analysis of this conversation (or a group's summary already made), at each new message.
+        .task(id: depot.continuite.cleTache(convId)) { depot.continuite.ouverture(convId) }
+        // « Répondre avec le contexte »: the draft lands in the send field.
+        .onChange(of: depot.continuite.brouillon?.texte) { _, _ in prendreBrouillon() }
+        .onAppear { prendreBrouillon() }
+        #if DEBUG
+        .task {
+            // `-essaiFiche 1`: the card opens by itself (display check only).
+            guard Essai.valeur("essaiFiche") != nil else { return }
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            fiche = true
+        }
+        .task {
+            // `-essaiIA ouvrir`: the AI's list (or a group's summary already made) opens by itself once there (display only).
+            guard Essai.valeur("essaiIA") != nil else { return }
+            for _ in 0..<120 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let ct = depot.continuite
+                if !ct.visibles(convId).isEmpty || ct.resumes[convId] != nil {
+                    ct.ouvert = convId
+                    return
+                }
+            }
+        }
+        .task {
+            // `-essaiFil mood|medias|recherche` (with `-essaiRecherche <texte>`): the sheet or the search bar (display only).
+            guard let e = Essai.valeur("essaiFil") else { return }
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            switch e {
+            case "mood": demandeMood = DemandeMood(id: convId, nom: conv.map { depot.nomAffiche($0) } ?? "")
+            case "medias": faire("medias")
+            default:
+                faire("recherche")
+                requete = Essai.valeur("essaiRecherche") ?? ""
+            }
+        }
+        .task {
+            // `-essaiEnvoi 1`: a made-up photo and file in the preview above the input (display only, never sent).
+            guard Essai.valeur("essaiEnvoi") != nil else { return }
+            let ui = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { c in
+                UIColor.systemTeal.setFill()
+                c.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+            }
+            if let p = Envoi.image(ui.pngData() ?? Data(), nom: "essai.png", mime: "image/png") { pieces.append(p) }
+            pieces.append(PieceAEnvoyer(donnees: Data(), nom: "document.pdf", mime: "application/pdf", vignette: nil))
+        }
+        .task {
+            guard let t = Essai.valeur("essaiTexte") else { return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            texte = t
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            envoyer()
+        }
+        #endif
+    }
+
+    /// The thread, its input and header.
+    private var ecran: some View {
         VStack(spacing: 0) {
+            if recherche { barreRecherche }
             // Snapchat stopped (locked, log in again, unavailable): its text.
             if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
                 VStack(alignment: .leading, spacing: 2) {
@@ -91,7 +181,8 @@ struct FilView: View {
                                   modifier: { aModifier = $0; texteModif = $0.text },
                                   retirer: { aRetirer = $0 },
                                   enregistrer: enregistrer,
-                                  retenir: depot.continuite.peutRetenir(convId) ? retenir : nil)
+                                  retenir: depot.continuite.peutRetenir(convId) ? retenir : nil,
+                                  courant: recherche && m.id == courant)
                                 .id(m.id)
                         }
                         Color.clear.frame(height: 4).id("fin")
@@ -102,7 +193,10 @@ struct FilView: View {
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.last?.id) { _, _ in
-                    withAnimation { defile.scrollTo("fin", anchor: .bottom) }
+                    if !recherche { withAnimation { defile.scrollTo("fin", anchor: .bottom) } }
+                }
+                .onChange(of: courant) { _, id in
+                    if let id { withAnimation { defile.scrollTo(id, anchor: .center) } }
                 }
             }
             // The AI's list open: the thread blurred and darkened behind, out of reach; a touch closes it.
@@ -128,7 +222,10 @@ struct FilView: View {
                     .allowsHitTesting(!continuiteOuverte)
             }
         }
-        .background(Theme.fil.ignoresSafeArea())
+        .background {
+            if let m = depot.mood(convId) { FondMood(m: m).ignoresSafeArea() } else { Theme.fil.ignoresSafeArea() }
+        }
+        .environment(\.moodFil, depot.mood(convId))
         .overlay(alignment: .bottom) {
             if let annonce {
                 Text(annonce)
@@ -175,7 +272,9 @@ struct FilView: View {
                     Menu {
                         MenuConversation(conv: c, demanderSpam: { spam = $0 },
                                          demanderSourdine: { sourdine = DemandeSourdine(ids: [$0.id], nom: depot.nomAffiche($0)) },
-                                         retiree: { _ in quitter() })
+                                         retiree: { _ in quitter() },
+                                         demanderMood: { demandeMood = DemandeMood(id: $0.id, nom: depot.nomAffiche($0)) },
+                                         actionFil: faire)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -183,8 +282,21 @@ struct FilView: View {
                 }
             }
         }
+    }
+
+    /// The sheets and alerts over the thread.
+    private var avecFenetres: some View {
+        ecran
         .confirmationSpam($spam)
         .fenetreSourdine($sourdine)
+        .feuilleMood($demandeMood)
+        .sheet(isPresented: $galerie) { GalerieMedias(messages: messages) }
+        // More history arrived while looking for an older result.
+        .onChange(of: messages.count) { _, _ in suiteRecherche() }
+        .onChange(of: requete) { _, _ in
+            attendPlus = false
+            courant = resultats.first
+        }
         .sheet(item: $aTransferer) { m in
             ChoixTransfert(m: m) { dest, nom in
                 aTransferer = nil
@@ -212,63 +324,6 @@ struct FilView: View {
         } message: { _ in
             Text(t("Il sera retiré pour tout le monde."))
         }
-        .onAppear {
-            depot.ouvrir(convId)
-            // « Répondre » swipe (Gestes.swift): the cursor in the input, the keyboard up.
-            if Gestes.partage.clavierPour == convId {
-                Gestes.partage.clavierPour = nil
-                Task {
-                    try? await Task.sleep(nanoseconds: 450_000_000)
-                    focus = true
-                }
-            }
-        }
-        .onDisappear {
-            depot.fermer(convId)
-            if depot.continuite.ouvert == convId { depot.continuite.ouvert = nil }
-        }
-        // The AI's analysis of this conversation (or a group's summary already made), at each new message.
-        .task(id: depot.continuite.cleTache(convId)) { depot.continuite.ouverture(convId) }
-        // « Répondre avec le contexte »: the draft lands in the send field.
-        .onChange(of: depot.continuite.brouillon?.texte) { _, _ in prendreBrouillon() }
-        .onAppear { prendreBrouillon() }
-        #if DEBUG
-        .task {
-            // `-essaiFiche 1`: the card opens by itself (display check only).
-            guard Essai.valeur("essaiFiche") != nil else { return }
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            fiche = true
-        }
-        .task {
-            // `-essaiIA ouvrir`: the AI's list (or a group's summary already made) opens by itself once there (display only).
-            guard Essai.valeur("essaiIA") != nil else { return }
-            for _ in 0..<120 {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                let ct = depot.continuite
-                if !ct.visibles(convId).isEmpty || ct.resumes[convId] != nil {
-                    ct.ouvert = convId
-                    return
-                }
-            }
-        }
-        .task {
-            // `-essaiEnvoi 1`: a made-up photo and file in the preview above the input (display only, never sent).
-            guard Essai.valeur("essaiEnvoi") != nil else { return }
-            let ui = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { c in
-                UIColor.systemTeal.setFill()
-                c.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
-            }
-            if let p = Envoi.image(ui.pngData() ?? Data(), nom: "essai.png", mime: "image/png") { pieces.append(p) }
-            pieces.append(PieceAEnvoyer(donnees: Data(), nom: "document.pdf", mime: "application/pdf", vignette: nil))
-        }
-        .task {
-            guard let t = Essai.valeur("essaiTexte") else { return }
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            texte = t
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            envoyer()
-        }
-        #endif
     }
 
     private var saisie: some View {
@@ -433,13 +488,25 @@ struct FilView: View {
                 .padding(.vertical, 9)
                 .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
                 .foregroundStyle(Theme.texteFort)
-            Button(action: envoyer) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(vide ? Theme.textePale : Theme.accent)
+            if vide, let e = depot.emojiRapide(convId) {
+                // The quick emoji (Mood sheet): one tap sends it alone, like a text.
+                Button { depot.envoyer(convId, e, reponseA: reponse?.id); reponse = nil } label: {
+                    Text(e).font(.system(size: 20))
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Theme.surface))
+                        .overlay(Circle().stroke(Theme.accent, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(e)
+            } else {
+                Button(action: envoyer) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(vide ? Theme.textePale : Theme.accent)
+                }
+                .disabled(vide)
+                .accessibilityLabel(t("Envoyer"))
             }
-            .disabled(vide)
-            .accessibilityLabel(t("Envoyer"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -461,6 +528,101 @@ struct FilView: View {
     }
 
     private var continuiteOuverte: Bool { depot.continuite.ouvert == convId }
+
+    /// The menu's « Rechercher » / « Médias ».
+    private func faire(_ action: String) {
+        if action == "medias" {
+            galerie = true
+        } else {
+            recherche = true
+            focusRecherche = true
+        }
+    }
+
+    // MARK: - « Rechercher » in the thread (the loaded messages, then older history)
+
+    /// The matching messages, most recent first.
+    private var resultats: [String] {
+        let q = plier(requete.trimmingCharacters(in: .whitespaces))
+        guard recherche, !q.isEmpty else { return [] }
+        return messages.filter { !$0.local && plier($0.text).contains(q) }.map(\.id).reversed()
+    }
+
+    private var peutAncien: Bool {
+        let r = resultats
+        let k = courant.flatMap { r.firstIndex(of: $0) } ?? -1
+        return k + 1 < r.count || (depot.plusAnciens[convId] == true && !requete.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    private func plusAncien() {
+        let r = resultats
+        let k = courant.flatMap { r.firstIndex(of: $0) } ?? -1
+        if k + 1 < r.count {
+            courant = r[k + 1]
+        } else if depot.plusAnciens[convId] == true && !requete.trimmingCharacters(in: .whitespaces).isEmpty {
+            // Beyond the loaded messages: more history.
+            attendPlus = true
+            depot.plusVieux(convId)
+        }
+    }
+
+    private func plusRecent() {
+        let r = resultats
+        if let c = courant, let k = r.firstIndex(of: c), k > 0 { courant = r[k - 1] }
+    }
+
+    /// More history came in: the next older result, or more history again.
+    private func suiteRecherche() {
+        guard attendPlus, depot.chargement != convId else { return }
+        let r = resultats
+        let k = courant.flatMap { r.firstIndex(of: $0) } ?? -1
+        if k + 1 < r.count {
+            attendPlus = false
+            courant = r[k + 1]
+        } else if depot.plusAnciens[convId] == true {
+            depot.plusVieux(convId)
+        } else {
+            attendPlus = false
+        }
+    }
+
+    /// The search field under the header: « 2 / 7 », older and newer, ✕.
+    private var barreRecherche: some View {
+        let r = resultats
+        let q = requete.trimmingCharacters(in: .whitespaces)
+        let k = courant.flatMap { r.firstIndex(of: $0) }
+        let compteur = q.isEmpty ? "" : attendPlus ? t("Recherche…") : r.isEmpty ? t("Aucun résultat") : "\((k ?? -1) + 1) / \(r.count)"
+        return HStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.textePale)
+                TextField("", text: $requete, prompt: Text(t("Rechercher")).foregroundStyle(Theme.textePale))
+                    .focused($focusRecherche)
+                    .foregroundStyle(Theme.texteFort)
+                    .submitLabel(.search)
+                    .onSubmit(plusAncien)
+                    .autocorrectionDisabled()
+                if !compteur.isEmpty { Text(compteur).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1).fixedSize() }
+            }
+            .padding(.horizontal, 12).frame(height: 38)
+            .background(Theme.champ, in: Capsule())
+            Button(action: plusAncien) { Image(systemName: "chevron.up").frame(width: 36, height: 36) }
+                .disabled(!peutAncien)
+                .accessibilityLabel(t("Résultat précédent"))
+            Button(action: plusRecent) { Image(systemName: "chevron.down").frame(width: 36, height: 36) }
+                .disabled((k ?? 0) <= 0)
+                .accessibilityLabel(t("Résultat suivant"))
+            Button {
+                recherche = false
+                requete = ""
+                courant = nil
+                attendPlus = false
+            } label: { Image(systemName: "xmark").frame(width: 36, height: 36) }
+                .accessibilityLabel(t("Fermer"))
+        }
+        .foregroundStyle(Theme.texteFort)
+        .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
+        .background(Theme.fond)
+    }
 
     private func prendreBrouillon() {
         guard let b = depot.continuite.brouillon, b.conv == convId else { return }
@@ -515,6 +677,9 @@ struct Bulle: View {
     var enregistrer: (Msg) -> Void = { _ in }
     /// « Se rappeler »: nil where the AI isn't on (Continuite.peutRetenir).
     var retenir: ((Msg) -> Void)? = nil
+    /// The current « Rechercher » result: outlined.
+    var courant = false
+    @Environment(\.moodFil) private var mood
 
     private var service: Service { Service.de(m.conv) }
     /// My own message, confirmed and not already removed.
@@ -550,12 +715,15 @@ struct Bulle: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(texte.isEmpty ? "…" : texte)
                                 .font(.body)
-                                .foregroundStyle(m.fromMe ? Color.white : Theme.texteFort)
+                                .foregroundStyle(m.fromMe ? (mood?.texteEnvoye ?? Color.white) : Theme.texteFort)
                             pied
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                        .background { fondBulle }
+                        .overlay {
+                            if courant { RoundedRectangle(cornerRadius: 18).stroke(Color.yellow, lineWidth: 2.5) }
+                        }
                     }
                 }
                 .overlay(alignment: m.fromMe ? .bottomTrailing : .bottomLeading) {
@@ -645,6 +813,16 @@ struct Bulle: View {
         }
     }
 
+    /// The bubble's fill: the mood's gradient for mine, its tint for the others', otherwise the theme's.
+    @ViewBuilder private var fondBulle: some View {
+        let forme = RoundedRectangle(cornerRadius: 18)
+        if m.fromMe {
+            if let mood { forme.fill(mood.envoye) } else { forme.fill(Theme.accent) }
+        } else {
+            forme.fill(mood?.recue ?? Theme.surface)
+        }
+    }
+
     private var pied: some View {
         HStack(spacing: 4) {
             if m.edited && m.systeme != "deleted" {
@@ -658,7 +836,7 @@ struct Bulle: View {
             Text(heureBulle(m.time))
         }
         .font(.caption2)
-        .foregroundStyle(m.fromMe ? Theme.heureEnvoyee : Theme.textePale)
+        .foregroundStyle(m.fromMe ? (mood?.heureEnvoyee ?? Theme.heureEnvoyee) : Theme.textePale)
     }
 }
 

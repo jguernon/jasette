@@ -285,6 +285,7 @@ extension Depot {
         if let g = recherche.groupeAttendu, g.service == service, c.group, Date().timeIntervalSince(g.depuis) < 120 {
             recherche.groupeAttendu = nil
             if let p = g.photoLocale { poserPhotoLocaleGroupe(c.id, p) }
+            if g.mood != nil || g.emoji != nil { poserMoodEtEmoji(c.id, mood: g.mood, emoji: g.emoji) }
         }
         if !estPrivee(c.id) { aOuvrir = c.id }
     }
