@@ -3806,6 +3806,17 @@ impl Jasette {
                             this.marques_recues(n);
                             change = true;
                         }
+                        // Deadlines from the Jasette server (§10 bis): the ✨ on the avatars.
+                        let mut echeances = this.pont.as_ref().and_then(|p| p.recevoir_echeances());
+                        for svc in SERVICES_META {
+                            if let Some(v) = this.meta(svc).pont.as_ref().and_then(|p| p.recevoir_echeances()) {
+                                echeances = Some(v);
+                            }
+                        }
+                        if let Some(v) = echeances {
+                            this.contexte.echeances_recues(&v);
+                            change = true;
+                        }
                         // Personal contact photos: arrived from the server, or uploaded.
                         let televersees: Vec<_> = this.photos_televersees.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default();
                         for (cle, google, r) in televersees {
@@ -7791,6 +7802,11 @@ impl Jasette {
                                     .bottom(px(-1.))
                                     .child(logo(service_de(&conv.id), (mesures.avatar / 3.).round().max(12.))),
                             )
+                            // A near or past deadline (§10 bis): ✨ top left (the unread dot is top right).
+                            .children(
+                                self.badge_echeance(&conv.id, (mesures.avatar / 3.).round().max(12.), if choisie { th().choisi } else { th().liste })
+                                    .map(|b| div().absolute().left(px(-3.)).top(px(-1.)).child(b)),
+                            )
                             .when(conv.unread, |d| {
                                 d.child(
                                     div()
@@ -7981,7 +7997,12 @@ impl Jasette {
                             }))
                             .when(badge, |d| {
                                 d.child(div().absolute().right(px(-3.)).bottom(px(7.)).child(logo(service_de(&conv.id), 20.)))
-                            }),
+                            })
+                            // A near or past deadline (§10 bis): ✨ top right.
+                            .children(
+                                self.badge_echeance(&conv.id, 20., if choisie { th().choisi } else { th().liste })
+                                    .map(|b| div().absolute().right(px(-3.)).top(px(7.)).child(b)),
+                            ),
                     )
                     .child(
                         div()

@@ -9,6 +9,7 @@
 //! Only with a Jasette server (Server or Client mode).
 
 use super::*;
+use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use gpui::{Animation, AnimationExt, Transformation, radians};
 use std::time::Duration;
 
@@ -27,6 +28,16 @@ pub(super) struct Point {
     /// custom contact, and its icon (a server path, may be empty).
     pub contact_nom: String,
     pub contact_photo: String,
+    /// When it is due (§10 bis): « 2026-12-15 » or « 2026-12-15T17:00 »; empty if no date.
+    pub echeance: String,
+}
+
+/// A near or past deadline (§10 bis), from the server's `echeances` list.
+#[derive(Clone, Debug)]
+pub(super) struct Echeance {
+    pub texte: String,
+    pub echeance: String,
+    pub retard: bool,
 }
 
 /// The analysis of a conversation at one of its messages.
@@ -66,6 +77,8 @@ pub(super) struct Contexte {
     pub vols: u64,
     /// « Résumé du sujet en cours », in groups (src/sujet.rs).
     pub sujet: super::sujet::Sujets,
+    /// By conversation: its near or past deadlines (§10 bis), soonest first.
+    pub echeances: HashMap<String, Vec<Echeance>>,
 }
 
 /// The finished draft: a pause on it, then its flight into the send field.
@@ -108,6 +121,67 @@ fn genre_libelle(genre: &str) -> &'static str {
     }
 }
 
+/// A point's `echeance` (« 2026-12-15 » or « 2026-12-15T17:00 »): its day, and its time if given.
+pub(super) fn lire_echeance(e: &str) -> Option<(NaiveDate, Option<NaiveTime>)> {
+    let e = e.trim();
+    let (jour, heure) = match e.split_once('T') {
+        Some((j, h)) => (j, Some(h)),
+        None => (e, None),
+    };
+    let jour = NaiveDate::parse_from_str(jour, "%Y-%m-%d").ok()?;
+    let heure = match heure {
+        Some(h) => Some(NaiveTime::parse_from_str(h, "%H:%M").or_else(|_| NaiveTime::parse_from_str(h, "%H:%M:%S")).ok()?),
+        None => None,
+    };
+    Some((jour, heure))
+}
+
+/// A deadline, short, as shown on its point: « 📅 15 déc. », « 📅 demain 17 h »,
+/// « 📅 aujourd'hui » (« 📅 Dec 15 », « 📅 tomorrow 5 PM », « 📅 today »).
+/// `aujourdhui`: the local date. None if it can't be read.
+pub(super) fn echeance_courte(e: &str, aujourdhui: NaiveDate, en: bool) -> Option<String> {
+    let (jour, heure) = lire_echeance(e)?;
+    let ecart = (jour - aujourdhui).num_days();
+    let autre_annee = jour.year() != aujourdhui.year();
+    let date = match (ecart, en) {
+        (0, false) => "aujourd'hui".to_string(),
+        (0, true) => "today".to_string(),
+        (1, false) => "demain".to_string(),
+        (1, true) => "tomorrow".to_string(),
+        (-1, false) => "hier".to_string(),
+        (-1, true) => "yesterday".to_string(),
+        (_, false) => {
+            let n = if jour.day() == 1 { "1er".to_string() } else { jour.day().to_string() };
+            let d = format!("{n} {}", MOIS[jour.month0() as usize]);
+            if autre_annee { format!("{d} {}", jour.year()) } else { d }
+        }
+        (_, true) => {
+            let d = format!("{} {}", super::sourdine::MOIS_EN[jour.month0() as usize], jour.day());
+            if autre_annee { format!("{d}, {}", jour.year()) } else { d }
+        }
+    };
+    let Some(h) = heure else { return Some(format!("📅 {date}")) };
+    let (hh, mm) = (h.hour(), h.minute());
+    let heure = if en {
+        let h12 = if hh % 12 == 0 { 12 } else { hh % 12 };
+        let ap = if hh < 12 { "AM" } else { "PM" };
+        if mm == 0 { format!("{h12} {ap}") } else { format!("{h12}:{mm:02} {ap}") }
+    } else if mm == 0 {
+        format!("{hh} h")
+    } else {
+        format!("{hh} h {mm:02}")
+    };
+    Some(format!("📅 {date} {heure}"))
+}
+
+/// Is the deadline past at `maintenant` (local)? A day alone is due at its end.
+fn echeance_passee(e: &str, maintenant: chrono::NaiveDateTime) -> bool {
+    lire_echeance(e).is_some_and(|(jour, heure)| {
+        let fin = heure.unwrap_or_else(|| NaiveTime::from_hms_opt(23, 59, 59).unwrap_or_default());
+        jour.and_time(fin) < maintenant
+    })
+}
+
 /// « Plus tard »: the point comes back after this long.
 const PLUS_TARD: Duration = Duration::from_secs(3 * 3600);
 
@@ -125,6 +199,29 @@ impl Contexte {
             .cloned()
             .collect()
     }
+
+    /// The server's `echeances` frame (§10 bis): the whole list, replaced.
+    /// Empty while the continuity is off.
+    pub fn echeances_recues(&mut self, v: &Value) {
+        self.echeances.clear();
+        if v.get("actif").and_then(Value::as_bool) == Some(false) {
+            return;
+        }
+        for e in v.get("echeances").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() {
+            let Some(conv) = e.get("conv").and_then(Value::as_str).filter(|c| !c.is_empty()) else { continue };
+            self.echeances.entry(conv.to_string()).or_default().push(Echeance {
+                texte: e.get("texte").and_then(Value::as_str).unwrap_or_default().to_string(),
+                echeance: e.get("echeance").and_then(Value::as_str).unwrap_or_default().to_string(),
+                retard: e.get("retard").and_then(Value::as_bool).unwrap_or(false),
+            });
+        }
+    }
+
+    /// A conversation with a near or past deadline: Some(late), for its ✨.
+    pub fn echeance_de(&self, conv: &str) -> Option<bool> {
+        let l = self.echeances.get(conv).filter(|l| !l.is_empty())?;
+        Some(l.iter().any(|e| e.retard))
+    }
 }
 
 impl Jasette {
@@ -133,6 +230,13 @@ impl Jasette {
     fn marquer_point(&mut self, id: String, texte: String, etat: &'static str, cx: &mut Context<Self>) {
         let jusqua = (etat == "plus_tard").then(|| std::time::Instant::now() + PLUS_TARD);
         self.contexte.masques.insert(format!("{id}\u{0}{texte}"), jusqua);
+        // Its deadline's ✨ goes at once (the server broadcasts the new list too).
+        if let Some(l) = self.contexte.echeances.get_mut(&id) {
+            l.retain(|e| e.texte != texte);
+            if l.is_empty() {
+                self.contexte.echeances.remove(&id);
+            }
+        }
         // The list dealt with: back to the conversation (the box and its curtain close).
         if self.contexte.visibles(&id).is_empty() && self.contexte.ouvert.as_deref() == Some(id.as_str()) {
             self.contexte.ouvert = None;
@@ -217,6 +321,9 @@ impl Jasette {
                         this.contexte.actif = Some(actif);
                         this.contexte.cle = cle;
                         this.contexte.erreur = erreur;
+                        if !actif {
+                            this.contexte.echeances.clear();
+                        }
                     }
                     Err(e) => {
                         this.contexte.actif.get_or_insert(false);
@@ -316,6 +423,7 @@ impl Jasette {
                                         conv: p.get("conversation").and_then(Value::as_str).unwrap_or_default().to_string(),
                                         contact_nom: p.get("contact_nom").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
                                         contact_photo: p.get("contact_photo").and_then(Value::as_str).unwrap_or_default().to_string(),
+                                        echeance: p.get("echeance").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
                                     })
                                 })
                                 .collect()
@@ -775,10 +883,17 @@ impl Jasette {
                 .py(px(3.))
                 .rounded(rayon(8.))
                 .child(div().pt(px(2.)).child(logo(service_de(if cible.is_empty() { &id } else { &cible }), 14.)))
-                .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.)).child(noms::texte_noms(&format!("{} {}", genre_libelle(&p.genre), p.texte), 13., 20., th().texte_fort)).when(
-                    p.genre == "provenance" && !p.contact_nom.is_empty(),
-                    |d| d.child(self.ligne_contact_propose(i, &id, p, cx)),
-                ));
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(noms::texte_noms(&format!("{} {}", genre_libelle(&p.genre), p.texte), 13., 20., th().texte_fort))
+                        .children(self.ligne_echeance(&p.echeance))
+                        .when(p.genre == "provenance" && !p.contact_nom.is_empty(), |d| d.child(self.ligne_contact_propose(i, &id, p, cx))),
+                );
             if connue {
                 ligne = ligne.cursor_pointer().hover(|s| s.bg(th().survol)).on_click(cx.listener(move |this, _, _, cx| {
                     this.choisir(cible.clone());
@@ -818,6 +933,46 @@ impl Jasette {
             boite = boite.child(div().text_size(px(12.)).text_color(c(DANGER)).child(e));
         }
         Some(self.boite_volante(boite, None))
+    }
+
+    /// Under a point with a date (§10 bis): « 📅 demain 17 h », red once past.
+    fn ligne_echeance(&self, echeance: &str) -> Option<AnyElement> {
+        let maintenant = chrono::Local::now().naive_local();
+        let texte = echeance_courte(echeance, maintenant.date(), anglais())?;
+        let couleur = if echeance_passee(echeance, maintenant) { c(DANGER) } else { th().texte_pale };
+        Some(div().mt(px(-3.)).text_size(px(12.)).text_color(couleur).child(texte_emoji(texte, couleur, None)).into_any_element())
+    }
+
+    /// The ✨ on the avatar of a conversation with a near or past deadline
+    /// (§10 bis): a small disc in `fond` (the row's background), on red when
+    /// late; its tooltip says which. The caller places it (list: top right;
+    /// Head: top left, the unread dot being top right there).
+    pub(super) fn badge_echeance(&self, conv: &str, taille: f32, fond: Hsla) -> Option<AnyElement> {
+        let retard = self.contexte.echeance_de(conv)?;
+        let premiere = self.contexte.echeances.get(conv).and_then(|l| l.iter().find(|e| e.retard == retard).or(l.first()));
+        let quand = premiere.and_then(|e| echeance_courte(&e.echeance, chrono::Local::now().date_naive(), anglais()));
+        let titre = if retard { tr("En retard", "Overdue") } else { tr("Échéance proche", "Deadline soon") };
+        let aide = SharedString::from(match quand {
+            Some(q) => format!("{titre} · {q}"),
+            None => titre.to_string(),
+        });
+        let carre = th().ega || retro::retro();
+        let (disque, etoile) = if retard { (c(DANGER), c(0xffffff)) } else { (fond, th().accent) };
+        Some(
+            div()
+                .id(SharedString::from(format!("echeance-{conv}")))
+                .size(px(taille))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(!carre, |d| d.rounded(px(taille)))
+                .bg(disque)
+                .border_2()
+                .border_color(fond)
+                .child(icone("sparkles", (taille * 0.6).round(), etoile))
+                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(aide.clone()).build(w, cx))
+                .into_any_element(),
+        )
     }
 
     /// Under a provenance point: the organisation's icon and « Ajouter « nom »
@@ -896,5 +1051,65 @@ impl Jasette {
             boite = boite.child(div().text_size(px(13.)).text_color(c(DANGER)).child(e.clone()));
         }
         div().flex().flex_col().child(titre.child(tr("Continuité de conversation (Claude)", "Conversation continuity (Claude)"))).child(groupe().child(boite))
+    }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    fn jour(m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, j).unwrap()
+    }
+
+    #[test]
+    fn lit_les_echeances() {
+        assert_eq!(lire_echeance("2026-12-15"), Some((jour(12, 15), None)));
+        assert_eq!(lire_echeance("2026-12-15T17:00"), Some((jour(12, 15), NaiveTime::from_hms_opt(17, 0, 0))));
+        assert_eq!(lire_echeance(""), None);
+        assert_eq!(lire_echeance("demain"), None);
+        assert_eq!(lire_echeance("2026-12-15T5pm"), None);
+    }
+
+    #[test]
+    fn echeances_courtes() {
+        let auj = jour(12, 2);
+        assert_eq!(echeance_courte("2026-12-02", auj, false).as_deref(), Some("📅 aujourd'hui"));
+        assert_eq!(echeance_courte("2026-12-02", auj, true).as_deref(), Some("📅 today"));
+        assert_eq!(echeance_courte("2026-12-03T17:00", auj, false).as_deref(), Some("📅 demain 17 h"));
+        assert_eq!(echeance_courte("2026-12-03T17:00", auj, true).as_deref(), Some("📅 tomorrow 5 PM"));
+        assert_eq!(echeance_courte("2026-12-03T09:30", auj, false).as_deref(), Some("📅 demain 9 h 30"));
+        assert_eq!(echeance_courte("2026-12-03T00:05", auj, true).as_deref(), Some("📅 tomorrow 12:05 AM"));
+        assert_eq!(echeance_courte("2026-12-01", auj, false).as_deref(), Some("📅 hier"));
+        assert_eq!(echeance_courte("2026-12-15", auj, false).as_deref(), Some("📅 15 déc."));
+        assert_eq!(echeance_courte("2026-12-15", auj, true).as_deref(), Some("📅 Dec 15"));
+        assert_eq!(echeance_courte("2027-01-01", auj, false).as_deref(), Some("📅 1er janv. 2027"));
+        assert_eq!(echeance_courte("2027-01-01", auj, true).as_deref(), Some("📅 Jan 1, 2027"));
+        assert_eq!(echeance_courte("", auj, false), None);
+    }
+
+    #[test]
+    fn echeance_passee_en_fin_de_journee() {
+        let midi = jour(12, 2).and_hms_opt(12, 0, 0).unwrap();
+        assert!(!echeance_passee("2026-12-02", midi));
+        assert!(echeance_passee("2026-12-02T11:00", midi));
+        assert!(echeance_passee("2026-12-01", midi));
+        assert!(!echeance_passee("", midi));
+    }
+
+    #[test]
+    fn liste_des_echeances() {
+        let mut c = Contexte::default();
+        c.echeances_recues(&json!({"id": 0, "action": "echeances", "actif": true, "echeances": [
+            {"conv": "m:1", "texte": "A", "echeance": "2026-12-01", "retard": true},
+            {"conv": "m:1", "texte": "B", "echeance": "2026-12-03", "retard": false},
+            {"conv": "w:2", "texte": "C", "echeance": "2026-12-03T17:00", "retard": false}
+        ]}));
+        assert_eq!(c.echeance_de("m:1"), Some(true));
+        assert_eq!(c.echeance_de("w:2"), Some(false));
+        assert_eq!(c.echeance_de("x:3"), None);
+        // Off: nothing, whatever the list says.
+        c.echeances_recues(&json!({"action": "echeances", "actif": false, "echeances": [{"conv": "m:1", "texte": "A", "retard": true}]}));
+        assert!(c.echeances.is_empty());
     }
 }

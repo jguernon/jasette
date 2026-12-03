@@ -555,6 +555,10 @@ struct Connexion {
     photos_a_prendre: Mutex<Option<Sender<String>>>,
     /// A custom contact photo just arrived (the interface redraws).
     photos_nouvelles: AtomicBool,
+    /// The last `contexte` frame of action `echeances` (§10 bis: broadcast,
+    /// or the reply to the request sent after connecting), waiting for the
+    /// interface to take it. Main server only.
+    echeances: Mutex<Option<Value>>,
 }
 
 static CONNEXIONS: Mutex<Vec<Weak<Connexion>>> = Mutex::new(Vec::new());
@@ -591,6 +595,7 @@ impl Connexion {
             photos: Mutex::new(HashMap::new()),
             photos_a_prendre: Mutex::new(None),
             photos_nouvelles: AtomicBool::new(false),
+            echeances: Mutex::new(None),
         });
         liste.push(Arc::downgrade(&cx));
         // The custom contact photos: downloaded on their own thread (never
@@ -804,6 +809,12 @@ impl Connexion {
                     for l in en_attente {
                         self.envoyer_ligne(l);
                     }
+                    // The deadlines (§10 bis), once per connection: the reply
+                    // is kept like a broadcast (see `trame`).
+                    if self.principal {
+                        let id = self.prochain.fetch_add(1, Ordering::SeqCst);
+                        self.envoyer_direct(&json!({"contexte": {"id": id, "action": "echeances"}}).to_string());
+                    }
                     while let Ok(l) = lecteur.ligne() {
                         self.trame(&l, &evs, &canal);
                     }
@@ -880,6 +891,17 @@ impl Connexion {
             match NouvelleMarques::lire(m) {
                 Some(n) => verrou(&self.marques).push(n),
                 None => eprintln!("jasette : marques illisibles du serveur"),
+            }
+        } else if let Some(r) = v.get("contexte").filter(|r| r.get("action").and_then(Value::as_str) == Some("echeances")) {
+            // The deadlines: broadcast (id 0) or a reply; kept for the
+            // interface, and handed to a request waiting for it, if any.
+            if self.principal {
+                *verrou(&self.echeances) = Some(r.clone());
+            }
+            if let Some(id) = r.get("id").and_then(Value::as_u64)
+                && let Some(tx) = verrou(&self.attentes).get(&id)
+            {
+                let _ = tx.send(r.clone());
             }
         } else if let Some(r) = ["fichier", "depose", "mcp", "apercu", "contexte"]
             .into_iter()
@@ -1327,6 +1349,7 @@ pub fn services_offerts(config: &ConfigServeur) -> Result<Vec<String>, String> {
         photos: Mutex::new(HashMap::new()),
         photos_a_prendre: Mutex::new(None),
         photos_nouvelles: AtomicBool::new(false),
+        echeances: Mutex::new(None),
     };
     let (canal, _lecteur, services) = cx.connecter().map_err(|e| e.to_string())?;
     canal.fermer();
@@ -1370,6 +1393,12 @@ impl PontDistant {
             return Vec::new();
         }
         std::mem::take(&mut *verrou(&self.cx.marques))
+    }
+
+    /// The last deadlines frame received (§10 bis), since last time. Like
+    /// the marks, the connection's: the first service to read it takes it.
+    pub fn recevoir_echeances(&self) -> Option<Value> {
+        verrou(&self.cx.echeances).take()
     }
 
     /// Sends a `marques` frame (made by [`SuiviMarques`]); false if the
