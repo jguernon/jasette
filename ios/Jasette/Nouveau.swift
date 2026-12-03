@@ -225,7 +225,8 @@ final class RechercheContacts {
 extension Depot {
     /// The service is linked (whatever its current state).
     func associe(_ s: Service) -> Bool {
-        guard let e = etats[s.cle] else { return false }
+        // Only a service the servers offer (a state kept from before is not enough).
+        guard services.contains(s.cle), let e = etats[s.cle] else { return false }
         return e != "unpaired"
     }
 

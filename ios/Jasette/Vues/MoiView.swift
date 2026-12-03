@@ -109,7 +109,7 @@ struct MoiView: View {
                 depot.choisirNotesServices(["tout"])
             }
             if compatibles.isEmpty {
-                Text(t("Aucun service compatible connecté (Instagram, Messenger, WhatsApp, Telegram, Bluesky…)."))
+                Text(t("Aucun service compatible connecté."))
                     .font(.system(size: 13)).foregroundStyle(Theme.textePale)
                     .padding(.horizontal, 54).padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,12 +174,20 @@ struct MoiView: View {
         let google = depot.avatarsMoi[.google] != nil
         let fb = depot.avatarsMoi[.messenger] != nil
         let ig = depot.avatarsMoi[.instagram] != nil
-        ligne("google", actuel, t("Avatar de Google Messages"), google ? t("Votre fiche sur le téléphone") : t("Aucune photo trouvée"),
-              dispo: google, logo: .google)
-        ligne("messenger", actuel, t("Avatar de Facebook"), fb ? (depot.comptes["messenger"] ?? "Messenger") : t("Quand Messenger sera connecté"),
-              dispo: fb, logo: .messenger)
-        ligne("instagram", actuel, t("Avatar d'Instagram"), ig ? (depot.comptes["instagram"] ?? "Instagram") : t("Quand Instagram sera connecté"),
-              dispo: ig, logo: .instagram)
+        // A service's avatar: only for the services served (or the one already chosen).
+        let montre = { (s: Service) in depot.services.contains(s.cle) || actuel == s.cle }
+        if montre(.google) {
+            ligne("google", actuel, t("Avatar de Google Messages"), google ? t("Votre fiche sur le téléphone") : t("Aucune photo trouvée"),
+                  dispo: google, logo: .google)
+        }
+        if montre(.messenger) {
+            ligne("messenger", actuel, t("Avatar de Facebook"), fb ? (depot.comptes["messenger"] ?? "Messenger") : t("Quand Messenger sera connecté"),
+                  dispo: fb, logo: .messenger)
+        }
+        if montre(.instagram) {
+            ligne("instagram", actuel, t("Avatar d'Instagram"), ig ? (depot.comptes["instagram"] ?? "Instagram") : t("Quand Instagram sera connecté"),
+                  dispo: ig, logo: .instagram)
+        }
         // My photo on another service (WhatsApp, Signal, X…), when it is the one chosen by default.
         if let s = Service(rawValue: actuel), ![.google, .messenger, .instagram].contains(s), depot.avatarsMoi[s] != nil {
             ligne(s.cle, actuel, s.titre, depot.comptes[s.cle] ?? s.titre, dispo: true, logo: s)
