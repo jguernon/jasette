@@ -27,19 +27,22 @@ struct ListeView: View {
     @State private var mood: DemandeMood?
     /// « Nouveau message » (the floating +).
     @State private var nouveau = false
+    /// The height of the blurred header and bottom bar over the list.
+    @State private var bordsListe = EdgeInsets()
     #if DEBUG
     @State private var essaiEcran: String?
     #endif
 
     var body: some View {
         NavigationStack(path: $chemin) {
-            VStack(spacing: 0) {
-                bandeauEtat
-                if montrePuces { filtres }
-                contenu
-                    // Room under the last row so it scrolls above the floating + (56 + 16 pt), like Android.
-                    .contentMargins(.bottom, 80, for: .scrollContent)
-            }
+            contenu
+                // Under the blurred header and bottom bar (the safe area it ignores pads it instead),
+                // with room under the last row so it scrolls above the floating + (56 + 16 pt), like Android.
+                .contentMargins(.top, bordsListe.top, for: .scrollContent)
+                .contentMargins(.bottom, bordsListe.bottom + 80, for: .scrollContent)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.container, edges: .vertical)
+                .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }) { bordsListe = $0 }
             .overlay(alignment: .bottomTrailing) {
                 // The liquid glass +, like Android's BoutonNouveau (the ✨ button pressed).
                 BoutonNouveau { nouveau = true }
@@ -52,12 +55,15 @@ struct ListeView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .background(Theme.liste.ignoresSafeArea())
+            // The list runs under the header (with its chips) and the bottom bar, blurred, like Android's.
+            .enteteFloute {
+                bandeauEtat
+                if montrePuces { filtres }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) { barreBas }
+            .background(Theme.liste.ignoresSafeArea())
             .navigationTitle(titre)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.fond, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { moi = true } label: { AvatarMoiAvecNote(taille: 28) }
@@ -201,7 +207,6 @@ struct ListeView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
-            .background(Theme.fond)
         }
     }
 
@@ -236,7 +241,7 @@ struct ListeView: View {
         // Room above the icons and their unread badges (Android's BarreBas).
         .padding(.top, 14)
         .padding(.bottom, 2)
-        .background(Theme.fond.ignoresSafeArea(edges: .bottom))
+        .fondBarre(bords: .bottom)
         .overlay(alignment: .top) { Rectangle().fill(Theme.traitFin).frame(height: 0.5) }
     }
 

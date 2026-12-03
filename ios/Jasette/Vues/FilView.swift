@@ -48,6 +48,8 @@ struct FilView: View {
     @FocusState private var focusRecherche: Bool
     /// « Médias »: the gallery of the loaded messages' attachments.
     @State private var galerie = false
+    /// The height of the blurred header and input bars over the thread.
+    @State private var bordsFil = EdgeInsets()
     @Environment(\.dismiss) private var quitter
 
     private var conv: Conv? { depot.conv(convId) }
@@ -133,21 +135,8 @@ struct FilView: View {
 
     /// The thread, its input and header.
     private var ecran: some View {
-        VStack(spacing: 0) {
-            if recherche { barreRecherche }
-            // Snapchat stopped (locked, log in again, unavailable): its text.
-            if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(b.ligne).font(.footnote)
-                    Text(t("Reconnectez-vous dans Jasette sur l'ordinateur.")).font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
-                .padding(.horizontal, 10).padding(.top, 6)
-            }
+            // The thread runs under the header and the input (Android's Scaffold with its
+            // blurred bars): the safe-area insets keep the first and last messages clear of them.
             ZStack(alignment: .topTrailing) {
             ScrollViewReader { defile in
                 ScrollView {
@@ -192,6 +181,12 @@ struct FilView: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
+                // Under the blurred header and input (Android's Scaffold): the content starts and ends
+                // clear of them, by the height of the bars (the safe area this scroll view ignores).
+                .contentMargins(.top, bordsFil.top, for: .scrollContent)
+                .contentMargins(.bottom, bordsFil.bottom, for: .scrollContent)
+                .ignoresSafeArea(.container, edges: .vertical)
+                .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }) { bordsFil = $0 }
                 .onChange(of: messages.last?.id) { _, _ in
                     if !recherche { withAnimation { defile.scrollTo("fin", anchor: .bottom) } }
                 }
@@ -212,15 +207,36 @@ struct FilView: View {
                 depot.continuite.ouvert = nil
                 depot.aOuvrir = cible
             }
+        }
+        .enteteFloute(depot.mood(convId)?.haut) {
+            if recherche { barreRecherche }
+            // Snapchat stopped (locked, log in again, unavailable): its text.
+            if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(b.ligne).font(.footnote)
+                    Text(t("Reconnectez-vous dans Jasette sur l'ordinateur.")).font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color(red: 1, green: 0.988, blue: 0), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(red: 0.1, green: 0.1, blue: 0.1), lineWidth: 1))
+                .padding(.horizontal, 10).padding(.vertical, 6)
             }
-            if conv?.readOnly == true {
-                Text(t("Lecture seule")).font(.footnote).foregroundStyle(Theme.textePale).padding(10)
-            } else {
-                // The AI's list open: the input bar fades out, out of reach.
-                saisie
-                    .opacity(continuiteOuverte ? 0.25 : 1)
-                    .allowsHitTesting(!continuiteOuverte)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Group {
+                if conv?.readOnly == true {
+                    Text(t("Lecture seule")).font(.footnote).foregroundStyle(Theme.textePale).padding(10)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    // The AI's list open: the input bar fades out, out of reach.
+                    saisie
+                        .opacity(continuiteOuverte ? 0.25 : 1)
+                        .allowsHitTesting(!continuiteOuverte)
+                }
             }
+            .fondBarre(depot.mood(convId)?.bas, bords: .bottom)
         }
         .background {
             if let m = depot.mood(convId) { FondMood(m: m).ignoresSafeArea() } else { Theme.fil.ignoresSafeArea() }
@@ -237,8 +253,6 @@ struct FilView: View {
                     .transition(.opacity)
             }
         }
-        .toolbarBackground(Theme.fond, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -332,7 +346,6 @@ struct FilView: View {
             if !pieces.isEmpty || lecture { apercuPieces }
             champ
         }
-        .background(Theme.fond)
         .photosPicker(isPresented: $galeriePhotos, selection: $choixPhotos, maxSelectionCount: 10,
                       matching: Service.de(convId) == .snapchat ? .images : .any(of: [.images, .videos]))
         .onChange(of: choixPhotos) { _, l in
@@ -621,7 +634,6 @@ struct FilView: View {
         }
         .foregroundStyle(Theme.texteFort)
         .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
-        .background(Theme.fond)
     }
 
     private func prendreBrouillon() {
