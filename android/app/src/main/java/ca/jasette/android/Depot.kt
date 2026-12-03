@@ -304,9 +304,12 @@ object Depot {
     private fun servicesPrincipaux(): List<Service>? =
         if (connexion == null) servicesLocaux() else offertsPrincipal?.let { o -> Service.entries.filter { it.cle in o } }
 
-    /** Client mode, before the main server answers: the first three, plus those it offered last time. */
+    /**
+     * Client mode, before the main server answers: those it offered last time
+     * (their kept lists), or the first three on a first connection.
+     */
     private fun servicesAvantReponse(): List<Service> =
-        Service.LOCAUX + CacheConvs.servicesGardes().filter { it.serveurSeulement && it !in Service.LOCAUX }
+        CacheConvs.servicesGardes().ifEmpty { Service.LOCAUX }
 
     /**
      * Starts, stops or moves each service's bridge according to who serves it
@@ -317,14 +320,15 @@ object Depot {
         if (!enMarche) return
         val client = connexion != null
         val principaux = servicesPrincipaux()
+        val avant = if (principaux == null) servicesAvantReponse() else emptyList()
         for (s in Service.entries) {
             val autre = Routage.serveurDe(s, autres)?.id
             val voulu = when {
                 autre != null -> true
-                // The main server hasn't answered: the first three, and those already started on it.
-                principaux == null -> s in Service.LOCAUX || (ponts.containsKey(s) && sources[s] == null)
-                // The three long-standing services stay subscribed (the server itself says if it doesn't offer them).
-                client -> s in principaux || s in Service.LOCAUX
+                // The main server hasn't answered: those it offered last time, and those already started on it.
+                principaux == null -> s in avant || (ponts.containsKey(s) && sources[s] == null)
+                // Only what the server announces (an old server that announces nothing: the first three).
+                client -> s in principaux.ifEmpty { Service.LOCAUX }
                 else -> s in principaux
             }
             val p = ponts[s]
@@ -339,7 +343,7 @@ object Depot {
             }
             if (voulu && !ponts.containsKey(s)) lancer(s)
         }
-        val base = principaux?.let { if (client && it.isEmpty()) Service.LOCAUX else it } ?: servicesAvantReponse()
+        val base = principaux?.let { if (client && it.isEmpty()) Service.LOCAUX else it } ?: avant
         services = Routage.servicesVisibles(base, autres)
     }
 

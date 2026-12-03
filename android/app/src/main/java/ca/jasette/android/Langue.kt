@@ -360,7 +360,6 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Le serveur" to "Does the server",
     "le serveur n'a pas confirmé le dépôt" to "the server did not confirm the upload",
     "le serveur n'a pas prouvé qu'il connaissait le code" to "the server did not prove it knew the code",
-    "le serveur n'offre pas" to "the server does not offer",
     "Les services se connectent et se déconnectent sur le serveur." to "Services are connected and disconnected on the server.",
     "Lu" to "Read",
     "Message" to "Message",
