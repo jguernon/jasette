@@ -1,6 +1,6 @@
 A Jasette server is required (free, Linux, Mac or Windows): this app connects to it. Server and full version: jasette.net/downloads
 
-Jasette brings your conversations from Google Messages (SMS and RCS), Messenger, Instagram, WhatsApp, Signal and X together in a single inbox, sorted in the order they arrive.
+Jasette brings your conversations from Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP, Zulip and more together in a single inbox, sorted in the order they arrive. Up to 20 messaging services in one place, depending on what your Jasette server provides.
 
 No middleman: Jasette talks to each service from your own Jasette server. There is no "Jasette cloud", no Jasette account, no ads and no tracking. The code is open source (AGPL-3.0): anyone can check what it does.
 
@@ -29,6 +29,6 @@ No middleman: Jasette talks to each service from your own Jasette server. There 
 Your messages, sessions and settings stay on your phone and on your own server. The developer receives nothing and sees nothing. The app's automatic backups are turned off. A foreground service, shown by a permanent notification, keeps the connections open so you receive your messages.
 
 ★ GOOD TO KNOW
-Jasette is an independent project. It is not affiliated with, endorsed or sponsored by Google, Meta (Messenger, Instagram, WhatsApp), Signal or X. Service names are trademarks of their respective owners and are used only to say what Jasette works with. Jasette uses the same protocols as the web and "linked device" versions of these services, which are not official interfaces: a service may change and break a connection at any time. Use Jasette in accordance with each service's terms.
+Jasette is an independent project. It is not affiliated with, endorsed or sponsored by any of the services it connects to. Service names are trademarks of their respective owners and are used only to say what Jasette works with. A service may change and break a connection at any time. Use Jasette in accordance with each service's terms.
 
 Source code: github.com/jguernon/jasette
