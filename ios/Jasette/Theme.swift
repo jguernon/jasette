@@ -41,3 +41,46 @@ enum Theme {
     static let averti = Color(hex: 0xd97706)
     static let avatarDefaut = Color(hex: 0x3b82f6)
 }
+
+/**
+ * A floating bar's background (Android's `barreFloutee`, Flou.kt): what
+ * scrolls under it, blurred, with the theme's veil on top (a Mood's top
+ * color in its conversation). The thread and the list run under the
+ * header and the bottom bars; these only blur them.
+ */
+struct FondBarre: View {
+    var voile: Color?
+
+    var body: some View {
+        Rectangle().fill(.ultraThinMaterial)
+            .overlay((voile ?? Theme.fond).opacity(0.3))
+    }
+}
+
+extension View {
+    /// A blurred bar's background, reaching into the safe area of [bords] (status bar, home indicator).
+    func fondBarre(_ voile: Color? = nil, bords: Edge.Set) -> some View {
+        background(FondBarre(voile: voile).ignoresSafeArea(edges: bords))
+    }
+
+    /// The navigation bar left clear: the blurred bar under it (`enteteFloute`) shows through.
+    func barreNavigationClaire() -> some View {
+        toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    /**
+     * The header's blurred block: [contenu] (search, banners; may be empty)
+     * under the navigation bar, its background reaching up through the bar
+     * and the status bar. Content scrolls under it.
+     */
+    func enteteFloute<C: View>(_ voile: Color? = nil, @ViewBuilder contenu: () -> C) -> some View {
+        let c = contenu()
+        return safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) { c }
+                .frame(maxWidth: .infinity)
+                .fondBarre(voile, bords: .top)
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.traitFin.opacity(0.6)).frame(height: 0.5) }
+        }
+        .barreNavigationClaire()
+    }
+}
