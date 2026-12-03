@@ -160,6 +160,21 @@ final class Lien: @unchecked Sendable {
 
     func ecrire(_ o: [String: Any]) { ecrire(ecrireJSON(o)) }
 
+    /// Writes a line and waits until the system has taken it (an upload's chunks: memory stays bounded).
+    func ecrireAttendu(_ o: [String: Any]) async throws {
+        let d = Data((ecrireJSON(o) + "\n").utf8)
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            cx.send(content: d, completion: .contentProcessed { [weak self] err in
+                if let err {
+                    self?.fermer()
+                    c.resume(throwing: err)
+                } else {
+                    c.resume()
+                }
+            })
+        }
+    }
+
     func fermer() { cx.cancel() }
 
     /// The next line, or nil if the connection is closed.
