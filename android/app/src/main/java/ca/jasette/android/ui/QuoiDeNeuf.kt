@@ -165,7 +165,8 @@ fun SelecteurServicesNotes(marge: Dp = 16.dp) {
         }
         if (compatibles.isEmpty()) {
             Text(
-                t("Aucun service compatible connecté (Instagram, Messenger, WhatsApp, Telegram, Bluesky…)."),
+                if (Depot.autonomePossible) t("Aucun service compatible connecté (Instagram, Messenger, WhatsApp, Telegram, Bluesky…).")
+                else t("Aucun service compatible connecté."),
                 color = P.textePale, fontSize = 13.sp, modifier = Modifier.padding(horizontal = marge + 34.dp, vertical = 4.dp),
             )
         }
@@ -260,7 +261,11 @@ fun SectionQuoiDeNeuf() {
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(t("Afficher les notes de mes contacts"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(t("Les notes Instagram, en petite bulle au-dessus des avatars du Head."), color = P.textePale, fontSize = 13.sp)
+                Text(
+                    if (Service.INSTAGRAM in Depot.services) t("Les notes Instagram, en petite bulle au-dessus des avatars du Head.")
+                    else t("Les notes de tes contacts, en petite bulle au-dessus des avatars du Head."),
+                    color = P.textePale, fontSize = 13.sp,
+                )
             }
             Spacer(Modifier.width(12.dp))
             Interrupteur(Marques.notesContacts) { Marques.choisirNotesContacts(it) }

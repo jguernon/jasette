@@ -1228,7 +1228,11 @@ private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
                     icone = Icons.Filled.Home,
                     titre = t("Client"),
                     badge = t("Recommandé"),
-                    detail = t("Se brancher à ton serveur Jasette, qui garde les sessions. Sur Android, Google Messages ne peut se connecter que de cette façon."),
+                    detail = if (Depot.autonomePossible) {
+                        t("Se brancher à ton serveur Jasette, qui garde les sessions. Sur Android, Google Messages ne peut se connecter que de cette façon.")
+                    } else {
+                        t("Se brancher à ton serveur Jasette, qui garde les sessions.")
+                    },
                     actif = false,
                     chevron = true,
                 ) {
@@ -1240,7 +1244,7 @@ private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
                 ChoixRangee(
                     icone = Icons.Filled.Phone,
                     titre = t("Autonome"),
-                    detail = t("Ce téléphone se connecte lui-même à tes services (Messenger, Instagram)."),
+                    detail = if (Depot.autonomePossible) t("Ce téléphone se connecte lui-même à tes services (Messenger, Instagram).") else t("Ce téléphone se connecte lui-même à tes services."),
                     actif = false,
                     chevron = true,
                 ) { Depot.accueilAutonome = true }
