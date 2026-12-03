@@ -349,7 +349,9 @@ fun BoutonNouveau(onClick: () -> Unit) {
         }
         return
     }
-    val etat = LocalFlou.current
+    // Exactly the ✨ button of a conversation pressed (Continuite.kt:
+    // BoutonBrillant, open): the clear liquid glass tinted with the accent,
+    // a soft white glow, the icon in white; the same bounce on touch.
     val interactions = remember { MutableInteractionSource() }
     val presse by interactions.collectIsPressedAsState()
     val echelle = animateFloatAsState(
@@ -357,9 +359,7 @@ fun BoutonNouveau(onClick: () -> Unit) {
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "echelle",
     )
-    val verre = etat != null && Build.VERSION.SDK_INT >= 31
-    val couleurIcone = P.surAccent
-    val formeBouton = RoundedCornerShape(16.dp)
+    val forme = RoundedCornerShape(16.dp)
     Box(
         Modifier
             .graphicsLayer {
@@ -367,48 +367,13 @@ fun BoutonNouveau(onClick: () -> Unit) {
                 scaleY = echelle.value
             }
             .size(56.dp)
-            .shadow(
-                8.dp, formeBouton,
-                ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.4f),
-            )
-            .then(
-                if (verre) {
-                    Modifier.hazeGlass(HazeInput.Sources(etat, SELECTION_LISTE), STYLE_PASTILLE)
-                } else {
-                    Modifier.background(P.accentPlein, formeBouton)
-                },
-            )
-            .clip(formeBouton)
-            .drawWithCache {
-                val trait = 1.dp.toPx()
-                // The border: light at the top, nearly off in the middle, a bit of return at the bottom.
-                val lisere = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.35f),
-                    0.5f to Color.White.copy(alpha = 0.05f),
-                    1f to Color.White.copy(alpha = 0.12f),
-                )
-                // The highlight: a shiny crescent on the top edge.
-                val reflet = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
-                    startY = 0f, endY = size.height * 0.45f,
-                )
-                onDrawWithContent {
-                    // The highlight follows the button's shape: a band at the top, clipped
-                    // by the rounded square (clip), fading toward the middle.
-                    drawRect(reflet, size = Size(size.width, size.height * 0.45f))
-                    val r = 16.dp.toPx() - trait / 2f
-                    drawRoundRect(
-                        lisere, topLeft = Offset(trait / 2f, trait / 2f),
-                        size = Size(size.width - trait, size.height - trait),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(trait),
-                    )
-                    drawContent()
-                }
-            }
-            .clickable(interactionSource = interactions, indication = ripple(color = couleurIcone), onClick = onClick)
+            .shadow(2.dp, forme, ambientColor = Color.White, spotColor = Color.White.copy(alpha = 0.2f))
+            .verreClair(LocalFlou.current, forme)
+            .background(P.accent.copy(alpha = 0.35f))
+            .clickable(interactionSource = interactions, indication = ripple(color = Color.White), onClick = onClick)
             .semantics { role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Add, t("Nouveau message"), tint = couleurIcone, modifier = Modifier.size(28.dp))
+        Icon(Icons.Filled.Add, t("Nouveau message"), tint = Color.White, modifier = Modifier.size(28.dp))
     }
 }
