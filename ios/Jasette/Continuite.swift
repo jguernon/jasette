@@ -512,12 +512,16 @@ extension View {
     @ViewBuilder func verre(teinte: Color?, bord: Double = 0.18) -> some View {
         let forme = RoundedRectangle(cornerRadius: 16)
         if #available(iOS 26, *) {
-            self.glassEffect(.regular.tint(teinte).interactive(), in: forme)
+            // A barely-there fill under the glass: the whole shape takes the touch, never the row below.
+            self.background(Color.black.opacity(0.001), in: forme)
+                .glassEffect(.regular.tint(teinte).interactive(), in: forme)
+                .contentShape(forme)
         } else {
             self
                 .background(.ultraThinMaterial, in: forme)
                 .background(teinte ?? .clear, in: forme)
                 .overlay(forme.stroke(.white.opacity(bord), lineWidth: 1))
+                .contentShape(forme)
         }
     }
 }
@@ -544,6 +548,7 @@ struct BoutonBrillant: View {
                 .shadow(color: .white.opacity(0.2 + 0.6 * v), radius: 2 + 12 * v)
         }
         .buttonStyle(StyleAppui())
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .scaleEffect(pop)
         .accessibilityLabel(t("À retenir (vous seul le voyez)"))
         .onAppear { apparaitre() }
