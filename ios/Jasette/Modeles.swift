@@ -181,6 +181,13 @@ enum Service: String, CaseIterable, Identifiable {
         !prefixe.isEmpty && id.hasPrefix(prefixe) ? String(id.dropFirst(prefixe.count)) : id
     }
 
+    /**
+     * Archives for real through its bridge (`archive` command): Google Messages,
+     * WhatsApp and Telegram. The others go through Jasette's archives (`archives`
+     * mark, §5.5), like Android's `archiveNatif`.
+     */
+    var archiveNatif: Bool { [.google, .whatsapp, .telegram].contains(self) }
+
     /// Marked « Expérimental » (Snapchat).
     var experimental: Bool { self == .snapchat }
 
@@ -259,6 +266,8 @@ struct Conv: Identifiable, Equatable {
     var section: String
     /// IRC: the channel's topic.
     var topic: String
+    /// A one-to-one conversation's number, when the bridge gives it (Google, Signal, Telegram).
+    var number: String
 
     var service: Service { Service.de(id) }
 
@@ -280,7 +289,15 @@ struct Conv: Identifiable, Equatable {
         parentName = o.chaine("parent_name")
         section = o.chaine("section")
         topic = o.chaine("topic")
+        number = o.chaine("number")
     }
+
+    /**
+     * Can it be archived or unarchived from Jasette? Everywhere, except a
+     * conversation its service itself put in its archives when that service
+     * does not archive through its bridge (unarchive it in the service's app).
+     */
+    var peutArchiver: Bool { service.archiveNatif || !archived }
 }
 
 /// A near or past deadline (§10 bis): a continuity point with a due date.

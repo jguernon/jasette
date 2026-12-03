@@ -55,26 +55,23 @@ final class Depot {
     private(set) var echecsMedias: Set<String> = []
     @ObservationIgnored private var demandesMedias: Set<String> = []
 
-    // MARK: The marks (§5.5), read-only
+    // MARK: The marks (§5.5, Marques.swift)
 
-    private(set) var epingles: [String] = []
-    private(set) var archivesJasette: Set<String> = []
-    private(set) var privees: Set<String> = []
-    private(set) var cacherApresJours = 0
-    private(set) var ordreServices: [String] = []
-    /// Mute (`sourdine` mark): id → expiry (ms), 0 = forever.
-    /// iOS has no notifications: only the crossed-out bell shows.
-    private(set) var sourdine: [String: Int64] = [:]
-    /// Spam (`spam` mark): these conversations do not appear in the
-    /// list (the Spam folder is on desktop and Android).
-    private(set) var spam: Set<String> = []
-    /// The trash (`poubelle` mark: id → time in ms, negative once emptied):
-    /// put there by « Effacer » on desktop or Android. Such a conversation
-    /// does not appear in the list while its last message is not newer than
-    /// that moment; a new message brings it back, unlike spam (Réglages >
-    /// Poubelle is on desktop and Android).
-    private(set) var poubelle: [String: Int64] = [:]
-    private(set) var marquesRecues = false
+    /// What is shown: the server's marks plus the changes made here not yet confirmed.
+    var marques = Marques()
+    var marquesRecues = false
+    @ObservationIgnored var marquesServeur = Marques()
+    @ObservationIgnored var versionMarques: Int64 = 0
+    @ObservationIgnored var enVolMarques: (id: Int, ops: [OpMarque])?
+    @ObservationIgnored var attenteMarques: [OpMarque] = []
+    @ObservationIgnored var idMarques = 0
+
+    // MARK: The services' archives (`folder: archive`), asked when the Archives view opens
+
+    private(set) var archivesServices: [Service: [Conv]] = [:]
+    @ObservationIgnored private var archivesVoulues = false
+    @ObservationIgnored private var archivesDemandees: Set<Service> = []
+    private(set) var archivesRecues: Set<Service> = []
 
     // MARK: Deadlines (§10 bis), from the main server
 
@@ -154,13 +151,16 @@ final class Depot {
         medias = [:]
         echecsMedias = []
         demandesMedias = []
-        epingles = []
-        archivesJasette = []
-        privees = []
-        sourdine = [:]
-        spam = []
-        poubelle = [:]
+        marques = Marques()
+        marquesServeur = Marques()
+        versionMarques = 0
+        enVolMarques = nil
+        attenteMarques = []
         marquesRecues = false
+        archivesServices = [:]
+        archivesVoulues = false
+        archivesDemandees = []
+        archivesRecues = []
         echeances = [:]
         ouverte = nil
         erreursConnexion = [:]
@@ -294,6 +294,9 @@ final class Depot {
     private func oublierService(_ s: Service) {
         let cle = s.cle
         convs[s] = nil
+        archivesServices[s] = nil
+        archivesDemandees.remove(s)
+        archivesRecues.remove(s)
         etats[cle] = nil
         comptes[cle] = nil
         let du = { (id: String) in Service.de(id) == s }
@@ -331,6 +334,7 @@ final class Depot {
             erreurLien = texte
         case .coupe:
             etatLien = .reconnexion
+            marquesCoupees()
         case .marques(let m):
             recevoirMarques(m)
         case .contexte(let c):
@@ -365,26 +369,6 @@ final class Depot {
             guard let s = Service(rawValue: svc), source(s) == .supp(id) else { return }
             recevoirEvenement(s.prefixer(ev), service: s, depuis: .supp(id))
         }
-    }
-
-    private func recevoirMarques(_ m: [String: Any]) {
-        epingles = m.chaines("epingles")
-        archivesJasette = Set(m.chaines("archives"))
-        privees = Set(m.chaines("privees"))
-        cacherApresJours = Int(m.entier("cacher_apres_jours"))
-        ordreServices = m.chaines("ordre_services")
-        var s: [String: Int64] = [:]
-        for (id, v) in m.objet("sourdine") ?? [:] {
-            if let n = v as? NSNumber { s[id] = n.int64Value }
-        }
-        sourdine = s
-        spam = Set((m.objet("spam") ?? [:]).keys)
-        var p: [String: Int64] = [:]
-        for (id, v) in m.objet("poubelle") ?? [:] {
-            if let n = v as? NSNumber, n.int64Value != 0 { p[id] = abs(n.int64Value) }
-        }
-        poubelle = p
-        marquesRecues = true
     }
 
     /// A `contexte` frame: only the deadlines list is used here (iOS has no continuity band).
@@ -432,10 +416,15 @@ final class Depot {
             if apres == "ready" && avant != "ready" {
                 // The server replays its kept list; we request it again anyway (read-only).
                 commande(service, ["cmd": "conversations", "count": 50])
+                if archivesVoulues {
+                    archivesDemandees.remove(service)
+                    demanderArchives(service)
+                }
                 if let o = ouverte, Service.de(o) == service { demanderFil(o) }
             }
             if apres == "unpaired" {
                 convs[service] = nil
+                archivesServices[service] = nil
                 comptes[svc] = nil
                 if service == .matrix { cleManquante = false }
             }
@@ -480,17 +469,29 @@ final class Depot {
             let nom = v.chaine("name").isEmpty ? v.chaine("email") : v.chaine("name")
             if !nom.isEmpty { comptes[svc] = nom }
         case "conversations":
-            // The services' archives (`folder: archive`) are not shown in this version.
-            if v.chaine("folder") == "archive" || v.booleen("archive") { return }
             var vus = Set<String>()
-            convs[service] = v.objets("items").map(Conv.init).filter { !$0.id.isEmpty && vus.insert($0.id).inserted }
+            let items = v.objets("items").map(Conv.init).filter { !$0.id.isEmpty && vus.insert($0.id).inserted }
+            // The services' archives (`folder: archive`): the Archives view, kept apart.
+            if v.chaine("folder") == "archive" || v.booleen("archive") {
+                archivesServices[service] = items.map { c in
+                    var c = c
+                    c.archived = true
+                    return c
+                }
+                archivesRecues.insert(service)
+            } else {
+                convs[service] = items
+            }
         case "conversation":
             guard let item = v.objet("item") else { return }
             let c = Conv(item)
             var l = convs[service] ?? []
             l.removeAll { $0.id == c.id }
-            if !c.archived { l.append(c) }
+            var a = archivesServices[service] ?? []
+            a.removeAll { $0.id == c.id }
+            if c.archived { a.append(c) } else { l.append(c) }
             convs[service] = l
+            if archivesServices[service] != nil || c.archived { archivesServices[service] = a }
         case "avatar":
             let conv = v.chaine("conv")
             let path = v.chaine("path")
@@ -513,6 +514,7 @@ final class Depot {
         case "deleted":
             let id = v.chaine("conv")
             convs[service]?.removeAll { $0.id == id }
+            archivesServices[service]?.removeAll { $0.id == id }
             messages[id] = nil
         case "sent":
             let tmp = v.chaine("tmp_id")
@@ -632,6 +634,15 @@ final class Depot {
             convs[s] = l
             // Not a gesture: Snapchat must not show « Opened » for it.
             if !m.fromMe && ouverteIci { marquerLu(m.conv, auto: s == .snapchat) }
+        } else if var l = archivesServices[s], let i = l.firstIndex(where: { $0.id == m.conv }), m.time >= l[i].time {
+            // An archived one stays in Archives until its service says otherwise (`conversation`).
+            if !m.text.isEmpty || !m.attachments.isEmpty { l[i].preview = apercuPieces(m) }
+            l[i].time = m.time
+            l[i].fromMe = m.fromMe
+            let ouverteIci = premierPlan && ouverte == m.conv
+            if !m.fromMe && !ouverteIci { l[i].unread = true }
+            archivesServices[s] = l
+            if !m.fromMe && ouverteIci { marquerLu(m.conv, auto: s == .snapchat) }
         }
     }
 
@@ -642,33 +653,54 @@ final class Depot {
         Service.ordonnes(ordreServices, parmi: Service.allCases.filter { services.contains($0.cle) })
     }
 
+    /// What the list shows (Android's `Vue`): Inbox, Favorites, Channels (large spaces), Archives, a service.
     enum Filtre: Hashable {
-        case tout, groupes, service(Service)
+        case tout, favoris, groupes, archives, service(Service)
     }
 
-    /// Hidden by the trash: nothing newer than the moment it was put there.
-    func enPoubelle(_ c: Conv) -> Bool {
-        guard let t = poubelle[c.id] else { return false }
-        return c.time <= t
+    /// The conversations of the inbox side: without Jasette's or the services' archives, private, spam or trash.
+    private var boite: [Conv] {
+        let offerts = Set(services)
+        return convs.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }
+            .filter { !$0.archived && !archiveeJasette($0.id) && !estPrivee($0.id) && !estEcartee($0) }
+    }
+
+    /// The Archives view: the services' and Jasette's, together, most recent first.
+    var toutesArchives: [Conv] {
+        let offerts = Set(services)
+        var vus = Set<String>()
+        let services = archivesServices.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }
+        let jasette = convs.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }.filter { archiveeJasette($0.id) }
+        return (services + jasette).filter { !estPrivee($0.id) && !estEcartee($0) && vus.insert($0.id).inserted }
+            .sorted { $0.time > $1.time }
+    }
+
+    /// Archives still awaited from a bridge.
+    var archivesEnAttente: Bool { !archivesDemandees.subtracting(archivesRecues).isEmpty }
+
+    /// Too old for the inbox (`cacher_apres_jours`): pinned and unread stay.
+    func tropAncienne(_ c: Conv) -> Bool {
+        let j = cacherApresJours
+        guard j > 0, c.time > 0, !c.unread, !estEpinglee(c.id) else { return false }
+        return maintenantMs() - c.time > Int64(j) * 86_400_000
     }
 
     /// A view's conversations (never the private ones, §5.5 « Règle des privées »).
-    func liste(_ f: Filtre) -> [Conv] {
-        let offerts = Set(services)
-        var l = convs.filter { offerts.contains($0.key.cle) }.values.flatMap { $0 }
-            .filter { !privees.contains($0.id) && !spam.contains($0.id) && !enPoubelle($0) && !$0.archived && !archivesJasette.contains($0.id) }
+    /// [anciennes]: the Inbox also shows those hidden by `cacher_apres_jours`.
+    func liste(_ f: Filtre, anciennes: Bool = false) -> [Conv] {
+        var l: [Conv]
         switch f {
         case .tout:
-            l = l.filter { !$0.large }
-            if cacherApresJours > 0 {
-                let limite = Int64(Date().timeIntervalSince1970 * 1000) - Int64(cacherApresJours) * 86_400_000
-                let ep = Set(epingles)
-                l = l.filter { $0.time >= limite || $0.unread || ep.contains($0.id) }
-            }
+            l = boite.filter { !$0.large && (anciennes || !tropAncienne($0)) }
         case .groupes:
-            l = l.filter(\.large)
+            l = boite.filter(\.large)
         case .service(let s):
-            l = l.filter { $0.service == s && !$0.large }
+            l = boite.filter { $0.service == s && !$0.large }
+        case .favoris:
+            let b = Dictionary(boite.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            return marques.favoris.compactMap { b[$0] }
+        case .archives:
+            return toutesArchives
         }
         let rang = Dictionary(epingles.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         return l.sorted { a, b in
@@ -681,17 +713,104 @@ final class Depot {
         }
     }
 
-    func estEpinglee(_ id: String) -> Bool { epingles.contains(id) }
-
-    /// Muted right now (a past expiry no longer counts).
-    func estEnSourdine(_ id: String) -> Bool {
-        guard let t = sourdine[id] else { return false }
-        return t == 0 || t > Int64(Date().timeIntervalSince1970 * 1000)
+    /// How many Inbox conversations `cacher_apres_jours` hides.
+    var anciennesCachees: Int {
+        cacherApresJours > 0 ? boite.filter { !$0.large && tropAncienne($0) }.count : 0
     }
 
-    func conv(_ id: String) -> Conv? { convs[Service.de(id)]?.first { $0.id == id } }
+    /// The Head: its loaded conversations, in its order (never private, spam or trash).
+    var convsHead: [Conv] {
+        marques.head.compactMap { conv($0) }.filter { !estPrivee($0.id) && !estEcartee($0) && services.contains($0.service.cle) }
+    }
 
-    var aDesGroupes: Bool { convs.values.contains { $0.contains { $0.large && !privees.contains($0.id) } } }
+    /// Unread conversations in a view (the tab badges). Grouped promotions don't count.
+    func nonLus(_ f: Filtre) -> Int {
+        switch f {
+        case .tout: return liste(.tout, anciennes: true).filter { $0.unread && !promoGroupee($0) }.count
+        default: return liste(f).filter(\.unread).count
+        }
+    }
+
+    /// The Spam folder: inbox and archives (not private ones), most recently marked first.
+    var listeSpam: [Conv] {
+        var vus = Set<String>()
+        let tout = convs.values.flatMap { $0 } + archivesServices.values.flatMap { $0 }
+        return tout.filter { estSpam($0.id) && !estPrivee($0.id) && !enPoubelle($0) && vus.insert($0.id).inserted }
+            .sorted { a, b in
+                let ta = marques.spam[a.id] ?? 0, tb = marques.spam[b.id] ?? 0
+                return ta != tb ? ta > tb : a.time > b.time
+            }
+    }
+
+    /// A conversation, in the inbox or the services' archives.
+    func conv(_ id: String) -> Conv? {
+        let s = Service.de(id)
+        return convs[s]?.first { $0.id == id } ?? archivesServices[s]?.first { $0.id == id }
+    }
+
+    var aDesGroupes: Bool { convs.values.contains { $0.contains { $0.large && !estPrivee($0.id) } } }
+
+    /// Archived, by its service or by Jasette.
+    func estArchivee(_ c: Conv) -> Bool {
+        c.archived || archivesServices[c.service]?.contains { $0.id == c.id } == true || archiveeJasette(c.id)
+    }
+
+    /**
+     * The Archives view opens: each ready bridge receives
+     * `{"cmd":"conversations","folder":"archive"}` (once; again when it becomes ready).
+     */
+    func chargerArchives() {
+        archivesVoulues = true
+        for s in servicesMontres where etats[s.cle] == "ready" { demanderArchives(s) }
+    }
+
+    private func demanderArchives(_ s: Service) {
+        guard !archivesDemandees.contains(s), s.accepte("conversations") else { return }
+        archivesDemandees.insert(s)
+        commande(s, ["cmd": "conversations", "folder": "archive", "count": 100])
+    }
+
+    /**
+     * Archives or unarchives, shown at once. Google, WhatsApp and Telegram:
+     * through their bridge (`archive`, it confirms with a new `conversation`);
+     * the others: Jasette's archives (`archives` mark, shared by the server).
+     */
+    func archiver(_ id: String, _ oui: Bool) {
+        let s = Service.de(id)
+        guard s.archiveNatif else {
+            archiverJasette(id, oui)
+            return
+        }
+        commande(s, ["cmd": "archive", "conv": id, "archived": oui])
+        guard var c = conv(id) else { return }
+        c.archived = oui
+        convs[s]?.removeAll { $0.id == id }
+        archivesServices[s]?.removeAll { $0.id == id }
+        if oui { archivesServices[s, default: []].append(c) } else { convs[s, default: []].append(c) }
+    }
+
+    /// « Tout marquer comme lu » (an automatic group): an ordinary `read` for each.
+    func marquerTousLus(_ ids: [String]) {
+        for id in ids {
+            var cmd: [String: Any] = ["cmd": "read", "conv": id]
+            if let dernier = messages[id]?.last(where: { !$0.local }) { cmd["msg"] = dernier.id }
+            commande(cmd)
+            let s = Service.de(id)
+            if var l = convs[s], let i = l.firstIndex(where: { $0.id == id }) {
+                l[i].unread = false
+                l[i].mentions = 0
+                convs[s] = l
+            }
+        }
+    }
+
+    /// A `marques` frame to the main server (§5.5); false if the connection is down (nothing is queued).
+    func envoyerMarques(_ corps: [String: Any]) -> Bool {
+        connexion?.envoyerDirect(["marques": corps]) ?? false
+    }
+
+    /// Sends a text alone (« Marquer comme spam et envoyer STOP »), only on an explicit tap.
+    func envoyerStop(_ id: String) { envoyer(id, "STOP") }
 
     // MARK: - Commands
 
@@ -741,6 +860,10 @@ final class Depot {
             l[i].unread = false
             l[i].mentions = 0
             convs[s] = l
+        } else if var l = archivesServices[s], let i = l.firstIndex(where: { $0.id == id }) {
+            l[i].unread = false
+            l[i].mentions = 0
+            archivesServices[s] = l
         }
     }
 

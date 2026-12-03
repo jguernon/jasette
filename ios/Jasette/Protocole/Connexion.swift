@@ -107,6 +107,14 @@ final class ConnexionServeur: @unchecked Sendable {
         envoyerLigne(ecrireJSON(["contexte": r]))
     }
 
+    /// A frame sent only if connected right now (the marks, §5.5: nothing is queued
+    /// during a disconnection, the replay decides); false otherwise.
+    func envoyerDirect(_ o: [String: Any]) -> Bool {
+        guard let l = avecVerrou({ lien }) else { return false }
+        l.ecrire(ecrireJSON(o))
+        return true
+    }
+
     private func envoyerLigne(_ ligne: String) {
         let l: Lien? = avecVerrou {
             if let l = lien { return l }
