@@ -88,7 +88,7 @@ Your key `signing/jasette-release.jks` (alias `jasette`) then becomes your
 for the phones. Nothing else to do. The first AAB you upload
 registers this upload key.
 
-- **Recommended: keep the Google-generated key.** Consequence: the
+- **Decided (2026-12-03): keep the Google-generated key.** Never press « Change key ». Consequence: the
   phones that have the website APK (signed with your key) cannot move to
   the Play version without uninstalling. With option B, that is intended
   anyway (two distinct variants).
