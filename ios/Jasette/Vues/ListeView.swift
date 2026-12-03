@@ -33,6 +33,8 @@ struct ListeView: View {
                 bandeauEtat
                 if montrePuces { filtres }
                 contenu
+                    // Room under the last row so it scrolls above the floating + (56 + 16 pt), like Android.
+                    .contentMargins(.bottom, 80, for: .scrollContent)
             }
             .overlay(alignment: .bottomTrailing) {
                 // The liquid glass +, like Android's BoutonNouveau (the ✨ button pressed).
@@ -612,6 +614,8 @@ struct BoutonNouveau: View {
                 .shadow(color: .white.opacity(0.2), radius: 2)
         }
         .buttonStyle(StyleAppui())
+        // Its touch is its own (the glass alone lets it through to the row below).
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityLabel(t("Nouveau message"))
     }
 }
