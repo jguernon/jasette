@@ -799,6 +799,11 @@ private let ANGLAIS: [String: String] = [
     "Pas encore de code ? Active d'abord X Chat dans l'application X ou sur x.com/messages.": "No passcode yet? First turn on X Chat in the X app or at x.com/messages.",
     "Session Slack pas encore prête : réessaie dans un instant.": "Slack session not ready yet: try again in a moment.",
     "Reconnectez-vous dans Réglages → Comptes → Snapchat.": "Sign in again in Settings → Accounts → Snapchat.",
+    // Canaux tab accordions.
+    "1 salon": "1 channel",
+    "salons": "channels",
+    "Déplier": "Expand",
+    "Replier": "Collapse",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

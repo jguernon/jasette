@@ -29,6 +29,8 @@ struct ListeView: View {
     @State private var nouveau = false
     /// « Rechercher » (pull the list down): filters the view by name, members and preview, like Android.
     @State private var recherche = ""
+    /// The Canaux tab's open accordions (closed by default), on this device only.
+    @State private var canauxOuverts = Set(UserDefaults.standard.stringArray(forKey: "canaux_ouverts") ?? [])
     /// The height of the blurred header and bottom bar over the list.
     @State private var bordsListe = EdgeInsets()
     /// Favoris > « Réorganiser »: the rows are dragged by their handle (the `favoris` mark's order).
@@ -420,24 +422,20 @@ struct ListeView: View {
             .scrollContentBackground(.hidden)
             .environment(\.editMode, .constant(.active))
         } else if filtre == .groupes {
-            // Grouped by parent (workspace, network, space, stream…), like the other clients' Canaux tab.
+            // Grouped by parent (workspace, server, network, space, stream…), each an accordion, closed by
+            // default; a tap opens or closes it, remembered on this device only (like Android's « groupes_replies »).
             List {
                 ForEach(groupesParParent(l)) { g in
-                    Section {
+                    let ouvert = canauxOuverts.contains(g.id)
+                    enteteCanaux(g, ouvert: ouvert)
+                    if ouvert {
                         ForEach(g.convs) { c in ligne(c) }
-                    } header: {
-                        HStack(spacing: 6) {
-                            Image(g.service.logo).resizable().frame(width: 16, height: 16)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                            Text(g.titre).lineLimit(1)
-                        }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.texte)
                     }
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .animation(.easeInOut(duration: 0.2), value: canauxOuverts)
         } else {
             boite(l, head: head, cachees: cachees)
         }
@@ -630,11 +628,50 @@ struct ListeView: View {
         }
     }
 
+    /// An accordion's header: the service's logo (or the parent's icon), the name, the unread spaces, the chevron.
+    private func enteteCanaux(_ g: GroupeParent, ouvert: Bool) -> some View {
+        let nonLus = g.convs.filter(\.unread).count
+        let icone = g.parent.isEmpty ? nil : depot.avatars[g.parent.hasPrefix(g.service.prefixe) ? g.parent : g.service.prefixe + g.parent]
+        return Button {
+            var o = canauxOuverts
+            if o.contains(g.id) { o.remove(g.id) } else { o.insert(g.id) }
+            canauxOuverts = o
+            UserDefaults.standard.set(Array(o), forKey: "canaux_ouverts")
+        } label: {
+            HStack(spacing: 12) {
+                let forme = RoundedRectangle(cornerRadius: Theme.carre ? 0 : 7)
+                ImageDistante(chemin: icone, cote: 30) {
+                    Image(g.service.logo).resizable()
+                }
+                .frame(width: 30, height: 30)
+                .clipped()
+                .clipShape(forme)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(g.titre).font(Theme.police(16, .bold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                    Text(g.convs.count == 1 ? t("1 salon") : "\(g.convs.count) \(t("salons"))")
+                        .font(Theme.police(12)).foregroundStyle(Theme.textePale).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if nonLus > 0 { Pastille(n: nonLus) }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.textePale)
+                    .rotationEffect(.degrees(ouvert ? 0 : -90))
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(ouvert ? t("Replier") : t("Déplier"))
+        .listRowBackground(Theme.liste)
+        .listRowSeparatorTint(Theme.traitFin)
+    }
+
     /// A Groupes section: a service's parent (or the service itself for spaces without a parent).
     struct GroupeParent: Identifiable {
         let id: String
         let service: Service
         let titre: String
+        var parent = ""
         var convs: [Conv]
     }
 
@@ -650,7 +687,7 @@ struct ListeView: View {
                 let titre = c.parent.isEmpty ? c.service.titre
                     : "\(c.service.titre) · \(c.parentName.isEmpty ? c.parent : c.parentName)"
                 index[cle] = groupes.count
-                groupes.append(GroupeParent(id: cle, service: c.service, titre: titre, convs: [c]))
+                groupes.append(GroupeParent(id: cle, service: c.service, titre: titre, parent: c.parent, convs: [c]))
             }
         }
         let ordre = depot.servicesMontres
