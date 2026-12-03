@@ -418,27 +418,7 @@ impl Jasette {
                     this.contexte.erreur_fil = Some((id.clone(), e.to_string()));
                     return true;
                 }
-                let points = if v.get("pertinent").and_then(Value::as_bool) == Some(true) {
-                    v.get("points")
-                        .and_then(Value::as_array)
-                        .map(|l| {
-                            l.iter()
-                                .filter_map(|p| {
-                                    Some(Point {
-                                        genre: p.get("genre").and_then(Value::as_str).unwrap_or("contexte").to_string(),
-                                        texte: p.get("texte")?.as_str()?.to_string(),
-                                        conv: p.get("conversation").and_then(Value::as_str).unwrap_or_default().to_string(),
-                                        contact_nom: p.get("contact_nom").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
-                                        contact_photo: p.get("contact_photo").and_then(Value::as_str).unwrap_or_default().to_string(),
-                                        echeance: p.get("echeance").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
-                                    })
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default()
-                } else {
-                    Vec::new()
-                };
+                let points = lire_points(&v);
                 let recu = v.get("msg").and_then(Value::as_str).unwrap_or(&msg).to_string();
                 // An offered contact's icon: copied here to be shown.
                 if let Some(p) = this.pont_distant() {
@@ -467,6 +447,44 @@ impl Jasette {
                     let _ = this.update(cx, |this, cx| this.contexte_au_besoin(cx));
                 }
             }
+        })
+        .detach();
+    }
+
+    /// « Se rappeler » can be offered on `conv`'s messages: AI on, a
+    /// one-to-one conversation like the ✨'s (not private, not Claude's).
+    pub(super) fn peut_retenir(&self, conv: &str) -> bool {
+        self.serveur_contexte().is_some()
+            && self.contexte.actif == Some(true)
+            && self.conv(conv).is_some_and(|c| !c.group && !c.large)
+            && !self.privee(conv)
+            && !conv.starts_with("y:")
+    }
+
+    /// « Se rappeler » (a message's ⋮ menu): the server keeps the message and
+    /// analyses the conversation again, told to make a point of it
+    /// (PROTOCOLE.md §10, `retenir`). The new points replace the analysis.
+    pub(super) fn retenir(&mut self, conv: &str, texte: &str, cx: &mut Context<Self>) {
+        let Some(cfg) = self.serveur_contexte() else { return };
+        let id = conv.to_string();
+        let personne: Vec<String> = self.groupe_personne(&id).ids().into_iter().filter(|c| *c != id).collect();
+        let texte: String = texte.trim().chars().take(600).collect();
+        let m = json!({"action": "retenir", "conv": id, "texte": texte, "personne": personne, "langue": if anglais() { "en" } else { "fr" }});
+        cx.spawn(async move |this, cx| {
+            let r = cx.background_executor().spawn(async move { pont::commande_contexte(&cfg, m, Duration::from_secs(120)) }).await;
+            let _ = this.update(cx, |this, cx| {
+                let Ok(v) = r else { return };
+                if let Some(e) = v.get("erreur").and_then(Value::as_str) {
+                    eprintln!("jasette : continuité : {e}");
+                    this.contexte.erreur_fil = Some((id.clone(), e.to_string()));
+                    cx.notify();
+                    return;
+                }
+                let Some(msg) = v.get("msg").and_then(Value::as_str).filter(|s| !s.is_empty()) else { return };
+                let points = lire_points(&v);
+                this.contexte.analyses.insert(id.clone(), Analyse { msg: msg.to_string(), points });
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -1173,4 +1191,28 @@ mod essais {
         c.echeances_recues(&json!({"action": "echeances", "actif": false, "echeances": [{"conv": "m:1", "texte": "A", "retard": true}]}));
         assert!(c.echeances.is_empty());
     }
+}
+
+/// The points of an `analyser` (or `retenir`) answer.
+fn lire_points(v: &Value) -> Vec<Point> {
+    if v.get("pertinent").and_then(Value::as_bool) != Some(true) {
+        return Vec::new();
+    }
+    v.get("points")
+        .and_then(Value::as_array)
+        .map(|l| {
+            l.iter()
+                .filter_map(|p| {
+                    Some(Point {
+                        genre: p.get("genre").and_then(Value::as_str).unwrap_or("contexte").to_string(),
+                        texte: p.get("texte")?.as_str()?.to_string(),
+                        conv: p.get("conversation").and_then(Value::as_str).unwrap_or_default().to_string(),
+                        contact_nom: p.get("contact_nom").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
+                        contact_photo: p.get("contact_photo").and_then(Value::as_str).unwrap_or_default().to_string(),
+                        echeance: p.get("echeance").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }

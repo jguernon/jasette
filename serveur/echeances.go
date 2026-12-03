@@ -168,7 +168,7 @@ func listeEcheances() []Echeance {
 			if t.After(maintenant.Add(echeanceProche)) || maintenant.After(utile) {
 				continue
 			}
-			if slices.ContainsFunc(regles, func(r PointRegle) bool { return r.Texte == e.Texte }) {
+			if slices.ContainsFunc(regles, func(r PointRegle) bool { return r.Etat != "retenir" && r.Texte == e.Texte }) {
 				continue
 			}
 			e.Conv = conv

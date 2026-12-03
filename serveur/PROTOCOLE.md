@@ -3120,8 +3120,16 @@ Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 | `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`, `provenance`), `texte`, `conversation`, `heure`, `echeance` (optional: when it is due, see §10 bis), `contact_nom` and `contact_photo` (optional, `provenance` only)}] |
 | `echeances` | | `echeances` (§10 bis) |
 | `marquer` | `conv`, `texte` (a point's text), `etat` (`fait`, `plus_tard` for 3 h, `annuler`) | `conv`, `points` (the last analysis without it) |
+| `retenir` | `conv`, `texte` (a message's text, at most 600 characters), `personne`, `langue` | like `analyser`: `conv`, `msg`, `pertinent`, `points` |
 | `repondre` | `conv`, `langue`, `flux` (optional: true) | `conv`, `brouillon`; with `flux`, `partiel` frames first (same `id`, the text so far) |
 | `resumer` | `conv` (a group), `langue`, `flux` (optional), `garde` (optional: true) | `conv`, `msg` (last message summarized), `resume` (plain text: the topic in a line, then `•` lines, maybe a `→` line for what's expected of the user); with `flux`, `partiel` frames first. With `garde`, never calls Claude: the summary already kept for `conv` in that language (`msg` tells at which message), or empty |
+
+`retenir` (« Se rappeler » on a message: Android's long press, the desktop's
+⋮ menu) keeps the message with the conversation's marked points (as `etat`
+`retenir`, 30 days) and analyses the conversation again at once: every
+analysis of that conversation then asks Claude to make a point of each
+remembered message, even one it wouldn't have judged important, unless its
+point is already done.
 
 Claude reads through the MCP's read-only `lire_messages` and
 `chercher_messages` (§9.2), six rounds at most. An analysis is computed once

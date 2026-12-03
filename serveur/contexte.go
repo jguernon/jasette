@@ -154,6 +154,25 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 		r["msg"] = dernier
 		r["pertinent"] = a.Pertinent
 		r["points"] = a.Points
+	case "retenir":
+		// « Se rappeler » on a message (long press): kept, and the analysis
+		// is done again at once, told to make a point of it (and of every
+		// message remembered there, until its point is done).
+		r["conv"] = t.Conv
+		err = marquerPoint(t.Conv, t.Texte, "retenir")
+		if err == nil {
+			retenirLangue(t.Langue)
+			contexteEtat.mu.Lock()
+			delete(contexteEtat.analyses, t.Conv)
+			contexteEtat.mu.Unlock()
+			var a AnalyseContexte
+			var dernier string
+			a, dernier, err = c.srv.analyserContexte(ctx, t.Conv, t.Personne, t.Langue)
+			r["msg"] = dernier
+			r["pertinent"] = a.Pertinent
+			r["points"] = a.Points
+			logf("contexte : message retenu → %d point(s)", len(a.Points))
+		}
 	case "marquer":
 		// A point swiped away: « fait » (done) or « plus_tard » (later, 3 h).
 		r["conv"] = t.Conv
@@ -419,7 +438,7 @@ const (
 // doesn't bring them back reworded.
 type PointRegle struct {
 	Texte  string `json:"texte"`
-	Etat   string `json:"etat"` // fait, plus_tard
+	Etat   string `json:"etat"` // fait, plus_tard, retenir (a message to make a point of)
 	Quand  int64  `json:"quand"`
 	Jusqua int64  `json:"jusqua,omitempty"` // plus_tard: hidden until (ms)
 }
@@ -440,7 +459,7 @@ func reglesDe(conv string) []PointRegle {
 	maintenant := time.Now()
 	for _, p := range lireRegles()[conv] {
 		switch {
-		case p.Etat == "fait" && maintenant.Sub(time.UnixMilli(p.Quand)) < faitGarde,
+		case (p.Etat == "fait" || p.Etat == "retenir") && maintenant.Sub(time.UnixMilli(p.Quand)) < faitGarde,
 			p.Etat == "plus_tard" && maintenant.Before(time.UnixMilli(p.Jusqua)):
 			l = append(l, p)
 		}
@@ -453,7 +472,7 @@ func marquerPoint(conv, texte, etat string) error {
 	if !idValide(conv) || texte == "" || len(texte) > reglesTexteMax {
 		return errors.New("point invalide")
 	}
-	if etat != "fait" && etat != "plus_tard" && etat != "annuler" {
+	if etat != "fait" && etat != "plus_tard" && etat != "annuler" && etat != "retenir" {
 		return fmt.Errorf("état inconnu : %q", etat)
 	}
 	return avecVerrou(func() error {
@@ -504,7 +523,8 @@ func filtrerPoints(conv string, a AnalyseContexte) AnalyseContexte {
 		p.ContactPhoto = photoProposee(p.ContactPhoto)
 		cache := false
 		for _, r := range regles {
-			if r.Texte == strings.TrimSpace(p.Texte) {
+			// A remembered message is not a point dealt with.
+			if r.Etat != "retenir" && r.Texte == strings.TrimSpace(p.Texte) {
 				cache = true
 				break
 			}
@@ -552,15 +572,22 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 		}
 	}
 	ailleursJSON, _ := json.Marshal(ailleurs)
-	var faits, remis []string
+	var faits, remis, retenus []string
 	for _, r := range reglesDe(fil.Conversation) {
-		if r.Etat == "fait" {
+		switch r.Etat {
+		case "fait":
 			faits = append(faits, r.Texte)
-		} else {
+		case "retenir":
+			retenus = append(retenus, r.Texte)
+		default:
 			remis = append(remis, r.Texte)
 		}
 	}
 	regles := ""
+	if len(retenus) > 0 {
+		b, _ := json.Marshal(retenus)
+		regles += fmt.Sprintf("\n\nL'utilisateur t'a demandé de retenir ces messages (« Se rappeler ») : fais de chacun un point précis, même si tu ne l'aurais pas jugé important (avec sa date s'il en a une), à moins que son point ne soit déjà réglé ci-dessous :\n%s", b)
+	}
 	if len(faits) > 0 {
 		b, _ := json.Marshal(faits)
 		regles += fmt.Sprintf("\n\nDéjà réglé par l'utilisateur (ne le signale plus, même reformulé, sauf s'il y a du nouveau depuis) :\n%s", b)

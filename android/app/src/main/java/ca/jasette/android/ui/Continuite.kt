@@ -267,24 +267,7 @@ object Continuite {
                 val v = cx.commandeContexte(
                     JSONObject().put("action", "analyser").put("conv", id).put("personne", personne).put("langue", langue()), 120,
                 )
-                val points = ArrayList<Point>()
-                if (v.optBoolean("pertinent")) {
-                    val l = v.optJSONArray("points") ?: JSONArray()
-                    for (i in 0 until l.length()) {
-                        val p = l.optJSONObject(i) ?: continue
-                        val texte = p.optString("texte")
-                        if (texte.isBlank()) continue
-                        val photo = p.optString("contact_photo")
-                        val icone = if (photo.isEmpty()) null else runCatching { cx.prendrePhoto(photo) }.getOrNull()
-                        points.add(
-                            Point(
-                                p.optString("genre", "contexte"), texte, p.optString("conversation"),
-                                p.optString("contact_nom").trim(), photo, icone,
-                                p.optString("echeance").trim(),
-                            ),
-                        )
-                    }
-                }
+                val points = lirePoints(cx, v)
                 val msg = v.optString("msg").ifEmpty { dernier.id }
                 val e = v.optString("erreur").ifEmpty { null }
                 principal.post {
@@ -300,6 +283,66 @@ object Continuite {
             } catch (_: Exception) {
                 // Connection cut while asked, or no answer: asked again.
                 principal.post { echec(demande) }
+            }
+        }, "serveur-contexte").start()
+    }
+
+    /** The points of an `analyser` (or `retenir`) answer, their offered icons fetched. */
+    private fun lirePoints(cx: ca.jasette.android.ConnexionServeur, v: JSONObject): List<Point> {
+        val points = ArrayList<Point>()
+        if (!v.optBoolean("pertinent")) return points
+        val l = v.optJSONArray("points") ?: JSONArray()
+        for (i in 0 until l.length()) {
+            val p = l.optJSONObject(i) ?: continue
+            val texte = p.optString("texte")
+            if (texte.isBlank()) continue
+            val photo = p.optString("contact_photo")
+            val icone = if (photo.isEmpty()) null else runCatching { cx.prendrePhoto(photo) }.getOrNull()
+            points.add(
+                Point(
+                    p.optString("genre", "contexte"), texte, p.optString("conversation"),
+                    p.optString("contact_nom").trim(), photo, icone,
+                    p.optString("echeance").trim(),
+                ),
+            )
+        }
+        return points
+    }
+
+    /** « Se rappeler » can be offered on [id]'s messages: AI on, a one-to-one conversation like the ✨'s. */
+    fun peutRetenir(id: String): Boolean {
+        val c = Depot.conv(id) ?: return false
+        return actif == true && Depot.connexionServeur() != null &&
+            !c.group && !c.large && !Marques.estPrivee(id) && !id.startsWith("y:")
+    }
+
+    /**
+     * « Se rappeler » (long press on a message): the server keeps it and has
+     * the conversation analysed again, told to make a point of it
+     * (PROTOCOLE.md §10, `retenir`). The new points replace the analysis;
+     * the ✨ shines (not looked at yet).
+     */
+    fun retenir(id: String, texte: String) {
+        val cx = Depot.connexionServeur() ?: return
+        val personne = JSONArray()
+        runCatching { groupePersonne(id).ids }.getOrDefault(emptyList()).filter { it != id }.forEach { personne.put(it) }
+        Thread({
+            try {
+                val v = cx.commandeContexte(
+                    JSONObject().put("action", "retenir").put("conv", id).put("texte", texte.trim().take(600))
+                        .put("personne", personne).put("langue", langue()),
+                    120,
+                )
+                val points = lirePoints(cx, v)
+                val e = v.optString("erreur").ifEmpty { null }
+                val msg = v.optString("msg")
+                principal.post {
+                    if (e != null) erreurFil = id to e
+                    else if (msg.isNotEmpty()) analyses[id] = Analyse(msg, points)
+                }
+            } catch (e: Exception) {
+                val texteErreur = e.message ?: e.toString()
+                principal.post { erreurFil = id to texteErreur }
             }
         }, "serveur-contexte").start()
     }
@@ -632,7 +675,7 @@ internal fun BoutonBrillant(cle: String, neuf: Boolean, ouvert: Boolean, onClick
 }
 
 /** Sparkles: a big four-pointed star and two small ones, filled. */
-private val iconeEtincelles: ImageVector by lazy {
+internal val iconeEtincelles: ImageVector by lazy {
     ImageVector.Builder("etincelles", 24.dp, 24.dp, 24f, 24f)
         .addPath(
             addPathNodes(
