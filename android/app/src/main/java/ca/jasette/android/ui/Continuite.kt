@@ -126,6 +126,23 @@ object Continuite {
         private set
     val analyses = mutableStateMapOf<String, Analyse>()
     private val demandes = HashSet<String>()
+    /** Failed analyses (conversation + message): how many times, for the delay before the next try. */
+    private val echecs = HashMap<String, Int>()
+    /**
+     * Bumped to ask again an analysis that failed (connection cut while it
+     * was asked, server error): the open conversation's effect runs again.
+     */
+    var reprise by mutableStateOf(0)
+        private set
+
+    /** An analysis failed: it may be asked again, a little later each time (5 s, 10 s… up to 6 tries). */
+    private fun echec(demande: String) {
+        demandes.remove(demande)
+        val n = echecs[demande] ?: 0
+        if (n >= 6) return
+        echecs[demande] = n + 1
+        principal.postDelayed({ reprise++ }, 5_000L * (n + 1))
+    }
     /** The conversation whose list is open (from the ✨ button). */
     var ouvert by mutableStateOf<String?>(null)
     /** Analyses already looked at (conversation + message): the button stops shining. */
@@ -227,7 +244,11 @@ object Continuite {
 
     /** The open conversation, at its last message received: its analysis, once per message. */
     fun auBesoin(id: String) {
-        val cx = Depot.connexionServeur() ?: return
+        val cx = Depot.connexionServeur() ?: run {
+            // Paired but not connected yet: looked at again in a while.
+            if (Depot.serveur != null) principal.postDelayed({ reprise++ }, 10_000)
+            return
+        }
         if (actif == null && !occupe) {
             action("etat")
             return
@@ -237,7 +258,8 @@ object Continuite {
         if (c.group || c.large || Marques.estPrivee(id) || id.startsWith("y:")) return
         val dernier = Depot.messages[id]?.lastOrNull { it.id.isNotEmpty() && !it.local } ?: return
         if (analyses[id]?.msg == dernier.id) return
-        if (!demandes.add("$id\u0000${dernier.id}")) return
+        val demande = "$id\u0000${dernier.id}"
+        if (!demandes.add(demande)) return
         val personne = JSONArray()
         runCatching { groupePersonne(id).ids }.getOrDefault(emptyList()).filter { it != id }.forEach { personne.put(it) }
         Thread({
@@ -266,10 +288,18 @@ object Continuite {
                 val msg = v.optString("msg").ifEmpty { dernier.id }
                 val e = v.optString("erreur").ifEmpty { null }
                 principal.post {
-                    analyses[id] = Analyse(msg, points)
-                    if (e != null) erreurFil = id to e
+                    if (e != null) {
+                        // Not kept as « nothing to say »: asked again.
+                        erreurFil = id to e
+                        echec(demande)
+                    } else {
+                        echecs.remove(demande)
+                        analyses[id] = Analyse(msg, points)
+                    }
                 }
             } catch (_: Exception) {
+                // Connection cut while asked, or no answer: asked again.
+                principal.post { echec(demande) }
             }
         }, "serveur-contexte").start()
     }
@@ -502,7 +532,7 @@ fun BandeContinuite(id: String, cible: Float, ouvrir: (String) -> Unit) {
         return
     }
     val dernier = Depot.messages[id]?.lastOrNull()?.id
-    LaunchedEffect(id, dernier, Continuite.actif) { Continuite.auBesoin(id) }
+    LaunchedEffect(id, dernier, Continuite.actif, Continuite.reprise) { Continuite.auBesoin(id) }
     val a = Continuite.analyses[id] ?: return
     // « Plus tard » points come back when due: a look every minute.
     var horloge by remember { mutableStateOf(0) }

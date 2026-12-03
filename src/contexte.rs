@@ -59,6 +59,9 @@ pub(super) struct Contexte {
     pub analyses: HashMap<String, Analyse>,
     /// Requests in flight (conversation + message).
     pub demandes: HashSet<String>,
+    /// Failed requests (conversation + message): how many times, to ask
+    /// again a little later each time (a connection cut while asked).
+    pub echecs: HashMap<String, u32>,
     /// The conversation whose list is open (from the ✨ button).
     pub ouvert: Option<String>,
     /// Analyses already looked at (conversation + message): the button stops shining.
@@ -405,11 +408,15 @@ impl Jasette {
         let m = json!({"action": "analyser", "conv": id, "personne": personne, "langue": if anglais() { "en" } else { "fr" }});
         cx.spawn(async move |this, cx| {
             let r = cx.background_executor().spawn(async move { pont::commande_contexte(&cfg, m, Duration::from_secs(120)) }).await;
-            let _ = this.update(cx, |this, cx| {
-                let Ok(v) = r else { return };
+            let echoue = this.update(cx, |this, cx| {
+                let v = match r {
+                    Ok(v) => v,
+                    Err(_) => return true,
+                };
                 if let Some(e) = v.get("erreur").and_then(Value::as_str) {
                     eprintln!("jasette : continuité : {e}");
                     this.contexte.erreur_fil = Some((id.clone(), e.to_string()));
+                    return true;
                 }
                 let points = if v.get("pertinent").and_then(Value::as_bool) == Some(true) {
                     v.get("points")
@@ -439,9 +446,27 @@ impl Jasette {
                         p.prendre_photo(&pt.contact_photo);
                     }
                 }
+                this.contexte.echecs.remove(&cle);
                 this.contexte.analyses.insert(id.clone(), Analyse { msg: recu, points });
                 cx.notify();
+                false
             });
+            // Failed (no answer, connection cut, server error): not kept as
+            // « nothing to say », asked again in 5 s, 10 s… (6 tries at most).
+            if echoue.unwrap_or(false) {
+                let n = this
+                    .update(cx, |this, _| {
+                        this.contexte.demandes.remove(&cle);
+                        let n = this.contexte.echecs.entry(cle.clone()).or_insert(0);
+                        *n += 1;
+                        *n
+                    })
+                    .unwrap_or(99);
+                if n <= 6 {
+                    cx.background_executor().timer(Duration::from_secs(5 * n as u64)).await;
+                    let _ = this.update(cx, |this, cx| this.contexte_au_besoin(cx));
+                }
+            }
         })
         .detach();
     }
