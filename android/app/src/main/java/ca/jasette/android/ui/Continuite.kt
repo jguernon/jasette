@@ -663,7 +663,6 @@ private fun ListeContinuite(id: String, points: List<Continuite.Point>, ouvrir: 
                 Icon(Icons.Filled.Close, t("Fermer"), tint = P.textePale, modifier = Modifier.size(26.dp))
             }
         }
-        Text(t("Glissez : → fait, ← plus tard"), color = P.textePale, fontSize = 12.sp)
         for (p in points) {
             key("$id\u0000${p.texte}") { PointGlissable(id, p, ouvrir) }
         }

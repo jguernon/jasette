@@ -292,6 +292,7 @@ private fun PageSection(
                 Spacer(Modifier.height(4.dp))
                 Titre(t("Gestes"))
                 ChoixGestes()
+                GestesPointsIA()
             }
             SectionReglages.SERVEUR -> {
                 val cfg = Depot.serveur
