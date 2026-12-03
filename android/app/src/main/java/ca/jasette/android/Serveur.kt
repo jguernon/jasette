@@ -659,14 +659,8 @@ class ConnexionServeur(
                 ArrayList(enAttente).also { enAttente.clear() }
             }
             // After `lien`: a service added now asks for its state again ("rejouer").
+            // A subscribed service the server doesn't offer is simply dropped by the depot (no error banner).
             surServices(services)
-            for (svc in abonnes.keys) {
-                if (svc !in services) {
-                    executer(traitement) {
-                        vers(svc, JSONObject().put("ev", "error").put("where", "serveur").put("text", "${t("le serveur n'offre pas")} $svc"))
-                    }
-                }
-            }
             gardees.forEach { envoyerLigne(it) }
             // The deadlines (§10 bis): asked once per connection, then broadcast on change.
             if (surEcheances != null) {
