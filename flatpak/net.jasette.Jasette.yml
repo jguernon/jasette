@@ -58,7 +58,7 @@ modules:
       - type: git
         url: https://github.com/protocolbuffers/protobuf.git
         tag: v29.3
-        commit: 121871bccab210099bb1399fd674a077d5a0767c
+        commit: b407e8416e3893036aee5af9a12bd9b6a0e2b2e6
 
   # libsignal-ffi (static library) for the Signal bridge, at the version
   # mautrix-signal requires (pkg/libsignalgo/signalversion). Build-only.
@@ -126,7 +126,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/jguernon/jasette.git
-        commit: 2a4ae7604f02da3a74136fdcf0286eccd8c7837a
+        commit: 121871bccab210099bb1399fd674a077d5a0767c
       - go/pont/sources.json
       - go/pont-meta/sources.json
       - go/pont-ig/sources.json
@@ -185,5 +185,5 @@ modules:
     sources:
       - type: git
         url: https://github.com/jguernon/jasette.git
-        commit: 2a4ae7604f02da3a74136fdcf0286eccd8c7837a
+        commit: 121871bccab210099bb1399fd674a077d5a0767c
       - cargo-sources.json
