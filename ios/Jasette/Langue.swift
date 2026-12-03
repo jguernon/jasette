@@ -75,8 +75,6 @@ private let ANGLAIS: [String: String] = [
     "Reconnexion…": "Reconnecting…",
     "Connecté à ton serveur Jasette": "Connected to your Jasette server",
     "Hors ligne": "Offline",
-    "Version limitée (alpha) : client d'un Serveur Jasette, sans connexion des services.":
-        "Limited version (alpha): a client for a Jasette Server, without service sign-in.",
 
     // The list.
     "Tout": "All",
@@ -163,8 +161,7 @@ private let ANGLAIS: [String: String] = [
     "Chaque service passe par un seul serveur. Les marques (épinglées, archives…) restent sur le serveur principal.":
         "Each service goes through one server only. Marks (pinned, archives…) stay on the main server.",
     "Impossible d'enregistrer ce serveur dans le trousseau.": "Could not save this server in the Keychain.",
-    "La connexion des services viendra dans une prochaine version. Jasette se met à jour quand l'app est ouverte.":
-        "Service sign-in will come in a later version. Jasette refreshes while the app is open.",
+    "Jasette se met à jour quand l'app est ouverte.": "Jasette updates itself when the app is open.",
 
     // Bridge service messages (§5.14).
     "🚫 Message retiré": "🚫 Message removed",

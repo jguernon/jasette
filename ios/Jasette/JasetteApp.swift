@@ -50,12 +50,12 @@ struct Racine: View {
     }
 }
 
-/// The version number shown: « 1.0.1 alpha (306) ».
+/// The version number shown: « 1.0.1 (306) », as on Android.
 var versionAffichee: String {
     let i = Bundle.main.infoDictionary ?? [:]
     let v = i["CFBundleShortVersionString"] as? String ?? "?"
     let b = i["CFBundleVersion"] as? String ?? "?"
-    return "\(v) alpha (\(b))"
+    return "\(v) (\(b))"
 }
 
 #if DEBUG

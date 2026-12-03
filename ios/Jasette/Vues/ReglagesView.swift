@@ -1115,14 +1115,12 @@ private struct PageLangue: View {
 private struct PageAPropos: View {
     var body: some View {
         Section {
-            BandeauLimite()
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
             HStack {
                 Text(t("Version"))
                 Spacer()
                 Text(versionAffichee).foregroundStyle(Theme.textePale)
             }
-            Text(t("La connexion des services viendra dans une prochaine version. Jasette se met à jour quand l'app est ouverte."))
+            Text(t("Jasette se met à jour quand l'app est ouverte."))
                 .font(.footnote).foregroundStyle(Theme.textePale)
         }
     }

@@ -31,8 +31,6 @@ struct JumelageView: View {
                 }
                 .padding(.top, 24)
 
-                if surAjout == nil { BandeauLimite() }
-
                 if let v = verification {
                     confirmation(v)
                 } else {
