@@ -24,6 +24,15 @@ struct SectionClassement: View {
 
     var body: some View {
         Section {
+            // Shared marks (PROTOCOLE §5.5), in Android's order: garder_archives, cacher_apres_jours, presence_en_ligne.
+            Toggle(isOn: Binding(get: { depot.marques.garderArchives }, set: { depot.choisirGarderArchives($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("Garder les conversations archivées hors de la boîte de réception"))
+                    Text(t("Un nouveau message ne les ramène plus dans la boîte de réception."))
+                        .font(.footnote).foregroundStyle(Theme.textePale)
+                }
+            }
+            .disabled(!depot.marquesRecues)
             let jours = depot.cacherApresJours
             let proche = CRANS_CACHER.min { abs($0 - jours) < abs($1 - jours) } ?? 0
             Picker(selection: Binding(get: { proche }, set: { depot.choisirCacherApresJours($0) })) {
@@ -32,6 +41,14 @@ struct SectionClassement: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t("Cacher les conversations plus anciennes de la boîte de réception"))
                     Text(t("Selon leur dernier message. Les épinglées et les non lues restent ; Favoris, Archives et la recherche les montrent toujours."))
+                        .font(.footnote).foregroundStyle(Theme.textePale)
+                }
+            }
+            .disabled(!depot.marquesRecues)
+            Toggle(isOn: Binding(get: { depot.marques.presenceEnLigne }, set: { depot.choisirPresenceEnLigne($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("Afficher qui est en ligne et qui écrit"))
+                    Text(t("Point vert sur les contacts actifs et « … » quand on vous écrit."))
                         .font(.footnote).foregroundStyle(Theme.textePale)
                 }
             }
@@ -256,6 +273,38 @@ struct PoubelleView: View {
             Button(t("Annuler"), role: .cancel) {}
         } message: {
             Text(t("Ces conversations ne seront plus listées ici. Elles reviennent si la personne réécrit. Rien n'est supprimé chez le service."))
+        }
+    }
+}
+
+/// Réglages > « Quoi de neuf » (Android's SectionQuoiDeNeuf): « Afficher les notes de mes contacts » (`notes_contacts`).
+struct SectionQuoiDeNeuf: View {
+    @Environment(Depot.self) private var depot
+
+    var body: some View {
+        Section(t("Quoi de neuf")) {
+            Toggle(isOn: Binding(get: { depot.marques.notesContacts }, set: { depot.choisirNotesContacts($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("Afficher les notes de mes contacts"))
+                    Text(t("Les notes Instagram, en petite bulle au-dessus des avatars du Head."))
+                        .font(.footnote).foregroundStyle(Theme.textePale)
+                }
+            }
+            .disabled(!depot.marquesRecues)
+        }
+    }
+}
+
+/// Réglages > « Contacts du téléphone »: the access (asked on a tap only), like Android's ChoixContacts.
+struct SectionContactsTel: View {
+    var body: some View {
+        let ct = ContactsTel.partage
+        if ct.aDemander || ct.refusee {
+            Section {
+                LigneAccesContacts()
+            } footer: {
+                Text(t("Jasette peut montrer les photos de tes contacts et les proposer dans « Nouveau message ». Tes contacts restent sur ce téléphone : ils ne sont jamais envoyés au serveur ni aux services."))
+            }
         }
     }
 }

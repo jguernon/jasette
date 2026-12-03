@@ -1,4 +1,5 @@
-// Jasette iOS — the minimal settings: the server, its services, Conversations
+// Jasette iOS — the minimal settings: the server, its services, Conversations,
+// « Quoi de neuf », the phone's contacts
 // (ClassementReglages.swift), the language,
 // « À propos » (About) and « Déconnecter » (Disconnect). « Autres serveurs »:
 // extra servers, each paired on its own, that can serve some services.
@@ -15,6 +16,7 @@ struct ReglagesView: View {
     var body: some View {
         @Bindable var langue = Langue.partagee
         NavigationStack {
+            ScrollViewReader { defile in
             Form {
                 Section(t("Votre serveur")) {
                     ligne(t("Adresse"), depot.config?.adresse ?? "")
@@ -50,7 +52,9 @@ struct ReglagesView: View {
                     }
                 }
 
-                SectionClassement()
+                SectionClassement().id("conversations")
+                SectionQuoiDeNeuf()
+                SectionContactsTel()
 
                 SectionPrive {
                     fermer()
@@ -97,6 +101,15 @@ struct ReglagesView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            #if DEBUG
+            .task {
+                // `-essaiReglages conversations`: scrolled to that section (display only).
+                guard let id = Essai.valeur("essaiReglages") else { return }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                defile.scrollTo(id, anchor: .top)
+            }
+            #endif
+            }
             .background(Theme.fond.ignoresSafeArea())
             .navigationTitle(t("Réglages"))
             .navigationBarTitleDisplayMode(.inline)
