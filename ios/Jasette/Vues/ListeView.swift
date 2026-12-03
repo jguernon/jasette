@@ -70,7 +70,7 @@ struct ListeView: View {
                 if montrePuces { filtres }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { barreBas }
-            .background(Theme.liste.ignoresSafeArea())
+            .background(FondTheme(couche: Theme.liste).ignoresSafeArea())
             .navigationTitle(titre)
             .navigationBarTitleDisplayMode(.inline)
             // Hidden at rest: pulling the list down slides it in (Android's tirerPourChercher).
@@ -206,10 +206,10 @@ struct ListeView: View {
             VStack(spacing: 2) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(texte).font(.footnote).foregroundStyle(Theme.texte)
+                    Text(texte).font(Theme.police(13)).foregroundStyle(Theme.texte)
                 }
                 if let e = depot.erreurLien {
-                    Text(e).font(.caption).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
+                    Text(e).font(Theme.police(12)).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -240,7 +240,7 @@ struct ListeView: View {
         } label: {
             HStack(spacing: 6) {
                 if let image {
-                    Image(image).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
+                    Image(image).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
                 }
                 Text(titre).font(.subheadline.weight(choisi ? .semibold : .regular))
                 if nonLus > 0 { Pastille(n: nonLus) }
@@ -248,7 +248,7 @@ struct ListeView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .foregroundStyle(choisi ? Color.white : Theme.texte)
-            .background(choisi ? Theme.accent : Theme.surface, in: Capsule())
+            .background(choisi ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
         }
         .buttonStyle(.plain)
     }
@@ -361,7 +361,7 @@ struct ListeView: View {
             ForEach(l) { c in ligne(c) }
             if !tel.isEmpty || !trouves.isEmpty {
                 Text(t("Personnes"))
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.textePale)
+                    .font(Theme.police(13, .semibold)).foregroundStyle(Theme.textePale)
                     .listRowBackground(Theme.liste)
                     .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 4, trailing: 16))
                     .listRowSeparator(.hidden)
@@ -462,7 +462,7 @@ struct ListeView: View {
                 enteteGroupe(g, lignes.compactMap { if case .conversation(let c) = $0 { return c } else { return nil } })
                 if lignes.isEmpty {
                     Text(t("Aucune conversation dans ce groupe"))
-                        .font(.callout).foregroundStyle(Theme.textePale)
+                        .font(Theme.police(16)).foregroundStyle(Theme.textePale)
                         .listRowBackground(Theme.liste)
                 }
             }
@@ -498,7 +498,7 @@ struct ListeView: View {
                         Spacer()
                         Text(t("Afficher")).foregroundStyle(Theme.accent)
                     }
-                    .font(.subheadline)
+                    .font(Theme.police(15))
                 }
                 .listRowBackground(Theme.liste)
             }
@@ -512,16 +512,16 @@ struct ListeView: View {
         let nonLues = membres.filter(\.unread).map(\.id)
         return HStack(spacing: 10) {
             Button { groupeOuvert = nil } label: {
-                Image(systemName: "chevron.left").font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+                Image(systemName: "chevron.left").font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(t("Retour"))
             AvatarGroupe(groupe: g, taille: 30)
-            Text(t(g.titre)).font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+            Text(t(g.titre)).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
             Spacer()
             Button(t("Tout marquer comme lu")) { depot.marquerTousLus(nonLues) }
                 .buttonStyle(.plain)
-                .font(.subheadline)
+                .font(Theme.police(15))
                 .foregroundStyle(nonLues.isEmpty ? Theme.textePale : Theme.accent)
                 .disabled(nonLues.isEmpty)
         }
@@ -548,7 +548,7 @@ struct ListeView: View {
             }
             Spacer()
         }
-        .font(.callout)
+        .font(Theme.police(16))
         .foregroundStyle(Theme.textePale)
         .multilineTextAlignment(.center)
         .padding(30)
@@ -782,10 +782,10 @@ struct LigneConv: View {
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     if sourdine {
-                        Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(Theme.textePale)
+                        Image(systemName: "bell.slash.fill").font(Theme.police(11)).foregroundStyle(Theme.textePale)
                     }
                     if epinglee {
-                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.textePale)
+                        Image(systemName: "pin.fill").font(Theme.police(11)).foregroundStyle(Theme.textePale)
                     }
                     if let ind = absente?.indication {
                         Text(ind).font(Theme.police(Apparence.partagee.liste(12))).italic().foregroundStyle(Theme.textePale)
@@ -830,20 +830,20 @@ struct BandeAnnonce: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(annonce.texte).font(.subheadline).foregroundStyle(Theme.texteFort)
+            Text(annonce.texte).font(Theme.police(15)).foregroundStyle(Theme.texteFort)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let annuler = annonce.annuler {
                 Button(t("Annuler")) {
                     annuler()
                     fermer()
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.police(15, .semibold))
                 .foregroundStyle(Theme.accent)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.traitFin, lineWidth: 1))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
+        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14).stroke(Theme.traitFin, lineWidth: 1))
         .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
     }
 }
@@ -863,7 +863,7 @@ struct BoutonNouveau: View {
         }
         .buttonStyle(StyleAppui())
         // Its touch is its own (the glass alone lets it through to the row below).
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
         .accessibilityLabel(t("Nouveau message"))
     }
 }

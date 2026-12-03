@@ -40,7 +40,7 @@ struct NouveauView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle(t("Nouveau message"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.fond, for: .navigationBar)
@@ -56,9 +56,9 @@ struct NouveauView: View {
             }
             .overlay(alignment: .bottom) {
                 if let avis {
-                    Text(avis).font(.footnote).foregroundStyle(Theme.texteFort)
+                    Text(avis).font(Theme.police(13)).foregroundStyle(Theme.texteFort)
                         .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Theme.surface, in: Capsule())
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                         .padding(.bottom, 24)
                         .transition(.opacity)
                 }
@@ -114,7 +114,7 @@ struct NouveauView: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+        .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20))
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
     }
 
@@ -128,7 +128,7 @@ struct NouveauView: View {
                 ForEach(connectes) { s in
                     puce(actif: choix.filtre == s, permise: choix.pucePermise(s), action: { choix = choix.avecFiltre(s) }) {
                         HStack(spacing: 6) {
-                            Image(s.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
+                            Image(s.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
                             Text(s.titre).lineLimit(1)
                         }
                     }
@@ -144,7 +144,7 @@ struct NouveauView: View {
                 .font(.subheadline.weight(actif ? .semibold : .regular))
                 .foregroundStyle(actif ? Color.white : (permise ? Theme.texte : Theme.textePale))
                 .padding(.horizontal, 12).frame(height: 34)
-                .background(actif ? Theme.accent : Theme.surface, in: Capsule())
+                .background(actif ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                 .opacity(permise ? 1 : 0.45)
         }
         .buttonStyle(.plain)
@@ -165,10 +165,10 @@ struct NouveauView: View {
                         .frame(width: 42, height: 42)
                         .background(Circle().fill(choix.groupe ? Theme.accent : Theme.champ))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t("Créer un groupe")).font(.body.weight(.semibold))
+                        Text(t("Créer un groupe")).font(Theme.police(17, .semibold))
                             .foregroundStyle(choix.groupeOffert ? Theme.texteFort : Theme.textePale)
                         if choix.groupe && choix.choisis.isEmpty {
-                            Text(t("Choisis les personnes du groupe")).font(.footnote).foregroundStyle(Theme.textePale)
+                            Text(t("Choisis les personnes du groupe")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
                         }
                     }
                     Spacer()
@@ -181,7 +181,7 @@ struct NouveauView: View {
             .buttonStyle(.plain)
             if choix.verrou != nil {
                 Text(t("Un groupe reste sur un seul service"))
-                    .font(.caption).foregroundStyle(Theme.textePale)
+                    .font(Theme.police(12)).foregroundStyle(Theme.textePale)
                     .padding(.horizontal, 16).padding(.vertical, 4)
             }
         }
@@ -199,10 +199,10 @@ struct NouveauView: View {
                             Text(p.nom).lineLimit(1).frame(maxWidth: 150)
                             Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
                         }
-                        .font(.subheadline)
+                        .font(Theme.police(15))
                         .foregroundStyle(.white)
                         .padding(.leading, 5).padding(.trailing, 12).frame(height: 34)
-                        .background(Theme.accent, in: Capsule())
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(t("Retirer")) \(p.nom)")
@@ -215,14 +215,14 @@ struct NouveauView: View {
     /// « Suivant · n » (two people at least): the group's photo and name.
     private var barreSuivant: some View {
         HStack {
-            Text(choix.pret ? "" : t("Choisis au moins deux personnes")).font(.footnote).foregroundStyle(Theme.textePale)
+            Text(choix.pret ? "" : t("Choisis au moins deux personnes")).font(Theme.police(13)).foregroundStyle(Theme.textePale)
             Spacer()
             Button { details = true } label: {
                 Text("\(t("Suivant")) · \(choix.choisis.count)")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.police(15, .semibold))
                     .foregroundStyle(choix.pret ? Color.white : Theme.textePale)
                     .padding(.horizontal, 18).frame(height: 42)
-                    .background(choix.pret ? Theme.accent : Theme.champ, in: Capsule())
+                    .background(choix.pret ? Theme.accent : Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             }
             .buttonStyle(.plain)
             .disabled(!choix.pret)
@@ -401,11 +401,11 @@ struct Suggestion: View {
             } else if let conv {
                 AvatarConv(conv: conv, taille: 42)
             } else {
-                Image(service.logo).resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 11))
+                Image(service.logo).resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 11))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(nom).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
-                Text(detail).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                Text(nom).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                Text(detail).font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let coche {
@@ -465,23 +465,23 @@ struct NouveauGroupeView: View {
                     }
                     .buttonStyle(.plain)
                     PhotosPicker(selection: $item, matching: .images) {
-                        Text(photo == nil ? t("Ajouter une photo") : t("Changer la photo")).font(.footnote).foregroundStyle(Theme.accent)
+                        Text(photo == nil ? t("Ajouter une photo") : t("Changer la photo")).font(Theme.police(13)).foregroundStyle(Theme.accent)
                     }
                     if !reelle {
                         Text(t("Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)"))
-                            .font(.caption).foregroundStyle(Theme.textePale).multilineTextAlignment(.center).padding(.horizontal, 24)
+                            .font(Theme.police(12)).foregroundStyle(Theme.textePale).multilineTextAlignment(.center).padding(.horizontal, 24)
                     }
-                    if let erreur { Text(erreur).font(.footnote).foregroundStyle(Theme.danger) }
+                    if let erreur { Text(erreur).font(Theme.police(13)).foregroundStyle(Theme.danger) }
                 }
                 if s.nommeGroupes {
                     TextField("", text: $nom, prompt: Text(t("Nom du groupe (facultatif)")).foregroundStyle(Theme.textePale))
                         .foregroundStyle(Theme.texteFort)
                         .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+                        .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 20))
                         .padding(.horizontal, 16)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(t("Membres")) · \(choix.choisis.count + 1)").font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+                    Text("\(t("Membres")) · \(choix.choisis.count + 1)").font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
                         .padding(.horizontal, 16)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -494,7 +494,7 @@ struct NouveauGroupeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Jasette's own Mood and quick emoji, put on the group as soon as it opens.
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Mood")).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort).padding(.horizontal, 16)
+                    Text(t("Mood")).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).padding(.horizontal, 16)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 4) {
                             ForEach([nil] + Mood.tous.map { Optional($0) }, id: \.?.id) { m in
@@ -506,20 +506,20 @@ struct NouveauGroupeView: View {
                 }
                 RangeeEmojiRapide(emoji: $emoji).padding(.horizontal, 16)
                 Text(t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde."))
-                    .font(.caption).foregroundStyle(Theme.textePale).padding(.horizontal, 16)
+                    .font(Theme.police(12)).foregroundStyle(Theme.textePale).padding(.horizontal, 16)
             }
             .padding(.vertical, 12)
         }
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             Button { creer(s) } label: {
                 HStack {
                     if envoi { ProgressView().tint(.white) }
-                    Text("\(t("Créer le groupe")) · \(choix.choisis.count + 1)").font(.body.weight(.semibold))
+                    Text("\(t("Créer le groupe")) · \(choix.choisis.count + 1)").font(Theme.police(17, .semibold))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity).frame(height: 50)
-                .background(Theme.accent, in: Capsule())
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             }
             .buttonStyle(.plain)
             .disabled(envoi)
@@ -530,7 +530,7 @@ struct NouveauGroupeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Image(s.logo).resizable().frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 6))
+                Image(s.logo).resizable().frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
             }
         }
         .onChange(of: item) { _, i in
@@ -548,10 +548,10 @@ struct NouveauGroupeView: View {
     }
 
     private func membre(_ n: String, actif: Bool) -> some View {
-        Text(n).font(.subheadline).lineLimit(1)
+        Text(n).font(Theme.police(15)).lineLimit(1)
             .foregroundStyle(actif ? Color.white : Theme.texte)
             .padding(.horizontal, 12).frame(height: 34)
-            .background(actif ? Theme.accent : Theme.surface, in: Capsule())
+            .background(actif ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
     }
 
     /// Only on this tap: the photo goes up first, then `create_group`; the bridge opens the group.

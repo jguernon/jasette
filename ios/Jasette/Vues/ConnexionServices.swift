@@ -456,7 +456,7 @@ struct AvertissementSnapchat: View {
                 }
                 .padding(20)
             }
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(t("Annuler")) { fermer() } }
             }
@@ -508,7 +508,7 @@ struct FenetreConnexion: View {
                     }
                 }
             }
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle(titre)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

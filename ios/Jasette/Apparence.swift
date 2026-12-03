@@ -71,6 +71,8 @@ struct Palette {
     let surAccent: Color
     /// A received bubble's border (none in dark).
     var bordBulle: Color = .clear
+    /// Verre: the color halos under the glass (Android's `halos`, the desktop's `halo()`).
+    var halos: [Halo] = []
 
     var clair: Bool { theme == .verre || theme == .live || theme == .sirene }
     var ega: Bool { theme == .ega }
@@ -106,13 +108,24 @@ private func fondVerre(_ t: Teinte) -> UInt32 {
 
 private func verre(_ t: Teinte) -> Palette {
     let f = fondVerre(t)
+    // Translucent white over the halos (Android's `blanc(…)`), not opaque blends: the glass lets the color through.
     return Palette(
-        theme: .verre, fond: c(f), liste: sur(f, 0xffffff, 0.5), fil: sur(f, 0xffffff, 0.42), surface: sur(f, 0xffffff, 0.85),
-        champ: sur(f, 0xffffff, 0.7), choisi: sur(f, 0xffffff, 0.82), traitFin: sur(f, 0xffffff, 0.55),
+        theme: .verre, fond: c(f), liste: .white.opacity(0.5), fil: .white.opacity(0.42), surface: .white.opacity(0.85),
+        champ: .white.opacity(0.7), choisi: .white.opacity(0.82), traitFin: .white.opacity(0.55),
         texteFort: c(0x262628), texte: c(0x6a6a72), textePale: c(0x9a9a9d), apercu: c(0x6a6a72), accent: c(t.accent), accentPlein: c(t.accent),
         expediteur: c(t.accent2), heureEnvoyee: .white.opacity(0.8), echecSurBulle: c(0xfca5a5),
         danger: c(0xdc2626), succes: c(0x16a34a), averti: c(0xd97706), avatarDefaut: c(0x3b82f6),
-        accent2: c(t.accent2), surAccent: .white, bordBulle: .white.opacity(0.95))
+        accent2: c(t.accent2), surAccent: .white, bordBulle: .white.opacity(0.95),
+        halos: [Halo(couleur: c(t.accent), opacite: 0.42, x: -180, y: -220, taille: 760),
+                Halo(couleur: c(t.accent2), opacite: 0.36, x: 760, y: -160, taille: 720),
+                Halo(couleur: c(t.halo), opacite: 0.40, x: 300, y: 520, taille: 760)])
+}
+
+/// A glass halo, with the desktop's measurements (color, opacity, x, y, size, in a 1280 × 820 window).
+struct Halo {
+    let couleur: Color
+    let opacite: Double
+    let x, y, taille: CGFloat
 }
 
 /// Claude Desktop's EGA (ega-theme.css): everything on black, light gray text, yellow names, bright cyan accent, blue fills.

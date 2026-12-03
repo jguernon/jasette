@@ -41,7 +41,7 @@ struct GalerieMedias: View {
                                     }
                                 }
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
                             .contentShape(Rectangle())
                             .onTapGesture { if let chemin { agrandie = chemin } }
                             .onAppear { depot.demanderMedia(p) }
@@ -57,7 +57,7 @@ struct GalerieMedias: View {
                     .padding(.horizontal, 16).padding(.vertical, 10)
                 }
             }
-            .background(Theme.fond.ignoresSafeArea())
+            .background(FondTheme().ignoresSafeArea())
             .navigationTitle(t("Médias"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

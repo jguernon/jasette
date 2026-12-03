@@ -29,7 +29,7 @@ struct SectionClassement: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t("Garder les conversations archivées hors de la boîte de réception"))
                     Text(t("Un nouveau message ne les ramène plus dans la boîte de réception."))
-                        .font(.footnote).foregroundStyle(Theme.textePale)
+                        .font(Theme.police(13)).foregroundStyle(Theme.textePale)
                 }
             }
             .disabled(!depot.marquesRecues)
@@ -41,10 +41,10 @@ struct SectionClassement: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t("Cacher les conversations plus anciennes de la boîte de réception"))
                         Text(t("Selon leur dernier message. Les épinglées et les non lues restent ; Favoris, Archives et la recherche les montrent toujours."))
-                            .font(.footnote).foregroundStyle(Theme.textePale)
+                            .font(Theme.police(13)).foregroundStyle(Theme.textePale)
                     }
                     Spacer(minLength: 12)
-                    Text(nomCacherApres(CRANS_CACHER[indice])).font(.body.weight(.semibold))
+                    Text(nomCacherApres(CRANS_CACHER[indice])).font(Theme.police(17, .semibold))
                         .foregroundStyle(jours > 0 ? Theme.accent : Theme.textePale)
                 }
                 Slider(value: Binding(get: { Double(indice) }, set: {
@@ -57,7 +57,7 @@ struct SectionClassement: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t("Afficher qui est en ligne et qui écrit"))
                     Text(t("Point vert sur les contacts actifs et « … » quand on vous écrit."))
-                        .font(.footnote).foregroundStyle(Theme.textePale)
+                        .font(Theme.police(13)).foregroundStyle(Theme.textePale)
                 }
             }
             .disabled(!depot.marquesRecues)
@@ -74,7 +74,7 @@ struct SpamView: View {
         List {
             if l.isEmpty {
                 Text(t("Aucune conversation marquée comme spam. « Marquer comme spam » est dans le menu d'une conversation, sous « Classer… »."))
-                    .font(.callout).foregroundStyle(Theme.textePale)
+                    .font(Theme.police(16)).foregroundStyle(Theme.textePale)
                     .listRowBackground(Theme.surface)
             } else {
                 Section {
@@ -82,11 +82,11 @@ struct SpamView: View {
                         HStack(spacing: 12) {
                             AvatarConv(conv: c, taille: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(depot.nomAffiche(c).isEmpty ? "…" : depot.nomAffiche(c)).font(.body.weight(.semibold)).lineLimit(1)
+                                Text(depot.nomAffiche(c).isEmpty ? "…" : depot.nomAffiche(c)).font(Theme.police(17, .semibold)).lineLimit(1)
                                 let quand = depot.marques.spam[c.id] ?? 0
                                 let marque = quand > 0 ? (Langue.partagee.anglais ? "Marked \(heureListe(quand))" : "Marquée \(heureListe(quand))") : ""
                                 Text([marque, c.preview].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                                    .font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
                             }
                             Spacer()
                             Button(t("Pas du spam")) { depot.pasSpam(c.id) }
@@ -102,7 +102,7 @@ struct SpamView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .navigationTitle(t("Spam"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -119,7 +119,7 @@ struct PoubelleView: View {
         List {
             if ids.isEmpty {
                 Text(t("La poubelle est vide. « Effacer » est dans le menu d'une conversation, ou par un glissement (Réglages > Conversations)."))
-                    .font(.callout).foregroundStyle(Theme.textePale)
+                    .font(Theme.police(16)).foregroundStyle(Theme.textePale)
                     .listRowBackground(Theme.surface)
             } else {
                 Section {
@@ -128,11 +128,11 @@ struct PoubelleView: View {
                         HStack(spacing: 12) {
                             if let c { AvatarConv(conv: c, taille: 44) }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.map { depot.nomAffiche($0).isEmpty ? "…" : depot.nomAffiche($0) } ?? id).font(.body.weight(.semibold)).lineLimit(1)
+                                Text(c.map { depot.nomAffiche($0).isEmpty ? "…" : depot.nomAffiche($0) } ?? id).font(Theme.police(17, .semibold)).lineLimit(1)
                                 let quand = depot.marques.poubelle[id] ?? 0
                                 let le = Langue.partagee.anglais ? "Deleted \(heureListe(quand))" : "Effacée \(heureListe(quand))"
                                 Text([le, c?.preview ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                                    .font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
                             }
                             Spacer()
                             Button(t("Remettre")) { depot.remettre(id) }
@@ -150,12 +150,12 @@ struct PoubelleView: View {
                 Text(Langue.partagee.anglais
                      ? "\(caches) conversation(s) already emptied: hidden on every device, until the person writes again."
                      : "\(caches) conversation(s) déjà vidée(s) : cachées sur tous les appareils, jusqu'à ce que la personne réécrive.")
-                    .font(.footnote).foregroundStyle(Theme.textePale)
+                    .font(Theme.police(13)).foregroundStyle(Theme.textePale)
                     .listRowBackground(Color.clear)
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .navigationTitle(t("Poubelle"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

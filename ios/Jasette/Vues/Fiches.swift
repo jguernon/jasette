@@ -81,7 +81,7 @@ struct FichePersonneView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 20)
         }
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $edition) { EditionPersonneView(ancre: ancre) }
         .fenetreSourdine($sourdine)
@@ -103,9 +103,9 @@ struct FichePersonneView: View {
         }()
         ForEach(lignes) { c in
             HStack(spacing: 6) {
-                Image(c.service.logo).resizable().frame(width: 14, height: 14).clipShape(RoundedRectangle(cornerRadius: 4))
+                Image(c.service.logo).resizable().frame(width: 14, height: 14).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 4))
                 Text(Langue.partagee.anglais ? "“\(c.name)” on \(c.service.titre)" : "« \(c.name) » sur \(c.service.titre)")
-                    .font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                    .font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
             }
         }
     }
@@ -139,7 +139,7 @@ struct FichePersonneView: View {
             }
             if seule {
                 Text(t("Aucune autre conversation trouvée pour cette personne."))
-                    .font(.footnote).foregroundStyle(Theme.textePale).padding(.horizontal, 8)
+                    .font(Theme.police(13)).foregroundStyle(Theme.textePale).padding(.horizontal, 8)
             }
             if !g.suggestions.isEmpty {
                 Spacer().frame(height: 8)
@@ -152,7 +152,7 @@ struct FichePersonneView: View {
                             PetitBouton(texte: t("Oui"), plein: true) { depot.lierPersonne(ids, s.id) }
                             PetitBouton(texte: t("Pas la même personne"), plein: false) { depot.refuserPersonne(ids, s.id) }
                         }
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.traitFin, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14).stroke(Theme.traitFin, lineWidth: 1))
                     }
                 }
             }
@@ -232,8 +232,8 @@ private struct Pensee: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
             .frame(maxWidth: 300)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.traitFin, lineWidth: 1))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 22))
+            .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 22).stroke(Theme.traitFin, lineWidth: 1))
             Circle().fill(Theme.surface).frame(width: 11, height: 11).padding(.leading, 34).padding(.top, 3)
             Circle().fill(Theme.surface).frame(width: 6, height: 6).padding(.leading, 56).padding(.top, 1)
         }
@@ -257,7 +257,7 @@ struct PetitBouton: View {
                 .lineLimit(1)
                 .foregroundStyle(plein ? Color.white : Theme.texteFort)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(plein ? Theme.accent : Theme.champ, in: Capsule())
+                .background(plein ? Theme.accent : Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                 .overlay(Capsule().stroke(plein ? Color.clear : Theme.traitFin, lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -286,7 +286,7 @@ private struct LigneFiche<Boutons: View>: View {
                     if active {
                         Text(t("Ici")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 6)
-                            .background(Theme.accent.opacity(0.15), in: Capsule())
+                            .background(Theme.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                     }
                 }
                 HStack {
@@ -307,8 +307,8 @@ private struct LigneFiche<Boutons: View>: View {
             if c.unread { Circle().fill(Theme.accent).frame(width: 10, height: 10) }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(active ? Theme.choisi : Color.clear, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(active ? Theme.accent : Color.clear, lineWidth: 1))
+        .background(active ? Theme.choisi : Color.clear, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
+        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14).stroke(active ? Theme.accent : Color.clear, lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { toucher?() }
     }
@@ -339,7 +339,7 @@ private struct ChoixLier: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Button(action: retour) {
-                    Image(systemName: "chevron.left").font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+                    Image(systemName: "chevron.left").font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
@@ -350,23 +350,23 @@ private struct ChoixLier: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Theme.champ, in: Capsule())
+                .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     puce(filtre == nil) {
-                        Text(t("Tout")).font(.subheadline)
+                        Text(t("Tout")).font(Theme.police(15))
                     } action: { filtre = nil }
                     ForEach(services) { s in
                         puce(filtre == s) {
-                            Image(s.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
-                            if filtre == s { Text(s.titre).font(.subheadline).lineLimit(1) }
+                            Image(s.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
+                            if filtre == s { Text(s.titre).font(Theme.police(15)).lineLimit(1) }
                         } action: { filtre = s }
                     }
                 }
                 .padding(.vertical, 4)
             }
             if liste.isEmpty {
-                Text(t("Aucune conversation")).font(.footnote).foregroundStyle(Theme.textePale).padding(8)
+                Text(t("Aucune conversation")).font(Theme.police(13)).foregroundStyle(Theme.textePale).padding(8)
             }
             ForEach(Array(liste)) { c in
                 LigneFiche(conv: c, active: false, detail: nil, toucher: { choisir(c.id) }) { EmptyView() }
@@ -379,7 +379,7 @@ private struct ChoixLier: View {
             HStack(spacing: 6) { label() }
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .foregroundStyle(choisi ? Color.white : Theme.texte)
-                .background(choisi ? Theme.accent : Theme.surface, in: Capsule())
+                .background(choisi ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
         }
         .buttonStyle(.plain)
     }
@@ -422,7 +422,7 @@ struct EditionPersonneView: View {
                         PhotosPicker(selection: $choix, matching: .images) {
                             Text(t("Changer la photo")).font(.system(size: 14, weight: .semibold))
                                 .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(Theme.champ, in: Capsule())
+                                .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                                 .overlay(Capsule().stroke(Theme.traitFin, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
@@ -435,7 +435,7 @@ struct EditionPersonneView: View {
                         .textInputAutocapitalization(.words)
                 }
                 if let message {
-                    Text(message).font(.footnote).foregroundStyle(Theme.danger)
+                    Text(message).font(Theme.police(13)).foregroundStyle(Theme.danger)
                 }
                 if existante != nil {
                     Section {
@@ -569,7 +569,7 @@ struct FicheGroupeView: View {
                     .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.texteFort)
                     .multilineTextAlignment(.center).lineLimit(2)
                 HStack(spacing: 6) {
-                    Image(conv.service.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
+                    Image(conv.service.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
                     Text(conv.service.titre).font(.system(size: 14)).foregroundStyle(Theme.textePale)
                 }
                 Spacer().frame(height: 10)
@@ -598,7 +598,7 @@ struct FicheGroupeView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 20)
         }
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .presentationDragIndicator(.visible)
         .onChange(of: choix) { _, item in
             guard let item else { return }

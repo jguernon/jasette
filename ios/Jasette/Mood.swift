@@ -140,16 +140,16 @@ struct FeuilleMood: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t("Mood")).font(.title2.bold()).foregroundStyle(Theme.texteFort)
+                        Text(t("Mood")).font(Theme.police(22, .bold)).foregroundStyle(Theme.texteFort)
                         if !demande.nom.isEmpty {
-                            Text(demande.nom).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+                            Text(demande.nom).font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
                         }
                     }
                     Spacer()
                     Button(action: appliquer) {
-                        Text(t("Appliquer")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Text(t("Appliquer")).font(Theme.police(15, .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 18).padding(.vertical, 9)
-                            .background(Theme.accent, in: Capsule())
+                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                     }
                     .buttonStyle(.plain)
                 }
@@ -165,7 +165,7 @@ struct FeuilleMood: View {
             }
             .padding(18)
         }
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(Theme.schema)
@@ -192,16 +192,16 @@ struct RangeeEmojiRapide: View {
     var body: some View {
         let liste = emoji.map { Mood.emojis.contains($0) ? Mood.emojis : Mood.emojis + [$0] } ?? Mood.emojis
         VStack(alignment: .leading, spacing: 8) {
-            Text(t("Emoji rapide")).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+            Text(t("Emoji rapide")).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
             Text(t("Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide."))
-                .font(.footnote).foregroundStyle(Theme.textePale)
+                .font(Theme.police(13)).foregroundStyle(Theme.textePale)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], alignment: .leading, spacing: 4) {
-                pastille(emoji == nil) { emoji = nil } contenu: { Text(t("Aucun")).font(.subheadline).fixedSize() }
+                pastille(emoji == nil) { emoji = nil } contenu: { Text(t("Aucun")).font(Theme.police(15)).fixedSize() }
                     .gridCellColumns(2)
                 ForEach(liste, id: \.self) { e in
                     pastille(emoji == e) { emoji = e } contenu: { Text(e).font(.system(size: 24)) }
                 }
-                pastille(false) { saisi = ""; autre = true } contenu: { Text(t("Autre…")).font(.subheadline).fixedSize() }
+                pastille(false) { saisi = ""; autre = true } contenu: { Text(t("Autre…")).font(Theme.police(15)).fixedSize() }
                     .gridCellColumns(2)
             }
         }
@@ -224,7 +224,7 @@ struct RangeeEmojiRapide: View {
                 .foregroundStyle(Theme.texteFort)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 44, minHeight: 44)
-                .background(choisi ? Theme.surface : Color.clear, in: Capsule())
+                .background(choisi ? Theme.surface : Color.clear, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                 .overlay(Capsule().stroke(choisi ? Theme.accent : Color.clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
@@ -245,9 +245,9 @@ private struct ApercuMood: View {
             HStack(spacing: 6) {
                 Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.texteFort)
                     .frame(width: 36, height: 36).background(Circle().fill(Theme.champ))
-                Text(t("Message")).font(.subheadline).foregroundStyle(Theme.textePale)
+                Text(t("Message")).font(Theme.police(15)).foregroundStyle(Theme.textePale)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: 36)
-                    .background(Theme.champ, in: Capsule())
+                    .background(Theme.champ, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 999))
                 if let emoji {
                     Text(emoji).font(.system(size: 19)).frame(width: 36, height: 36)
                         .background(Circle().fill(Theme.surface)).overlay(Circle().stroke(Theme.accent, lineWidth: 1))
@@ -260,21 +260,21 @@ private struct ApercuMood: View {
         .padding(14)
         .frame(height: 246)
         .background { if let m { FondMood(m: m) } else { Theme.fil } }
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.traitFin, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 22))
+        .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 22).stroke(Theme.traitFin, lineWidth: 1))
     }
 
     private func bulle(_ s: String, moi: Bool) -> some View {
         HStack {
             if moi { Spacer(minLength: 40) }
-            Text(s).font(.subheadline)
+            Text(s).font(Theme.police(15))
                 .foregroundStyle(moi ? (m?.texteEnvoye ?? .white) : Theme.texteFort)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background {
                     if moi {
-                        if let m { RoundedRectangle(cornerRadius: 18).fill(m.envoye) } else { RoundedRectangle(cornerRadius: 18).fill(Theme.accent) }
+                        if let m { RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).fill(m.envoye) } else { RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).fill(Theme.accent) }
                     } else {
-                        RoundedRectangle(cornerRadius: 18).fill(m?.recue ?? Theme.surface)
+                        RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).fill(m?.recue ?? Theme.surface)
                     }
                 }
             if !moi { Spacer(minLength: 40) }
@@ -295,13 +295,13 @@ struct CarteMood: View {
                     VStack(spacing: 5) {
                         Spacer()
                         HStack {
-                            RoundedRectangle(cornerRadius: 6).fill(m?.recue ?? Theme.surface).frame(width: 42, height: 11)
+                            RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6).fill(m?.recue ?? Theme.surface).frame(width: 42, height: 11)
                             Spacer()
                         }
                         HStack {
                             Spacer()
                             Group {
-                                if let m { RoundedRectangle(cornerRadius: 6).fill(m.envoye) } else { RoundedRectangle(cornerRadius: 6).fill(Theme.accent) }
+                                if let m { RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6).fill(m.envoye) } else { RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6).fill(Theme.accent) }
                             }
                             .frame(width: 34, height: 11)
                         }
@@ -314,10 +314,10 @@ struct CarteMood: View {
                 }
                 .aspectRatio(0.82, contentMode: .fit)
                 .background { if let m { FondMood(m: m) } else { Theme.fil } }
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(m == nil ? Theme.traitFin : Color.clear, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
+                .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14).stroke(m == nil ? Theme.traitFin : Color.clear, lineWidth: 1))
                 .padding(4)
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(choisi ? Theme.accent : Color.clear, lineWidth: 2.5))
+                .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).stroke(choisi ? Theme.accent : Color.clear, lineWidth: 2.5))
                 Text(m?.nom ?? t("Par défaut")).font(.caption.weight(choisi ? .semibold : .regular))
                     .foregroundStyle(choisi ? Theme.texteFort : Theme.texte).lineLimit(1)
             }

@@ -5,6 +5,7 @@
 // client mode. The app connects in the foreground and disconnects when leaving it.
 
 import SwiftUI
+import UIKit
 
 @main
 struct JasetteApp: App {
@@ -39,12 +40,15 @@ struct Racine: View {
                 ListeView()
             }
         }
-        .background(Theme.fond.ignoresSafeArea())
+        .background(FondTheme().ignoresSafeArea())
         // Réglages > Apparence (Apparence.swift): light or dark controls, the accent, and EGA's IBM font.
         .preferredColorScheme(Theme.schema)
         .tint(Theme.accent)
         .font(Theme.ega ? .custom(POLICE_IBM, size: 17, relativeTo: .body) : .body)
         .fontDesign(Theme.ega ? .monospaced : .default)
+        // The navigation bars' titles (UIKit): IBM in EGA too, for the bars created from now on.
+        .onAppear { policeBarres(Theme.ega) }
+        .onChange(of: Theme.ega) { _, e in policeBarres(e) }
         // The copies of files sent (videos, voice messages) are erased two days later.
         .task { await Task.detached(priority: .background) { Envoi.menage() }.value }
     }
@@ -71,3 +75,21 @@ enum Essai {
     }
 }
 #endif
+
+/// The navigation bars' and segmented controls' font: IBM VGA in EGA, the system's otherwise.
+@MainActor func policeBarres(_ ega: Bool) {
+    let b = UINavigationBar.appearance()
+    let s = UISegmentedControl.appearance()
+    if ega, let titre = UIFont(name: POLICE_IBM, size: 18), let grand = UIFont(name: POLICE_IBM, size: 34),
+       let petit = UIFont(name: POLICE_IBM, size: 14) {
+        b.titleTextAttributes = [.font: titre]
+        b.largeTitleTextAttributes = [.font: grand]
+        UIBarButtonItem.appearance().setTitleTextAttributes([.font: titre], for: .normal)
+        s.setTitleTextAttributes([.font: petit], for: .normal)
+    } else {
+        b.titleTextAttributes = nil
+        b.largeTitleTextAttributes = nil
+        UIBarButtonItem.appearance().setTitleTextAttributes(nil, for: .normal)
+        s.setTitleTextAttributes(nil, for: .normal)
+    }
+}
