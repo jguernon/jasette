@@ -86,6 +86,9 @@ private let ANGLAIS: [String: String] = [
     "Aucun service n'est connecté sur ton serveur Jasette. Connecte-les sur le serveur.":
         "No service is connected on your Jasette server. Connect them on the server.",
     "Hier": "Yesterday",
+    // Deadlines (§10 bis): the ✨ on the avatar.
+    "Échéance proche": "Deadline soon",
+    "Échéance passée": "Deadline passed",
     "Épinglée": "Pinned",
 
     // The thread.

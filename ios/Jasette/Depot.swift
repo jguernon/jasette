@@ -76,6 +76,12 @@ final class Depot {
     private(set) var poubelle: [String: Int64] = [:]
     private(set) var marquesRecues = false
 
+    // MARK: Deadlines (§10 bis), from the main server
+
+    /// The near or past deadlines, by conversation (soonest first); empty
+    /// when the continuity is off. A ✨ on the conversation's avatar.
+    private(set) var echeances: [String: [Echeance]] = [:]
+
     /// The open conversation and the app in the foreground.
     var ouverte: String?
     private(set) var premierPlan = false
@@ -155,6 +161,7 @@ final class Depot {
         spam = []
         poubelle = [:]
         marquesRecues = false
+        echeances = [:]
         ouverte = nil
         erreursConnexion = [:]
         connexionsEnCours = []
@@ -318,12 +325,16 @@ final class Depot {
             changerSupps { _ in }
             // Threads already loaded may have missed messages: the open conversation is requested again.
             if let o = ouverte, source(Service.de(o)) == .principal { demanderFil(o) }
+            // The deadlines are asked once per connection; then broadcast when they change.
+            connexion?.contexte(["action": "echeances"])
         case .erreur(let texte):
             erreurLien = texte
         case .coupe:
             etatLien = .reconnexion
         case .marques(let m):
             recevoirMarques(m)
+        case .contexte(let c):
+            recevoirContexte(c)
         case .evenement(let svc, let ev):
             // A service routed to an extra server: the main server's events are ignored.
             guard let s = Service(rawValue: svc), source(s) == .principal else { return }
@@ -348,7 +359,7 @@ final class Depot {
             erreursSupp[id] = texte
         case .coupe:
             etatsSupp[id] = .reconnexion
-        case .marques:
+        case .marques, .contexte:
             break
         case .evenement(let svc, let ev):
             guard let s = Service(rawValue: svc), source(s) == .supp(id) else { return }
@@ -374,6 +385,28 @@ final class Depot {
         }
         poubelle = p
         marquesRecues = true
+    }
+
+    /// A `contexte` frame: only the deadlines list is used here (iOS has no continuity band).
+    private func recevoirContexte(_ c: [String: Any]) {
+        guard c.chaine("action") == "echeances", c.chaine("erreur").isEmpty else { return }
+        var l: [String: [Echeance]] = [:]
+        if c.booleen("actif") {
+            for e in c.objets("echeances") {
+                let conv = e.chaine("conv")
+                guard !conv.isEmpty else { continue }
+                l[conv, default: []].append(Echeance(
+                    texte: e.chaine("texte"), genre: e.chaine("genre"), echeance: e.chaine("echeance"),
+                    quand: e.entier("quand"), retard: e.booleen("retard")))
+            }
+        }
+        echeances = l
+    }
+
+    /// The ✨ of a conversation: nil without a near deadline, true when one is past.
+    func etincelle(_ id: String) -> Bool? {
+        guard let l = echeances[id], !l.isEmpty else { return nil }
+        return l.contains { $0.retard }
     }
 
     private func recevoirEvenement(_ v: [String: Any], service: Service, depuis src: Source) {

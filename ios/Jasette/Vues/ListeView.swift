@@ -237,7 +237,7 @@ struct LigneConv: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarConv(conv: conv)
+            AvatarConv(conv: conv, etincelle: true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(conv.name.isEmpty ? "…" : conv.name)
