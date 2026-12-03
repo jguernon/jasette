@@ -27,6 +27,10 @@ struct NouveauView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     champ
                     puces
+                    // The phone's contacts for Google Messages: offered here, asked only on a tap.
+                    if depot.associe(.google) && choix.montre(.google) && (ContactsTel.partage.aDemander || ContactsTel.partage.refusee) {
+                        LigneAccesContacts().padding(.horizontal, 16).padding(.vertical, 8)
+                    }
                     if choix.groupeOffert || choix.groupe { ligneGroupe }
                     if choix.groupe && !choix.choisis.isEmpty {
                         choisis
@@ -234,11 +238,16 @@ struct NouveauView: View {
             // The known one-to-one conversations (in group mode, those whose id gives the person).
             let existantes = convsConnues(q, groupe: groupe)
             let membresExistants = Set(existantes.compactMap { ChoixNouveau.membreDeConv($0) })
-            // The people the bridges found: with no conversation here, except in group mode (never a group, then).
+            // The phone's contacts (« Contact · numéro », with their photo), for Google Messages.
+            let tel = choix.montre(.google) ? contactsTelephone(texte) : []
+            let clesTel = Set(tel.map(\.cle))
+            // The people the bridges found: with no conversation here, except in group mode (never a group, then);
+            // no duplicate (by number) of a phone contact.
             let trouves = depot.recherche.resultats.filter { p in
                 let s = Service.de(p.id)
                 return s != .claude && choix.montre(s) && (groupe || depot.conv(p.id) == nil)
                     && !(groupe && (ChoixNouveau.idGroupe(p.id) || membresExistants.contains(p.id)))
+                    && !(s == .google && clesTel.contains(ContactsTel.cleDe(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))))
             }.prefix(groupe ? 12 : 8)
             let n = texte.trimmingCharacters(in: .whitespaces)
             let sms = estNumero(n) && depot.associe(.google) && Service.google.nouvelles && choix.montre(.google)
@@ -255,6 +264,17 @@ struct NouveauView: View {
                         depot.aOuvrir = c.id
                     }
                 } appuiLong: { commencer(membre, nom) }
+            }
+            ForEach(tel) { c in
+                Suggestion(nom: c.nom, detail: "\(t("Contact")) · \(c.numero)", service: .google, conv: nil,
+                           coche: coche(c.envoi), photoTel: .some(c.photo)) {
+                    if groupe {
+                        basculer(c.envoi, c.nom)
+                    } else {
+                        depot.nouvelleConversation(.google, c.envoi)
+                        finir()
+                    }
+                } appuiLong: { commencer(c.envoi, c.nom) }
             }
             ForEach(Array(trouves)) { p in
                 let s = Service.de(p.id)
@@ -286,12 +306,26 @@ struct NouveauView: View {
                     finir()
                 } appuiLong: {}
             }
-            if existantes.isEmpty && trouves.isEmpty && !sms && adresses.isEmpty {
+            if existantes.isEmpty && tel.isEmpty && trouves.isEmpty && !sms && adresses.isEmpty {
                 let cherche = q.count >= 2 && depot.servicesMontres.contains { choix.montre($0) && depot.pret($0) && $0.cherchePersonnes }
                 Text(cherche ? t("Recherche…") : t("Aucun résultat"))
                     .foregroundStyle(Theme.textePale).padding(24)
             }
         }
+    }
+
+    /**
+     * The phone's contacts matching [texte] (read on the device, never sent): only
+     * if Google Messages is connected, without those that already have a
+     * one-to-one Google conversation (Android's contactsTelephone).
+     */
+    private func contactsTelephone(_ texte: String) -> [ContactTrouve] {
+        let ct = ContactsTel.partage
+        guard ct.permis, depot.associe(.google) else { return [] }
+        let existants = Set(((depot.convs[.google] ?? []) + (depot.archivesServices[.google] ?? []))
+            .filter { !$0.group && !depot.estPrivee($0.id) }
+            .map { ContactsTel.cleDe($0.number) }.filter { !$0.isEmpty })
+        return ct.chercher(texte).filter { !existants.contains($0.cle) }
     }
 
     /// The known one-to-one conversations matching [q] (in group mode, those whose id gives the person).
@@ -351,12 +385,16 @@ private struct Suggestion: View {
     let service: Service
     let conv: Conv?
     let coche: Bool?
+    /// A phone contact: its photo (nil: the Google Messages logo).
+    var photoTel: Data?? = nil
     let action: () -> Void
     let appuiLong: () -> Void
 
     var body: some View {
         HStack(spacing: 14) {
-            if let conv {
+            if let photoTel {
+                PhotoContact(photo: photoTel, taille: 42)
+            } else if let conv {
                 AvatarConv(conv: conv, taille: 42)
             } else {
                 Image(service.logo).resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 11))

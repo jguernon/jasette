@@ -22,6 +22,8 @@ struct JasetteApp: App {
         }
         .onChange(of: phase, initial: true) { _, p in
             depot.passerPremierPlan(p == .active)
+            // The contacts access may have changed in iOS's Settings, the contacts too (nothing is asked).
+            if p == .active { ContactsTel.partage.verifier() }
         }
     }
 }

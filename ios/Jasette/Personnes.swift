@@ -194,7 +194,7 @@ struct GroupePersonne {
 private func refuse(_ refus: [Refus], _ a: String, _ b: String) -> Bool { refus.contains(Refus(a, b)) }
 
 /// The person of [ancre] among [cands]: hand-made links, then the same number, step by step; then the suggestions (6).
-func regrouper(_ ancre: String, _ cands: [Candidat], _ personnes: [Personne], _ refus: [Refus]) -> GroupePersonne {
+func regrouper(_ ancre: String, _ cands: [Candidat], _ personnes: [Personne], _ refus: [Refus], _ contacts: [(String, String)] = []) -> GroupePersonne {
     let parId = Dictionary(cands.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     guard parId[ancre] != nil else { return GroupePersonne(membres: [], suggestions: []) }
     var membres: [(id: String, lien: LienFiche)] = [(ancre, .ancre)]
@@ -211,12 +211,21 @@ func regrouper(_ ancre: String, _ cands: [Candidat], _ personnes: [Personne], _ 
         }
     }
     let noms = membres.compactMap { parId[$0.id]?.nom }
+    // The names the phone's contacts give the card's numbers (« Nom d'un contact du téléphone qui a ce numéro »).
+    let numeros = Set(membres.compactMap { parId[$0.id]?.numero })
+    let nomsContacts = contacts.filter { numeros.contains($0.1) }.map { mots($0.0) }.filter { !$0.isEmpty }
     var sugg: [(id: String, raison: Raison)] = []
     for c in cands {
         if membres.contains(where: { $0.id == c.id || refuse(refus, $0.id, c.id) }) || personnes.contains(where: { $0.convs.contains(c.id) }) { continue }
-        if noms.contains(where: { nomsProches($0, c.nom) }) { sugg.append((c.id, .nom)) }
+        let m = mots(c.nom)
+        if !estNumero(c.nom) && !m.isEmpty && nomsContacts.contains(m) {
+            sugg.append((c.id, .contact))
+        } else if noms.contains(where: { nomsProches($0, c.nom) }) {
+            sugg.append((c.id, .nom))
+        }
     }
-    return GroupePersonne(membres: membres, suggestions: Array(sugg.prefix(6)))
+    let triees = sugg.filter { $0.raison == .contact } + sugg.filter { $0.raison == .nom }
+    return GroupePersonne(membres: membres, suggestions: Array(triees.prefix(6)))
 }
 
 /// « Lier » (or « Oui »): [x] joins the card's person ([groupe], the anchor first); its refusals with the card go.
@@ -375,7 +384,7 @@ extension Depot {
     }
 
     func groupePersonne(_ ancre: String) -> GroupePersonne {
-        regrouper(ancre, candidatsPersonne(), marques.personnes, marques.personnesRefus)
+        regrouper(ancre, candidatsPersonne(), marques.personnes, marques.personnesRefus, ContactsTel.partage.nomsNumeros)
     }
 
     /// The card's `contacts_perso` entry (one of its conversations), and its key.
