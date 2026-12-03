@@ -117,7 +117,24 @@ contexte ». Marking a point done or later works (kept in the demo folder).
 own link (`https://example.org/sentiers-d-hiver`), no MCP, no Funnel, no
 push notifications.
 
-## Hosting it for the reviewers (not done yet)
+## Hosted for the reviewers (since 2026-12-03)
+
+On ThinkCentreTC, apart from the real server and its data:
+
+- binary `~/.local/lib/jasette-demo/jasette-serveur`, data
+  `~/.local/share/jasette-demo`, user service `jasette-demo`
+  (`-demo -donnees … -port 47900 -demo-langue en`), lingering on;
+- public through Tailscale Funnel, TCP port **10000** only, with the PROXY
+  line: `tailscale funnel --bg --tcp 10000 --proxy-protocol 1
+  tcp://127.0.0.1:47900` (off: `tailscale funnel --tcp=10000 off`);
+- for the reviewer: address `thinkcentretc.tail14026a.ts.net`, port `10000`,
+  code `246810`, verification `043 689` (stays as long as the folder's
+  certificate is kept).
+- Update: build, scp to `jasette-serveur.neuf`, `mv`,
+  `systemctl --user restart jasette-demo`. Clear the reviewers' devices with
+  `-demo -donnees ~/.local/share/jasette-demo -appareils` / `-revoquer`.
+
+## Hosting it elsewhere
 
 1. A small always-on machine or VPS, **separate** from the real server and
    its data (or at least another user account). Build `jasette-serveur`

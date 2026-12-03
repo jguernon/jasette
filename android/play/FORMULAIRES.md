@@ -133,11 +133,15 @@ English):
 > for messaging services the user already has. Without signing in to at least
 > one of them, the app shows only its welcome screen and settings.
 >
-> **To test:** TO REWRITE once the demo mode exists (`RISQUES.md`, point 4):
-> « on first launch, tap **Try the demo** ». The Play version is a client of
-> the user's own Jasette server (no standalone mode, no embedded bridge):
-> without the demo mode, the reviewer would need a reachable test server
-> (address + pairing code), which is not practical.
+> **To test, pair with our demo server** (made-up conversations on open
+> services only: Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP, Zulip):
+> 1. On the welcome screen, choose **Connect to a Jasette server**.
+> 2. Address: `thinkcentretc.tail14026a.ts.net`, port `10000`.
+> 3. Pairing code: `246810`.
+> 4. The app shows a verification code: it should read `043 689`. Confirm.
+> The conversations, Head, favorites and AI points then appear. You can send
+> messages: the demo contacts answer automatically after a few seconds.
+> Nothing leaves the demo server.
 >
 > **Contacts permission:** requested only when you tap **New message** or turn
 > on **Settings › Contact photos**. Denying it keeps the app fully usable.
@@ -146,18 +150,8 @@ English):
 > your messaging services", with a **Quit** button) appears. It keeps the connections open
 > so new messages arrive while the app is closed.
 
-**What Jonathan must provide**: a real test account, that belongs to you,
-with a single profile on the service. Instagram or Messenger is the simplest
-(the reviewer only needs a password). Disable two-factor
-authentication on that account, or Google will not be able to get in. Without a test
-account, the risk of an « unable to access the app » rejection is real.
-⚠️ Do not create fake accounts in bulk: Meta's terms forbid it.
-Use a real secondary account in your name.
-
-(« Client only » `play` variant: the reviewer would have to pair with a
-server. That is hard to offer: the pairing code is single-use and lasts 10
-minutes. It is one of the reasons to plan a **demo mode**, see
-`RISQUES.md`.)
+Demo server: hosted on ThinkCentreTC since 2026-12-03 (`serveur/DEMO.md`,
+« Hosted for the reviewers »). No real account is needed.
 
 ## 5. Content rating (IARC questionnaire)
 
