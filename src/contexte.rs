@@ -1008,6 +1008,11 @@ impl Jasette {
             None => titre.to_string(),
         });
         let carre = th().ega || retro::retro();
+        let taille = taille.round();
+        let mut etincelles = (taille * 0.62).round();
+        if (taille - etincelles) % 2. != 0. {
+            etincelles += 1.;
+        }
         // White sparkles on a blue disc (red when late): an accent-tinted icon alone didn't show on a dark list.
         let disque = if retard { c(DANGER) } else { c(ACCENT) };
         Some(
@@ -1022,8 +1027,10 @@ impl Jasette {
                 .bg(disque)
                 .when(th().sombre && taille <= 20., |d| d.border_2().border_color(th().liste))
                 .when(!th().sombre, |d| d.border_1().border_color(ton(rgba(0x0000001a).into(), hsla(0., 0., 0., 0.))))
-                // The drawing sits low in its box: up two pixels.
-                .child(div().mt(px(-2.)).child(icone("jasette-etincelles", (taille * 0.66).round(), c(0xffffff))))
+                // As on Android: the sparkles 62 % of the badge, a touch high. The
+                // margin around them an even number of pixels, so they land on
+                // whole pixels (crisp, not smeared over two).
+                .child(div().mt(px(-1.)).child(icone("jasette-etincelles", etincelles, c(0xffffff))))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(aide.clone()).build(w, cx))
                 .into_any_element(),
         )
