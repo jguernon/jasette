@@ -46,7 +46,10 @@ type Echeance struct {
 	Genre    string `json:"genre"`
 	Echeance string `json:"echeance"` // as Claude gave it: 2026-12-15 or 2026-12-15T17:00
 	Quand    int64  `json:"quand"`    // ms: when it is due (a date alone: the end of that day)
-	Retard   bool   `json:"retard,omitempty"`
+	// Utile: until when a reminder is worth it (ms; Claude's utile_jusqua,
+	// otherwise a week after Quand): no ✨ after that.
+	Utile  int64 `json:"utile,omitempty"`
+	Retard bool  `json:"retard,omitempty"`
 }
 
 var echeancesEtat struct {
@@ -101,8 +104,12 @@ func (s *Serveur) garderEcheances(conv string, points []PointContexte) {
 		if !ok || texte == "" || len(texte) > echeanceTexteMax || p.Genre == "repondu" || p.Genre == "provenance" {
 			continue
 		}
+		utile := t.Add(echeanceGardee)
+		if u, ok := lireDateEcheance(p.UtileJusqua); ok && u.After(t.Add(-time.Minute)) && u.Before(utile) {
+			utile = u
+		}
 		if len(l) < echeancesParConv {
-			l = append(l, Echeance{Conv: conv, Texte: texte, Genre: p.Genre, Echeance: p.Echeance, Quand: t.UnixMilli()})
+			l = append(l, Echeance{Conv: conv, Texte: texte, Genre: p.Genre, Echeance: p.Echeance, Quand: t.UnixMilli(), Utile: utile.UnixMilli()})
 		}
 	}
 	err := avecVerrou(func() error {
@@ -153,7 +160,12 @@ func listeEcheances() []Echeance {
 		regles := reglesDe(conv)
 		for _, e := range l {
 			t := time.UnixMilli(e.Quand)
-			if t.After(maintenant.Add(echeanceProche)) || t.Before(maintenant.Add(-echeanceGardee)) {
+			utile := t.Add(echeanceGardee)
+			if e.Utile > 0 {
+				utile = time.UnixMilli(e.Utile)
+			}
+			// Too early, or too late for a reminder to be worth it (a bedtime an hour ago).
+			if t.After(maintenant.Add(echeanceProche)) || maintenant.After(utile) {
 				continue
 			}
 			if slices.ContainsFunc(regles, func(r PointRegle) bool { return r.Texte == e.Texte }) {

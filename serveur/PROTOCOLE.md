@@ -3175,16 +3175,21 @@ without a new call to Claude. Nothing without a Claude key.
 **The list.** Every analysis (asked or in the background) replaces its
 conversation's deadlines (`contexte_echeances.json`, at most 4 per
 conversation, forgotten a month after their date). The deadlines **shown**
-are those due within the next 24 h or past by less than 7 days, minus the
-points marked `fait` or `plus_tard` (§10, by their text):
+are those due within the next 24 h and still worth a reminder, minus the
+points marked `fait` or `plus_tard` (§10, by their text). « Worth a reminder »:
+the analysis also gives each dated point `utile_jusqua` (same format), until
+when a reminder still helps — a bedtime, a call or an appointment shortly
+after their time, a promised reply a few days, a debt a week or two; empty or
+unreadable: a week after the deadline, never more. Past it, the ✨ goes:
 
 ```json
 {"contexte":{"id":0,"action":"echeances","actif":true,"echeances":[
   {"conv":"m:123","texte":"⟦Jérémie⟧ doit te rembourser 40 $.","genre":"attend_sa_reponse",
-   "echeance":"2026-12-15","quand":1797397140000,"retard":true}]}}
+   "echeance":"2026-12-15","quand":1797397140000,"utile":1798606740000,"retard":true}]}}
 ```
 
-`quand`: when it is due, in ms (a date alone: 23:59 that day); `retard`:
+`quand`: when it is due, in ms (a date alone: 23:59 that day); `utile`: until
+when it is shown, in ms; `retard`:
 already past; soonest first. The server broadcasts this frame (id 0) to every
 device whenever the list changes (an analysis, a point marked, time passing:
 checked every 5 minutes), and answers `{"action":"echeances"}` with the same
