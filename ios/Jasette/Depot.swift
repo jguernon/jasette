@@ -848,6 +848,27 @@ final class Depot {
         }
     }
 
+    /**
+     * The list's search (Android's filter): in the view's conversations, those whose
+     * name, displayed name, preview or a member contains [q] (folded). The Inbox and a
+     * service's view also search the large spaces kept in Canaux, and the conversations
+     * hidden by `cacher_apres_jours`; pinned first, then the most recent.
+     */
+    func chercher(_ f: Filtre, _ q: String) -> [Conv] {
+        let pli = plier(q.trimmingCharacters(in: .whitespaces))
+        let source: [Conv]
+        switch f {
+        case .tout, .groupes: source = liste(.tout, anciennes: true) + boite.filter(\.large).sorted { $0.time > $1.time }
+        case .service(let s): source = boite.filter { $0.service == s }.sorted { $0.time > $1.time }
+        default: source = liste(f)
+        }
+        guard !pli.isEmpty else { return source }
+        return source.filter { c in
+            plier(c.name).contains(pli) || plier(nomAffiche(c)).contains(pli)
+                || plier(c.preview).contains(pli) || c.members.contains { plier($0).contains(pli) }
+        }
+    }
+
     /// How many Inbox conversations `cacher_apres_jours` hides.
     var anciennesCachees: Int {
         cacherApresJours > 0 ? boite.filter { !$0.large && tropAncienne($0) }.count : 0
