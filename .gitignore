@@ -12,3 +12,5 @@ android/local.properties
 signing/
 *.jks
 *.keystore
+# Store screenshots: generated (≈100 MB), kept out of git
+ios/AppStore/captures/
