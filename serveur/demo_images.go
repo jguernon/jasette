@@ -24,32 +24,46 @@ import (
 
 func dossierFichiersDemo() string { return filepath.Join(mediaDir(), dossierMediaDem) }
 
-// avatarsDemo: name → initials, two colors (gradient).
+// avatarsDemo: name → initials (French; en: English when the displayed
+// name differs, e.g. « Saturday hike » → SH), two colors (gradient).
 var avatarsDemo = map[string]struct {
-	lettres string
-	a, b    uint32
+	lettres, en string
+	a, b        uint32
 }{
-	"alex":      {"A", 0x6366f1, 0x8b5cf6},
-	"maya":      {"M", 0x0ea5e9, 0x22d3ee},
-	"rando":     {"RS", 0x16a34a, 0x84cc16},
-	"photo":     {"CP", 0xf59e0b, 0xef4444},
-	"noah":      {"N", 0x14b8a6, 0x0ea5e9},
-	"famille":   {"F", 0xf97316, 0xfacc15},
-	"collectif": {"CQ", 0x22c55e, 0x14b8a6},
-	"lea":       {"L", 0xa855f7, 0xec4899},
-	"camille":   {"C", 0xf43f5e, 0xfb923c},
-	"ines":      {"I", 0x8b5cf6, 0x6366f1},
-	"biblio":    {"B", 0x0f766e, 0x65a30d},
-	"jules":     {"J", 0x2563eb, 0x7c3aed},
-	"cuisine":   {"RD", 0xea580c, 0xdc2626},
-	"sam":       {"S", 0x059669, 0x10b981},
-	"atelier":   {"AV", 0x475569, 0x0ea5e9},
-	"reseau":    {"#", 0x334155, 0x64748b},
-	"robin":     {"R", 0xd946ef, 0x8b5cf6},
+	"alex":      {"A", "", 0x6366f1, 0x8b5cf6},
+	"maya":      {"M", "", 0x0ea5e9, 0x22d3ee},
+	"rando":     {"RS", "SH", 0x16a34a, 0x84cc16},
+	"photo":     {"CP", "PC", 0xf59e0b, 0xef4444},
+	"noah":      {"N", "", 0x14b8a6, 0x0ea5e9},
+	"famille":   {"F", "", 0xf97316, 0xfacc15},
+	"collectif": {"CQ", "NC", 0x22c55e, 0x14b8a6},
+	"lea":       {"L", "", 0xa855f7, 0xec4899},
+	"camille":   {"C", "", 0xf43f5e, 0xfb923c},
+	"ines":      {"I", "", 0x8b5cf6, 0x6366f1},
+	"biblio":    {"B", "N", 0x0f766e, 0x65a30d},
+	"jules":     {"J", "", 0x2563eb, 0x7c3aed},
+	"cuisine":   {"RD", "SR", 0xea580c, 0xdc2626},
+	"sam":       {"S", "", 0x059669, 0x10b981},
+	"atelier":   {"AV", "BW", 0x475569, 0x0ea5e9},
+	"reseau":    {"#", "", 0x334155, 0x64748b},
+	"robin":     {"R", "", 0xd946ef, 0x8b5cf6},
+}
+
+// lettresDemo: the avatar's initials in the demo's language, and whether
+// they are the English ones (then a file of their own).
+func lettresDemo(nom string) (string, bool) {
+	a := avatarsDemo[nom]
+	if langueDemo == "en" && a.en != "" {
+		return a.en, true
+	}
+	return a.lettres, false
 }
 
 // avatarDemo, photoDemo: the paths of the drawn files ("vocal": the voice message).
 func avatarDemo(nom string) string {
+	if _, en := lettresDemo(nom); en {
+		nom += "-en"
+	}
 	return filepath.Join(dossierFichiersDemo(), "avatars", nom+".png")
 }
 
@@ -75,7 +89,8 @@ func genererFichiersDemo() error {
 		if _, err := os.Stat(chemin); err == nil {
 			continue
 		}
-		img := dessinerAvatar(tt, a.lettres, a.a, a.b)
+		lettres, _ := lettresDemo(nom)
+		img := dessinerAvatar(tt, lettres, a.a, a.b)
 		var b bytes.Buffer
 		if err := png.Encode(&b, img); err != nil {
 			return err
