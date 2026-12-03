@@ -585,9 +585,8 @@ struct Palette {
     expediteur: Hsla,
     jour_fond: Hsla,
     jour_texte: Hsla,
-    /// The time in a bubble (dark only): received, sent.
+    /// A received voice note's duration, in dark.
     heure_recue: Hsla,
-    heure_envoyee: Hsla,
     bord_avatar: Hsla,
     danger: Hsla,
     succes: Hsla,
@@ -635,7 +634,6 @@ impl Palette {
             jour_fond: blanc(0.5),
             jour_texte: c(TEXTE),
             heure_recue: c(TEXTE_PALE),
-            heure_envoyee: blanc(0.8),
             bord_avatar: blanc(0.8),
             danger: c(DANGER),
             succes: c(SUCCES),
@@ -679,7 +677,6 @@ impl Palette {
             jour_fond: c(0x2c2c2e),
             jour_texte: c(0xffffff),
             heure_recue: c(0x8e8e93),
-            heure_envoyee: blanc(0.7),
             bord_avatar: hsla(0., 0., 0., 0.),
             danger: c(0xff453a),
             succes: c(0x30d158),
@@ -727,7 +724,6 @@ impl Palette {
             jour_fond: c(EGA_NOIR),
             jour_texte: c(EGA_JAUNE),
             heure_recue: c(EGA_GRIS),
-            heure_envoyee: c(EGA_GRIS_CLAIR),
             bord_avatar: hsla(0., 0., 0., 0.),
             danger: c(EGA_ROUGE_VIF),
             succes: c(EGA_VERT_VIF),
@@ -8676,10 +8672,10 @@ impl Jasette {
             let echec = statut(&m.status) == "Échec";
             // My messages: the checkmarks, right of the time.
             let coches = if m.from_me && !flou { coche(&m.status) } else { None };
-            // In dark, the time sits inside the bubble, bottom right.
-            // A lone emoji (src/pop.rs): large, without a bubble; the time below.
+            // A lone emoji (src/pop.rs): large, without a bubble.
+            // The time and checkmarks are always under the bubble, never in it
+            // (like Android): the bubble is sized on its text alone.
             let seul = notes::emoji_seul(&m.text);
-            let heure_dedans = th().sombre && !m.text.is_empty() && !seul && !self.details_heures;
             // Without bubbles: the time is in the header; my checkmarks follow the end of a run.
             if ligne_retro && !flou && !m.text.is_empty() && !seul {
                 let plage = (trouves.contains(m.id.as_str()) || courant == Some(m.id.as_str()))
@@ -8726,8 +8722,6 @@ impl Jasette {
                 // The sender-side corner tightens on a run's last bubble.
                 let r_bulle = mesure(20., 18.);
                 let pointu = 5.;
-                // Checkmarks follow the time: in the bubble if the time is there, otherwise below (like Android).
-                let pied_dedans = heure_dedans;
                 let bulle = div()
                     .max_w(px(520.))
                     .px(px(mesure(14., 12.)))
@@ -8735,27 +8729,7 @@ impl Jasette {
                     .rounded(rayon(r_bulle))
                     .when(dernier && m.from_me, |d| d.rounded_br(rayon(pointu)))
                     .when(dernier && !m.from_me, |d| d.rounded_bl(rayon(pointu)))
-                    .border_1()
-                    .when(pied_dedans, |d| d.flex().flex_row().flex_wrap().items_end().justify_end().gap_x(px(8.)));
-                let couleur_heure = if flou {
-                    invisible
-                } else if echec && m.from_me && !th().ega {
-                    // On my bubble (accent), a light red that stays readable.
-                    c(0xfecaca)
-                } else if echec {
-                    th().danger
-                } else if m.from_me {
-                    mood.map(|m| m.heure_envoyee()).unwrap_or(th().heure_envoyee)
-                } else {
-                    th().heure_recue
-                };
-                let mut dans_bulle = heure(m.time, false);
-                if m.edited {
-                    dans_bulle = format!("{} · {dans_bulle}", ouverts::tr("modifié", "edited"));
-                }
-                if m.from_me && echec {
-                    dans_bulle = format!("{dans_bulle} · {}", t("Échec"));
-                }
+                    .border_1();
                 // The found passage, highlighted in the text.
                 let plage = (trouve || est_courant)
                     .then(|| {
@@ -8787,30 +8761,13 @@ impl Jasette {
                         }])
                     })
                 })
-                // The text can shrink below its one-line width: it wraps
-                // in the bubble, and the time then moves below, on the right.
                 .child(div().min_w(px(0.)).text_size(gpui::rems(self.reglages.taille_messages)).child(if flou {
                     m.text.clone().into_any_element()
                 } else {
                     self.texte_bulle(m, plage)
                 }))
-                .when(m.edited && !heure_dedans && !flou, |d| {
+                .when(m.edited && !flou, |d| {
                     d.child(div().text_size(px(11.)).opacity(0.7).child(ouverts::tr("(modifié)", "(edited)")))
-                })
-                .when(pied_dedans, |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(3.))
-                            .mb(px(-1.))
-                            .text_size(px(11.))
-                            .text_color(couleur_heure)
-                            .when(heure_dedans, |d| d.child(dans_bulle))
-                            .when_some(coches, |d, k| d.child(self.coches(m, k, couleur_heure, cx))),
-                    )
                 });
                 ligne = ligne.child(self.bulle_reactive(m, bulle.into_any_element(), flou, cx));
                 // A received verification code: « 📋 482913 », under the bubble.
@@ -8841,7 +8798,7 @@ impl Jasette {
                 if m.from_me && (dernier || echec) {
                     ligne = ligne.when_some(coches, |d, k| d.child(self.coches(m, k, th().texte_pale, cx)));
                 }
-            } else if self.details_heures || (!heure_dedans && (dernier || echec)) {
+            } else if self.details_heures || dernier || echec || (m.from_me && m.text.is_empty()) {
                 let mut pied =
                     if self.details_heures { format!("{} · {}", jour(m.time), heure(m.time, false)) } else { heure(m.time, false) };
                 // Checkmarks replace the written status; only failure stays spelled out.
@@ -8861,21 +8818,18 @@ impl Jasette {
                 };
                 ligne = ligne.child(
                     div()
-                        .mx(px(8.))
+                        .mx(px(6.))
                         .mb(px(6.))
                         .flex()
                         .flex_row()
                         .items_center()
-                        .gap(px(4.))
+                        .gap(px(3.))
                         .text_size(px(11.))
                         .text_color(couleur)
                         .child(pied)
-                        // The ticks follow the time, on the right, under the bubble (unless the time is inside).
-                        .when(!heure_dedans || m.text.is_empty() || seul, |d| d.when_some(coches, |d, k| d.child(self.coches(m, k, couleur, cx)))),
+                        // The checkmarks follow the time, under the bubble (like Android).
+                        .when_some(coches, |d, k| d.child(self.coches(m, k, couleur, cx))),
                 );
-            } else if heure_dedans && dernier {
-                // The end of a run keeps its breathing room.
-                ligne = ligne.child(div().h(px(4.)));
             }
             col = col.child(ligne);
             ordre.push(Some(m.id.clone()));
@@ -8908,20 +8862,11 @@ impl Jasette {
             Coche::Envoi => ("clock", couleur),
             Coche::Envoye => ("check", couleur),
             Coche::Distribue => ("check-check", couleur),
-            // Read: the accent color; on my bubble (already accent), a bright turquoise that stands out.
-            Coche::Lu => (
-                "check-check",
-                if th().ega {
-                    c(EGA_CYAN_VIF)
-                } else if m.text.is_empty() {
-                    th().accent
-                } else {
-                    c(0x5eead4)
-                },
-            ),
-            Coche::Echec => ("triangle-alert", if th().ega { c(EGA_ROUGE_VIF) } else { c(0xfca5a5) }),
+            // Read: the accent color (the checkmarks are under the bubble, like Android).
+            Coche::Lu => ("check-check", if th().ega { c(EGA_CYAN_VIF) } else { th().accent }),
+            Coche::Echec => ("triangle-alert", if th().ega { c(EGA_ROUGE_VIF) } else { th().danger }),
         };
-        let mut boite = div().id(SharedString::from(format!("coche-{}", m.id))).flex_none().child(icone(nom, 13., teinte));
+        let mut boite = div().id(SharedString::from(format!("coche-{}", m.id))).flex_none().child(icone(nom, 14., teinte));
         // Who has read it (groups), if the bridge says so.
         if k == Coche::Lu && !m.read_by.is_empty() {
             let qui = format!("{} {}", t("Lu par"), m.read_by.join(", "));
