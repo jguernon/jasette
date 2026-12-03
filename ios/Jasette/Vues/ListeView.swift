@@ -31,12 +31,13 @@ struct ListeView: View {
     @State private var recherche = ""
     /// The height of the blurred header and bottom bar over the list.
     @State private var bordsListe = EdgeInsets()
+    @Environment(\.horizontalSizeClass) private var classeLargeur
     #if DEBUG
     @State private var essaiEcran: String?
     #endif
 
     var body: some View {
-        NavigationStack(path: $chemin) {
+        pile {
             contenu
                 // Under the blurred header and bottom bar (the safe area it ignores pads it instead),
                 // with room under the last row so it scrolls above the floating + (56 + 16 pt), like Android.
@@ -92,9 +93,6 @@ struct ListeView: View {
                         .accessibilityLabel(t("Réglages"))
                 }
             }
-            .navigationDestination(for: String.self) { id in
-                FilView(convId: id)
-            }
         }
         .sheet(isPresented: $reglages) {
             ReglagesView()
@@ -138,10 +136,10 @@ struct ListeView: View {
         #if DEBUG
         .sheet(isPresented: Binding(get: { essaiEcran != nil }, set: { if !$0 { essaiEcran = nil } })) {
             if essaiEcran == "gestes" {
-                NavigationStack { ReglagesGestes() }.preferredColorScheme(.dark)
+                NavigationStack { ReglagesGestes() }.preferredColorScheme(Theme.schema)
             } else {
                 PaveCode(titre: t("Conversations privées"), sousTitre: t("Entre ton code"), verifie: false, annuler: { essaiEcran = nil }) { _ in nil }
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(Theme.schema)
             }
         }
         .task { await essai() }
@@ -256,7 +254,10 @@ struct ListeView: View {
             if case .service = filtre, f == .tout { return true }
             return filtre == f
         }()
-        let n = depot.nonLus(f)
+        // Réglages > Apparence: the Canaux and Archives tabs' badges can be turned off.
+        let ap = Apparence.partagee
+        let sans = (f == .groupes && !ap.pastilleCanaux) || (f == .archives && !ap.pastilleArchives)
+        let n = sans ? 0 : depot.nonLus(f)
         return Button {
             if f == .tout && filtre == .tout { groupeOuvert = nil }
             filtre = f
@@ -276,6 +277,40 @@ struct ListeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(nom)
+    }
+
+    /**
+     * Réglages > Apparence > « Affichage en deux volets sur grand écran » (Android's
+     * ChoixVolets): on a wide screen (iPad), the list on the left and the open
+     * conversation on the right; otherwise the list, then the conversation full screen.
+     */
+    private var volets: Bool { classeLargeur == .regular && Apparence.partagee.deuxVolets }
+
+    @ViewBuilder private func pile<C: View>(@ViewBuilder _ liste: () -> C) -> some View {
+        if volets {
+            NavigationSplitView {
+                liste()
+                    .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+            } detail: {
+                NavigationStack(path: $chemin) {
+                    Theme.fil.ignoresSafeArea()
+                        .overlay {
+                            Image("Logo").resizable().scaledToFit().frame(width: 72, height: 72).opacity(0.25)
+                        }
+                        .navigationDestination(for: String.self) { id in
+                            FilView(convId: id)
+                        }
+                }
+            }
+            .navigationSplitViewStyle(.balanced)
+        } else {
+            NavigationStack(path: $chemin) {
+                liste()
+                    .navigationDestination(for: String.self) { id in
+                        FilView(convId: id)
+                    }
+            }
+        }
     }
 
     @ViewBuilder private var contenu: some View {
@@ -402,7 +437,7 @@ struct ListeView: View {
                 }
             }
             if !head.isEmpty {
-                GrilleHead(convs: head, ouvrir: { chemin.append($0) }, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine,
+                GrilleHead(convs: head, ouvrir: { if volets { chemin = [$0] } else { chemin.append($0) } }, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine,
                            demanderMood: { mood = DemandeMood(id: $0.id, nom: depot.nomAffiche($0)) },
                            actionFil: { c, a in
                                depot.actionFil = (c.id, a)
@@ -491,10 +526,21 @@ struct ListeView: View {
     }
 
     private func ligne(_ c: Conv, epinglee: Bool? = nil) -> some View {
-        NavigationLink(value: c.id) {
-            LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+        Group {
+            if volets {
+                // Two panes: the conversation opens on the right, the row stays chosen.
+                Button { chemin = [c.id] } label: {
+                    LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                NavigationLink(value: c.id) {
+                    LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+                }
+            }
         }
-        .listRowBackground(Theme.liste)
+        .listRowBackground(volets && chemin.first == c.id ? Theme.choisi : Theme.liste)
         .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
         .listRowSeparatorTint(Theme.traitFin)
         .contextMenu {
@@ -535,7 +581,7 @@ struct ListeView: View {
             break
         case .repondre:
             Gestes.partage.clavierPour = id
-            chemin.append(id)
+            if volets { chemin = [id] } else { chemin.append(id) }
         case .archiver:
             guard c.peutArchiver else {
                 annoncer(t("Archivée par le service : désarchive-la dans son app."))
@@ -652,7 +698,7 @@ struct LigneConv: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(depot.nomAffiche(conv).isEmpty ? "…" : depot.nomAffiche(conv))
-                        .font(.body.weight(conv.unread ? .bold : .semibold))
+                        .font(Theme.police(Apparence.partagee.liste(17), conv.unread ? .bold : .semibold))
                         .foregroundStyle(Theme.texteFort)
                         .lineLimit(1)
                     Spacer(minLength: 6)
@@ -663,12 +709,12 @@ struct LigneConv: View {
                         Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.textePale)
                     }
                     Text(heureListe(conv.time))
-                        .font(.caption)
+                        .font(Theme.police(Apparence.partagee.liste(12)))
                         .foregroundStyle(conv.unread ? Theme.accent : Theme.textePale)
                 }
                 HStack(alignment: .center) {
                     Text(ligneApercu(conv))
-                        .font(.subheadline.weight(conv.unread ? .semibold : .regular))
+                        .font(Theme.police(Apparence.partagee.liste(15), conv.unread ? .semibold : .regular))
                         .foregroundStyle(conv.unread ? Theme.texte : Theme.apercu)
                         .lineLimit(2)
                     Spacer(minLength: 6)

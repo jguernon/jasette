@@ -115,6 +115,32 @@ final class ConnexionServeur: @unchecked Sendable {
      * request is streamed (`flux`) and the text so far is given as it comes
      * (on the connection's thread). Fails if not connected or no reply.
      */
+    /**
+     * A link's preview read by the server (`apercu`, §5.9): its fields, or nil (an
+     * error, no answer within 12 s from an older server, or not connected).
+     */
+    func demanderApercu(_ url: String) async -> [String: Any]? {
+        let (flux, c) = AsyncStream<[String: Any]>.makeStream()
+        let (id, l) = avecVerrou { () -> (Int, Lien?) in
+            let id = prochain
+            prochain += 1
+            attentes[id] = c
+            return (id, lien)
+        }
+        defer { _ = avecVerrou { attentes.removeValue(forKey: id) } }
+        guard let l else { return nil }
+        l.ecrire(["apercu": ["id": id, "url": url]])
+        let chien = Task {
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            if !Task.isCancelled { c.finish() }
+        }
+        defer { chien.cancel() }
+        for await m in flux {
+            return m.chaine("erreur").isEmpty && m["fin"] == nil ? m : nil
+        }
+        return nil
+    }
+
     func commandeContexte(_ requete: [String: Any], secondes: Double, partiel: ((String) -> Void)? = nil) async throws -> [String: Any] {
         let (flux, c) = AsyncStream<[String: Any]>.makeStream()
         let (id, l) = avecVerrou { () -> (Int, Lien?) in
@@ -293,7 +319,7 @@ final class ConnexionServeur: @unchecked Sendable {
             }
         } else if let p = v["ping"] {
             l.ecrire(["pong": p])
-        } else if let r = v.objet("fichier") ?? v.objet("depose") {
+        } else if let r = v.objet("fichier") ?? v.objet("depose") ?? v.objet("apercu") {
             let id = Int(r.entier("id"))
             let c = avecVerrou { attentes[id] }
             c?.yield(r)

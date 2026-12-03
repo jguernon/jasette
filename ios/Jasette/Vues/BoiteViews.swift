@@ -35,9 +35,13 @@ struct GrilleHead: View {
     var demanderMood: ((Conv) -> Void)?
     var actionFil: ((Conv, String) -> Void)?
 
-    private let colonnes = Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
-
     var body: some View {
+        // Réglages > Apparence > « Grille du Head »: 3 to 6 wide, the avatars sized to fit.
+        let ap = Apparence.partagee
+        let n = ap.headGrille
+        let colonnes = Array(repeating: GridItem(.flexible(), spacing: 0), count: n)
+        let avatar: CGFloat = [3: 68, 4: 54, 5: 46, 6: 40][n] ?? 54
+        let police = ap.liste(n >= 6 ? 10 : n == 5 ? 11 : 12)
         LazyVGrid(columns: colonnes, spacing: 4) {
             ForEach(convs) { c in
                 Button {
@@ -45,7 +49,7 @@ struct GrilleHead: View {
                 } label: {
                     VStack(spacing: 5) {
                         // A near or past deadline (§10 bis): its ✨ top right, as in the list; the unread dot then moves top left.
-                        AvatarConv(conv: c, taille: 54, etincelle: true)
+                        AvatarConv(conv: c, taille: avatar, etincelle: true)
                             .overlay(alignment: depot.etincelle(c.id) != nil ? .topLeading : .topTrailing) {
                                 if c.unread {
                                     Circle().fill(Theme.accent).frame(width: 13, height: 13)
@@ -53,7 +57,7 @@ struct GrilleHead: View {
                                 }
                             }
                         Text(prenom(c))
-                            .font(.caption)
+                            .font(.system(size: police))
                             .foregroundStyle(c.unread ? Theme.texteFort : Theme.texte)
                             .fontWeight(c.unread ? .semibold : .regular)
                             .lineLimit(1)
@@ -101,17 +105,17 @@ struct RangeeGroupe: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(t(groupe.titre))
-                        .font(.body.weight(nonLue ? .bold : .semibold))
+                        .font(.system(size: Apparence.partagee.liste(17), weight: nonLue ? .bold : .semibold))
                         .foregroundStyle(Theme.texteFort)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     Text(heureListe(temps))
-                        .font(.caption)
+                        .font(.system(size: Apparence.partagee.liste(12)))
                         .foregroundStyle(nonLue ? Theme.accent : Theme.textePale)
                 }
                 HStack(alignment: .center) {
                     Text(apercu)
-                        .font(.subheadline.weight(nonLue ? .semibold : .regular))
+                        .font(.system(size: Apparence.partagee.liste(15), weight: nonLue ? .semibold : .regular))
                         .foregroundStyle(nonLue ? Theme.texte : Theme.apercu)
                         .lineLimit(1)
                     Spacer(minLength: 6)

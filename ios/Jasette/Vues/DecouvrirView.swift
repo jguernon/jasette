@@ -30,7 +30,7 @@ struct DecouvrirView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.schema)
         .onAppear {
             if d == nil {
                 // The first search comes from the debounced task below.

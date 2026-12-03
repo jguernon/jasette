@@ -1,7 +1,7 @@
-// Jasette iOS — Réglages > Conversations, as on Android: hiding older
-// conversations (`cacher_apres_jours`), « Regrouper automatiquement » (per
-// device), the services' order (`ordre_services`), the Spam folder and the
-// trash (`spam` and `poubelle` marks). The marks are shared by the server.
+// Jasette iOS — Réglages > Conversations, as on Android: keeping archives out
+// of the inbox, hiding older conversations (`cacher_apres_jours`) and the
+// presence; the Spam folder and the trash (`spam` and `poubelle` marks), each
+// its own Réglages section. The marks are shared by the server.
 
 import SwiftUI
 
@@ -33,16 +33,24 @@ struct SectionClassement: View {
                 }
             }
             .disabled(!depot.marquesRecues)
+            // A stepped slider, its value on the right (Android's ChoixCacherApres).
             let jours = depot.cacherApresJours
-            let proche = CRANS_CACHER.min { abs($0 - jours) < abs($1 - jours) } ?? 0
-            Picker(selection: Binding(get: { proche }, set: { depot.choisirCacherApresJours($0) })) {
-                ForEach(CRANS_CACHER, id: \.self) { j in Text(nomCacherApres(j)).tag(j) }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t("Cacher les conversations plus anciennes de la boîte de réception"))
-                    Text(t("Selon leur dernier message. Les épinglées et les non lues restent ; Favoris, Archives et la recherche les montrent toujours."))
-                        .font(.footnote).foregroundStyle(Theme.textePale)
+            let indice = CRANS_CACHER.indices.min { abs(CRANS_CACHER[$0] - jours) < abs(CRANS_CACHER[$1] - jours) } ?? 0
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Cacher les conversations plus anciennes de la boîte de réception"))
+                        Text(t("Selon leur dernier message. Les épinglées et les non lues restent ; Favoris, Archives et la recherche les montrent toujours."))
+                            .font(.footnote).foregroundStyle(Theme.textePale)
+                    }
+                    Spacer(minLength: 12)
+                    Text(nomCacherApres(CRANS_CACHER[indice])).font(.body.weight(.semibold))
+                        .foregroundStyle(jours > 0 ? Theme.accent : Theme.textePale)
                 }
+                Slider(value: Binding(get: { Double(indice) }, set: {
+                    let j = CRANS_CACHER[min(max(Int($0.rounded()), 0), CRANS_CACHER.count - 1)]
+                    if j != depot.cacherApresJours { depot.choisirCacherApresJours(j) }
+                }), in: 0...Double(CRANS_CACHER.count - 1), step: 1)
             }
             .disabled(!depot.marquesRecues)
             Toggle(isOn: Binding(get: { depot.marques.presenceEnLigne }, set: { depot.choisirPresenceEnLigne($0) })) {
@@ -53,118 +61,7 @@ struct SectionClassement: View {
                 }
             }
             .disabled(!depot.marquesRecues)
-            NavigationLink {
-                RegrouperView()
-            } label: {
-                HStack {
-                    Text(t("Regrouper automatiquement"))
-                    Spacer()
-                    let n = Regroupement.partage.actifs.count
-                    if n > 0 { Text("\(n)").foregroundStyle(Theme.textePale) }
-                }
-            }
-            if depot.servicesMontres.count > 1 {
-                NavigationLink(t("Dans la boîte de réception")) { OrdreServicesView() }
-                    .disabled(!depot.marquesRecues)
-            }
-            // The swipes on a list conversation (Gestes.swift) and an AI point's (Continuite.swift), on this device.
-            NavigationLink(t("Gestes")) { ReglagesGestes() }
-            NavigationLink {
-                SpamView()
-            } label: {
-                HStack {
-                    Text(t("Spam"))
-                    Spacer()
-                    let n = depot.listeSpam.count
-                    if n > 0 { Text("\(n)").foregroundStyle(Theme.textePale) }
-                }
-            }
-            NavigationLink {
-                PoubelleView()
-            } label: {
-                HStack {
-                    Text(t("Poubelle"))
-                    Spacer()
-                    let n = depot.dansLaPoubelle.count
-                    if n > 0 { Text("\(n)").foregroundStyle(Theme.textePale) }
-                }
-            }
-        } header: {
-            Text(t("Conversations"))
         }
-    }
-}
-
-/// « Regrouper automatiquement »: the five boxes, on this device only.
-struct RegrouperView: View {
-    var body: some View {
-        let r = Regroupement.partage
-        Form {
-            Section {
-                ForEach(GroupeAuto.allCases) { g in
-                    Toggle(isOn: Binding(get: { r.actif(g) }, set: { r.choisir(g, $0) })) {
-                        HStack(spacing: 12) {
-                            AvatarGroupe(groupe: g, taille: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t(g.nomLong))
-                                if let p = g.precision {
-                                    Text(t(p)).font(.footnote).foregroundStyle(Theme.textePale)
-                                }
-                            }
-                        }
-                    }
-                    .tint(Theme.accent)
-                }
-            } footer: {
-                Text(t("Jasette range les expéditeurs automatiques dans une seule rangée, sur cet appareil, sans rien envoyer ailleurs. Les contacts, les favoris, les épinglées, les groupes et les conversations où vous avez écrit ne sont jamais regroupés."))
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.fond.ignoresSafeArea())
-        .navigationTitle(t("Regrouper automatiquement"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// The services' order (« Dans la boîte de réception »), shared by the server (`ordre_services`).
-struct OrdreServicesView: View {
-    @Environment(Depot.self) private var depot
-
-    var body: some View {
-        let l = depot.servicesMontres
-        List {
-            ForEach(l) { s in
-                HStack(spacing: 12) {
-                    Image(s.logo).resizable().frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 6))
-                    Text(s.titre)
-                    Spacer()
-                    let i = l.firstIndex(of: s) ?? 0
-                    Button { deplacer(l, i, -1) } label: { Image(systemName: "chevron.up") }
-                        .buttonStyle(.borderless)
-                        .disabled(i == 0)
-                        .accessibilityLabel(t("Monter"))
-                    Button { deplacer(l, i, 1) } label: { Image(systemName: "chevron.down") }
-                        .buttonStyle(.borderless)
-                        .disabled(i == l.count - 1)
-                        .accessibilityLabel(t("Descendre"))
-                }
-                .listRowBackground(Theme.surface)
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.fond.ignoresSafeArea())
-        .navigationTitle(t("Dans la boîte de réception"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func deplacer(_ l: [Service], _ i: Int, _ sens: Int) {
-        let j = i + sens
-        guard l.indices.contains(i), l.indices.contains(j) else { return }
-        var n = l
-        n.swapAt(i, j)
-        // Services not offered right now keep their place after the shown ones.
-        let caches = depot.ordreServices.compactMap(Service.init(rawValue:)).filter { !n.contains($0) }
-        depot.choisirOrdreServices(n + caches)
     }
 }
 
@@ -273,38 +170,6 @@ struct PoubelleView: View {
             Button(t("Annuler"), role: .cancel) {}
         } message: {
             Text(t("Ces conversations ne seront plus listées ici. Elles reviennent si la personne réécrit. Rien n'est supprimé chez le service."))
-        }
-    }
-}
-
-/// Réglages > « Quoi de neuf » (Android's SectionQuoiDeNeuf): « Afficher les notes de mes contacts » (`notes_contacts`).
-struct SectionQuoiDeNeuf: View {
-    @Environment(Depot.self) private var depot
-
-    var body: some View {
-        Section(t("Quoi de neuf")) {
-            Toggle(isOn: Binding(get: { depot.marques.notesContacts }, set: { depot.choisirNotesContacts($0) })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t("Afficher les notes de mes contacts"))
-                    Text(t("Les notes Instagram, en petite bulle au-dessus des avatars du Head."))
-                        .font(.footnote).foregroundStyle(Theme.textePale)
-                }
-            }
-            .disabled(!depot.marquesRecues)
-        }
-    }
-}
-
-/// Réglages > « Contacts du téléphone »: the access (asked on a tap only), like Android's ChoixContacts.
-struct SectionContactsTel: View {
-    var body: some View {
-        let ct = ContactsTel.partage
-        if ct.aDemander || ct.refusee {
-            Section {
-                LigneAccesContacts()
-            } footer: {
-                Text(t("Jasette peut montrer les photos de tes contacts et les proposer dans « Nouveau message ». Tes contacts restent sur ce téléphone : ils ne sont jamais envoyés au serveur ni aux services."))
-            }
         }
     }
 }

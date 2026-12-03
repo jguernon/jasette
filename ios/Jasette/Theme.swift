@@ -20,26 +20,46 @@ extension Color {
     }
 }
 
+/// The current theme's colors (Apparence.swift): each read goes through the observed
+/// appearance, so changing the theme redraws the views that use them.
 enum Theme {
-    static let fond = Color(hex: 0x1c1c1e)
-    static let liste = Color(hex: 0x252527)
-    static let fil = Color(hex: 0x000000)
-    static let surface = Color(hex: 0x2c2c2e)
-    static let champ = Color(hex: 0x333336)
-    static let choisi = Color(hex: 0x3a3a3c)
-    static let traitFin = Color(hex: 0x333335)
-    static let texteFort = Color.white
-    static let texte = Color(hex: 0xc7c7cc)
-    static let textePale = Color(hex: 0x8e8e93)
-    static let apercu = Color(hex: 0xa0a0a5)
-    static let accent = Color(hex: 0x2f6bff)
-    static let expediteur = Color(hex: 0xf08a6c)
-    static let heureEnvoyee = Color.white.opacity(0.7)
-    static let echecSurBulle = Color(hex: 0xffb4ae)
-    static let danger = Color(hex: 0xff453a)
-    static let succes = Color(hex: 0x30d158)
-    static let averti = Color(hex: 0xd97706)
-    static let avatarDefaut = Color(hex: 0x3b82f6)
+    /// Read from the views (the main thread); the palette lives on the main actor.
+    private static var p: Palette { MainActor.assumeIsolated { Apparence.partagee.palette } }
+    static var fond: Color { p.fond }
+    static var liste: Color { p.liste }
+    static var fil: Color { p.fil }
+    static var surface: Color { p.surface }
+    static var champ: Color { p.champ }
+    static var choisi: Color { p.choisi }
+    static var traitFin: Color { p.traitFin }
+    static var texteFort: Color { p.texteFort }
+    static var texte: Color { p.texte }
+    static var textePale: Color { p.textePale }
+    static var apercu: Color { p.apercu }
+    static var accent: Color { p.accent }
+    static var accentPlein: Color { p.accentPlein }
+    static var accent2: Color { p.accent2 }
+    static var surAccent: Color { p.surAccent }
+    static var bordBulle: Color { p.bordBulle }
+    /// A sent bubble or a filled button: the glass gradient (flat in Sombre, blue in EGA).
+    static var degrade: LinearGradient {
+        LinearGradient(colors: [p.accentPlein, p.accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    static var expediteur: Color { p.expediteur }
+    static var heureEnvoyee: Color { p.heureEnvoyee }
+    static var echecSurBulle: Color { p.echecSurBulle }
+    static var danger: Color { p.danger }
+    static var succes: Color { p.succes }
+    static var averti: Color { p.averti }
+    static var avatarDefaut: Color { p.avatarDefaut }
+    /// Light (Verre, Live, Sirène) or dark (Sombre, EGA): the system's controls and bars follow.
+    static var schema: ColorScheme { p.clair ? .light : .dark }
+    /// EGA: the IBM VGA font.
+    static var ega: Bool { p.ega }
+    /// A text font of [taille] points: the system's, or IBM VGA 8x16 in EGA (Android's `P.police`).
+    static func police(_ taille: CGFloat, _ poids: Font.Weight = .regular) -> Font {
+        p.ega ? .custom(POLICE_IBM, size: taille * 1.05) : .system(size: taille, weight: poids)
+    }
 }
 
 /**

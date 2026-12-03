@@ -99,6 +99,11 @@ struct AvatarConv: View {
             // A group without its own image: the mosaic of its members (`avatars_groupe`).
             if photo == nil, conv.group, let m = depot.mosaiques[conv.id], !m.isEmpty {
                 Mosaique(membres: m, taille: taille)
+            } else if !propre, let d = ContactsTel.partage.photoPour(conv), let ui = UIImage(data: d) {
+                // Réglages > Apparence: « Utiliser les photos de mes contacts ».
+                Image(uiImage: ui).resizable().scaledToFill()
+                    .frame(width: taille, height: taille)
+                    .clipShape(Circle())
             } else {
                 ImageDistante(chemin: photo, cote: taille) {
                     ZStack {

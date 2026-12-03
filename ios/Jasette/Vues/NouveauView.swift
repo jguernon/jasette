@@ -64,7 +64,7 @@ struct NouveauView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.schema)
         .onAppear {
             focus = true
             #if DEBUG

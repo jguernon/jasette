@@ -168,7 +168,7 @@ struct FeuilleMood: View {
         .background(Theme.fond.ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.schema)
         .onAppear {
             guard !pret else { return }
             pret = true

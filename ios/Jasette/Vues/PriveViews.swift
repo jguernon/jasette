@@ -131,7 +131,7 @@ struct VuePrivee: View {
                 liste
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.schema)
         // Relocks in the background (also hides it from the app switcher) and after a minute without a touch.
         .onChange(of: phase) { _, ph in if ph != .active { p.verrouiller() } }
         .task {
@@ -304,7 +304,7 @@ struct SectionPrive: View {
         .fullScreenCover(isPresented: Binding(get: { etape != nil }, set: { if !$0 { etape = nil } })) {
             if let e = etape {
                 ecran(e)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(Theme.schema)
                     .environment(depot)
             }
         }

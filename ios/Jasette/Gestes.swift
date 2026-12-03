@@ -83,6 +83,21 @@ struct ReglagesGestes: View {
     }
 }
 
+/// Réglages > Conversations > « Gestes » (Android's ChoixGestes): the action of each side.
+struct ReglagesGestesSections: View {
+    var body: some View {
+        @Bindable var g = Gestes.partage
+        Section {
+            Text(t("Glisser vers la droite")).font(.footnote).foregroundStyle(Theme.textePale)
+            ChoixUnGeste(choisi: $g.droite)
+            Text(t("Glisser vers la gauche")).font(.footnote).foregroundStyle(Theme.textePale)
+            ChoixUnGeste(choisi: $g.gauche)
+        } header: {
+            Text(t("Gestes"))
+        }
+    }
+}
+
 /// The four choices of a side, in the revealed background's colors.
 private struct ChoixUnGeste: View {
     @Binding var choisi: ActionGeste

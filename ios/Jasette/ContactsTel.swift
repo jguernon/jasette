@@ -57,9 +57,51 @@ final class ContactsTel {
     private(set) var liste: [ContactTel] = []
     /// Contacts by number key (last 10 digits).
     @ObservationIgnored private var parCle: [String: [ContactTel]] = [:]
+    /// Contacts by folded name (no accents or case).
+    @ObservationIgnored private var parNom: [String: [ContactTel]] = [:]
     @ObservationIgnored private var chargement: Task<Void, Never>?
+    /// Réglages > Apparence (Android's ChoixContacts), on this device.
+    private(set) var prefPhotos: Bool
+    private(set) var prefMeta: Bool
 
-    private init() { verifier() }
+    private init() {
+        prefPhotos = UserDefaults.standard.object(forKey: "contacts_photos") as? Bool ?? true
+        prefMeta = UserDefaults.standard.bool(forKey: "contacts_meta")
+        verifier()
+    }
+
+    /// « Utiliser les photos de mes contacts »: on by default once access is granted.
+    var photosActives: Bool { permis && prefPhotos }
+    /// « Aussi pour Messenger et Instagram (par le nom) »: off by default.
+    var metaActives: Bool { photosActives && prefMeta }
+
+    func choisirPhotos(_ oui: Bool) {
+        prefPhotos = oui
+        UserDefaults.standard.set(oui, forKey: "contacts_photos")
+    }
+
+    func choisirMeta(_ oui: Bool) {
+        prefMeta = oui
+        UserDefaults.standard.set(oui, forKey: "contacts_meta")
+    }
+
+    /**
+     * The contact photo to show for [conv], or nil (the usual avatar is kept), like
+     * Android's photoPour: Google one-to-one by number (last 10 digits); the other
+     * services by exact name (no accents or case), if a single contact has it.
+     */
+    func photoPour(_ conv: Conv) -> Data? {
+        guard photosActives, !conv.group, !liste.isEmpty else { return nil }
+        if conv.service == .google {
+            let numero = conv.number.isEmpty ? (conv.members.count == 1 && estNumero(conv.members[0]) ? conv.members[0] : "") : conv.number
+            let k = ContactsTel.cleDe(numero)
+            return k.isEmpty ? nil : parCle[k]?.first { $0.photo != nil }?.photo
+        }
+        guard metaActives else { return nil }
+        let p = plier(conv.name).trimmingCharacters(in: .whitespaces)
+        guard !p.isEmpty, let l = parNom[p], l.count == 1 else { return nil }
+        return l[0].photo
+    }
 
     /// Rereads the authorization (at startup and each return to the foreground); loads if allowed. Asks nothing.
     func verifier() {
@@ -74,6 +116,7 @@ final class ContactsTel {
             chargement?.cancel()
             liste = []
             parCle = [:]
+            parNom = [:]
         } else if !avant || liste.isEmpty {
             recharger()
         }
@@ -97,8 +140,11 @@ final class ContactsTel {
                 var vues = Set<String>()
                 for n in c.numeros where vues.insert(n.cle).inserted { cles[n.cle, default: []].append(c) }
             }
+            var noms: [String: [ContactTel]] = [:]
+            for c in lus { noms[plier(c.nom).trimmingCharacters(in: .whitespaces), default: []].append(c) }
             liste = lus
             parCle = cles
+            parNom = noms
         }
     }
 

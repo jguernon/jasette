@@ -104,6 +104,6 @@ struct ChoixTransfert: View {
                 ToolbarItem(placement: .cancellationAction) { Button(t("Annuler")) { fermer() } }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.schema)
     }
 }

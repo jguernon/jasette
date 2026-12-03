@@ -188,6 +188,7 @@ struct FilView: View {
                                   groupe: conv?.group ?? false,
                                   avant: Array(messages[..<i]),
                                   courant: recherche && m.id == courant,
+                                  dernier: i + 1 >= messages.count || messages[i + 1].fromMe != m.fromMe || messages[i + 1].sender != m.sender,
                                   declencher: essaiAppui == m.id,
                                   appuiLong: { m, cadre in
                                       focus = false
@@ -641,7 +642,7 @@ struct FilView: View {
             if vide && vocalPermis { micro }
             if vide, let e = depot.emojiRapide(convId) {
                 // The quick emoji (Mood sheet): one tap sends it alone, like a text.
-                Button { depot.envoyer(convId, e, reponseA: reponse?.id); reponse = nil } label: {
+                Button { depot.envoyer(convId, e, reponseA: reponse?.id, emojiRapide: true); reponse = nil } label: {
                     Text(e).font(.system(size: 20))
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(Theme.surface))
@@ -906,6 +907,8 @@ struct Bulle: View {
     var avant: [Msg] = []
     /// The current « Rechercher » result: outlined.
     var courant = false
+    /// The last of a run (the next one is from someone else): its time, even without « l'heure de chaque message ».
+    var dernier = true
     /// The copy shown in front of a long press (no gesture of its own).
     var apercu = false
     /// `-essaiFil appui`: its long press opens by itself (display check).
@@ -955,8 +958,9 @@ struct Bulle: View {
                     if !m.text.isEmpty || m.attachments.isEmpty {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(texte.isEmpty ? "…" : texte)
-                                .font(.body)
+                                .font(Theme.police(17 * Apparence.partagee.tailleMessages))
                                 .foregroundStyle(m.fromMe ? (mood?.texteEnvoye ?? Color.white) : Theme.texteFort)
+                            if let a = apercuLien { CarteLien(a: a, deMoi: m.fromMe) }
                             pied
                         }
                         .padding(.horizontal, 12)
@@ -1015,13 +1019,22 @@ struct Bulle: View {
         Button(role: .destructive) { depot.oublierEnvoi(m) } label: { Label(t("Supprimer"), systemImage: "trash") }
     }
 
+    /// The link's card: the service's preview, otherwise (« Aperçus des liens ») the one the server reads.
+    private var apercuLien: ApercuLien? {
+        guard m.systeme != "deleted" else { return nil }
+        if let a = m.apercu, !a.titre.isEmpty || !a.description.isEmpty { return a }
+        guard Apparence.partagee.apercus, !m.local, let u = premierLien(texte) else { return nil }
+        return depot.apercuLien(u)
+    }
+
     /// The bubble's fill: the mood's gradient for mine, its tint for the others', otherwise the theme's.
     @ViewBuilder private var fondBulle: some View {
         let forme = RoundedRectangle(cornerRadius: 18)
         if m.fromMe {
-            if let mood { forme.fill(mood.envoye) } else { forme.fill(Theme.accent) }
+            if let mood { forme.fill(mood.envoye) } else { forme.fill(Theme.degrade) }
         } else {
             forme.fill(mood?.recue ?? Theme.surface)
+                .overlay { if mood == nil { forme.stroke(Theme.bordBulle, lineWidth: 1) } }
         }
     }
 
@@ -1035,7 +1048,13 @@ struct Bulle: View {
             } else if m.local {
                 Text(t("Envoi…"))
             }
-            Text(heureBulle(m.time))
+            // « Afficher l'heure de chaque message » (Réglages > Apparence): on each bubble, with its date when
+            // not today; otherwise only on a run's last one (and a failed or pending send).
+            let details = Apparence.partagee.heureChaqueMessage
+            if details || dernier || m.local || m.status == "ÉCHEC" {
+                let jour = details && !Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(m.time) / 1000))
+                Text(jour ? "\(jourFil(m.time)) · \(heureBulle(m.time))" : heureBulle(m.time))
+            }
         }
         .font(.caption2)
         .foregroundStyle(m.fromMe ? (mood?.heureEnvoyee ?? Theme.heureEnvoyee) : Theme.textePale)
@@ -1249,4 +1268,44 @@ private struct MenuEchec<M: View>: ViewModifier {
 /// A bubble row's frame in the thread, read on a long press.
 final class CadreBulle {
     var r: CGRect = .zero
+}
+
+/// A link preview's card in the bubble (Android's CarteLien): the image, the title, the description, the domain; a tap opens it.
+struct CarteLien: View {
+    let a: ApercuLien
+    let deMoi: Bool
+    @Environment(\.openURL) private var ouvrir
+
+    var body: some View {
+        let encre: Color = deMoi ? .white : Theme.texteFort
+        let pale: Color = deMoi ? .white.opacity(0.75) : Theme.textePale
+        VStack(alignment: .leading, spacing: 0) {
+            if a.image.hasPrefix("/") || a.image.contains(":/") {
+                ImageDistante(chemin: a.image, cote: 520) { Color.clear }
+                    .frame(maxWidth: .infinity).frame(height: 140).clipped()
+            } else if a.imageUrl.hasPrefix("https://"), let u = URL(string: a.imageUrl) {
+                AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
+                    .frame(maxWidth: .infinity).frame(height: 140).clipped()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                if !a.titre.isEmpty {
+                    Text(a.titre).font(.subheadline.weight(.semibold)).foregroundStyle(encre).lineLimit(2)
+                }
+                if !a.description.isEmpty {
+                    Text(a.description).font(.footnote).foregroundStyle(pale).lineLimit(3)
+                }
+                Text(a.site.isEmpty ? a.domaine : a.site).font(.caption).foregroundStyle(pale).lineLimit(1)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: 260)
+        .background(deMoi ? Color.white.opacity(0.14) : Theme.champ)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.top, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let u = URL(string: a.url.contains("://") ? a.url : "https://" + a.url) { ouvrir(u) }
+        }
+    }
 }
