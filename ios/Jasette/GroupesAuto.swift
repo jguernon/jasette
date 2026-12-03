@@ -530,7 +530,7 @@ func repartir(_ visibles: [Conv], nbEpingles: Int, maintenant: Int64, groupeDe: 
 extension Depot {
     /// A contact: linked to a card, named by hand, or (Google) a lettered name on a real number.
     func estContact(_ c: Conv) -> Bool {
-        if marques.contactsPerso.contains(c.id) || marques.lieesAUnePersonne.contains(c.id) { return true }
+        if marques.contactsPerso[c.id] != nil || marques.lieesAUnePersonne.contains(c.id) { return true }
         guard c.service == .google else { return false }
         let chiffres = c.number.filter(\.isNumber)
         return chiffres.count >= 7 && c.name.contains(where: \.isLetter)

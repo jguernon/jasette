@@ -17,6 +17,8 @@ struct ListeView: View {
     @State private var anciennesMontrees = false
     /// « Marquer comme spam »: the conversation waiting for its confirmation.
     @State private var spam: Conv?
+    /// The « Moi » screen (my avatar, « Quoi de neuf ? »).
+    @State private var moi = false
 
     var body: some View {
         NavigationStack(path: $chemin) {
@@ -32,6 +34,10 @@ struct ListeView: View {
             .toolbarBackground(Theme.fond, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { moi = true } label: { AvatarMoiAvecNote(taille: 28) }
+                        .accessibilityLabel(t("Moi"))
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     let annuaires = depot.servicesMontres.filter { $0.aUnAnnuaire && depot.etats[$0.cle] == "ready" }
                     if !annuaires.isEmpty {
@@ -56,6 +62,15 @@ struct ListeView: View {
         }
         .sheet(isPresented: $reglages) {
             ReglagesView()
+        }
+        .sheet(isPresented: $moi, onDismiss: { depot.oublierResultatsNotes() }) {
+            MoiView()
+        }
+        // A person card's line: that conversation replaces the open one.
+        .onChange(of: depot.aOuvrir) { _, id in
+            guard let id else { return }
+            depot.aOuvrir = nil
+            chemin = [id]
         }
         .sheet(item: $decouvrir) { s in
             DecouvrirView(service: s) { id in
@@ -389,6 +404,10 @@ struct ListeView: View {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             reglages = true
         }
+        if Essai.valeur("essaiEcran") == "moi" {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            moi = true
+        }
         guard let id = Essai.valeur("essaiOuvrir") else { return }
         for _ in 0..<40 where depot.conv(id) == nil {
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -400,6 +419,7 @@ struct ListeView: View {
 }
 
 struct LigneConv: View {
+    @Environment(Depot.self) private var depot
     let conv: Conv
     let epinglee: Bool
     var sourdine = false
@@ -409,7 +429,7 @@ struct LigneConv: View {
             AvatarConv(conv: conv, etincelle: true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(conv.name.isEmpty ? "…" : conv.name)
+                    Text(depot.nomAffiche(conv).isEmpty ? "…" : depot.nomAffiche(conv))
                         .font(.body.weight(conv.unread ? .bold : .semibold))
                         .foregroundStyle(Theme.texteFort)
                         .lineLimit(1)

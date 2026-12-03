@@ -89,24 +89,37 @@ struct AvatarConv: View {
     var logo = true
     /// The ✨ of a near deadline (§10 bis), top right; only in the list.
     var etincelle = false
+    /// Its own photo and name only (a person card's lines), not the ones chosen by hand or its person's.
+    var propre = false
 
     var body: some View {
-        ImageDistante(chemin: depot.avatars[conv.id], cote: taille) {
-            ZStack {
-                Circle().fill(Color(texte: conv.color) ?? Theme.avatarDefaut)
-                // A very light colour (Snapchat's yellow): dark letters, readable.
-                let encre: Color = Snapchat.couleurClaire(conv.color) ? Color(red: 0.1, green: 0.1, blue: 0.1) : .white
-                if conv.group && initiales(conv.name).isEmpty {
-                    Image(systemName: "person.2.fill").foregroundStyle(encre).font(.system(size: taille * 0.38))
-                } else {
-                    Text(initiales(conv.name))
-                        .font(.system(size: taille * 0.38, weight: .semibold))
-                        .foregroundStyle(encre)
+        let photo = depot.photoAffichee(conv, propre: propre)
+        let nom = propre ? conv.name : depot.nomAffiche(conv)
+        Group {
+            // A group without its own image: the mosaic of its members (`avatars_groupe`).
+            if photo == nil, conv.group, let m = depot.mosaiques[conv.id], !m.isEmpty {
+                Mosaique(membres: m, taille: taille)
+            } else {
+                ImageDistante(chemin: photo, cote: taille) {
+                    ZStack {
+                        Circle().fill(Color(texte: conv.color) ?? Theme.avatarDefaut)
+                        // A very light colour (Snapchat's yellow): dark letters, readable.
+                        let encre: Color = Snapchat.couleurClaire(conv.color) ? Color(red: 0.1, green: 0.1, blue: 0.1) : .white
+                        if conv.group {  // A group without a photo: the icon, never initials (as on Android).
+                            Image(systemName: "person.2.fill").foregroundStyle(encre).font(.system(size: taille * 0.38))
+                        } else if initiales(nom).isEmpty {
+                            Image(systemName: "person.fill").foregroundStyle(encre).font(.system(size: taille * 0.42))
+                        } else {
+                            Text(initiales(nom))
+                                .font(.system(size: taille * 0.38, weight: .semibold))
+                                .foregroundStyle(encre)
+                        }
+                    }
                 }
+                .clipShape(Circle())
             }
         }
         .frame(width: taille, height: taille)
-        .clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
             if logo {
                 Image(conv.service.logo)
@@ -130,6 +143,76 @@ struct AvatarConv: View {
                     .accessibilityLabel(t(retard ? "Échéance passée" : "Échéance proche"))
             }
         }
+    }
+}
+
+/// A group's mosaic (Android's Mosaique): two diagonally, three in a triangle, four in a grid.
+struct Mosaique: View {
+    let membres: [MembreMosaique]
+    let taille: CGFloat
+
+    var body: some View {
+        let n = min(membres.count, 4)
+        let d: CGFloat = n <= 1 ? 1 : n == 2 ? 0.66 : n == 3 ? 0.54 : 0.5
+        let places: [(CGFloat, CGFloat)] = switch n {
+        case 0, 1: [(0, 0)]
+        case 2: [(0, 0), (1 - d, 1 - d)]
+        case 3: [((1 - d) / 2, 0), (0, 1 - d), (1 - d, 1 - d)]
+        default: [(0, 0), (1 - d, 0), (0, 1 - d), (1 - d, 1 - d)]
+        }
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(zip(membres.prefix(4), places).enumerated()), id: \.offset) { _, e in
+                membre(e.0, taille * d)
+                    .offset(x: taille * e.1.0, y: taille * e.1.1)
+            }
+        }
+        .frame(width: taille, height: taille, alignment: .topLeading)
+    }
+
+    private func membre(_ m: MembreMosaique, _ cote: CGFloat) -> some View {
+        ImageDistante(chemin: m.photo, cote: cote) {
+            ZStack {
+                Circle().fill(Color(texte: m.couleur) ?? Theme.avatarDefaut)
+                let i = initiales(m.nom)
+                if i.isEmpty {
+                    Image(systemName: "person.fill").foregroundStyle(.white).font(.system(size: cote * 0.45))
+                } else {
+                    Text(i).font(.system(size: cote * 0.38, weight: .semibold)).foregroundStyle(.white)
+                }
+            }
+        }
+        .frame(width: cote, height: cote)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Theme.liste, lineWidth: max(1, cote * 0.04)))
+    }
+}
+
+/// My avatar (the « Moi » button): the chosen photo, otherwise my initial; [source]: another choice's preview.
+struct AvatarMoi: View {
+    @Environment(Depot.self) private var depot
+    var taille: CGFloat = 30
+    var source: String?
+
+    var body: some View {
+        let p = depot.photoMoi(source ?? depot.avatarSource)
+        Group {
+            if let u = p.local, let i = CacheImages.partage.image(u, cote: taille) {
+                Image(uiImage: i).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                ImageDistante(chemin: p.distant, cote: taille) {
+                    ZStack {
+                        Circle().fill(Theme.avatarDefaut)
+                        if let i = depot.initialeMoi {
+                            Text(i).font(.system(size: taille * 0.42, weight: .semibold)).foregroundStyle(.white)
+                        } else {
+                            Image(systemName: "person.fill").font(.system(size: taille * 0.5)).foregroundStyle(.white)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: taille, height: taille)
+        .clipShape(Circle())
     }
 }
 

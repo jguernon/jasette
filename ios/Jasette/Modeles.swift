@@ -268,6 +268,8 @@ struct Conv: Identifiable, Equatable {
     var topic: String
     /// A one-to-one conversation's number, when the bridge gives it (Google, Signal, Telegram).
     var number: String
+    /// A group's members' names (the group card); Google: a one-to-one's number.
+    var members: [String]
 
     var service: Service { Service.de(id) }
 
@@ -290,6 +292,7 @@ struct Conv: Identifiable, Equatable {
         section = o.chaine("section")
         topic = o.chaine("topic")
         number = o.chaine("number")
+        members = o.chaines("members")
     }
 
     /**

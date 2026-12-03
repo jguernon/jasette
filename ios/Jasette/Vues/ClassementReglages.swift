@@ -166,7 +166,7 @@ struct SpamView: View {
                         HStack(spacing: 12) {
                             AvatarConv(conv: c, taille: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.name.isEmpty ? "…" : c.name).font(.body.weight(.semibold)).lineLimit(1)
+                                Text(depot.nomAffiche(c).isEmpty ? "…" : depot.nomAffiche(c)).font(.body.weight(.semibold)).lineLimit(1)
                                 let quand = depot.marques.spam[c.id] ?? 0
                                 let marque = quand > 0 ? (Langue.partagee.anglais ? "Marked \(heureListe(quand))" : "Marquée \(heureListe(quand))") : ""
                                 Text([marque, c.preview].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -212,7 +212,7 @@ struct PoubelleView: View {
                         HStack(spacing: 12) {
                             if let c { AvatarConv(conv: c, taille: 44) }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.map { $0.name.isEmpty ? "…" : $0.name } ?? id).font(.body.weight(.semibold)).lineLimit(1)
+                                Text(c.map { depot.nomAffiche($0).isEmpty ? "…" : depot.nomAffiche($0) } ?? id).font(.body.weight(.semibold)).lineLimit(1)
                                 let quand = depot.marques.poubelle[id] ?? 0
                                 let le = Langue.partagee.anglais ? "Deleted \(heureListe(quand))" : "Effacée \(heureListe(quand))"
                                 Text([le, c?.preview ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
