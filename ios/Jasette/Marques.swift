@@ -42,8 +42,12 @@ struct Marques: Equatable {
     /// `moods`: id → Mood name; `emojis`: id → quick emoji (Mood.swift).
     var moods: [String: String] = [:]
     var emojis: [String: String] = [:]
-    /// Read only: `notes_contacts` (the contacts' Instagram notes are relayed).
-    var notesContacts = false
+    /// `notes_contacts`: « Afficher les notes de mes contacts » (the contacts' Instagram notes are relayed; absent = true).
+    var notesContacts = true
+    /// `garder_archives`: « Garder les conversations archivées hors de la boîte de réception » (false by default).
+    var garderArchives = false
+    /// `presence_en_ligne`: « Afficher qui est en ligne et qui écrit » (absent = true).
+    var presenceEnLigne = true
 
     /// The conversations linked in a person card.
     var lieesAUnePersonne: Set<String> { Set(personnes.flatMap(\.convs)) }
@@ -92,7 +96,9 @@ struct Marques: Equatable {
         }
         contactsPerso = ContactsPerso.nettoyer(c)
         if m["notes_services"] is [Any] { notesServices = servicesNotes(m.chaines("notes_services")) }
-        notesContacts = m.booleen("notes_contacts")
+        notesContacts = m["notes_contacts"] == nil ? true : m.booleen("notes_contacts")
+        garderArchives = m.booleen("garder_archives")
+        presenceEnLigne = m["presence_en_ligne"] == nil ? true : m.booleen("presence_en_ligne")
         moods = Marques.moodsDe(m, "moods", max: 64)
         emojis = Marques.moodsDe(m, "emojis", max: 32)
     }
@@ -109,6 +115,9 @@ struct Marques: Equatable {
         case contactsPerso = "contacts_perso"
         case notesServices = "notes_services"
         case moods, emojis
+        case notesContacts = "notes_contacts"
+        case garderArchives = "garder_archives"
+        case presenceEnLigne = "presence_en_ligne"
     }
 
     /// The value of [c] for the frame.
@@ -143,6 +152,9 @@ struct Marques: Equatable {
         case .notesServices: return notesServices
         case .moods: return moods
         case .emojis: return emojis
+        case .notesContacts: return notesContacts
+        case .garderArchives: return garderArchives
+        case .presenceEnLigne: return presenceEnLigne
         }
     }
 
@@ -290,6 +302,21 @@ extension Depot {
     }
 
     /// The service order (Settings > « Dans la boîte de réception »).
+    /// « Garder les conversations archivées hors de la boîte de réception » (shared by the server).
+    func choisirGarderArchives(_ oui: Bool) {
+        changerMarques([.garderArchives]) { $0.garderArchives = oui }
+    }
+
+    /// « Afficher qui est en ligne et qui écrit » (the server passes it to the bridges).
+    func choisirPresenceEnLigne(_ oui: Bool) {
+        changerMarques([.presenceEnLigne]) { $0.presenceEnLigne = oui }
+    }
+
+    /// « Afficher les notes de mes contacts » (the server passes it to the Instagram bridge).
+    func choisirNotesContacts(_ oui: Bool) {
+        changerMarques([.notesContacts]) { $0.notesContacts = oui }
+    }
+
     func choisirOrdreServices(_ l: [Service]) {
         let cles = l.map(\.cle)
         changerMarques([.ordreServices]) { $0.ordreServices = cles }

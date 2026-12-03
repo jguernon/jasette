@@ -621,6 +621,13 @@ private let ANGLAIS: [String: String] = [
     "Déjà ami": "Already a friend",
     "Demande envoyée": "Request sent",
     "Ajouter": "Add",
+    "Garder les conversations archivées hors de la boîte de réception": "Keep archived conversations out of the inbox",
+    "Un nouveau message ne les ramène plus dans la boîte de réception.": "A new message no longer brings them back to the inbox.",
+    "Afficher qui est en ligne et qui écrit": "Show who's online and typing",
+    "Point vert sur les contacts actifs et « … » quand on vous écrit.": "Green dot on active contacts and “…” when someone is typing.",
+    "Quoi de neuf": "What's up",
+    "Afficher les notes de mes contacts": "Show my contacts' notes",
+    "Les notes Instagram, en petite bulle au-dessus des avatars du Head.": "Instagram notes, in a small bubble above the avatars of the Head.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
