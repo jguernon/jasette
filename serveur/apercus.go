@@ -249,6 +249,10 @@ func garderApercu(cle string, a *Apercu) {
 // apercuDe: the preview of an address, from the cache or the network. Two
 // requests for the same address at the same time make only one.
 func apercuDe(brute string) *Apercu {
+	if modeDemo {
+		// Nothing is fetched in demo mode (demo_ia.go).
+		return apercuDemo(brute)
+	}
 	u, err := normaliserURL(brute)
 	if err != nil {
 		return &Apercu{URL: brute, Erreur: err.Error()}

@@ -89,6 +89,11 @@ Valable jusqu'à 12:15:51 (un seul appareil).
 - The server also limits attempts to **10 per IP address over 10 minutes**
   (failed pairings and authentications). Beyond that: `{"erreur":"limite"}`.
   Each failure is answered after 1 s.
+- **Demo mode only** (`-demo`, §12): a **permanent code** (`-demo-code`,
+  `246810` by default) is also accepted, any number of times, and never
+  expires; the proofs and the verification code are computed exactly as
+  for a normal code, and the attempt limit applies. A normal server has no
+  such code.
 
 ### 3.2 Why a verification code
 
@@ -3351,3 +3356,38 @@ once on `ExpiredProviderToken`), and posts over HTTP/2 to
 `https://api.push.apple.com/3/device/<token>` (or `api.sandbox…`). The logs
 name the device and APNs' reason on failure; they never contain a device
 token, the key, the JWT or a message's content.
+
+## 12. Demo mode (`-demo`)
+
+For the app store reviewers and the screenshots: a complete server whose
+bridges are **simulated** (`serveur/demo*.go`, how-to in `serveur/DEMO.md`).
+For a client nothing changes: same TLS, greeting, pairing, authentication,
+frames and events; only the content is made up.
+
+- **Services**: `telegram`, `bluesky`, `irc`, `matrix`, `mastodon`, `xmpp`,
+  `zulip` only (open protocols or official APIs for third-party clients);
+  `-services` is ignored. `{"auth":"ok"}` lists exactly those.
+- **Data**: its own folder (`-donnees`, default `$XDG_DATA_HOME/jasette-demo`),
+  never `<data>` (§7): the server refuses the normal folder, anything inside
+  it, and a non-empty folder without the `.jasette-demo` marker file. Default
+  port 47900.
+- **Pairing**: the normal codes (`-demo -jumeler`), plus the permanent code
+  of §3.1.
+- **Bridges**: inside the server, no process. Made-up conversations (groups,
+  one-to-one, §5.13 spaces), drawn avatars and photos, a voice message,
+  reactions, quoted replies, unread, presence, times counted back from the
+  bridge's start (each bridge starts again from scratch after 24 h). `send`
+  and `send_media` are echoed, then « typing » (§5.11) and a short automatic
+  reply a few seconds later; `react`, `read`, `edit`, `retirer`, `delete`
+  change the bridge's memory only. `login`, `logout`, `unpair`, `new`,
+  `create_group` and the channel directory answer an `error` (« Mode démo :
+  action indisponible / Demo mode: not available »).
+- **Marks** (§5.5): Head, favorites, a pinned group, moods, quick emojis and
+  the service order are written on the first start (then kept like any marks).
+- **Continuity** (§10, §10 bis): `actif` is true without a key; `analyser`,
+  `repondre`, `resumer` and `echeances` answer with points written in advance
+  for a few conversations (one dated point gives a ✨); `cle` and `retirer`
+  answer an `erreur`. Never a call to the Claude API.
+- **No outgoing network**: link previews (§5.9) are written in advance for the
+  demo's own link, an `erreur` otherwise; no MCP (§9), no Funnel, no APNs key.
+

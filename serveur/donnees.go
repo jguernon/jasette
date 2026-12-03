@@ -344,6 +344,11 @@ func verifierJumelage(empreinte, ns, nc, preuveHex string) ([]byte, error) {
 	if err != nil || len(recue) != sha256.Size {
 		recue = nil
 	}
+	// Demo mode only (demo.go): the permanent code, never consumed. The
+	// attempts limiter (§3.1) still applies.
+	if codeDemo != "" && recue != nil && hmac.Equal(recue, preuve(codeDemo, "client", empreinte, ns, nc)) {
+		return preuve(codeDemo, "serveur", empreinte, ns, nc), nil
+	}
 	var reponse []byte
 	err = avecVerrou(func() error {
 		data, err := os.ReadFile(jumelagePath())
