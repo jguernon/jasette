@@ -65,6 +65,15 @@ func TestListeEcheances(t *testing.T) {
 	if l := listeEcheances(); len(l) != 1 || l[0].Retard {
 		t.Fatalf("après fait : %+v", l)
 	}
+	// A bedtime at 21:30 is no use an hour later; a debt still is.
+	s.garderEcheances("w:2", []PointContexte{
+		{Genre: "contexte", Texte: "⟦Thomas⟧ se couche.", Echeance: f(-time.Hour), UtileJusqua: f(-30 * time.Minute)},
+		{Genre: "attend_sa_reponse", Texte: "⟦Zoé⟧ doit te rembourser.", Echeance: f(-time.Hour), UtileJusqua: f(5 * 24 * time.Hour)},
+	})
+	if l := listeEcheances(); len(l) != 2 || l[0].Conv != "w:2" || l[0].Texte != "⟦Zoé⟧ doit te rembourser." {
+		t.Fatalf("utile jusqu'à : %+v", l)
+	}
+	s.garderEcheances("w:2", nil)
 	// A new analysis without the promise: gone.
 	s.garderEcheances("m:1", nil)
 	if l := listeEcheances(); len(l) != 0 {
