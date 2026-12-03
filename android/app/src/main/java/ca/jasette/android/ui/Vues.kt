@@ -358,7 +358,7 @@ fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
         modifier = if (P.retro) Modifier.fondPanneauBas() else Modifier.barreFloutee(SELECTION_LISTE, opaque = P.liste),
     ) {
         val fixes = listOf(
-            Triple(Vue.Tout, Icones.inbox, t("Inbox")),
+            Triple(Vue.Tout, Icones.inbox, t("Réception")),
             Triple(Vue.Favoris, Icons.Filled.Star, t("Favoris")),
             Triple(Vue.Groupes, Icones.groupes, t("Canaux")),
             Triple(Vue.Archives, Icones.archive, t("Archives")),
