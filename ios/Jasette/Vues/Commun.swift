@@ -1,25 +1,7 @@
-// Jasette iOS — the small shared pieces: avatar, server image,
-// limited-version banner, times.
+// Jasette iOS — the small shared pieces: avatar, server image, times.
 
 import SwiftUI
 import UIKit
-
-/// The « Version limitée (alpha) » banner (pairing screen, About).
-struct BandeauLimite: View {
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "info.circle.fill").foregroundStyle(Theme.averti)
-            Text(t("Version limitée (alpha) : client d'un Serveur Jasette, sans connexion des services."))
-                .font(.footnote)
-                .foregroundStyle(Theme.texte)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.averti.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.averti.opacity(0.45), lineWidth: 1))
-    }
-}
 
 /// The already decoded images (small copies), in memory.
 final class CacheImages: @unchecked Sendable {
