@@ -176,7 +176,8 @@ struct ListeView: View {
             onglet(.groupes, "number", t("Canaux"))
             onglet(.archives, "archivebox.fill", t("Archives"))
         }
-        .padding(.top, 6)
+        // Room above the icons and their unread badges (Android's BarreBas).
+        .padding(.top, 14)
         .padding(.bottom, 2)
         .background(Theme.fond.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Theme.traitFin).frame(height: 0.5) }
