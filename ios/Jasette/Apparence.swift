@@ -74,6 +74,10 @@ struct Palette {
 
     var clair: Bool { theme == .verre || theme == .live || theme == .sirene }
     var ega: Bool { theme == .ega }
+    var live: Bool { theme == .live }
+    var sirene: Bool { theme == .sirene }
+    /// Live and Sirène, the two light « 2000s » themes (Android's `P.retro`).
+    var retro: Bool { live || sirene }
 }
 
 private let EGA_NOIR: UInt32 = 0x000000, EGA_BLEU: UInt32 = 0x0000aa, EGA_GRIS_CLAIR: UInt32 = 0xaaaaaa

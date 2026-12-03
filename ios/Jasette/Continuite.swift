@@ -282,7 +282,10 @@ final class Continuite {
                 let v = try await depot.commandeContexte(["action": "repondre", "conv": id, "langue": langue], secondes: 120) { x in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            if self.redaction == id { self.enCours = x }
+                            if self.redaction == id {
+                                if x.count > self.enCours.count, let d = self.depot { Sons.partage.redaction(id, d) }
+                                self.enCours = x
+                            }
                         }
                     }
                 }
@@ -335,7 +338,10 @@ final class Continuite {
                 let v = try await depot.commandeContexte(["action": "resumer", "conv": id, "langue": langue], secondes: 120) { x in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            if self.resumesEnCours[id] != nil { self.resumesEnCours[id] = x }
+                            if let avant = self.resumesEnCours[id] {
+                                if x.count > avant.count, let d = self.depot { Sons.partage.redaction(id, d) }
+                                self.resumesEnCours[id] = x
+                            }
                         }
                     }
                 }

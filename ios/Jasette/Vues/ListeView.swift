@@ -694,7 +694,8 @@ struct LigneConv: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarConv(conv: conv, etincelle: true)
+            // A story's ring (§5.15): tapping it opens it; the rest of the row opens the conversation.
+            AvatarConv(conv: conv, etincelle: true, story: true, ouvrirStory: true, presence: true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(depot.nomAffiche(conv).isEmpty ? "…" : depot.nomAffiche(conv))
@@ -713,10 +714,15 @@ struct LigneConv: View {
                         .foregroundStyle(conv.unread ? Theme.accent : Theme.textePale)
                 }
                 HStack(alignment: .center) {
-                    Text(ligneApercu(conv))
-                        .font(Theme.police(Apparence.partagee.liste(15), conv.unread ? .semibold : .regular))
-                        .foregroundStyle(conv.unread ? Theme.texte : Theme.apercu)
-                        .lineLimit(2)
+                    // Someone is typing: « Écrit… » in the accent color (Presence.swift).
+                    if depot.ecritDe(conv.id) != nil {
+                        ApercuEcrit(taille: Apparence.partagee.liste(15), couleur: Theme.accent)
+                    } else {
+                        Text(ligneApercu(conv))
+                            .font(Theme.police(Apparence.partagee.liste(15), conv.unread ? .semibold : .regular))
+                            .foregroundStyle(conv.unread ? Theme.texte : Theme.apercu)
+                            .lineLimit(2)
+                    }
                     Spacer(minLength: 6)
                     if conv.unread || conv.mentions > 0 {
                         Circle().fill(Theme.accent).frame(width: 10, height: 10)

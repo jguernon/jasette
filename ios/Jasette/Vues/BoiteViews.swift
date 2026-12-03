@@ -49,7 +49,8 @@ struct GrilleHead: View {
                 } label: {
                     VStack(spacing: 5) {
                         // A near or past deadline (§10 bis): its ✨ top right, as in the list; the unread dot then moves top left.
-                        AvatarConv(conv: c, taille: avatar, etincelle: true)
+                        // Tapping a story's ring opens it (§5.15); the rest of the cell opens the conversation.
+                        AvatarConv(conv: c, taille: avatar, etincelle: true, story: true, ouvrirStory: true, presence: true)
                             .overlay(alignment: depot.etincelle(c.id) != nil ? .topLeading : .topTrailing) {
                                 if c.unread {
                                     Circle().fill(Theme.accent).frame(width: 13, height: 13)

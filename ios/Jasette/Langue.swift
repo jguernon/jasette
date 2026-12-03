@@ -718,6 +718,15 @@ private let ANGLAIS: [String: String] = [
     "Sons": "Sounds",
     "Apparence": "Appearance",
     "Comptes": "Accounts",
+    // Stories (§5.15), presence and « typing » (§5.10, §5.11).
+    "Écrit…": "Typing…",
+    "Écrit": "Typing",
+    "En ligne": "Online",
+    "Voir la story": "View story",
+    "Voir la story Instagram": "View Instagram story",
+    "Voir la story Facebook": "View Facebook story",
+    "Pour les stories Facebook, reconnecte Messenger « Avec Facebook ».": "For Facebook stories, reconnect Messenger “With Facebook”.",
+    "Les stories Facebook ne sont pas encore réglées sur le serveur (stories-docs.json).": "Facebook stories aren't set up on the server yet (stories-docs.json).",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

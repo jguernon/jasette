@@ -56,6 +56,12 @@ enum Theme {
     static var schema: ColorScheme { p.clair ? .light : .dark }
     /// EGA: the IBM VGA font.
     static var ega: Bool { p.ega }
+    static var live: Bool { p.live }
+    static var sirene: Bool { p.sirene }
+    /// Live and Sirène (Retro.swift).
+    static var retro: Bool { p.retro }
+    /// Square corners: EGA, Live and Sirène (dots, bubbles, the « … »).
+    static var carre: Bool { p.ega || p.retro }
     /// A text font of [taille] points: the system's, or IBM VGA 8x16 in EGA (Android's `P.police`).
     static func police(_ taille: CGFloat, _ poids: Font.Weight = .regular) -> Font {
         p.ega ? .custom(POLICE_IBM, size: taille * 1.05) : .system(size: taille, weight: poids)
@@ -102,5 +108,28 @@ extension View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Theme.traitFin.opacity(0.6)).frame(height: 0.5) }
         }
         .barreNavigationClaire()
+    }
+}
+
+/**
+ * The frame of an avatar (Android's `cadreAvatar`/`formeCercleStory`): round,
+ * square in EGA and Sirène, rounded corners in Live. Insettable: the story
+ * ring and the photo inside it share it.
+ */
+struct FormeAvatar: InsettableShape {
+    let taille: CGFloat
+    var retrait: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: retrait, dy: retrait)
+        if Theme.ega || Theme.sirene { return Path(r) }
+        if Theme.live { return Path(roundedRect: r, cornerRadius: max(0, taille * 0.16 - retrait), style: .continuous) }
+        return Path(ellipseIn: r)
+    }
+
+    func inset(by amount: CGFloat) -> FormeAvatar {
+        var f = self
+        f.retrait += amount
+        return f
     }
 }

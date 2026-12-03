@@ -91,47 +91,47 @@ struct AvatarConv: View {
     var etincelle = false
     /// Its own photo and name only (a person card's lines), not the ones chosen by hand or its person's.
     var propre = false
+    /// The « active story » ring (§5.15) around a contact's avatar.
+    var story = false
+    /// Tapping the ring opens the story (otherwise the ring only shows; the row's tap and long press stay).
+    var ouvrirStory = false
+    /// The person's conversations where to look for the story (card); nil: those of [conv].
+    var storyIds: [String]?
+    /// The green « online » dot (§5.10), bottom left, on a ring of [fondPoint].
+    var presence = false
+    var fondPoint: Color = Theme.liste
+    /// Grayed: a marked conversation whose service is disconnected (Absentes.swift).
+    var grise = false
 
     var body: some View {
-        let photo = depot.photoAffichee(conv, propre: propre)
-        let nom = propre ? conv.name : depot.nomAffiche(conv)
-        Group {
-            // A group without its own image: the mosaic of its members (`avatars_groupe`).
-            if photo == nil, conv.group, let m = depot.mosaiques[conv.id], !m.isEmpty {
-                Mosaique(membres: m, taille: taille)
-            } else if !propre, let d = ContactsTel.partage.photoPour(conv), let ui = UIImage(data: d) {
-                // Réglages > Apparence: « Utiliser les photos de mes contacts ».
-                Image(uiImage: ui).resizable().scaledToFill()
-                    .frame(width: taille, height: taille)
-                    .clipShape(Circle())
-            } else {
-                ImageDistante(chemin: photo, cote: taille) {
-                    ZStack {
-                        Circle().fill(Color(texte: conv.color) ?? Theme.avatarDefaut)
-                        // A very light colour (Snapchat's yellow): dark letters, readable.
-                        let encre: Color = Snapchat.couleurClaire(conv.color) ? Color(red: 0.1, green: 0.1, blue: 0.1) : .white
-                        if conv.group {  // A group without a photo: the icon, never initials (as on Android).
-                            Image(systemName: "person.2.fill").foregroundStyle(encre).font(.system(size: taille * 0.38))
-                        } else if initiales(nom).isEmpty {
-                            Image(systemName: "person.fill").foregroundStyle(encre).font(.system(size: taille * 0.42))
-                        } else {
-                            Text(initiales(nom))
-                                .font(.system(size: taille * 0.38, weight: .semibold))
-                                .foregroundStyle(encre)
-                        }
-                    }
-                }
-                .clipShape(Circle())
-            }
+        let laStory: Story? = !story || conv.group ? nil
+            : storyIds.map { depot.premiereStory($0) } ?? depot.storyPour(conv, propre: propre)
+        // With a ring: the photo shrinks inside (ring, then a small gap), the outer size does not change.
+        let anneau = min(max(taille * 0.05, 1.5), 3.5)
+        let espace = min(max(taille * 0.04, 1.5), 3)
+        let dedans = laStory != nil ? taille - (anneau + espace) * 2 : taille
+        ZStack {
+            if let s = laStory { CercleStory(instagram: s.instagram, taille: taille, anneau: anneau) }
+            photo(dedans)
+                .frame(width: dedans, height: dedans)
+                .saturation(grise ? 0 : 1)
+                .opacity(grise ? 0.7 : 1)
         }
         .frame(width: taille, height: taille)
+        .contentShape(FormeAvatar(taille: taille))
+        .modifier(ToucherStory(story: ouvrirStory ? laStory : nil))
+        .overlay(alignment: .bottomLeading) {
+            if presence, depot.presenceDe(conv)?.online == true {
+                PointPresence(taille: taille, fond: fondPoint)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if logo {
                 Image(conv.service.logo)
                     .resizable()
                     .frame(width: taille * 0.38, height: taille * 0.38)
-                    .clipShape(RoundedRectangle(cornerRadius: taille * 0.11))
-                    .overlay(RoundedRectangle(cornerRadius: taille * 0.11).stroke(Theme.liste, lineWidth: 2))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : taille * 0.11))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : taille * 0.11).stroke(Theme.liste, lineWidth: 2))
                     .offset(x: 3, y: 3)
             }
         }
@@ -147,6 +147,58 @@ struct AvatarConv: View {
                     .offset(x: 3, y: -3)
                     .accessibilityLabel(t(retard ? "Échéance passée" : "Échéance proche"))
             }
+        }
+    }
+
+    /// The photo, the group's mosaic, or the initials, in the theme's frame.
+    @ViewBuilder private func photo(_ cote: CGFloat) -> some View {
+        let photo = depot.photoAffichee(conv, propre: propre)
+        let nom = propre ? conv.name : depot.nomAffiche(conv)
+        let forme = FormeAvatar(taille: cote)
+        // A group without its own image: the mosaic of its members (`avatars_groupe`).
+        if photo == nil, conv.group, let m = depot.mosaiques[conv.id], !m.isEmpty {
+            Mosaique(membres: m, taille: cote)
+        } else if !propre, let d = ContactsTel.partage.photoPour(conv), let ui = UIImage(data: d) {
+            // Réglages > Apparence: « Utiliser les photos de mes contacts ».
+            Image(uiImage: ui).resizable().scaledToFill()
+                .frame(width: cote, height: cote)
+                .clipShape(forme)
+                .overlay(forme.stroke(Theme.sirene ? Color(hex: 0x808080) : .clear, lineWidth: 1))
+        } else {
+            ImageDistante(chemin: photo, cote: cote) {
+                ZStack {
+                    forme.fill(grise ? Color(hex: 0x6e6e73) : Color(texte: conv.color) ?? Theme.avatarDefaut)
+                    // A very light colour (Snapchat's yellow): dark letters, readable.
+                    let encre: Color = Snapchat.couleurClaire(conv.color) ? Color(red: 0.1, green: 0.1, blue: 0.1) : .white
+                    if conv.group {  // A group without a photo: the icon, never initials (as on Android).
+                        Image(systemName: "person.2.fill").foregroundStyle(encre).font(.system(size: cote * 0.38))
+                    } else if initiales(nom).isEmpty {
+                        Image(systemName: "person.fill").foregroundStyle(encre).font(.system(size: cote * 0.42))
+                    } else {
+                        Text(initiales(nom))
+                            .font(Theme.police(cote * 0.38, .semibold))
+                            .foregroundStyle(encre)
+                    }
+                }
+            }
+            .clipShape(forme)
+            .overlay(forme.stroke(Theme.sirene ? Color(hex: 0x808080) : .clear, lineWidth: 1))
+        }
+    }
+}
+
+/// Tapping a story's ring opens it (§5.15); without a story, the row's own tap is untouched.
+private struct ToucherStory: ViewModifier {
+    @Environment(Depot.self) private var depot
+    let story: Story?
+
+    func body(content: Content) -> some View {
+        if let s = story {
+            content
+                .highPriorityGesture(TapGesture().onEnded { depot.ouvrirStory(s) })
+                .accessibilityAction(named: Text(t("Voir la story"))) { depot.ouvrirStory(s) }
+        } else {
+            content
         }
     }
 }

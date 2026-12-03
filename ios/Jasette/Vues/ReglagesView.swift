@@ -304,6 +304,12 @@ private struct PageComptes: View {
                                t("Un cercle autour de l'avatar d'un contact qui a une story ; le toucher l'ouvre dans l'app ou le navigateur."))
             }
             .disabled(!depot.marquesRecues)
+            // What a service is missing (`indispo`), under the box.
+            if depot.marques.stories {
+                ForEach(depot.storiesIndispo.sorted { $0.key.titre < $1.key.titre }, id: \.key) { s, raison in
+                    Text("\(s.titre)\(t(" : "))\(t(raison))").font(.footnote).foregroundStyle(Theme.averti)
+                }
+            }
         }
     }
 

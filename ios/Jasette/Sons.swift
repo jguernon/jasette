@@ -38,6 +38,10 @@ final class Sons {
     @ObservationIgnored private var lecteurs: [String: AVAudioPlayer] = [:]
     @ObservationIgnored private var dernierRecu = Date.distantPast
     @ObservationIgnored private var session = false
+    /// When each conversation's « … » last went away (Android's `ecritParti`).
+    @ObservationIgnored private var ecritParti: [String: Date] = [:]
+    private static let ECART_ECRIT: TimeInterval = 3
+    @ObservationIgnored private var derniereFrappe = Date.distantPast
 
     private init() {
         let v = UserDefaults.standard.object(forKey: "volume_sons") as? Int ?? 100
@@ -109,6 +113,29 @@ final class Sons {
         guard Date().timeIntervalSince(dernierRecu) >= Sons.ECART_RECU else { return }
         dernierRecu = Date()
         jouer(depot.marques.sonsConversation, .recu)
+    }
+
+    /// The « … » appear (§5.11): the typing sound, not again within 3 s of their leaving.
+    func ecrit(_ conv: String, _ depot: Depot) {
+        if let parti = ecritParti[conv], Date().timeIntervalSince(parti) < Sons.ECART_ECRIT { return }
+        if ici(conv, depot) { jouer(depot.marques.sonsConversation, .ecrit) }
+    }
+
+    /**
+     * Claude writes a draft or a summary (« Répondre avec le contexte »): the
+     * typing sound as the text arrives, at most every 420 ms (the sound lasts 0.36 s).
+     */
+    func redaction(_ conv: String, _ depot: Depot) {
+        guard Date().timeIntervalSince(derniereFrappe) >= 0.42 else { return }
+        derniereFrappe = Date()
+        if ici(conv, depot) { jouer(depot.marques.sonsConversation, .ecrit) }
+    }
+
+    /// The « … » just went away.
+    func ecritParti(_ conv: String) {
+        let t = Date()
+        ecritParti = ecritParti.filter { t.timeIntervalSince($0.value) < Sons.ECART_ECRIT }
+        ecritParti[conv] = t
     }
 
     /// Réglages > Sons: a set's preview, the send then the receive 0.5 s later.

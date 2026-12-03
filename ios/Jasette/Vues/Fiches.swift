@@ -34,7 +34,12 @@ struct FichePersonneView: View {
                 }
                 if let photo = depot.meilleurePhoto(g) {
                     let taille: CGFloat = lierOuvert ? 72 : 140
-                    AvatarConv(conv: photo, taille: taille, logo: false)
+                    // The ring of the person's story (§5.15); tapping opens it (the pencil keeps its own).
+                    let enLigne = g.ids.contains { id in depot.conv(id).flatMap { depot.presenceDe($0) }?.online == true }
+                    AvatarConv(conv: photo, taille: taille, logo: false, story: true, ouvrirStory: !lierOuvert, storyIds: g.ids)
+                        .overlay(alignment: .bottomLeading) {
+                            if enLigne { PointPresence(taille: taille * 0.7, fond: Theme.fond).padding(taille * 0.06) }
+                        }
                         .overlay(alignment: .bottomTrailing) {
                             if !lierOuvert {
                                 Button { edition = true } label: { Crayon(taille: taille) }
@@ -55,6 +60,12 @@ struct FichePersonneView: View {
                         Text(libelleSourdine(fin)).font(.system(size: 13))
                     }
                     .foregroundStyle(Theme.textePale)
+                }
+                // « Voir la story » (§5.15): opens it outside Jasette; its ring disappears everywhere.
+                if !lierOuvert, let s = depot.premiereStory(g.ids) {
+                    PetitBouton(texte: s.instagram ? t("Voir la story Instagram") : t("Voir la story Facebook"), plein: true) {
+                        depot.ouvrirStory(s)
+                    }
                 }
                 autresNoms(g, nom)
                 Spacer().frame(height: 6)
@@ -265,7 +276,7 @@ private struct LigneFiche<Boutons: View>: View {
     var body: some View {
         let c = conv
         HStack(spacing: 12) {
-            AvatarConv(conv: c, taille: 44, propre: true)
+            AvatarConv(conv: c, taille: 44, propre: true, story: true, ouvrirStory: true, presence: true, fondPoint: Theme.fond)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(c.name.isEmpty ? t("Sans nom") : c.name)
