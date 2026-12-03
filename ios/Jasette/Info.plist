@@ -32,7 +32,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Jasette utilise l'appareil photo pour prendre une photo ou une vidéo à envoyer.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Jasette enregistre le son des vidéos que vous prenez pour les envoyer.</string>
+	<string>Jasette utilise le micro pour enregistrer les messages vocaux et le son des vidéos que vous envoyez.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Jasette enregistre dans Photos les images que vous choisissez d'enregistrer.</string>
 	<key>NSLocalNetworkUsageDescription</key>

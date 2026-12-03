@@ -326,6 +326,21 @@ struct Piece: Equatable {
 
     var estImage: Bool { mime.hasPrefix("image/") }
 
+    /**
+     * A voice message or a sound file, played in the thread (Vocal.swift), like
+     * Android's: an `audio/…` type, an Ogg file, or, when the type says nothing,
+     * a sound file's extension.
+     */
+    var estAudio: Bool {
+        let m = mime.trimmingCharacters(in: .whitespaces).lowercased()
+        if m.hasPrefix("audio/") || m == "application/ogg" || m == "application/x-ogg" { return true }
+        if m.hasPrefix("image/") || m.hasPrefix("video/") { return false }
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ["mp3", "m4a", "ogg", "oga", "opus", "aac", "wav", "amr"].contains(ext)
+    }
+
+    var estVideo: Bool { mime.lowercased().hasPrefix("video/") }
+
     /// A file being sent from here (Envoi.swift).
     init(mediaId: String, mime: String, name: String, w: Int64, h: Int64) {
         self.mediaId = mediaId
