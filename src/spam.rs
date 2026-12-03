@@ -415,7 +415,7 @@ impl Jasette {
                                 .child(div().truncate().text_size(px(12.)).text_color(th().texte_pale).child(detail)),
                         ),
                 )
-                .child(bouton_icone(SharedString::from(format!("spam-pas-{}", c.id)), "circle-check", t("Pas du spam"), super::c(ACCENT_2), false).on_click(
+                .child(bouton_icone(SharedString::from(format!("spam-pas-{}", c.id)), "circle-check", t("Pas du spam"), th().accent, false).on_click(
                     cx.listener(move |this, _, _, cx| {
                         this.pas_spam(&id_p);
                         cx.notify();

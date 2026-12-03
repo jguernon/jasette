@@ -500,11 +500,13 @@ private fun CaseHead(
                 // Tapping a story's ring opens it (§5.15); the rest of the cell opens the conversation,
                 // and long press keeps its menu, even on the avatar.
                 Avatar(c, avatar, grise = absente.grise(), presence = true, story = true, ouvrirStory = true, appuiLong = { menu = true })
-                // A near or past deadline (§10 bis): top left, the unread dot is top right.
-                EtincelleEcheance(c.id, avatar, Modifier.align(Alignment.TopStart))
+                // A near or past deadline (§10 bis): top right, as in the list; the
+                // unread dot then moves top left.
+                val echeance = Continuite.echeanceDe(c.id) != null
+                EtincelleEcheance(c.id, avatar, Modifier.align(Alignment.TopEnd))
                 if (c.unread) {
                     Box(
-                        Modifier.align(Alignment.TopEnd).size(point).clip(formeRonde).background(P.fond)
+                        Modifier.align(if (echeance) Alignment.TopStart else Alignment.TopEnd).size(point).clip(formeRonde).background(P.fond)
                             .padding(2.dp).clip(formeRonde).background(P.accent),
                     )
                 }
