@@ -479,3 +479,23 @@ func TestClientDemo(t *testing.T) {
 		_, _ = revoquer(j.Jumele.Nom)
 	}
 }
+
+// The initials of the drawn avatars follow the names in the demo's language.
+func TestAvatarsDemoLangue(t *testing.T) {
+	defer func() { langueDemo = "fr" }()
+	langueDemo = "fr"
+	fr := avatarDemo("rando")
+	if l, _ := lettresDemo("rando"); l != "RS" {
+		t.Fatalf("fr : %q", l)
+	}
+	langueDemo = "en"
+	if l, _ := lettresDemo("rando"); l != "SH" {
+		t.Fatalf("en : %q", l)
+	}
+	if avatarDemo("rando") == fr {
+		t.Fatal("en : même fichier que fr")
+	}
+	if l, en := lettresDemo("maya"); l != "M" || en {
+		t.Fatalf("maya en : %q %v", l, en)
+	}
+}
