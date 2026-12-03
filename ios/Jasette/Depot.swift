@@ -617,6 +617,11 @@ final class Depot {
             }
         case "search":
             recherche.recevoir(v, service)
+        // Snapchat's « Trouver de nouveaux amis » (AmisSnapchat.swift).
+        case "users":
+            AmisSnapchat.partage.recevoirUtilisateurs(v)
+        case "friend_added":
+            AmisSnapchat.partage.recevoirAmiAjoute(v)
         case "note_moi", "note_result", "notes":
             recevoirNote(v, service)
         case "media":
