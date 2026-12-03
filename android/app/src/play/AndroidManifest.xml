@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The « play » variant (Google Play): what the full manifest (main) declares
+     for standalone mode and the website's in-app update is removed here.
+     - The phone's SMS (PontSms.kt): Play reserves these permissions for
+       default SMS apps (play/SMS.md). Depot.smsActif stays false.
+     - REQUEST_INSTALL_PACKAGES and the install session's receiver
+       (MiseAJour.kt): Google Play handles updates. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.READ_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+    <application>
+        <receiver android:name=".MiseAJourRecepteur" tools:node="remove" />
+    </application>
+</manifest>

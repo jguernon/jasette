@@ -55,6 +55,26 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    // Two distributions, same code, same applicationId (ca.jasette):
+    // - « complet »: the website and GitHub APK, as before (the embedded Go
+    //   bridges for standalone mode, phone SMS, in-app update by APK);
+    // - « play »: Google Play. No embedded bridge (client mode only, the
+    //   bridges run on the user's Jasette server), no SMS permission, no
+    //   REQUEST_INSTALL_PACKAGES: Play handles updates. See play/RISQUES.md.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("complet") {
+            dimension = "distribution"
+            buildConfigField("boolean", "PONTS", "true")
+            buildConfigField("boolean", "MISE_A_JOUR_SITE", "true")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "PONTS", "false")
+            buildConfigField("boolean", "MISE_A_JOUR_SITE", "false")
+        }
+    }
+
     signingConfigs {
         if (signature != null) {
             create("release") {
@@ -81,6 +101,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Robolectric tests (NotifAutoTest): the app's resources, and the
@@ -97,8 +118,9 @@ android {
         }
     }
 
-    // The compiled Go bridges (build-ponts.sh): ../.cache/android-jni/arm64-v8a.
-    sourceSets["main"].jniLibs.directories.add(rootProject.file("../.cache/android-jni").path)
+    // The compiled Go bridges (build-ponts.sh): ../.cache/android-jni/arm64-v8a,
+    // in « complet » only (the « play » variant embeds no bridge).
+    sourceSets["complet"].jniLibs.directories.add(rootProject.file("../.cache/android-jni").path)
 
     // The bridges are executables: they must be extracted to disk
     // (nativeLibraryDir) so they can be launched.
@@ -111,13 +133,15 @@ android {
     }
 }
 
-// Builds the Go bridges before the APK (Go's cache makes it fast when nothing changed).
+// Builds the Go bridges before the « complet » APK (Go's cache makes it fast when
+// nothing changed). The « play » variant never compiles them.
 val ponts = tasks.register<Exec>("ponts") {
     description = "Compile les ponts Go pour android/arm64."
     workingDir = rootProject.projectDir
     commandLine("bash", rootProject.file("build-ponts.sh").path)
 }
-tasks.named("preBuild") { dependsOn(ponts) }
+tasks.matching { it.name.startsWith("preComplet") && it.name.endsWith("Build") }
+    .configureEach { dependsOn(ponts) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))

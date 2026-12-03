@@ -1245,6 +1245,10 @@ private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
                     chevron = true,
                 ) { Depot.accueilAutonome = true }
             }
+        } else if (!Depot.autonomePossible) {
+            // The « play » variant: standalone mode only points to the full version.
+            AutonomeIndisponible()
+            TextButton(shape = formeBouton, onClick = { Depot.accueilAutonome = false }) { Text(t("Changer de mode"), color = P.textePale) }
         } else {
             Text(t("Connecte un premier service :"), color = P.texte, fontSize = 14.sp)
             Groupe {

@@ -127,7 +127,7 @@ private fun resumeSection(s: SectionReglages): String? = when (s) {
         ?.let { t(it.second) }
     SectionReglages.QUOI_DE_NEUF -> if (ca.jasette.android.Musique.actifIci()) t("Spotify") else null
     SectionReglages.CONVERSATIONS -> ca.jasette.android.Marques.cacherApresJours.takeIf { it > 0 }?.let { nomCacherApres(it) }
-    SectionReglages.SERVEUR -> Depot.serveur?.adresse ?: t("Sur cet appareil")
+    SectionReglages.SERVEUR -> Depot.serveur?.adresse ?: if (Depot.autonomePossible) t("Sur cet appareil") else t("Aucun serveur jumelé")
     SectionReglages.LANGUE -> when (Langue.choix) {
         "fr" -> "Français"
         "en" -> "English"
@@ -299,8 +299,12 @@ private fun PageSection(
                 Groupe {
                     ChoixRangee(
                         icone = Icons.Filled.Home,
-                        titre = if (cfg != null) t("Utiliser mon serveur Jasette") else t("Sur cet appareil"),
-                        detail = if (cfg != null) cfg.adresse else t("Jasette se connecte elle-même à chaque service."),
+                        titre = if (cfg != null || !Depot.autonomePossible) t("Utiliser mon serveur Jasette") else t("Sur cet appareil"),
+                        detail = when {
+                            cfg != null -> cfg.adresse
+                            Depot.autonomePossible -> t("Jasette se connecte elle-même à chaque service.")
+                            else -> t("Aucun serveur jumelé")
+                        },
                         actif = false,
                         chevron = true,
                         onClick = serveur,
@@ -350,6 +354,8 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
         // Snapchat (experimental): its state and stop text; it logs in on the computer.
         if (Service.SNAPCHAT in Depot.services) CarteSnapchat()
     } else {
+        // The « play » variant without a server: nothing runs on this device.
+        if (!Depot.autonomePossible) AutonomeIndisponible(Modifier.carte(16.dp).padding(16.dp))
         // On this device: the bridges embedded in the APK (WhatsApp, Signal
         // and X only if their bridge was compiled, see Depot.services).
         for (s in Depot.services) {
@@ -1007,6 +1013,8 @@ fun ServeurJasette(retour: () -> Unit) {
         },
     ) { marges ->
         var confirmerQuitter by remember { mutableStateOf(false) }
+        // « Sur cet appareil » tapped in the « play » variant: where to get standalone mode.
+        var voirAutonome by remember { mutableStateOf(false) }
         Column(
             Modifier.fillMaxSize().padding(marges).defilementAvecOmbre().navigationBarsPadding()
                 .imePadding().padding(16.dp),
@@ -1017,9 +1025,16 @@ fun ServeurJasette(retour: () -> Unit) {
                     icone = Icons.Filled.Phone,
                     titre = t("Sur cet appareil"),
                     detail = t("Jasette se connecte elle-même à chaque service."),
-                    actif = cfg == null && !Depot.choixClient,
+                    actif = Depot.autonomePossible && cfg == null && !Depot.choixClient,
                     enabled = !occupe,
-                ) { if (cfg != null) confirmerQuitter = true else Depot.utiliserCetAppareil() }
+                ) {
+                    when {
+                        !Depot.autonomePossible -> voirAutonome = !voirAutonome
+                        cfg != null -> confirmerQuitter = true
+                        else -> Depot.utiliserCetAppareil()
+                    }
+                }
+                if (voirAutonome) AutonomeIndisponible(Modifier.padding(start = 54.dp, end = 16.dp, bottom = 14.dp))
                 if (confirmerQuitter) ConfirmerQuitterServeur { confirmerQuitter = false }
                 androidx.compose.material3.HorizontalDivider(color = P.filet)
                 ChoixRangee(
@@ -1029,6 +1044,7 @@ fun ServeurJasette(retour: () -> Unit) {
                     actif = cfg != null || Depot.choixClient,
                     enabled = !occupe && cfg == null,
                 ) {
+                    voirAutonome = false
                     Depot.choixClient = true
                     Depot.erreurServeur = null
                 }
@@ -1041,7 +1057,8 @@ fun ServeurJasette(retour: () -> Unit) {
                             Text(cfg.adresse, color = P.texteFort, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                             Text("${t("Cet appareil")}${t(" : ")}${cfg.nomAppareil}", color = P.texte, fontSize = 13.sp)
                             Text(
-                                t("Pour changer de serveur, choisis « Sur cet appareil », puis jumelle de nouveau."),
+                                if (Depot.autonomePossible) t("Pour changer de serveur, choisis « Sur cet appareil », puis jumelle de nouveau.")
+                                else t("Pour changer de serveur, choisis « Ne plus l'utiliser », puis jumelle de nouveau."),
                                 color = P.textePale, fontSize = 12.sp,
                             )
                         }

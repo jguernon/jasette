@@ -251,7 +251,8 @@ object Depot {
         generation++
         val cfg = ConfigServeur.lire(appli)
         serveur = cfg
-        modeSms = appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).getBoolean(CLE_SMS, false)
+        // The « play » variant has no phone SMS (no permission: play/SMS.md).
+        modeSms = BuildConfig.PONTS && appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).getBoolean(CLE_SMS, false)
         if (cfg != null) {
             // The marks: the server is the source (Marques.recu, on the main thread).
             val g = generation
@@ -287,8 +288,14 @@ object Depot {
         appliquerRoutes()
     }
 
-    /** The bridges embedded in the APK (« Sur cet appareil » mode). */
-    private fun servicesLocaux(): List<Service> = Service.LOCAUX + Service.entries.filter { it.serveurSeulement && embarque(it) }
+    /**
+     * The bridges embedded in the APK (« Sur cet appareil » mode). The « play »
+     * variant embeds none: standalone mode doesn't exist there, nothing runs
+     * without a server (the welcome screen leads to Client pairing).
+     */
+    private fun servicesLocaux(): List<Service> =
+        if (!autonomePossible) emptyList()
+        else Service.LOCAUX + Service.entries.filter { it.serveurSeulement && embarque(it) }
 
     /**
      * What the main server (client mode) or this device serves; null: the
@@ -623,6 +630,9 @@ object Depot {
 
     /** The WhatsApp, Signal or X bridge embedded in the APK (lib*.so from build-ponts.sh). */
     private fun executableDe(service: Service): File? = when (service) {
+        Service.GOOGLE -> executable("libjasette-pont.so")
+        Service.MESSENGER -> executable("libjasette-meta.so")
+        Service.INSTAGRAM -> executable("libjasette-ig.so").takeIf { it.isFile } ?: executable("libjasette-meta.so")
         Service.WHATSAPP -> executable("libjasette-wa.so")
         Service.SIGNAL -> executable("libjasette-signal.so")
         Service.X -> executable("libjasette-x.so")
@@ -641,7 +651,11 @@ object Depot {
         else -> null
     }
 
-    /** Was this bridge compiled into the APK? (the Signal bridge needs libsignal, sometimes missing) */
+    /**
+     * Was this bridge compiled into the APK? (the Signal bridge needs libsignal,
+     * sometimes missing; the « play » variant embeds none). Every local bridge
+     * goes through here, Google and Meta included.
+     */
     private fun embarque(service: Service): Boolean = executableDe(service)?.isFile == true
 
     /**
@@ -654,7 +668,10 @@ object Depot {
         // Another server serves it (ServeursAutres.kt), otherwise the main server, otherwise this device.
         val autre = Routage.serveurDe(service, autres)?.let { a -> connexionsAutres[a.id]?.let { a.id to it } }
         val cx = autre?.second ?: connexion
-        if (service.serveurSeulement && cx == null && !embarque(service)) return
+        // Locally, only an embedded bridge (or the phone's SMS for Google) starts:
+        // in the « play » variant, nothing ever starts here without a server.
+        if (cx == null && !autonomePossible) return
+        if (cx == null && !(service == Service.GOOGLE && modeSms) && !embarque(service)) return
         val g = generation
         // The bridge started here: news from a replaced bridge (Google ↔ SMS) is ignored.
         var lui: Pont? = null
@@ -673,8 +690,7 @@ object Depot {
                 cx != null -> PontDistant(service.cle, cx, recu)
                 // The phone's SMS instead of Google Messages (PontSms).
                 service == Service.GOOGLE && modeSms -> PontSms(appli, recu)
-                service == Service.GOOGLE -> PontLocal("google", executable("libjasette-pont.so"), environnement(), recu)
-                service.serveurSeulement -> PontLocal(service.cle, executableDe(service)!!, environnement(), recu)
+                service == Service.GOOGLE || service.serveurSeulement -> PontLocal(service.cle, executableDe(service)!!, environnement(), recu)
                 else -> {
                     val env = environnement() + ("JASETTE_META_SERVICE" to service.cle)
                     // Instagram changed protocol: its own bridge (instameow),
@@ -720,6 +736,13 @@ object Depot {
     var jumelageReussi by mutableStateOf(false)
     /** Welcome: « Autonome » (Standalone) chosen, on to choosing the first service. */
     var accueilAutonome by mutableStateOf(false)
+
+    /**
+     * Does standalone mode (« Sur cet appareil », the embedded bridges) exist in
+     * this APK? False in the « play » variant: the option stays visible but
+     * only points to jasette.net/downloads (ui/Autonome.kt).
+     */
+    val autonomePossible: Boolean get() = BuildConfig.PONTS
 
     /** The server's MCP connection (Claude): last state received, request in progress, error. */
     var mcp by mutableStateOf<EtatMcp?>(null)
@@ -948,6 +971,7 @@ object Depot {
      * kept; the conversations and cache of the other source are forgotten.
      */
     fun utiliserSms(ctx: Context, oui: Boolean) {
+        if (oui && !BuildConfig.PONTS) return
         ctx.applicationContext.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).edit().putBoolean(CLE_SMS, oui).apply()
         // Same choice as before: the bridge restarts anyway (e.g. SMS access granted again).
         modeSms = oui

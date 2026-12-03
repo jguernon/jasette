@@ -91,6 +91,13 @@ object MiseAJour {
     var debug = false
         private set
 
+    /**
+     * Updates through the website's APK exist in this build? False in the
+     * « play » variant: the store installs updates, the app never checks
+     * version.json nor downloads an APK (no REQUEST_INSTALL_PACKAGES).
+     */
+    val actif: Boolean get() = BuildConfig.MISE_A_JOUR_SITE
+
     fun charger(ctx: Context) {
         val a = ctx.applicationContext
         app = a
@@ -102,7 +109,7 @@ object MiseAJour {
         } catch (_: Exception) {}
         val p = prefs(a)
         ignoree = p.getLong(CLE_IGNOREE, 0L)
-        disponible = p.getString(CLE_JSON, null)?.let { VersionDispo.lire(it) }
+        disponible = if (!actif) null else p.getString(CLE_JSON, null)?.let { VersionDispo.lire(it) }
             ?.takeIf { VersionDispo.plusRecente(it, codeInstalle) }
         // APKs already installed (or abandoned) don't stay in the cache.
         if (disponible == null) dossier(a).deleteRecursively()
@@ -116,7 +123,7 @@ object MiseAJour {
     val carteVisible: Boolean
         get() {
             val d = disponible ?: return false
-            if (debug || !VersionDispo.plusRecente(d, codeInstalle)) return false
+            if (!actif || debug || !VersionDispo.plusRecente(d, codeInstalle)) return false
             return d.versionCode != ignoree || etat.enCours()
         }
 
@@ -125,7 +132,7 @@ object MiseAJour {
 
     /** At startup: at most one check every 6 hours, never in debug. */
     fun auDemarrage(ctx: Context) {
-        if (debug) return
+        if (debug || !actif) return
         val derniere = prefs(ctx.applicationContext).getLong(CLE_VERIF, 0L)
         val maintenant = System.currentTimeMillis()
         if (maintenant - derniere in 0 until INTERVALLE) return
@@ -135,7 +142,7 @@ object MiseAJour {
     /** Reads version.json. [manuel]: the settings button (the result is reported, even "up to date"). */
     fun verifier(ctx: Context, manuel: Boolean) {
         val a = ctx.applicationContext
-        if (tache?.isActive == true || etat.enCours()) return
+        if (!actif || tache?.isActive == true || etat.enCours()) return
         if (manuel) etat = Etat.Recherche
         tache = portee.launch {
             val v = try {
@@ -222,7 +229,7 @@ object MiseAJour {
     fun mettreAJour(ctx: Context) {
         val a = ctx.applicationContext
         val connue = disponible ?: return
-        if (debug || tache?.isActive == true) return
+        if (!actif || debug || tache?.isActive == true) return
         etat = Etat.Telechargement(-1f)
         tache = portee.launch {
             // The version.json read earlier may be old (the APK at its address
@@ -369,6 +376,7 @@ object MiseAJour {
 
     /** Installs the verified APK through a PackageInstaller session (on the main thread). */
     fun installer(ctx: Context) {
+        if (!actif) return
         val d = disponible ?: return
         val f = fichier(ctx, d)
         if (!f.isFile) {
