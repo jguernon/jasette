@@ -628,6 +628,15 @@ private let ANGLAIS: [String: String] = [
     "Quoi de neuf": "What's up",
     "Afficher les notes de mes contacts": "Show my contacts' notes",
     "Les notes Instagram, en petite bulle au-dessus des avatars du Head.": "Instagram notes, in a small bubble above the avatars of the Head.",
+    "Plus de réactions": "More reactions",
+    "Aucun emoji": "No emoji",
+    "Personnes": "People",
+    "Nourriture": "Food",
+    "Voyages": "Travel",
+    "Activités": "Activities",
+    "Objets": "Objects",
+    "Symboles": "Symbols",
+    "Drapeaux": "Flags",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

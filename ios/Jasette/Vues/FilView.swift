@@ -48,6 +48,11 @@ struct FilView: View {
     @FocusState private var focusRecherche: Bool
     /// « Médias »: the gallery of the loaded messages' attachments.
     @State private var galerie = false
+    /// A long press on a message (AppuiLong.swift), and the « + » emoji grid it may open.
+    @State private var appui: AppuiMsg?
+    @State private var grilleMsg: Msg?
+    /// `-essaiFil appui`: the message whose long press opens by itself.
+    @State private var essaiAppui: String?
     /// A voice message being recorded (Vocal.swift): since when, nil = not recording.
     @State private var debutVocal: Date?
     @State private var secondesVocal = 0
@@ -111,6 +116,9 @@ struct FilView: View {
             switch e {
             case "mood": demandeMood = DemandeMood(id: convId, nom: conv.map { depot.nomAffiche($0) } ?? "")
             case "medias": faire("medias")
+            case "appui":
+                // The long press on the last message received (display only: nothing is chosen).
+                essaiAppui = (messages.last(where: { !$0.local && !$0.fromMe }) ?? messages.last(where: { !$0.local }))?.id
             case "vocal":
                 // A made-up voice message (a tone, local only, never sent) and the recording bar, without the microphone.
                 // `-essaiSon <path>`: another sound file instead (an Ogg/Opus one, say), read from the Mac's disk.
@@ -179,13 +187,13 @@ struct FilView: View {
                                   nomConv: conv.map { depot.nomAffiche($0) } ?? "",
                                   groupe: conv?.group ?? false,
                                   avant: Array(messages[..<i]),
-                                  repondre: { reponse = $0; focus = true },
-                                  transferer: { aTransferer = $0 },
-                                  modifier: { aModifier = $0; texteModif = $0.text },
-                                  retirer: { aRetirer = $0 },
-                                  enregistrer: enregistrer,
-                                  retenir: depot.continuite.peutRetenir(convId) ? retenir : nil,
-                                  courant: recherche && m.id == courant)
+                                  courant: recherche && m.id == courant,
+                                  declencher: essaiAppui == m.id,
+                                  appuiLong: { m, cadre in
+                                      focus = false
+                                      withAnimation(.easeOut(duration: 0.15)) { appui = AppuiMsg(m: m, cadre: cadre) }
+                                  })
+                                .opacity(appui?.m.id == m.id ? 0 : 1)
                                 .id(m.id)
                         }
                         Color.clear.frame(height: 4).id("fin")
@@ -221,7 +229,10 @@ struct FilView: View {
                 depot.continuite.ouvert = nil
                 depot.aOuvrir = cible
             }
+            // A long press on a message (AppuiLong.swift): it stays in front, the reactions above it.
+            if let a = appui { calqueAppui(a) }
         }
+        .coordinateSpace(name: "fil")
         .enteteFloute(depot.mood(convId)?.haut) {
             if recherche { barreRecherche }
             // Snapchat stopped (locked, log in again, unavailable): its text.
@@ -244,10 +255,14 @@ struct FilView: View {
                     Text(t("Lecture seule")).font(.footnote).foregroundStyle(Theme.textePale).padding(10)
                         .frame(maxWidth: .infinity)
                 } else {
-                    // The AI's list open: the input bar fades out, out of reach.
+                    // The AI's list open: the input bar fades out, out of reach. A long press:
+                    // the message's actions take the input's exact place (the draft stays).
                     saisie
-                        .opacity(continuiteOuverte ? 0.25 : 1)
-                        .allowsHitTesting(!continuiteOuverte)
+                        .opacity(appui != nil ? 0 : continuiteOuverte ? 0.25 : 1)
+                        .allowsHitTesting(!continuiteOuverte && appui == nil)
+                        .overlay {
+                            if let a = appui { BarreActions(actions: actionsMessage(a.m)) }
+                        }
                 }
             }
             .fondBarre(depot.mood(convId)?.bas, bords: .bottom)
@@ -319,6 +334,14 @@ struct FilView: View {
         .fenetreSourdine($sourdine)
         .feuilleMood($demandeMood)
         .sheet(isPresented: $galerie) { GalerieMedias(messages: messages) }
+        .sheet(item: $grilleMsg) { m in
+            GrilleEmojis { e in
+                grilleMsg = nil
+                depot.reagir(m, e)
+            }
+        }
+        // Leaving the thread or a new conversation: the long press is gone.
+        .onChange(of: convId) { _, _ in appui = nil }
         // More history arrived while looking for an older result.
         .onChange(of: messages.count) { _, _ in suiteRecherche() }
         .onChange(of: requete) { _, _ in
@@ -655,6 +678,92 @@ struct FilView: View {
 
     private var continuiteOuverte: Bool { depot.continuite.ouvert == convId }
 
+    // MARK: - The long press (Android's reaction bar and `actionsMessage`)
+
+    /// The veil (a tap closes), the message in front at its place, the reactions just above it (below if no room).
+    private func calqueAppui(_ a: AppuiMsg) -> some View {
+        let m = a.m
+        let sv = Service.de(m.conv)
+        return GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(0.35))
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { appui = nil } }
+                Bulle(m: m, nom: nil, nomConv: conv.map { depot.nomAffiche($0) } ?? "", groupe: conv?.group ?? false,
+                      avant: messages.filter { $0.time <= m.time && $0.id != m.id }, apercu: true)
+                    .padding(.horizontal, 10)
+                    .frame(width: g.size.width)
+                    .offset(y: a.cadre.minY - g.frame(in: .named("fil")).minY)
+                    .allowsHitTesting(false)
+                if sv.accepte("react") && !m.local && m.systeme != "deleted" {
+                    let haut: CGFloat = 52
+                    let y0 = a.cadre.minY - g.frame(in: .named("fil")).minY
+                    let y = y0 - haut - 6 >= 0 ? y0 - haut - 6 : min(y0 + a.cadre.height + 6, g.size.height - haut)
+                    HStack {
+                        if m.fromMe { Spacer(minLength: 0) }
+                        BarreReactions(m: m) { e in
+                            appui = nil
+                            depot.reagir(m, e)
+                        } plus: {
+                            appui = nil
+                            grilleMsg = m
+                        }
+                        if !m.fromMe { Spacer(minLength: 0) }
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(width: g.size.width)
+                    .offset(y: y)
+                }
+            }
+        }
+        .transition(.opacity)
+    }
+
+    /// The actions under a long-pressed message, in Android's order; only what this service's bridge takes.
+    private func actionsMessage(_ m: Msg) -> [ActionMsg] {
+        let sv = Service.de(m.conv)
+        let vivant = !m.local && m.systeme != "deleted"
+        let aMoi = m.fromMe && vivant
+        let texte = citation(m.text)?.1 ?? m.text
+        func action(_ icone: String, _ libelle: String, danger: Bool = false, _ f: @escaping () -> Void) -> ActionMsg {
+            ActionMsg(icone: icone, libelle: libelle, danger: danger) {
+                appui = nil
+                f()
+            }
+        }
+        var l: [ActionMsg] = []
+        // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
+        let smsGoogle = sv == .google && (m.kind == "sms" || m.kind == "mms")
+        if sv.repondable && vivant && !smsGoogle {
+            l.append(action("arrowshape.turn.up.left", t("Répondre")) { reponse = m; focus = true })
+        }
+        if m.systeme != "deleted" && Transfert.possible(m, depot) {
+            l.append(action("arrowshape.turn.up.right", t("Transférer")) { aTransferer = m })
+        }
+        if !texte.isEmpty {
+            l.append(action("doc.on.doc", t("Copier")) {
+                UIPasteboard.general.string = texte
+                montrer(t("Copié"))
+            })
+        }
+        if aMoi && sv.accepte("edit") && !m.text.isEmpty && m.attachments.isEmpty {
+            l.append(action("pencil", t("Modifier")) { aModifier = m; texteModif = m.text })
+        }
+        if aMoi && sv.accepte("retirer") {
+            l.append(action("trash", libelleEffacer(), danger: true) { aRetirer = m })
+        }
+        // An image: « Enregistrer », last (on the right).
+        if !Enregistrer.images(m, depot).isEmpty {
+            l.append(action("square.and.arrow.down", t("Enregistrer")) { enregistrer(m) })
+        }
+        // « Se rappeler », the very last: the AI makes a point of this message.
+        if depot.continuite.peutRetenir(convId) && !m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !m.local {
+            l.append(action("sparkles", t("Se rappeler")) { retenir(m) })
+        }
+        return l
+    }
+
     /// The menu's « Rechercher » / « Médias ».
     private func faire(_ action: String) {
         if action == "medias" {
@@ -795,15 +904,16 @@ struct Bulle: View {
     var groupe = false
     /// The earlier messages of the thread (a quote's message, a quoted photo).
     var avant: [Msg] = []
-    var repondre: (Msg) -> Void = { _ in }
-    var transferer: (Msg) -> Void = { _ in }
-    var modifier: (Msg) -> Void = { _ in }
-    var retirer: (Msg) -> Void = { _ in }
-    var enregistrer: (Msg) -> Void = { _ in }
-    /// « Se rappeler »: nil where the AI isn't on (Continuite.peutRetenir).
-    var retenir: ((Msg) -> Void)? = nil
     /// The current « Rechercher » result: outlined.
     var courant = false
+    /// The copy shown in front of a long press (no gesture of its own).
+    var apercu = false
+    /// `-essaiFil appui`: its long press opens by itself (display check).
+    var declencher = false
+    /// A long press (AppuiLong.swift): the message and its row's frame in the thread.
+    var appuiLong: (Msg, CGRect) -> Void = { _, _ in }
+    /// Where the row is (kept outside SwiftUI's state: scrolling redraws nothing).
+    @State private var cadre = CadreBulle()
     @Environment(\.moodFil) private var mood
 
     private var service: Service { Service.de(m.conv) }
@@ -878,86 +988,31 @@ struct Bulle: View {
             }
             .padding(.bottom, !m.reactions.isEmpty && (!m.text.isEmpty || m.attachments.isEmpty) ? 20 : 0)
             .contentShape(Rectangle())
-            .contextMenu { menu }
+            .modifier(MenuEchec(actif: echec && !apercu) { menuEchec })
+            .onLongPressGesture(minimumDuration: 0.4) { appuyer() }
             if !m.fromMe { Spacer(minLength: 50) }
+        }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("fil")) }) { if !apercu { cadre.r = $0 } }
+        .task(id: declencher) {
+            guard declencher else { return }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            appuiLong(m, cadre.r)
         }
     }
 
-    /// The message menu, in Android's order (`actionsMessage`): the reactions first (Android's bar
-    /// above the bubble), then Répondre, Transférer, Copier, Modifier, Effacer, Enregistrer, Se rappeler;
-    /// only what this service's bridge takes (Service.accepte, commandesRefusees).
-    @ViewBuilder private var menu: some View {
-        // A send that failed: try again, or throw it away (nothing is sent).
-        if echec {
-            if depot.peutReessayer(m) {
-                Button { depot.reessayer(m) } label: { Label(t("Réessayer"), systemImage: "arrow.clockwise") }
-            }
-            Button(role: .destructive) { depot.oublierEnvoi(m) } label: { Label(t("Supprimer"), systemImage: "trash") }
+    /// Long press: Android's reactions bar and actions (not on a send not yet confirmed, nor a service notice).
+    private func appuyer() {
+        guard !apercu, !m.local, m.kind != "admin" else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        appuiLong(m, cadre.r)
+    }
+
+    /// A send that failed (long press): try again, or throw it away (nothing is sent).
+    @ViewBuilder private var menuEchec: some View {
+        if depot.peutReessayer(m) {
+            Button { depot.reessayer(m) } label: { Label(t("Réessayer"), systemImage: "arrow.clockwise") }
         }
-        let vivant = !m.local && m.systeme != "deleted"
-        if vivant && service.accepte("react") && !service.reactions.isEmpty {
-            ControlGroup {
-                ForEach(service.reactions, id: \.self) { e in
-                    Button(e) { depot.reagir(m, e) }
-                        .accessibilityLabel("\(t("Réagir")) \(e)")
-                }
-            }
-            .controlGroupStyle(.compactMenu)
-        }
-        // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
-        let smsGoogle = service == .google && (m.kind == "sms" || m.kind == "mms")
-        if service.repondable && vivant && !smsGoogle {
-            Button {
-                repondre(m)
-            } label: {
-                Label(t("Répondre"), systemImage: "arrowshape.turn.up.left")
-            }
-        }
-        if m.systeme != "deleted" && Transfert.possible(m, depot) {
-            Button {
-                transferer(m)
-            } label: {
-                Label(t("Transférer"), systemImage: "arrowshape.turn.up.right")
-            }
-        }
-        if !texte.isEmpty {
-            Button {
-                UIPasteboard.general.string = texte
-            } label: {
-                Label(t("Copier"), systemImage: "doc.on.doc")
-            }
-        }
-        if aMoi && service.accepte("edit") && !m.text.isEmpty && m.attachments.isEmpty {
-            Button {
-                modifier(m)
-            } label: {
-                Label(t("Modifier"), systemImage: "pencil")
-            }
-        }
-        if aMoi && service.accepte("retirer") {
-            Button(role: .destructive) {
-                retirer(m)
-            } label: {
-                // « Effacer » (unsend): the shared table's « Effacer » is a field's « Clear » in English.
-                Label(Langue.partagee.anglais ? "Unsend" : "Effacer", systemImage: "trash")
-            }
-        }
-        // An image: « Enregistrer », after the others (Android: last on the right).
-        if !Enregistrer.images(m, depot).isEmpty {
-            Button {
-                enregistrer(m)
-            } label: {
-                Label(t("Enregistrer"), systemImage: "square.and.arrow.down")
-            }
-        }
-        // « Se rappeler », the very last: the AI makes a point of this message.
-        if let retenir, !m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !m.local {
-            Button {
-                retenir(m)
-            } label: {
-                Label(t("Se rappeler"), systemImage: "sparkles")
-            }
-        }
+        Button(role: .destructive) { depot.oublierEnvoi(m) } label: { Label(t("Supprimer"), systemImage: "trash") }
     }
 
     /// The bubble's fill: the mood's gradient for mine, its tint for the others', otherwise the theme's.
@@ -1180,3 +1235,18 @@ private func sonEssai() -> Data {
     return d
 }
 #endif
+
+/// The system menu, only on a failed send (Réessayer / Supprimer).
+private struct MenuEchec<M: View>: ViewModifier {
+    let actif: Bool
+    @ViewBuilder let menu: () -> M
+
+    func body(content: Content) -> some View {
+        if actif { content.contextMenu { menu() } } else { content }
+    }
+}
+
+/// A bubble row's frame in the thread, read on a long press.
+final class CadreBulle {
+    var r: CGRect = .zero
+}
