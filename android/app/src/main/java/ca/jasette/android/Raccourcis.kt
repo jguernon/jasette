@@ -86,11 +86,12 @@ object Raccourcis {
         time = c.time,
     )
 
-    /** On the main thread: the [MAX] most recent inbox conversations (no private ones, archives or hidden large spaces). */
+    /** On the main thread: the [MAX] most recent inbox conversations with people (no private ones, archives or large spaces). */
     private fun publier() {
         val a = appli ?: return
         val privees = Marques.privees.toSet()
-        val fiches = Depot.inbox.filter { !it.readOnly }.take(MAX).map { fiche(it) }
+        // People only, like Jasette's share sheet: no channels nor large spaces.
+        val fiches = Depot.inbox.filter { !it.readOnly && !it.large }.take(MAX).map { fiche(it) }
         fil.execute { appliquer(a, fiches, privees) }
     }
 

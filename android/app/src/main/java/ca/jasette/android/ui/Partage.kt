@@ -259,14 +259,17 @@ private fun androidx.compose.foundation.layout.ColumnScope.Choix(
         Avis(t("Bluesky ne permet pas d'envoyer des fichiers en message privé. Choisis une autre conversation."))
     }
 
-    // Conversations: the inbox (recent first); search
-    // also looks through the archives. Never private ones, nor read-only ones.
+    // Conversations with people only: one-to-one conversations and groups of
+    // people, never what the Channels tab holds (large spaces: Discord rooms,
+    // Telegram channels…), busier but not where one shares. The inbox (recent
+    // first); search also looks through the archives. Never private ones,
+    // nor read-only ones.
     val q = plier(filtre.trim())
     val toutes = (Depot.boite + Depot.toutesArchives).distinctBy { it.id }
-        .filter { !it.readOnly && !Marques.estPrivee(it.id) }
+        .filter { !it.readOnly && !it.large && !Marques.estPrivee(it.id) }
     val liste = if (q.isEmpty()) {
         val dabord = choix.mapNotNull { id -> toutes.firstOrNull { it.id == id } }
-        (dabord + Depot.boite.filter { !it.readOnly && !Marques.estPrivee(it.id) }).distinctBy { it.id }
+        (dabord + Depot.boite.filter { !it.readOnly && !it.large && !Marques.estPrivee(it.id) }).distinctBy { it.id }
     } else {
         toutes.filter { c ->
             plier(c.name).contains(q) || plier(nomDe(c)).contains(q) || c.members.any { plier(it).contains(q) } || plier(c.service.court).contains(q)
