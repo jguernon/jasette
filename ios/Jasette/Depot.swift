@@ -108,6 +108,8 @@ final class Depot {
     private(set) var echeances: [String: [Echeance]] = [:]
     /// « Continuité de conversation »: the AI's points, the group summaries (Continuite.swift).
     @ObservationIgnored let continuite = Continuite()
+    /// « Nouveau message »: the people search and what waits for the bridge (Nouveau.swift).
+    @ObservationIgnored let recherche = RechercheContacts()
 
     /// The open conversation and the app in the foreground.
     var ouverte: String?
@@ -554,6 +556,7 @@ final class Depot {
             if c.archived { a.append(c) } else { l.append(c) }
             convs[service] = l
             if archivesServices[service] != nil || c.archived { archivesServices[service] = a }
+            if v.booleen("open") { conversationOuverte(c, service) }
         case "avatar":
             let conv = v.chaine("conv")
             let path = v.chaine("path")
@@ -575,6 +578,8 @@ final class Depot {
                 // As on Android: as soon as a photo exists, it is used by default.
                 if avatarSource.isEmpty { avatarSource = service.cle }
             }
+        case "search":
+            recherche.recevoir(v, service)
         case "note_moi", "note_result", "notes":
             recevoirNote(v, service)
         case "media":
