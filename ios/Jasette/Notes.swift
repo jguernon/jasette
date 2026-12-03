@@ -97,6 +97,15 @@ extension Depot {
         if s == .instagram { notesContacts = [:] }
     }
 
+    /// `notes_list` to the Instagram bridge (Android's Notes.demanderListe), at most every 15 minutes, if the setting is on.
+    func demanderNotesContacts(force: Bool = false) {
+        guard marques.notesContacts, etats[Service.instagram.cle] == "ready" else { return }
+        let maintenant = maintenantMs()
+        guard force || maintenant - derniereListeNotes >= 15 * 60_000 else { return }
+        derniereListeNotes = maintenant
+        commande(.instagram, ["cmd": "notes_list"])
+    }
+
     /// A contact's note (the card's thought bubble), if `notes_contacts` is on.
     func noteDe(_ conv: String) -> NoteContact? { marques.notesContacts ? notesContacts[conv] : nil }
 

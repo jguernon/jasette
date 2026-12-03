@@ -98,6 +98,7 @@ final class Depot {
     var resultatsNotes: [Service: ResultatNote] = [:]
     @ObservationIgnored var attentesNotes: [Service: String] = [:]
     @ObservationIgnored var seqNotes = 0
+    @ObservationIgnored var derniereListeNotes: Int64 = 0
 
     // MARK: Contacts' stories (§5.15, Stories.swift); presence and « typing » (§5.10, §5.11, Presence.swift)
 
