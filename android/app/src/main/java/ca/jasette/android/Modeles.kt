@@ -366,6 +366,8 @@ data class Piece(
     val size: Long,
     val w: Long,
     val h: Long,
+    /** A sound's length in seconds when the bridge gives it (`duration`), otherwise 0: shown before the file is fetched. */
+    val duree: Float = 0f,
 ) {
     val estImage get() = mime.startsWith("image/")
     /**
@@ -383,6 +385,7 @@ data class Piece(
 
     fun json(): JSONObject = JSONObject().put("media_id", mediaId).put("key", key).put("mime", mime)
         .put("name", name).put("size", size).put("w", w).put("h", h)
+        .also { if (duree > 0f) it.put("duration", duree.toDouble()) }
 
     companion object {
         fun de(o: JSONObject) = Piece(
@@ -393,6 +396,7 @@ data class Piece(
             size = o.optLong("size"),
             w = o.optLong("w"),
             h = o.optLong("h"),
+            duree = o.optDouble("duration", 0.0).toFloat().takeIf { it.isFinite() && it > 0f } ?: 0f,
         )
     }
 }
