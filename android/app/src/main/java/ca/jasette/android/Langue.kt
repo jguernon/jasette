@@ -488,7 +488,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Effacer" to "Clear",
     "Elle sera supprimée de Google Messages, sur ton téléphone aussi. C'est définitif." to "It will be deleted from Google Messages, on your phone too. This cannot be undone.",
     "Favoris" to "Favorites",
-    "Inbox" to "Inbox",
+    "Réception" to "Inbox",
     "La liste et la conversation côte à côte quand l'écran est large (téléphone déplié, tablette)." to "The list and the conversation side by side on a wide screen (unfolded phone, tablet).",
     "La liste, puis la conversation en plein écran, comme sur un téléphone plié." to "The list, then the conversation full screen, as on a folded phone.",
     "Monter" to "Move up",
