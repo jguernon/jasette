@@ -166,6 +166,11 @@ fun AProposMiseAJour() {
                 color = P.texte, fontSize = 13.sp,
             )
         }
+        // The « play » variant: the store installs the updates.
+        if (!MiseAJour.actif) {
+            Text(t("Les mises à jour s'installent par la boutique d'applications."), color = P.texte, fontSize = 13.sp)
+            return@Column
+        }
         val d = MiseAJour.disponible
         val e = MiseAJour.etat
         when {
