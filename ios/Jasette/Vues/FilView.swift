@@ -24,6 +24,12 @@ struct FilView: View {
     @State private var annonce: String?
     /// The person's card or the group card (tapping the header).
     @State private var fiche = false
+    /// The header's ⋮ menu: « Marquer comme spam » and « Mettre en sourdine… » ask first.
+    @State private var spam: Conv?
+    @State private var sourdine: DemandeSourdine?
+    /// « Transférer »: the message whose destination is being chosen.
+    @State private var aTransferer: Msg?
+    @Environment(\.dismiss) private var quitter
 
     private var conv: Conv? { depot.conv(convId) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
@@ -72,6 +78,7 @@ struct FilView: View {
                                   groupe: conv?.group ?? false,
                                   avant: Array(messages[..<i]),
                                   repondre: { reponse = $0; focus = true },
+                                  transferer: { aTransferer = $0 },
                                   modifier: { aModifier = $0; texteModif = $0.text },
                                   retirer: { aRetirer = $0 },
                                   enregistrer: enregistrer,
@@ -136,7 +143,13 @@ struct FilView: View {
                     HStack(spacing: 8) {
                         if let c = conv { AvatarConv(conv: c, taille: 30, logo: false, etincelle: true) }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(conv.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+                            HStack(spacing: 5) {
+                                Text(conv.map { depot.nomAffiche($0) } ?? "").font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+                                // Muted (Sourdine.swift): the crossed-out bell.
+                                if depot.estEnSourdine(convId) {
+                                    Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(Theme.textePale)
+                                }
+                            }
                             if let c = conv {
                                 Text(c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
                                     .font(.caption2).foregroundStyle(Theme.textePale).lineLimit(1)
@@ -146,6 +159,28 @@ struct FilView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(conv == nil || conv?.large == true)
+            }
+            // The conversation's menu, the same as a long press in the list (Android's ⋮).
+            ToolbarItem(placement: .topBarTrailing) {
+                if let c = conv {
+                    Menu {
+                        MenuConversation(conv: c, demanderSpam: { spam = $0 },
+                                         demanderSourdine: { sourdine = DemandeSourdine(ids: [$0.id], nom: depot.nomAffiche($0)) },
+                                         retiree: { _ in quitter() })
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel(t("Plus"))
+                }
+            }
+        }
+        .confirmationSpam($spam)
+        .fenetreSourdine($sourdine)
+        .sheet(item: $aTransferer) { m in
+            ChoixTransfert(m: m) { dest, nom in
+                aTransferer = nil
+                depot.transferer(m, vers: dest)
+                montrer(t("Transféré à %s").replacingOccurrences(of: "%s", with: nom))
             }
         }
         .sheet(isPresented: $fiche) {
@@ -161,12 +196,24 @@ struct FilView: View {
             Button(t("Enregistrer")) { depot.modifier(m, texteModif) }
             Button(t("Annuler"), role: .cancel) {}
         }
-        .confirmationDialog(t("Retirer ce message ?"), isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
-                            titleVisibility: .visible, presenting: aRetirer) { m in
-            Button(t("Retirer pour tout le monde"), role: .destructive) { depot.retirer(m) }
+        .alert(t("Retirer le message ?"), isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
+               presenting: aRetirer) { m in
+            Button(t("Retirer"), role: .destructive) { depot.retirer(m) }
             Button(t("Annuler"), role: .cancel) {}
+        } message: { _ in
+            Text(t("Il sera retiré pour tout le monde."))
         }
-        .onAppear { depot.ouvrir(convId) }
+        .onAppear {
+            depot.ouvrir(convId)
+            // « Répondre » swipe (Gestes.swift): the cursor in the input, the keyboard up.
+            if Gestes.partage.clavierPour == convId {
+                Gestes.partage.clavierPour = nil
+                Task {
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    focus = true
+                }
+            }
+        }
         .onDisappear {
             depot.fermer(convId)
             if depot.continuite.ouvert == convId { depot.continuite.ouvert = nil }
@@ -280,10 +327,15 @@ struct FilView: View {
     /// « Se rappeler »: the AI makes a point of this message; a short « Je vais m'en rappeler ! ».
     private func retenir(_ m: Msg) {
         depot.continuite.retenir(convId, sansCitation(m.text))
+        montrer(t("Je vais m'en rappeler !"))
+    }
+
+    /// A short notice above the input.
+    private func montrer(_ texte: String) {
         Task {
-            withAnimation { annonce = t("Je vais m'en rappeler !") }
+            withAnimation { annonce = texte }
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            withAnimation { annonce = nil }
+            if annonce == texte { withAnimation { annonce = nil } }
         }
     }
 
@@ -312,6 +364,7 @@ struct Bulle: View {
     /// The earlier messages of the thread (a quote's message, a quoted photo).
     var avant: [Msg] = []
     var repondre: (Msg) -> Void = { _ in }
+    var transferer: (Msg) -> Void = { _ in }
     var modifier: (Msg) -> Void = { _ in }
     var retirer: (Msg) -> Void = { _ in }
     var enregistrer: (Msg) -> Void = { _ in }
@@ -377,15 +430,34 @@ struct Bulle: View {
         }
     }
 
-    /// The message menu: only what this service's bridge does (Service.peutModifier, peutRetirer, reactions).
+    /// The message menu, in Android's order (`actionsMessage`): the reactions first (Android's bar
+    /// above the bubble), then Répondre, Transférer, Copier, Modifier, Effacer, Enregistrer, Se rappeler;
+    /// only what this service's bridge takes (Service.accepte, commandesRefusees).
     @ViewBuilder private var menu: some View {
+        let vivant = !m.local && m.systeme != "deleted"
+        if vivant && service.accepte("react") && !service.reactions.isEmpty {
+            ControlGroup {
+                ForEach(service.reactions, id: \.self) { e in
+                    Button(e) { depot.reagir(m, e) }
+                        .accessibilityLabel("\(t("Réagir")) \(e)")
+                }
+            }
+            .controlGroupStyle(.compactMenu)
+        }
         // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
         let smsGoogle = service == .google && (m.kind == "sms" || m.kind == "mms")
-        if service.repondable && !m.local && m.systeme != "deleted" && !smsGoogle {
+        if service.repondable && vivant && !smsGoogle {
             Button {
                 repondre(m)
             } label: {
                 Label(t("Répondre"), systemImage: "arrowshape.turn.up.left")
+            }
+        }
+        if m.systeme != "deleted" && Transfert.possible(m) {
+            Button {
+                transferer(m)
+            } label: {
+                Label(t("Transférer"), systemImage: "arrowshape.turn.up.right")
             }
         }
         if !texte.isEmpty {
@@ -395,30 +467,27 @@ struct Bulle: View {
                 Label(t("Copier"), systemImage: "doc.on.doc")
             }
         }
-        if !Enregistrer.images(m, depot).isEmpty {
-            Button {
-                enregistrer(m)
-            } label: {
-                Label(t("Enregistrer"), systemImage: "square.and.arrow.down")
-            }
-        }
-        if !m.local && m.systeme != "deleted" && service.accepte("react") {
-            ForEach(service.reactions, id: \.self) { e in
-                Button("\(t("Réagir")) \(e)") { depot.reagir(m, e) }
-            }
-        }
-        if aMoi && service.peutModifier && !m.text.isEmpty {
+        if aMoi && service.accepte("edit") && !m.text.isEmpty && m.attachments.isEmpty {
             Button {
                 modifier(m)
             } label: {
                 Label(t("Modifier"), systemImage: "pencil")
             }
         }
-        if aMoi && service.peutRetirer {
+        if aMoi && service.accepte("retirer") {
             Button(role: .destructive) {
                 retirer(m)
             } label: {
-                Label(t("Retirer"), systemImage: "trash")
+                // « Effacer » (unsend): the shared table's « Effacer » is a field's « Clear » in English.
+                Label(Langue.partagee.anglais ? "Unsend" : "Effacer", systemImage: "trash")
+            }
+        }
+        // An image: « Enregistrer », after the others (Android: last on the right).
+        if !Enregistrer.images(m, depot).isEmpty {
+            Button {
+                enregistrer(m)
+            } label: {
+                Label(t("Enregistrer"), systemImage: "square.and.arrow.down")
             }
         }
         // « Se rappeler », the very last: the AI makes a point of this message.
