@@ -360,7 +360,8 @@ internal fun PieceVocale(deMoi: Boolean, p: Piece, mood: Mood?, appuiLong: () ->
             delay(50)
         }
     }
-    val duree = onde?.duree ?: 0f
+    // The file's own length once read; before that, the one the bridge gave (if any).
+    val duree = onde?.duree?.takeIf { it > 0f } ?: p.duree
     val pos = if (joue) Vocal.position else Vocal.pauses[id] ?: 0f
     val fraction = if (duree > 0f) (pos / duree).coerceIn(0f, 1f) else 0f
     // Sent: light on the accent gradient (or the Mood's); received: the accent on the surface.
