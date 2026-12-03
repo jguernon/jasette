@@ -84,7 +84,7 @@ pub(crate) fn echeance_de(sourdine: &BTreeMap<String, i64>, ids: &[String], main
 }
 
 const JOURS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MOIS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+pub(crate) const MOIS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /// « En sourdine jusqu'à demain 14 h 00 » (local time); `fin` None:
 /// « En sourdine » (until turned back on).

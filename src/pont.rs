@@ -244,6 +244,14 @@ impl Pont {
         }
     }
 
+    /// The deadlines frame received from the Jasette server, if a new one came (§10 bis).
+    pub fn recevoir_echeances(&self) -> Option<Value> {
+        match &self.genre {
+            Genre::Local { .. } => None,
+            Genre::Distant(d) => d.recevoir_echeances(),
+        }
+    }
+
     /// The local copy of a server's custom contact photo (nothing for a local bridge).
     pub fn photo_locale(&self, distant: &str) -> Option<PathBuf> {
         match &self.genre {
