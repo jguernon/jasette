@@ -613,6 +613,14 @@ private let ANGLAIS: [String: String] = [
     "Paramètres": "Settings",
     "Accès aux contacts refusé": "Contacts access denied",
     "Jasette peut montrer les photos de tes contacts et les proposer dans « Nouveau message ». Tes contacts restent sur ce téléphone : ils ne sont jamais envoyés au serveur ni aux services.": "Jasette can show your contacts' photos and suggest them in “New message”. Your contacts stay on this phone: they are never sent to the server or to the services.",
+    "Trouver de nouveaux amis": "Find new friends",
+    "Chercher « %s » sur Snapchat": "Search “%s” on Snapchat",
+    "Écrivez un nom ou un pseudo (3 lettres ou plus)": "Type a name or username (3 letters or more)",
+    "Personne trouvée sur Snapchat.": "No one found on Snapchat.",
+    "Snapchat n'a pas répondu. Réessayez dans un instant.": "Snapchat did not answer. Try again in a moment.",
+    "Déjà ami": "Already a friend",
+    "Demande envoyée": "Request sent",
+    "Ajouter": "Add",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

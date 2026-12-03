@@ -93,6 +93,7 @@ struct NouveauView: View {
 
     private func finir() {
         depot.chercherContacts("")
+        AmisSnapchat.partage.oublier()
         fermer()
     }
 
@@ -310,6 +311,9 @@ struct NouveauView: View {
                 let cherche = q.count >= 2 && depot.servicesMontres.contains { choix.montre($0) && depot.pret($0) && $0.cherchePersonnes }
                 Text(cherche ? t("Recherche…") : t("Aucun résultat"))
                     .foregroundStyle(Theme.textePale).padding(24)
+            }
+            if !groupe && depot.pret(.snapchat) && choix.montre(.snapchat) {
+                NouveauxAmisSnapchat(texte: texte)
             }
         }
     }
