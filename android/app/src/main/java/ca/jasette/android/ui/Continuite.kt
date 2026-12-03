@@ -731,20 +731,28 @@ private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> 
     }
     val connue = p.conv.isNotEmpty() && p.conv != id && Depot.conv(p.conv) != null
     val forme = RoundedCornerShape(12.dp)
+    // Settings → Gestures can swap the two sides (Gestes.iaInverse).
+    val ctxGestes = androidx.compose.ui.platform.LocalContext.current
+    remember { ca.jasette.android.Gestes.charger(ctxGestes) }
+    val inverse = ca.jasette.android.Gestes.iaInverse
+    val versDroite = if (inverse) "plus_tard" else "fait"
+    val versGauche = if (inverse) "fait" else "plus_tard"
+    fun fond(etatPoint: String, align: Alignment) =
+        if (etatPoint == "fait") Triple(P.succes, "✓ " + t("Fait"), align) else Triple(P.averti, t("Plus tard") + " 🕒", align)
     SwipeToDismissBox(
         state = etat,
         onDismiss = { v ->
             when (v) {
-                SwipeToDismissBoxValue.StartToEnd -> Continuite.marquer(id, p.texte, "fait")
-                SwipeToDismissBoxValue.EndToStart -> Continuite.marquer(id, p.texte, "plus_tard")
+                SwipeToDismissBoxValue.StartToEnd -> Continuite.marquer(id, p.texte, versDroite)
+                SwipeToDismissBoxValue.EndToStart -> Continuite.marquer(id, p.texte, versGauche)
                 SwipeToDismissBoxValue.Settled -> {}
             }
         },
         backgroundContent = {
             val sens = etat.dismissDirection
             val (couleur, libelle, align) = when (sens) {
-                SwipeToDismissBoxValue.StartToEnd -> Triple(P.succes, "✓ " + t("Fait"), Alignment.CenterStart)
-                SwipeToDismissBoxValue.EndToStart -> Triple(P.averti, t("Plus tard") + " 🕒", Alignment.CenterEnd)
+                SwipeToDismissBoxValue.StartToEnd -> fond(versDroite, Alignment.CenterStart)
+                SwipeToDismissBoxValue.EndToStart -> fond(versGauche, Alignment.CenterEnd)
                 SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, "", Alignment.Center)
             }
             Box(Modifier.fillMaxSize().clip(forme).background(couleur).padding(horizontal = 16.dp), contentAlignment = align) {

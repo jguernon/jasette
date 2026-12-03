@@ -30,9 +30,13 @@ object Gestes {
     private const val PREFS = "gestes"
     private const val DROITE = "droite"
     private const val GAUCHE = "gauche"
+    private const val IA_INVERSE = "ia_inverse"
     private var prefs: android.content.SharedPreferences? = null
 
     var droite by mutableStateOf(ActionGeste.REPONDRE)
+        private set
+    /** The AI points (the ✨ list): « Fait » on the left and « Plus tard » on the right, instead of the reverse. */
+    var iaInverse by mutableStateOf(false)
         private set
     var gauche by mutableStateOf(ActionGeste.ARCHIVER)
         private set
@@ -50,6 +54,12 @@ object Gestes {
         prefs = p
         droite = ActionGeste.de(p.getString(DROITE, null), ActionGeste.REPONDRE)
         gauche = ActionGeste.de(p.getString(GAUCHE, null), ActionGeste.ARCHIVER)
+        iaInverse = p.getBoolean(IA_INVERSE, false)
+    }
+
+    fun choisirIaInverse(oui: Boolean) {
+        iaInverse = oui
+        prefs?.edit()?.putBoolean(IA_INVERSE, oui)?.commit()
     }
 
     fun choisirDroite(a: ActionGeste) {

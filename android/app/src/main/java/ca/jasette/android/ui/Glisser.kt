@@ -302,9 +302,12 @@ fun GestesPointsIA() {
     Text(t("Points de l'IA dans une conversation"), color = P.textePale, fontSize = 13.sp)
     Groupe {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val fait = Pair(P.succes, "✓ " + t("Fait"))
+            val tard = Pair(P.averti, t("Plus tard") + " 🕒")
+            val (droite, gauche) = if (Gestes.iaInverse) tard to fait else fait to tard
             for ((couleur, libelle, sens) in listOf(
-                Triple(P.succes, "✓ " + t("Fait"), t("Glisser vers la droite")),
-                Triple(P.averti, t("Plus tard") + " 🕒", t("Glisser vers la gauche")),
+                Triple(droite.first, droite.second, t("Glisser vers la droite")),
+                Triple(gauche.first, gauche.second, t("Glisser vers la gauche")),
             )) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
@@ -313,6 +316,13 @@ fun GestesPointsIA() {
                     )
                     Text(sens, color = P.texte, fontSize = 14.sp)
                 }
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(forme(10.dp)).clickable { Gestes.choisirIaInverse(!Gestes.iaInverse) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(t("Inverser"), color = P.texteFort, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Interrupteur(Gestes.iaInverse) { Gestes.choisirIaInverse(it) }
             }
             Text(
                 t("Pour les points que l'IA retient dans une conversation (si l'IA est activée sur votre serveur). « Plus tard » les cache trois heures."),

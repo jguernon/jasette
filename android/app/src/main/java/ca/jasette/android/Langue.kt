@@ -153,6 +153,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Brouillon prêt" to "Draft ready",
     "Glissez : → fait, ← plus tard" to "Swipe: → done, ← later",
     "Points de l'IA dans une conversation" to "AI points in a conversation",
+    "Inverser" to "Swap",
     "Pour les points que l'IA retient dans une conversation (si l'IA est activée sur votre serveur). « Plus tard » les cache trois heures." to "For the points the AI keeps in a conversation (if AI is turned on on your server). « Not now » hides them for three hours.",
     // Deadlines (§10 bis): the date on a point, the ✨ on the avatar, Android Auto.
     "aujourd'hui" to "today",
