@@ -171,6 +171,7 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 	go srv.mcp.surveiller()
 	go srv.surveillerRevocations()
 	go srv.nettoyerDepots()
+	go srv.surveillerEcheances()
 
 	for {
 		conn, err := ln.Accept()

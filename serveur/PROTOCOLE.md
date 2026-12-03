@@ -3117,7 +3117,8 @@ Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 | `etat` | | |
 | `cle` | `cle` | the key is checked with Anthropic before being kept |
 | `retirer` | | |
-| `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`, `provenance`), `texte`, `conversation`, `heure`, `contact_nom` and `contact_photo` (optional, `provenance` only)}] |
+| `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`, `provenance`), `texte`, `conversation`, `heure`, `echeance` (optional: when it is due, see §10 bis), `contact_nom` and `contact_photo` (optional, `provenance` only)}] |
+| `echeances` | | `echeances` (§10 bis) |
 | `marquer` | `conv`, `texte` (a point's text), `etat` (`fait`, `plus_tard` for 3 h, `annuler`) | `conv`, `points` (the last analysis without it) |
 | `repondre` | `conv`, `langue`, `flux` (optional: true) | `conv`, `brouillon`; with `flux`, `partiel` frames first (same `id`, the text so far) |
 | `resumer` | `conv` (a group), `langue`, `flux` (optional), `garde` (optional: true) | `conv`, `msg` (last message summarized), `resume` (plain text: the topic in a line, then `•` lines, maybe a `→` line for what's expected of the user); with `flux`, `partiel` frames first. With `garde`, never calls Claude: the summary already kept for `conv` in that language (`msg` tells at which message), or empty |
@@ -3151,3 +3152,47 @@ group's last 60 messages (one line each, 1000 characters at most) and no
 tools. The summary is kept per conversation, last message and language:
 devices share it, asking again without a new message costs nothing, and
 concurrent requests share one call.
+
+
+### 10 bis. Deadlines (« échéances »): the ✨ on the avatar
+
+A point can have an `echeance`: the date it is due, when the messages give
+one (« Jérémie te rembourse le 15 », « je te reviens demain », « on se voit
+vendredi 14 h »), in either direction. Format: `2026-12-15` (that day) or
+`2026-12-15T17:00` (local time of the server); absent when the point has no
+date. Clients may show it on the point (« 📅 15 déc. », « 📅 demain 17 h »).
+
+**Background analysis.** Nobody opens a conversation to see a promise in it,
+so the server analyses by itself: a bridge `message` event (received or sent,
+less than 6 h old) whose text speaks of a date, a time, money or a
+commitment (`parleDeTemps`, French and English words) schedules
+`analyser` for its conversation 90 s later (a burst of messages: one
+analysis), in the last language a device asked in, with the hand-made person
+links (`personnes` mark). 40 background analyses per hour at most. Same cache
+as `analyser`: the device that opens the conversation next gets the result
+without a new call to Claude. Nothing without a Claude key.
+
+**The list.** Every analysis (asked or in the background) replaces its
+conversation's deadlines (`contexte_echeances.json`, at most 4 per
+conversation, forgotten a month after their date). The deadlines **shown**
+are those due within the next 24 h or past by less than 7 days, minus the
+points marked `fait` or `plus_tard` (§10, by their text):
+
+```json
+{"contexte":{"id":0,"action":"echeances","actif":true,"echeances":[
+  {"conv":"m:123","texte":"⟦Jérémie⟧ doit te rembourser 40 $.","genre":"attend_sa_reponse",
+   "echeance":"2026-12-15","quand":1797397140000,"retard":true}]}}
+```
+
+`quand`: when it is due, in ms (a date alone: 23:59 that day); `retard`:
+already past; soonest first. The server broadcasts this frame (id 0) to every
+device whenever the list changes (an analysis, a point marked, time passing:
+checked every 5 minutes), and answers `{"action":"echeances"}` with the same
+list (with the asked `id`): devices ask once after connecting.
+
+**Clients.** A conversation of the list gets a small ✨ on its avatar, in
+the list and the Head: top right in the list, top left in the Head grid
+(top right is the unread dot there); red when `retard`. Opening the
+conversation shows the continuity band as usual (§10), its point with
+« Fait » / « Plus tard »: marking it removes the ✨ on every device (the
+server broadcasts the new list).
