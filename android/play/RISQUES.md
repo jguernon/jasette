@@ -1,5 +1,11 @@
 # Rejection risks on Google Play, and recommendation
 
+> **Update, December 3, 2026: option B is implemented.** The `play` Gradle
+> flavor exists (see « The `play` variant » below): no embedded bridge, no SMS
+> permission, no `REQUEST_INSTALL_PACKAGES`, client mode only. `compiler.sh
+> --aab` builds it (about 11.5 MB instead of 57 MB). Still to do: the demo mode
+> (point 4).
+
 Status as of November 25, 2026. I am not a lawyer. What follows reads
 Google Play's public policies and the services' terms. Nobody
 can predict a review decision with certainty.
@@ -145,7 +151,8 @@ belongs to them. The bridges run on that server, outside the app.
 - The « accesses a service in violation of its terms » clause no longer targets
   the app itself. The main risk drops from « high » to « low » or
   « medium » (the listing still describes what the server is for).
-- No more embedded executables: the AAB goes from about 57 MB to about 25 MB.
+- No more embedded executables: the AAB goes from about 57 MB to about 11.5 MB
+  (measured, December 3, 2026).
 - The foreground service matches the `remoteMessaging` case word for word.
 - The full app (Standalone) stays on your website and on GitHub (signed APK, and
   Obtainium or F-Droid later).
@@ -157,7 +164,39 @@ With B, **start with the closed testing track** (mandatory anyway,
 see `GUIDE.md`): the review already happens at that point, without public
 exposure.
 
-### The `play` variant, in detail (not implemented: it touches `Depot.kt` and the interface)
+### The `play` variant, in detail (implemented December 3, 2026, except the demo mode)
+
+What exists now (one `main`, so the Play version gets everything else that is
+developed, automatically):
+
+- `app/build.gradle.kts`: flavors `complet` and `play` (dimension
+  `distribution`), `BuildConfig.PONTS` and `BuildConfig.MISE_A_JOUR_SITE`
+  (true / false). The Go bridges (`../.cache/android-jni`) are a `complet`
+  jniLibs folder, and the `ponts` task only hangs on the `preComplet*Build`
+  tasks: building `play` never compiles Go.
+- `app/src/play/AndroidManifest.xml` removes (`tools:node="remove"`)
+  `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`,
+  `REQUEST_INSTALL_PACKAGES` and the `MiseAJourRecepteur` receiver. The merged
+  manifests differ by exactly these six entries.
+- `Depot.kt`: every local bridge, Google and Meta included, goes through
+  `embarque()`; with `PONTS` false (`Depot.autonomePossible`), nothing starts
+  without a server, `modeSms` stays false, and the welcome screen stays until
+  a server is paired (a Play user somehow in standalone mode lands back on the
+  choice).
+- Interface: « Autonome » (welcome) and « Sur cet appareil » (Settings ›
+  Serveur Jasette) stay visible, but only show « Pour utiliser le mode
+  autonome, sans serveur, vous devez télécharger la version disponible sur
+  jasette.net/downloads », with a tappable capsule that opens
+  https://jasette.net/downloads/ in the browser (`ui/Autonome.kt`).
+- `MiseAJour.kt`: in `play`, no `version.json` check, no APK download; About
+  says the updates come through the app store.
+- `compiler.sh`: `--aab` → `bundlePlayRelease`; `--release` and the default
+  stay `complet` (same file names); `--play` (with or without `--release`)
+  builds the play APK into `.cache/`.
+- Test: `app/src/testPlay/…/VariantePlayTest.kt` (flags, and screenshots of
+  the welcome screen with `JASETTE_CAPTURES`).
+
+The original plan, for reference:
 
 1. **`app/build.gradle.kts`**
 
@@ -201,7 +240,8 @@ exposure.
    the full version with the Play version on every automatic update.
    To avoid that, give the `complet` flavor an `applicationIdSuffix = ".complet"`
    (two distinct apps). That is the clearest choice if both versions
-   coexist.
+   coexist. **Decision (December 2026): same `ca.jasette` for both**; the
+   website APK stays the way to get standalone mode.
 
 ### In short
 

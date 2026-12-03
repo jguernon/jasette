@@ -20,6 +20,14 @@ android/play/metadata/android/
 └── en-US/                       English (United States), same structure
 ```
 
+## The Play version needs a server
+
+The listing describes the `play` variant: client mode only. The « Autonome »
+bullet is gone, « Client » comes first, and the description opens with « A
+Jasette server is required » and the link to jasette.net/downloads (where the
+server and the full version with standalone mode are). Same text in
+`metadata/android/*/full_description.txt`.
+
 ## Contact details and categorization (Play Console › Store presence)
 
 | Field | Value |
@@ -28,7 +36,7 @@ android/play/metadata/android/
 | Default language | French (Canada) – fr-CA; translation: English (United States) – en-US |
 | Type | App (not a game) |
 | Category | **Communication** |
-| Tags | Messaging, Chat, SMS (pick from the proposed list) |
+| Tags | Messaging, Chat (pick from the proposed list; not SMS: the Play version has no SMS permission) |
 | Contact email (public, required) | **TO FILL IN** (an address you are willing to show publicly) |
 | Phone | (leave empty) |
 | Website | https://jonathanguernon.net/jasette/ |

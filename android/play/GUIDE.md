@@ -9,16 +9,24 @@ For Jonathan. Everything to copy-paste is ready in this folder:
 | `RISQUES.md` | the policies at stake and the recommendation (read it before step 3) |
 | `serveur-fictif.sh` | server with made-up conversations, for the screenshots and the video |
 
-The AAB: `.cache/paquets/jasette-0.1.0.aab` (outside git; rebuild it with
-`android/compiler.sh --aab`).
+The AAB: `.cache/paquets/jasette-<version>.aab` (outside git), built with
+`android/compiler.sh --aab`. It is the **`play` variant** (Gradle flavor
+`play`, task `bundlePlayRelease`): client mode only, no embedded bridge, no SMS
+permission, no self-update (about 11.5 MB). It needs the upload key,
+`signing/jasette-release.properties`. To try that variant as an APK:
+`android/compiler.sh --play` (debug) or `--play --release`, output in `.cache/`;
+`--installer` with `--play` refuses a real phone (same `ca.jasette`: it would
+replace the full version and its data), use an emulator or a spare phone with
+`--forcer`. The website APK (`--release`) is still the full `complet` variant.
 
 ---
 
 ## Step 0: before you start (10 min)
 
-1. Read `RISQUES.md` and decide: **full app** (option A) or **`play`
-   variant** (option B, recommended). The current AAB is the full app. With B,
-   the `play` flavor must be programmed first (described in `RISQUES.md`).
+1. Read `RISQUES.md`. Option B (the `play` variant) is the one built:
+   `compiler.sh --aab` makes it. Still missing before sending it to Google:
+   the **demo mode** (`RISQUES.md`, point 4), so the reviewer can test without
+   a server.
 2. Have ready:
    - an official **ID** (driver's licence or passport) and a proof
      of address if asked;
@@ -141,16 +149,16 @@ Console › Test and release › Testing › **Internal testing**:
 
 1. **Testers**: create a list with your Gmail address. Copy the **opt-in
    link**.
-2. **Create new release** → upload `.cache/paquets/jasette-0.1.0.aab`.
+2. **Create new release** → upload `.cache/paquets/jasette-<version>.aab`.
    Release name: `0.1.0`. Notes: paste `changelogs/1000.txt` (fr-CA and
    en-US).
 3. Save → Review → **Start rollout to internal testing**.
 4. On your phone, open the opt-in link, accept, then install
    Jasette **from the Play Store**. First uninstall the website APK: the
    signatures differ if you keep Google's key.
-5. **Check that the bridges start** (Settings › Accounts: connect
-   Messenger). This is the real test of extracting the `.so` files installed from
-   Play. I checked it with `bundletool`, but not on a real phone.
+5. **Check client mode**: pair with your Jasette server, check that the
+   conversations arrive, and that « Autonome » only shows the
+   jasette.net/downloads link (the `play` variant embeds no bridge).
 
 For later versions: bump `version` in `Cargo.toml` (the
 versionCode follows by itself: 0.1.1 → 1001, 0.2.0 → 2000), then
