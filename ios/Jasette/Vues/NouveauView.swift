@@ -395,6 +395,8 @@ struct NouveauGroupeView: View {
     @State private var photo: Data?
     @State private var erreur: String?
     @State private var envoi = false
+    @State private var mood: String?
+    @State private var emoji: String?
 
     var body: some View {
         let s = choix.verrou ?? .whatsapp
@@ -448,6 +450,21 @@ struct NouveauGroupeView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // Jasette's own Mood and quick emoji, put on the group as soon as it opens.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(t("Mood")).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort).padding(.horizontal, 16)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach([nil] + Mood.tous.map { Optional($0) }, id: \.?.id) { m in
+                                CarteMood(m: m, choisi: m?.id == mood) { mood = m?.id }.frame(width: 92)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                    }
+                }
+                RangeeEmojiRapide(emoji: $emoji).padding(.horizontal, 16)
+                Text(t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde."))
+                    .font(.caption).foregroundStyle(Theme.textePale).padding(.horizontal, 16)
             }
             .padding(.vertical, 12)
         }
@@ -500,7 +517,7 @@ struct NouveauGroupeView: View {
         guard choix.pret, !envoi else { return }
         envoi = true
         Task {
-            let e = await depot.creerGroupe(s, membres: choix.membres, nom: s.nommeGroupes ? nom : "", jpeg: photo)
+            let e = await depot.creerGroupe(s, membres: choix.membres, nom: s.nommeGroupes ? nom : "", jpeg: photo, mood: mood, emoji: emoji)
             envoi = false
             if let e { erreur = e } else { fini() }
         }

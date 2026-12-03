@@ -15,6 +15,10 @@ struct MenuConversation: View {
     var demanderSourdine: (Conv) -> Void = { _ in }
     /// The conversation leaves the current view (archived, private, deleted): the open thread closes.
     var retiree: (String) -> Void = { _ in }
+    /// « Mood »: the conversation's Mood sheet (Mood.swift); nil: not offered here.
+    var demanderMood: ((Conv) -> Void)?
+    /// « Rechercher » / « Médias » in the thread (« recherche », « medias »); nil: not offered here.
+    var actionFil: ((String) -> Void)?
 
     var body: some View {
         let c = conv
@@ -96,12 +100,20 @@ struct MenuConversation: View {
                 Label(privee ? t("Retirer des privées") : t("Rendre privée"), systemImage: privee ? "lock.open" : "lock")
             }
         }
+        // The Mood (bubble colors, thread background, quick emoji).
+        if let demanderMood {
+            Button { demanderMood(c) } label: { Label(t("Mood"), systemImage: "paintpalette") }
+        }
         if c.large && c.service.quitteSalons {
             Button(role: .destructive) {
                 depot.quitterSalon(id)
             } label: {
                 Label(t("Quitter le salon"), systemImage: "rectangle.portrait.and.arrow.right")
             }
+        }
+        if let actionFil {
+            Button { actionFil("recherche") } label: { Label(t("Rechercher"), systemImage: "magnifyingglass") }
+            Button { actionFil("medias") } label: { Label(t("Médias"), systemImage: "photo.on.rectangle") }
         }
         let archivee = depot.estArchivee(c)
         Button {

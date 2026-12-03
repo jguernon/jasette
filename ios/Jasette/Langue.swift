@@ -575,6 +575,22 @@ private let ANGLAIS: [String: String] = [
     "Mo au plus": "MB max",
     "Photos et vidéos": "Photos and videos",
     "Snapchat : photos JPEG ou PNG seulement.": "Snapchat: JPEG or PNG photos only.",
+    // Mood, search and media in the thread (Mood.kt, Fil.kt).
+    "Appliquer": "Apply",
+    "Aucun": "None",
+    "Aucun média dans les messages chargés.": "No media in the loaded messages.",
+    "Autre…": "Other…",
+    "Emoji rapide": "Quick emoji",
+    "Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde.": "The mood and quick emoji are yours alone, in Jasette. The name belongs to the group, for everyone.",
+    "Médias": "Media",
+    "Mood": "Mood",
+    "Oui ! J'apporte les guimauves 🔥": "Yes! I'll bring the marshmallows 🔥",
+    "Par défaut": "Default",
+    "Parfait, on t'attend !": "Perfect, see you there!",
+    "Résultat précédent": "Previous result",
+    "Résultat suivant": "Next result",
+    "Tu viens au chalet vendredi ?": "Coming to the cabin on Friday?",
+    "Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide.": "A button right of the message box sends it in one tap when the box is empty.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

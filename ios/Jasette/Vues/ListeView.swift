@@ -23,6 +23,8 @@ struct ListeView: View {
     @State private var annonce: Annonce?
     /// « Mettre en sourdine… »: the conversation waiting for its duration.
     @State private var sourdine: DemandeSourdine?
+    /// « Mood »: the conversation waiting for its sheet.
+    @State private var mood: DemandeMood?
     /// « Nouveau message » (the floating +).
     @State private var nouveau = false
     #if DEBUG
@@ -113,6 +115,7 @@ struct ListeView: View {
         }
         .confirmationSpam($spam)
         .fenetreSourdine($sourdine)
+        .feuilleMood($mood)
         .onChange(of: filtre) {
             groupeOuvert = nil
             anciennesMontrees = false
@@ -410,7 +413,12 @@ struct ListeView: View {
         .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
         .listRowSeparatorTint(Theme.traitFin)
         .contextMenu {
-            MenuConversation(conv: c, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine)
+            MenuConversation(conv: c, demanderSpam: { spam = $0 }, demanderSourdine: demanderSourdine,
+                             demanderMood: { mood = DemandeMood(id: $0.id, nom: depot.nomAffiche($0)) },
+                             actionFil: { a in
+                                 depot.actionFil = (c.id, a)
+                                 chemin = [c.id]
+                             })
         }
         // The swipes (Gestes.swift): right and left, as set in Réglages > Conversations > Gestes.
         .swipeActions(edge: .leading, allowsFullSwipe: true) { boutonGeste(Gestes.partage.droite, c) }

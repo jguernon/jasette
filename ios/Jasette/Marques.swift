@@ -39,6 +39,9 @@ struct Marques: Equatable {
     var contactsPerso: [String: ContactPerso] = [:]
     /// `notes_services`: where « Quoi de neuf ? » publishes (["tout"]: every compatible service).
     var notesServices: [String] = ["tout"]
+    /// `moods`: id → Mood name; `emojis`: id → quick emoji (Mood.swift).
+    var moods: [String: String] = [:]
+    var emojis: [String: String] = [:]
     /// Read only: `notes_contacts` (the contacts' Instagram notes are relayed).
     var notesContacts = false
 
@@ -90,6 +93,8 @@ struct Marques: Equatable {
         contactsPerso = ContactsPerso.nettoyer(c)
         if m["notes_services"] is [Any] { notesServices = servicesNotes(m.chaines("notes_services")) }
         notesContacts = m.booleen("notes_contacts")
+        moods = Marques.moodsDe(m, "moods", max: 64)
+        emojis = Marques.moodsDe(m, "emojis", max: 32)
     }
 
     /// A field of the frame, as the protocol names it.
@@ -103,6 +108,7 @@ struct Marques: Equatable {
         case personnesRefus = "personnes_refus"
         case contactsPerso = "contacts_perso"
         case notesServices = "notes_services"
+        case moods, emojis
     }
 
     /// The value of [c] for the frame.
@@ -135,6 +141,8 @@ struct Marques: Equatable {
                 return e
             }
         case .notesServices: return notesServices
+        case .moods: return moods
+        case .emojis: return emojis
         }
     }
 
