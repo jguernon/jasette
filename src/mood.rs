@@ -105,10 +105,6 @@ impl Mood {
     pub(crate) fn texte_envoye(&self) -> Hsla {
         c(self.texte)
     }
-    /// The time and check marks on my bubbles.
-    pub(crate) fn heure_envoyee(&self) -> Hsla {
-        ca(self.texte, 0.72)
-    }
     /// My bubbles' blurred blob under the header.
     pub(crate) fn tache_envoyee(&self) -> Hsla {
         ca(mix(self.envoye.0, self.envoye.1, 0.5), 0.6)
