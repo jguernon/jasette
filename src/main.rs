@@ -13778,7 +13778,13 @@ impl Render for Jasette {
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(th().texte)
-                                .when(retro::retro(), |d| d.relative().pl(px(12.)).text_color(c(0xffffff)).font_weight(FontWeight::BOLD))
+                                // macOS: 80 px, the room of the three window buttons (the bar's own margin, removed above).
+                                .when(retro::retro(), |d| {
+                                    d.relative()
+                                        .pl(px(if cfg!(target_os = "macos") { 80. } else { 12. }))
+                                        .text_color(c(0xffffff))
+                                        .font_weight(FontWeight::BOLD)
+                                })
                                 .child(img(icone_app()).size(px(18.)))
                                 .child("Jasette"),
                         ),
