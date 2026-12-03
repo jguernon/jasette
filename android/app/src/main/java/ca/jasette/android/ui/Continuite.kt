@@ -448,12 +448,13 @@ internal fun libelleEcheance(echeance: String, aujourdhui: java.time.LocalDate =
 fun EtincelleEcheance(conv: String, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     if (Continuite.echeanceDe(conv) == null) return
     val retard = Continuite.enRetard(conv)
-    val d = (taille * 0.36f).coerceAtLeast(16.dp)
+    val d = (taille * 0.38f).coerceAtLeast(18.dp)
     Box(
         modifier.size(d).clip(formeRonde).background(P.fond).padding(2.dp).clip(formeRonde)
-            .background(if (retard) P.danger else P.accent),
+            .background(if (retard) P.danger else P.accentPlein),
         contentAlignment = Alignment.Center,
     ) {
+        // White sparkles on a blue disc (red when late).
         Icon(
             iconeEtincelles, if (retard) t("Échéance passée") else t("Échéance proche"), tint = Color.White,
             modifier = Modifier.size(d * 0.62f),

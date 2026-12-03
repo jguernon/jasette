@@ -957,7 +957,8 @@ impl Jasette {
             None => titre.to_string(),
         });
         let carre = th().ega || retro::retro();
-        let (disque, etoile) = if retard { (c(DANGER), c(0xffffff)) } else { (fond, th().accent) };
+        // White sparkles on a blue disc (red when late): an accent-tinted icon alone didn't show on a dark list.
+        let disque = if retard { c(DANGER) } else { c(ACCENT) };
         Some(
             div()
                 .id(SharedString::from(format!("echeance-{conv}")))
@@ -969,7 +970,7 @@ impl Jasette {
                 .bg(disque)
                 .border_2()
                 .border_color(fond)
-                .child(icone("sparkles", (taille * 0.6).round(), etoile))
+                .child(icone("sparkles", (taille * 0.62).round(), c(0xffffff)))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(aide.clone()).build(w, cx))
                 .into_any_element(),
         )

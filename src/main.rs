@@ -7804,7 +7804,7 @@ impl Jasette {
                             )
                             // A near or past deadline (§10 bis): ✨ top left (the unread dot is top right).
                             .children(
-                                self.badge_echeance(&conv.id, (mesures.avatar / 3.).round().max(12.), if choisie { th().choisi } else { th().liste })
+                                self.badge_echeance(&conv.id, (mesures.avatar * 0.36).round().max(16.), if choisie { th().choisi } else { th().liste })
                                     .map(|b| div().absolute().left(px(-3.)).top(px(-1.)).child(b)),
                             )
                             .when(conv.unread, |d| {
@@ -8000,7 +8000,7 @@ impl Jasette {
                             })
                             // A near or past deadline (§10 bis): ✨ top right.
                             .children(
-                                self.badge_echeance(&conv.id, 20., if choisie { th().choisi } else { th().liste })
+                                self.badge_echeance(&conv.id, 24., if choisie { th().choisi } else { th().liste })
                                     .map(|b| div().absolute().right(px(-3.)).top(px(7.)).child(b)),
                             ),
                     )
