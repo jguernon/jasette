@@ -253,7 +253,7 @@ struct FilView: View {
             if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(b.ligne).font(.footnote)
-                    Text(t("Reconnectez-vous dans Jasette sur l'ordinateur.")).font(.caption.weight(.semibold))
+                    Text(t("Reconnectez-vous dans Réglages → Comptes → Snapchat.")).font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(Color(red: 0.1, green: 0.1, blue: 0.1))
                 .frame(maxWidth: .infinity, alignment: .leading)

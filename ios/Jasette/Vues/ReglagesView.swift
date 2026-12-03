@@ -231,7 +231,7 @@ private struct PageComptes: View {
             }
             .padding(.vertical, 4)
             if details {
-                // Each service (IRC, Matrix, Mastodon, XMPP, Zulip and GroupMe also connect from here).
+                // Each service: its page connects it from here (QR, codes, forms, login windows).
                 ForEach(depot.servicesMontres) { s in
                     if s.aUnePageCompte {
                         NavigationLink { CompteServiceView(service: s) } label: { LigneService(s: s) }
@@ -366,12 +366,10 @@ private struct LigneService: View {
                     if s.experimental { BadgeExperimental() }
                 }
                 if s == .snapchat {
-                    // Server-only: it logs in from Jasette on the computer.
+                    // Server-only: its login (warning, then web.snapchat.com) is in its page.
                     if let b = depot.blocageSnap {
                         Text(b.ligne).font(.caption).foregroundStyle(Theme.danger)
                     }
-                    Text(t("Se connecte dans Jasette sur l'ordinateur (avertissement, puis web.snapchat.com) ; ce téléphone passe par le serveur."))
-                        .font(.caption).foregroundStyle(Theme.textePale)
                 }
                 if let c = depot.comptes[s.cle] {
                     Text(c).font(.caption).foregroundStyle(Theme.textePale)
