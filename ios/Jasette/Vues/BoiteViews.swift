@@ -1,0 +1,164 @@
+// Jasette iOS — the pieces of the inbox taken from Android: the Head grid
+// (Vues.kt `Head`), an automatic group's row (GroupesAutoUi.kt) and the
+// unread badge.
+
+import SwiftUI
+import UIKit
+
+/// An unread count, like the navigation bar's badges.
+struct Pastille: View {
+    let n: Int
+
+    var body: some View {
+        Text(n > 99 ? "99+" : "\(n)")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(Capsule().fill(Theme.danger))
+            .fixedSize()
+    }
+}
+
+/**
+ * The Head: the grid of chosen conversations at the top of the inbox
+ * (`head` mark), 4 columns as on Android by default, as many rows as
+ * needed. A tap opens; a long press, the conversation's menu.
+ */
+struct GrilleHead: View {
+    @Environment(Depot.self) private var depot
+    let convs: [Conv]
+    let ouvrir: (String) -> Void
+    let demanderSpam: (Conv) -> Void
+
+    private let colonnes = Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
+
+    var body: some View {
+        LazyVGrid(columns: colonnes, spacing: 4) {
+            ForEach(convs) { c in
+                Button {
+                    ouvrir(c.id)
+                } label: {
+                    VStack(spacing: 5) {
+                        AvatarConv(conv: c, taille: 54, etincelle: true)
+                            .overlay(alignment: .topLeading) {
+                                if c.unread {
+                                    Circle().fill(Theme.accent).frame(width: 13, height: 13)
+                                        .overlay(Circle().stroke(Theme.liste, lineWidth: 2))
+                                }
+                            }
+                        Text(prenom(c))
+                            .font(.caption)
+                            .foregroundStyle(c.unread ? Theme.texteFort : Theme.texte)
+                            .fontWeight(c.unread ? .semibold : .regular)
+                            .lineLimit(1)
+                            .padding(.horizontal, 4)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    MenuConversation(conv: c, demanderSpam: demanderSpam)
+                }
+            }
+        }
+    }
+
+    /// A person's first name; a group's whole name.
+    private func prenom(_ c: Conv) -> String {
+        let nom = c.name.isEmpty ? t("Sans nom") : c.name
+        if c.group { return nom }
+        return nom.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? nom
+    }
+}
+
+/// An automatic group's row in the inbox; a tap opens it.
+struct RangeeGroupe: View {
+    let groupe: GroupeAuto
+    let membres: [Conv]
+    let ouvrir: () -> Void
+
+    var body: some View {
+        let nonLus = membres.filter(\.unread).count
+        let nonLue = groupe != .promos && nonLus > 0
+        let temps = membres.map(\.time).max() ?? 0
+        let code = groupe == .codes ? dernierCode(membres)?.1 : nil
+        HStack(spacing: 12) {
+            AvatarGroupe(groupe: groupe)
+                .overlay(alignment: .topTrailing) {
+                    if nonLus > 0 { Pastille(n: nonLus).offset(x: 4, y: -4) }
+                }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(t(groupe.titre))
+                        .font(.body.weight(nonLue ? .bold : .semibold))
+                        .foregroundStyle(Theme.texteFort)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text(heureListe(temps))
+                        .font(.caption)
+                        .foregroundStyle(nonLue ? Theme.accent : Theme.textePale)
+                }
+                HStack(alignment: .center) {
+                    Text(apercu)
+                        .font(.subheadline.weight(nonLue ? .semibold : .regular))
+                        .foregroundStyle(nonLue ? Theme.texte : Theme.apercu)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    if let code { BoutonCopierCode(code: code) }
+                    if nonLue { Circle().fill(Theme.accent).frame(width: 10, height: 10) }
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: ouvrir)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// Codes: « Google : 482913 »; Promotions: the names; the others: the most recent's line.
+    private var apercu: String {
+        guard let recent = membres.max(by: { $0.time < $1.time }) else { return "" }
+        let sep = t(" : ")
+        let texte: String
+        switch groupe {
+        case .codes:
+            if let (c, code) = dernierCode(membres) { texte = "\(c.name)\(sep)\(code)" } else { texte = "\(recent.name)\(sep)\(recent.preview)" }
+        case .promos:
+            texte = membres.sorted { $0.time > $1.time }.map(\.name).joined(separator: ", ")
+        case .rdv, .argent, .avis:
+            texte = "\(recent.name)\(sep)\(ligneApercu(recent))"
+        }
+        return texte.replacingOccurrences(of: "\n", with: " ")
+    }
+}
+
+/// « Copier » the last code, directly on the Codes row (« Copié » afterwards).
+struct BoutonCopierCode: View {
+    let code: String
+    @State private var copie = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = code
+            copie = true
+            Task {
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                copie = false
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: copie ? "checkmark" : "doc.on.doc").font(.caption)
+                Text(copie ? t("Copié") : t("Copier")).font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(copie ? Theme.succes : Theme.texte)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Theme.surface))
+            .overlay(Capsule().stroke(Theme.traitFin, lineWidth: 1))
+        }
+        .buttonStyle(.borderless)
+    }
+}
