@@ -161,7 +161,6 @@ private let ANGLAIS: [String: String] = [
     "Chaque service passe par un seul serveur. Les marques (épinglées, archives…) restent sur le serveur principal.":
         "Each service goes through one server only. Marks (pinned, archives…) stay on the main server.",
     "Impossible d'enregistrer ce serveur dans le trousseau.": "Could not save this server in the Keychain.",
-    "Jasette se met à jour quand l'app est ouverte.": "Jasette updates itself when the app is open.",
 
     // Bridge service messages (§5.14).
     "🚫 Message retiré": "🚫 Message removed",
@@ -243,8 +242,6 @@ private let ANGLAIS: [String: String] = [
     "Erreur inconnue.": "Unknown error.",
 
     // Connecting a service from the phone.
-    "Les services se connectent et se déconnectent sur le serveur. IRC, Matrix, Mastodon, XMPP, Zulip et GroupMe peuvent aussi se connecter d'ici.":
-        "Services are connected and disconnected on the server. IRC, Matrix, Mastodon, XMPP, Zulip and GroupMe can also be connected from here.",
     "Le mot de passe ne fait que passer : il est envoyé à ton serveur Jasette, qui le transmet au service. Rien n'est gardé sur cet appareil.":
         "The password only passes through: it is sent to your Jasette server, which hands it to the service. Nothing is kept on this device.",
     "Connectez-vous depuis Jasette sur ordinateur : la connexion à ce service passe par une fenêtre de connexion.":
@@ -337,7 +334,7 @@ private let ANGLAIS: [String: String] = [
     "Désépingler": "Unpin",
     "Elle quitte la boîte de réception, ne notifie plus et va dans Réglages > Spam.": "It leaves the inbox, stops notifying and moves to Settings > Spam.",
     "Favoris": "Favorites",
-    "Inbox": "Inbox",
+    "Réception": "Inbox",
     "Jasette range les expéditeurs automatiques dans une seule rangée, sur cet appareil, sans rien envoyer ailleurs. Les contacts, les favoris, les épinglées, les groupes et les conversations où vous avez écrit ne sont jamais regroupés.": "Jasette puts automated senders into a single row, on this device, without sending anything anywhere. Contacts, favorites, pinned conversations, groups and conversations you wrote in are never grouped.",
     "La poubelle est vide. « Effacer » est dans le menu d'une conversation, ou par un glissement (Réglages > Conversations).": "The trash is empty. « Delete » is in a conversation's menu, or a swipe (Settings > Conversations).",
     "Marquer comme spam": "Mark as spam",
@@ -417,7 +414,6 @@ private let ANGLAIS: [String: String] = [
     "publication…": "posting…",
     "Publier sur :": "Post to:",
     "Tous les services compatibles connectés, et ceux à venir": "All compatible connected services, and future ones",
-    "Aucun service compatible connecté (Instagram, Messenger, WhatsApp, Telegram, Bluesky…).": "No compatible service connected (Instagram, Messenger, WhatsApp, Telegram, Bluesky…).",
     "Note, 60 caractères, 24 h": "Note, 60 characters, 24 h",
     "Remplace « Infos » pendant 24 h": "Replaces “About” for 24 h",
     "Remplace la bio, 70 caractères": "Replaces your bio, 70 characters",
@@ -599,7 +595,7 @@ private let ANGLAIS: [String: String] = [
     "Notifications même app fermée : indisponibles, le serveur Jasette n'a pas de clé APNs (jasette-serveur -apns-cle).": "Notifications with the app closed: unavailable, the Jasette server has no APNs key (jasette-serveur -apns-cle).",
     "Notifications même app fermée : refusées par le serveur Jasette": "Notifications with the app closed: refused by the Jasette server",
     "erreur inconnue": "unknown error",
-    "Notifications même app fermée : indisponibles, cette copie de Jasette n'a pas le droit aux notifications push (AltStore ou SideStore avec un identifiant Apple gratuit, ou simulateur).": "Notifications with the app closed: unavailable, this copy of Jasette isn't allowed to receive push notifications (AltStore or SideStore with a free Apple ID, or the simulator).",
+    "Notifications même app fermée : indisponibles, cette copie de Jasette n'a pas le droit aux notifications push (copie non signée par le développeur, ou simulateur).": "Notifications with the app closed: unavailable, this copy of Jasette isn't allowed to receive push notifications (a copy not signed by the developer, or the simulator).",
     "Échec de l'envoi · Réessayer": "Failed to send · Retry",
     "Indisponible": "Unavailable",
     "Écouter le message vocal": "Play the voice message",
@@ -633,6 +629,7 @@ private let ANGLAIS: [String: String] = [
     "Quoi de neuf": "What's up",
     "Afficher les notes de mes contacts": "Show my contacts' notes",
     "Les notes Instagram, en petite bulle au-dessus des avatars du Head.": "Instagram notes, in a small bubble above the avatars of the Head.",
+    "Les notes de tes contacts, en petite bulle au-dessus des avatars du Head.": "Your contacts' notes, in a small bubble above the avatars of the Head.",
     "Plus de réactions": "More reactions",
     "Aucun emoji": "No emoji",
     "Personnes": "People",
@@ -647,6 +644,8 @@ private let ANGLAIS: [String: String] = [
     "Détails": "Details",
     "Les services décochés sont cachés de la boîte de réception, des Head et des favoris. Rien n'est oublié : recochez-les pour les retrouver.": "Unchecked services are hidden from the inbox, the Head and favorites. Nothing is forgotten: check them again to bring them back.",
     "Afficher les stories Facebook et Instagram": "Show Facebook and Instagram stories",
+    "Afficher les stories Facebook": "Show Facebook stories",
+    "Afficher les stories Instagram": "Show Instagram stories",
     "Un cercle autour de l'avatar d'un contact qui a une story ; le toucher l'ouvre dans l'app ou le navigateur.": "A ring around the avatar of a contact who has a story; tap it to open it in the app or the browser.",
     "Serveur Jasette injoignable": "Jasette server unreachable",
     "Votre %s ne semble pas connecté.": "Your %s doesn't seem connected.",
@@ -658,8 +657,7 @@ private let ANGLAIS: [String: String] = [
     "Dans la conversation ouverte : à l'envoi, à la réception et quand on vous écrit.": "In the open conversation: when you send, when you receive and when someone is typing.",
     "Volume sur cet appareil. Chaque cran relâché fait entendre le son reçu.": "Volume on this device. Each notch you release plays the received sound.",
     "Muet": "Muted",
-    "Partager ce que j'écoute sur Spotify": "Share what I'm listening to on Spotify",
-    "Seulement sur Android : iOS ne laisse pas une app savoir ce que joue Spotify.": "Android only: iOS doesn't let an app know what Spotify is playing.",
+    "Partager ce que j'écoute": "Share what I'm listening to",
     "Activé sur": "On for",
     "Afficher l'heure de chaque message": "Show the time of every message",
     "Chaque bulle montre son heure, et sa date si ce n'est pas aujourd'hui.": "Each bubble shows its time, and its date if it isn't today.",
@@ -691,6 +689,10 @@ private let ANGLAIS: [String: String] = [
     "Utiliser les photos de mes contacts": "Use my contacts' photos",
     "La photo d'un contact du téléphone remplace celle de Google Messages, par le numéro.": "A phone contact's photo replaces the Google Messages one, matched by number.",
     "Aussi pour Messenger et Instagram (par le nom)": "Also for Messenger and Instagram (by name)",
+    "Aussi pour Messenger (par le nom)": "Also for Messenger (by name)",
+    "Aussi pour Instagram (par le nom)": "Also for Instagram (by name)",
+    "Aussi par le nom, sans numéro": "Also by name, without a number",
+    "La photo d'un contact du téléphone remplace celle de la conversation, par le numéro.": "A phone contact's photo replaces the conversation's, matched by number.",
     "Seulement quand un seul contact porte exactement le nom de la conversation.": "Only when exactly one contact has the conversation's exact name.",
     "Désactivé": "Off",
     "La liste et la conversation côte à côte quand l'écran est large (iPad).": "The list and the conversation side by side on a wide screen (iPad).",

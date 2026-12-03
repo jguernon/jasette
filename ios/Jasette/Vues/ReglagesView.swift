@@ -298,9 +298,10 @@ private struct PageComptes: View {
             Text(t("Jasette range les expéditeurs automatiques dans une seule rangée, sur cet appareil, sans rien envoyer ailleurs. Les contacts, les favoris, les épinglées, les groupes et les conversations où vous avez écrit ne sont jamais regroupés."))
         }
 
-        Section {
+        // Stories come from Messenger (Facebook) and Instagram: only when one of them is served.
+        if depot.services.contains(Service.messenger.cle) || depot.services.contains(Service.instagram.cle) { Section {
             Toggle(isOn: Binding(get: { depot.marques.stories }, set: { depot.choisirStories($0) })) {
-                LibelleReglage(t("Afficher les stories Facebook et Instagram"),
+                LibelleReglage(titreStories,
                                t("Un cercle autour de l'avatar d'un contact qui a une story ; le toucher l'ouvre dans l'app ou le navigateur."))
             }
             .disabled(!depot.marquesRecues)
@@ -310,6 +311,15 @@ private struct PageComptes: View {
                     Text("\(s.titre)\(t(" : "))\(t(raison))").font(Theme.police(13)).foregroundStyle(Theme.averti)
                 }
             }
+        } }
+    }
+
+    /// The stories setting names only the served services among Messenger (Facebook) and Instagram.
+    private var titreStories: String {
+        switch (depot.services.contains(Service.messenger.cle), depot.services.contains(Service.instagram.cle)) {
+        case (true, false): return t("Afficher les stories Facebook")
+        case (false, true): return t("Afficher les stories Instagram")
+        default: return t("Afficher les stories Facebook et Instagram")
         }
     }
 
@@ -548,16 +558,19 @@ private struct PageQuoiDeNeuf: View {
     var body: some View {
         Section {
             Toggle(isOn: Binding(get: { depot.marques.notesContacts }, set: { depot.choisirNotesContacts($0) })) {
-                LibelleReglage(t("Afficher les notes de mes contacts"), t("Les notes Instagram, en petite bulle au-dessus des avatars du Head."))
+                LibelleReglage(t("Afficher les notes de mes contacts"),
+                               depot.services.contains(Service.instagram.cle) ? t("Les notes Instagram, en petite bulle au-dessus des avatars du Head.")
+                                   : t("Les notes de tes contacts, en petite bulle au-dessus des avatars du Head."))
             }
             .disabled(!depot.marquesRecues)
         }
-        Section {
-            // iOS lets no app read what Spotify plays: the sharing is chosen on an Android device.
-            let ailleurs = depot.marques.notesMusique
-            LibelleReglage(t("Partager ce que j'écoute sur Spotify"),
-                           ailleurs.isEmpty ? t("Seulement sur Android : iOS ne laisse pas une app savoir ce que joue Spotify.")
-                                            : "\(t("Activé sur")) \(ailleurs).")
+        // iOS lets no app read what is playing: the music sharing is chosen on another device;
+        // here only its state, when it is on somewhere.
+        let ailleurs = depot.marques.notesMusique
+        if !ailleurs.isEmpty {
+            Section {
+                LibelleReglage(t("Partager ce que j'écoute"), "\(t("Activé sur")) \(ailleurs).")
+            }
         }
         let compatibles = depot.servicesNotesCompatibles
         let sel = depot.marques.notesServices
@@ -576,7 +589,7 @@ private struct PageQuoiDeNeuf: View {
                 }
             }
             if compatibles.isEmpty {
-                Text(t("Aucun service compatible connecté (Instagram, Messenger, WhatsApp, Telegram, Bluesky…)."))
+                Text(t("Aucun service compatible connecté."))
                     .font(Theme.police(13)).foregroundStyle(Theme.textePale)
             }
         } header: {
@@ -858,6 +871,8 @@ private struct ChoixTailleMessages: View {
 
 /// « Utiliser les photos de mes contacts » and « Aussi pour Messenger et Instagram (par le nom) ».
 private struct ChoixContacts: View {
+    @Environment(Depot.self) private var depot
+
     var body: some View {
         let ct = ContactsTel.partage
         Section {
@@ -866,15 +881,29 @@ private struct ChoixContacts: View {
                     Task { if await ct.demander() { ct.choisirPhotos(true) } }
                 }
             })) {
-                LibelleReglage(t("Utiliser les photos de mes contacts"), t("La photo d'un contact du téléphone remplace celle de Google Messages, par le numéro."))
+                LibelleReglage(t("Utiliser les photos de mes contacts"),
+                               servi(.google) ? t("La photo d'un contact du téléphone remplace celle de Google Messages, par le numéro.")
+                                   : t("La photo d'un contact du téléphone remplace celle de la conversation, par le numéro."))
             }
             .disabled(ct.refusee)
             Toggle(isOn: Binding(get: { ct.metaActives }, set: { ct.choisirMeta($0) })) {
-                LibelleReglage(t("Aussi pour Messenger et Instagram (par le nom)"), t("Seulement quand un seul contact porte exactement le nom de la conversation."))
+                LibelleReglage(titreMeta, t("Seulement quand un seul contact porte exactement le nom de la conversation."))
             }
             .disabled(!ct.photosActives)
             .opacity(ct.photosActives ? 1 : 0.45)
             if ct.refusee || ct.aDemander { LigneAccesContacts() }
+        }
+    }
+
+    private func servi(_ s: Service) -> Bool { depot.services.contains(s.cle) }
+
+    /// By name: names Messenger and Instagram only when they are served.
+    private var titreMeta: String {
+        switch (servi(.messenger), servi(.instagram)) {
+        case (true, true): return t("Aussi pour Messenger et Instagram (par le nom)")
+        case (true, false): return t("Aussi pour Messenger (par le nom)")
+        case (false, true): return t("Aussi pour Instagram (par le nom)")
+        default: return t("Aussi par le nom, sans numéro")
         }
     }
 }
@@ -1120,8 +1149,6 @@ private struct PageAPropos: View {
                 Spacer()
                 Text(versionAffichee).foregroundStyle(Theme.textePale)
             }
-            Text(t("Jasette se met à jour quand l'app est ouverte."))
-                .font(Theme.police(13)).foregroundStyle(Theme.textePale)
         }
     }
 }

@@ -256,7 +256,7 @@ struct ListeView: View {
     /// The bottom bar (Android's BarreBas): Inbox, Favorites, Channels, Archives.
     private var barreBas: some View {
         HStack(spacing: 0) {
-            onglet(.tout, "tray.fill", t("Inbox"))
+            onglet(.tout, "tray.fill", t("Réception"))
             onglet(.favoris, "star.fill", t("Favoris"))
             onglet(.groupes, "number", t("Canaux"))
             onglet(.archives, "archivebox.fill", t("Archives"))

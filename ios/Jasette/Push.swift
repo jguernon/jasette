@@ -158,7 +158,7 @@ final class Push {
             return t("Notifications même app fermée : indisponibles, le serveur Jasette n'a pas de clé APNs (jasette-serveur -apns-cle).")
         case .refuse(let e): return "\(t("Notifications même app fermée : refusées par le serveur Jasette")) (\(e))"
         case .indisponible(let e):
-            return "\(t("Notifications même app fermée : indisponibles, cette copie de Jasette n'a pas le droit aux notifications push (AltStore ou SideStore avec un identifiant Apple gratuit, ou simulateur).")) (\(e))"
+            return "\(t("Notifications même app fermée : indisponibles, cette copie de Jasette n'a pas le droit aux notifications push (copie non signée par le développeur, ou simulateur).")) (\(e))"
         }
     }
 
