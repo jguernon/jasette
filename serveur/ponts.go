@@ -445,6 +445,8 @@ func (p *Pont) recu(ligne []byte) {
 		srv.desarchiverSiRecu(p.svc, ligne)
 		// Speaks of a date, money or a promise: its analysis, a little later (echeances.go).
 		srv.surMessage(p.svc, ligne)
+		// iOS push (apns.go): before the cache, which tells an update from a new message.
+		srv.push.surMessage(p, ligne)
 		p.cache.message(ligne)
 	case "conversations":
 		archive := tete.Folder == "archive"

@@ -2941,7 +2941,8 @@ set `JASETTE_DATA` explicitly, and the command-line commands
 code), `marques.json` (§5.5, with `archives_depuis` in addition; written through a temporary file then rename,
 the previous version in `marques.json.bak`; an unreadable file is set
 aside, never overwritten), `cache-<service>.json` (lists and messages from §5.8;
-an unreadable file is ignored) and `depots/`, all as 0600. The logs (standard error) never
+an unreadable file is ignored), `apns.json`, `apns.p8` and `apns-jetons.json`
+(iOS push, §11) and `depots/`, all as 0600. The logs (standard error) never
 contain a token, a code or a cookie.
 
 ## 8. Frame summary
@@ -2989,6 +2990,8 @@ contain a token, a code or a cookie.
 | S→C | `{"depose":{"id","chemin"|"erreur"}}` | end of upload |
 | C→S | `{"apercu":{"id","url"}}` | link preview (§5.9) |
 | S→C | `{"apercu":{"id","url","title","description","site","image"|"erreur"}}` | response, to this client alone |
+| C→S | `{"apns":{"jeton","env","langue"}}` | iOS: register the APNs device token (§11) |
+| S→C | `{"apns":{"ok","actif"|"erreur"}}` | answer, to this device alone |
 | C→S | `{"mcp":{"id","action"[,"envoi"]}}` | MCP connection for Claude (§9) |
 | S→C | `{"mcp":{"id","ouvert","jeton","port","adresses",…}}` | MCP connection state |
 
@@ -3209,3 +3212,142 @@ the list and the Head: top right in the list, top left in the Head grid
 conversation shows the continuity band as usual (§10), its point with
 « Fait » / « Plus tard »: marking it removes the ✨ on every device (the
 server broadcasts the new list).
+
+## 11. iOS push notifications (APNs)
+
+iOS does not let an app keep its connection in the background: the iOS app
+notifies **locally** while it is connected (foreground, and about 25 s after
+leaving it), and the **server itself** sends push notifications to Apple
+(APNs) for the rest of the time, with the user's own APNs key. No third-party
+service is involved. Code: `serveur/apns.go`.
+
+### 11.1 Registering a device: `apns`
+
+After `{"auth":"ok"}`, an iOS device that has its APNs device token
+(`registerForRemoteNotifications`) sends, at every connection (the token can
+change):
+
+```json
+{"apns":{"jeton":"<device token, hex>","env":"production","langue":"fr"}}
+```
+
+- `jeton`: the APNs device token in hexadecimal (64 characters today;
+  32 to 200 accepted, case ignored). **Empty** (`""`): unregisters this
+  device (notifications turned off in the app).
+- `env`: `production` (TestFlight, App Store, ad hoc) or `sandbox` (a build
+  run from Xcode, `aps-environment` = `development`). It picks
+  `api.push.apple.com` or `api.sandbox.push.apple.com`.
+- `langue`: `fr` (default) or `en`: the language of the few texts the server
+  writes (« 📷 Photo », « Nouveau message »…, and « Name : » vs « Name: »).
+
+Answer, to this device alone:
+
+```json
+{"apns":{"ok":true,"actif":true}}
+{"apns":{"ok":false,"erreur":"jeton APNs invalide (hexadécimal attendu)"}}
+```
+
+`actif`: whether the server has an APNs key (§11.4); `false` means the token
+is kept but nothing will be sent until the key is installed. An old server
+ignores the frame (no answer).
+
+**Storage**: one registration per **paired device** (the SHA-256 of its
+Jasette token, as in `appareils.json`), in `<data>/serveur/apns-jetons.json`
+(0600): device name, token, `env`, `langue`, date. A new registration of the
+same device replaces the previous one; the same APNs token under another
+device (paired again) is moved. The registration is **forgotten** when the
+device is revoked (`--revoquer`, at once or at the next server start), and
+when APNs answers `410`, `BadDeviceToken` or `Unregistered`.
+
+### 11.2 When a push is sent
+
+For each `message` event from a bridge that is **new** (not already in the
+server's copy of the conversation, never seen since the server started: an
+update, a reaction, an edit or a replayed message sends nothing), **not from
+me**, and less than 10 minutes old, the server sends a push to each
+registered device, with exactly the Android client's exclusions:
+
+| Case | Push |
+|---|---|
+| private list (`privees`, §5.5) | **none at all**, not even a neutral one (nothing may give the conversation away), as on Android |
+| `spam` | none |
+| `sourdine` with a deadline still to come, or `0` | none |
+| `poubelle`, and the message is not newer than the mark | none (a newer message brings it back, and notifies) |
+| `large` conversation (server channel, supergroup, community… §5.13) | none (Android does not notify them) |
+| archived (`archives`) | **yes** (the message brings it back to the inbox, as on Android) |
+
+Not applied (they are client-side settings that the server does not know):
+the grouped promotions of the inbox's automatic grouping (Android's
+« Promotions » box) and the per-device notification switch (the app turns
+its notifications off by sending an empty `jeton`).
+
+**Connected device: no push.** As long as the device has a connection
+open to the server, it gets **no** push at all: the app notifies locally
+(another conversation) or already shows the message (the open one), so
+nothing is doubled. The rule is per device: an iPhone in the background
+gets its push while the iPad has the app open. The app must therefore close
+its connection when it stops handling notifications itself (end of the
+background task); a connection lost without closing is seen after 90 s
+(§5.3).
+
+**Rate**: at most **one push per conversation and device every 5 s**. The
+messages received in between are folded into a single push, sent at the end
+of the 5 s (the latest message wins), unless the device has connected
+meanwhile.
+
+### 11.3 What the device receives
+
+```json
+{"aps":{"alert":{"title":"Famille","body":"Marie : On mange à 18 h ?"},
+        "sound":"default","thread-id":"w:1203…@g.us","badge":2,"mutable-content":1},
+ "conv":"w:1203…@g.us","svc":"whatsapp"}
+```
+
+- `title`: the conversation's name (from the server's lists), else the
+  sender's, else the service's name. 80 characters at most.
+- `body`: the message's preview, as on Android: its text (without the quote
+  line of a reply, §5.1 bis), else « 📷 Photo », « 📷 3 photos »,
+  « 🎞️ GIF », « 🎬 Vidéo », « 🎤 Message vocal », « 📎 name », « 📎 Pièce
+  jointe », « Nouveau message » (in English with `langue: "en"`); in a group,
+  « Sender : » before it. 240 characters at most.
+- `thread-id` and `conv`: the conversation's **prefixed id** (as in the
+  marks, §5.5): the app groups the notifications by conversation and opens
+  `conv` when one is tapped. `svc`: the service (§5.1).
+- `badge`: the number of conversations notified to this device since it last
+  connected (reset at each connection; the app sets its own badge while it
+  runs). Absent when 0.
+- Headers: `apns-push-type: alert`, `apns-priority: 10`, `apns-topic`: the
+  app's bundle id, `apns-collapse-id`: a hash of the conversation id (a newer
+  push of the same conversation **replaces** the previous one in the
+  notification center, like Android's one notification per conversation),
+  `apns-expiration`: 24 h.
+- `mutable-content: 1`: a Notification Service Extension may rewrite the
+  notification (it is ignored without one).
+
+### 11.4 Configuration
+
+The key is the user's (paid Apple developer account: Certificates, IDs &
+Profiles > Keys > « Apple Push Notifications service »): a `.p8` file, its
+**Key ID** (10 characters) and the account's **Team ID** (10 characters).
+Never in the repository.
+
+```
+jasette-serveur -apns-cle AuthKey_XXXXXXXXXX.p8 -apns-id XXXXXXXXXX -apns-equipe YYYYYYYYYY [-apns-sujet ca.jasette.ios]
+jasette-serveur -apns etat       # state, and the registered devices
+jasette-serveur -apns retirer    # removes the key and the configuration
+```
+
+`-apns-cle` checks the key (PEM, PKCS #8, ECDSA P-256), copies it to
+`<data>/serveur/apns.p8` (0600) and writes `<data>/serveur/apns.json` (0600:
+`key_id`, `team_id`, `topic`, default `ca.jasette.ios`); the original file
+can then be deleted. A running server picks it up at the next message (no
+restart). Without these files, or with an unusable key, push is simply
+**off**: one log line at start-up (« apns : notifications push iOS
+désactivées (…) »), no error, and registrations are still accepted and kept.
+
+The server signs an ES256 JWT (`{"alg":"ES256","kid":<Key ID>}`,
+`{"iss":<Team ID>,"iat":…}`) with the key, renewed every 50 minutes (and at
+once on `ExpiredProviderToken`), and posts over HTTP/2 to
+`https://api.push.apple.com/3/device/<token>` (or `api.sandbox…`). The logs
+name the device and APNs' reason on failure; they never contain a device
+token, the key, the JWT or a message's content.

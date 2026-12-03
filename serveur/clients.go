@@ -51,6 +51,7 @@ type Serveur struct {
 	depots    string
 	limiteur  *Limiteur
 	mcp       *ServiceMCP // the MCP server (mcp.go)
+	push      *Pousseur   // iOS push notifications (apns.go); nil in tests
 
 	// Under mu: the bridge each file announced by `media` comes from (trace).
 	origines map[string]string
@@ -162,6 +163,7 @@ func (s *Serveur) surveillerRevocations() {
 		for _, a := range liste {
 			valides[a.Hachage] = true
 		}
+		s.push.purger(valides)
 		s.mu.Lock()
 		for c := range s.clients {
 			if !valides[c.hachage] {
@@ -293,6 +295,7 @@ func (c *Client) fermer() {
 func (c *Client) boucle(lu *bufio.Reader) {
 	logf("appareil %q branché depuis %s", c.nom, c.adresse)
 	c.srv.inscrire(c)
+	c.srv.push.appareilBranche(c.hachage)
 	go c.ecrivain()
 	for range getsSimultanes {
 		go c.ouvrierGets()
@@ -348,6 +351,12 @@ type trame struct {
 		ID  int64  `json:"id"`
 		URL string `json:"url"`
 	} `json:"apercu"`
+	// An iOS device's APNs registration (apns.go, PROTOCOLE.md §11).
+	Apns *struct {
+		Jeton  string `json:"jeton"`
+		Env    string `json:"env"`
+		Langue string `json:"langue"`
+	} `json:"apns"`
 	Get *struct {
 		ID     int64  `json:"id"`
 		Chemin string `json:"chemin"`
@@ -386,6 +395,9 @@ func (c *Client) trame(ligne []byte) {
 	case t.Apercu != nil:
 		a := *t.Apercu
 		go c.trameApercu(a.ID, a.URL)
+	case t.Apns != nil:
+		a := *t.Apns
+		go c.trameAPNs(a.Jeton, a.Env, a.Langue)
 	case t.Rejouer != "":
 		c.srv.rejouer(c, t.Rejouer)
 	case t.Get != nil:

@@ -18,6 +18,9 @@
 //	jasette-serveur --mcp ACTION      MCP connection for Claude: etat, ouvrir, fermer,
 //	                                  regenerer, envoi-oui, envoi-non (mcp.go)
 //	jasette-serveur --apercu URL      test: a link's preview (apercus.go)
+//	jasette-serveur --apns-cle KEY.p8 --apns-id KEYID --apns-equipe TEAMID
+//	                                  installs the APNs key (iOS push, apns.go)
+//	jasette-serveur --apns etat|retirer   APNs state / removes the key
 //
 // Data lives in <Jasette data>/serveur (JASETTE_DATA, otherwise
 // ~/.local/share/jasette). Logs go to stderr; no token or cookie is
@@ -58,12 +61,19 @@ func main() {
 	mcpPort := flag.Int("mcp-port", portMCPDefaut(), "port HTTP du serveur MCP (s'il est ouvert)")
 	mcpAction := flag.String("mcp", "", "connexion MCP : etat, ouvrir, fermer, regenerer, envoi-oui, envoi-non")
 	apercu := flag.String("apercu", "", "essai : afficher l'aperçu (OpenGraph) d'une adresse")
+	apnsAction := flag.String("apns", "", "notifications push iOS : etat, retirer")
+	apnsCle := flag.String("apns-cle", "", "installer la clé APNs (.p8) : copiée dans le dossier de données (0600), avec -apns-id et -apns-equipe")
+	apnsID := flag.String("apns-id", "", "Key ID de la clé APNs (10 caractères)")
+	apnsEquipe := flag.String("apns-equipe", "", "Team ID du compte développeur Apple (10 caractères)")
+	apnsSujet := flag.String("apns-sujet", apnsSujetDefaut, "bundle id de l'app iOS (sujet APNs)")
 	funnelAction := flag.String("funnel", "", "sans Tailscale sur les autres appareils (Tailscale Funnel, moins sécuritaire) : etat, ouvrir, fermer")
 	flag.Parse()
 
 	switch {
 	case *apercu != "":
 		os.Exit(cmdApercu(*apercu))
+	case *apnsCle != "" || *apnsAction != "":
+		os.Exit(cmdAPNs(*apnsAction, *apnsCle, *apnsID, *apnsEquipe, *apnsSujet))
 	case *mcpAction != "":
 		os.Exit(cmdMCP(*mcpAction, *mcpPort))
 	case *funnelAction != "":
@@ -116,6 +126,9 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 		limiteur:  nouveauLimiteur(10, 10*time.Minute),
 		marques:   chargerMarques(),
 	}
+	// iOS push (apns.go): ready before the bridges send anything.
+	srv.push = nouveauPousseur(srv)
+	srv.push.demarrer()
 	srv.interdit, _ = filepath.EvalSymlinks(serveurDir())
 	for _, r := range []racine{{chemin: mediaDir()}, {chemin: dataDir(), mediasSeulement: true}} {
 		_ = os.MkdirAll(r.chemin, 0o700)
@@ -303,6 +316,7 @@ func cmdRevoquer(nom string) int {
 		fmt.Fprintf(os.Stderr, "Aucun appareil nommé %q.\n", nom)
 		return 1
 	}
+	purgerJetonsAPNs()
 	fmt.Printf("Appareil %q révoqué.\n", nom)
 	return 0
 }
