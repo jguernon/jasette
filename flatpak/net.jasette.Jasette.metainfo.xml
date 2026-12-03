@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.5" date="2026-12-03">
+      <description>
+        <p>Deadlines: a promise with a date (« I'll pay you back on the 15th ») is spotted by itself and a small ✨ shows on the person's avatar the day before, red when late. The ✨ bubble shows the date with Done and Later.</p>
+        <p xml:lang="fr">Les échéances : une promesse datée (« je te rembourse le 15 ») est repérée toute seule, et une petite ✨ apparaît sur l'avatar de la personne la veille, en rouge si c'est en retard. La bulle ✨ montre la date, avec Fait et Plus tard.</p>
+      </description>
+    </release>
     <release version="1.0.4" date="2026-12-02">
       <description>
         <p>Replies show like on Messenger, with the quoted message above the bubble; in the list and notifications a reply shows ↪ and an emoji for what it quotes. « Discover » also finds public Telegram channels and joins WhatsApp groups from an invite link. IRC: a known network typed by its name connects to the right address.</p>
