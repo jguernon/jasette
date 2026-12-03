@@ -381,7 +381,27 @@ fn ca(hex: u32, a: f32) -> Hsla {
 fn hex(s: &str) -> Option<u32> {
     u32::from_str_radix(s.trim_start_matches('#').get(..6)?, 16).ok()
 }
-/// A Lucide icon (gpui-kit-assets).
+/// Jasette's own icons (assets/icones/), served before gpui-kit's Lucide ones:
+/// Lucide only has outlined icons, and some badges want a filled one (the
+/// same drawing as Android's).
+struct Ressources;
+
+const ICONES_JASETTE: &[(&str, &[u8])] = &[("icons/jasette-etincelles.svg", include_bytes!("../assets/icones/etincelles.svg"))];
+
+impl gpui::AssetSource for Ressources {
+    fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        if let Some((_, b)) = ICONES_JASETTE.iter().find(|(p, _)| *p == path) {
+            return Ok(Some(std::borrow::Cow::Borrowed(b)));
+        }
+        gpui_kit_assets::AllAssets.load(path)
+    }
+
+    fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
+        gpui_kit_assets::AllAssets.list(path)
+    }
+}
+
+/// A Lucide icon (gpui-kit-assets), or one of Jasette's (`jasette-…`, Ressources).
 fn icone(nom: &str, taille: f32, couleur: Hsla) -> Svg {
     svg().path(format!("icons/{nom}.svg")).size(px(taille)).flex_none().text_color(couleur)
 }
@@ -15521,7 +15541,7 @@ fn main() {
         .args(["-f", "^notify-send --wait -a Jasette "])
         .stderr(std::process::Stdio::null())
         .status();
-    gpui_platform::application().with_assets(gpui_kit_assets::AllAssets).run(|cx: &mut App| {
+    gpui_platform::application().with_assets(Ressources).run(|cx: &mut App| {
         if let Err(e) = cx
             .text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/polices/JasetteEmoji.ttf").as_slice())])

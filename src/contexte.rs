@@ -971,7 +971,7 @@ impl Jasette {
                 .bg(disque)
                 .when(th().sombre && taille <= 20., |d| d.border_2().border_color(th().liste))
                 .when(!th().sombre, |d| d.border_1().border_color(ton(rgba(0x0000001a).into(), hsla(0., 0., 0., 0.))))
-                .child(icone("sparkles", (taille * 0.66).round(), c(0xffffff)))
+                .child(icone("jasette-etincelles", (taille * 0.66).round(), c(0xffffff)))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(aide.clone()).build(w, cx))
                 .into_any_element(),
         )
