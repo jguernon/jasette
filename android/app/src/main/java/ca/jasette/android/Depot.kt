@@ -259,13 +259,16 @@ object Depot {
                 cfg, ConnexionServeur.dossierCache(appli, cfg.adresse),
                 surServices = { cles -> principal.post { if (g == generation) servicesOfferts(cles) } },
                 surMarques = { m -> principal.post { if (g == generation) Marques.recu(m) } },
+                surEcheances = { v -> principal.post { if (g == generation) ca.jasette.android.ui.Continuite.echeancesRecues(v) } },
             )
             connexion = cx
+            ca.jasette.android.ui.Continuite.echeancesRecues(null)
             Marques.brancher(cfg.empreinte) { cx.envoyerMarques(it) }
             ContactsPerso.resoudre = { cx.photoLocale(it) }
         } else {
             Marques.brancher(null, null)
             ContactsPerso.resoudre = null
+            ca.jasette.android.ui.Continuite.echeancesRecues(null)
         }
         CacheConvs.initialiser(appli)
         CacheConvs.servicesGardes().forEach { connus[it] = true }

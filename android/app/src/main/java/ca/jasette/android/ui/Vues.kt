@@ -500,6 +500,8 @@ private fun CaseHead(
                 // Tapping a story's ring opens it (§5.15); the rest of the cell opens the conversation,
                 // and long press keeps its menu, even on the avatar.
                 Avatar(c, avatar, grise = absente.grise(), presence = true, story = true, ouvrirStory = true, appuiLong = { menu = true })
+                // A near or past deadline (§10 bis): top left, the unread dot is top right.
+                EtincelleEcheance(c.id, avatar, Modifier.align(Alignment.TopStart))
                 if (c.unread) {
                     Box(
                         Modifier.align(Alignment.TopEnd).size(point).clip(formeRonde).background(P.fond)
@@ -562,13 +564,17 @@ fun Rangee(
             // The service logo always as a badge on an absent conversation.
             // An automatic sender (Codes, Promotions, Reviews): its group's icon,
             // grouping enabled or not (RegroupementAuto.groupe).
-            Avatar(
-                c, 52.dp, badge = badge || absente != null, grise = absente.grise(), presence = true,
-                groupeAuto = ca.jasette.android.RegroupementAuto.groupe(c),
-                // A story's ring (§5.15): tapping opens it (not in Reorder mode);
-                // the rest of the row opens the conversation, long press keeps its menu.
-                story = true, ouvrirStory = !reorganiser, appuiLong = { menu = true },
-            )
+            Box {
+                Avatar(
+                    c, 52.dp, badge = badge || absente != null, grise = absente.grise(), presence = true,
+                    groupeAuto = ca.jasette.android.RegroupementAuto.groupe(c),
+                    // A story's ring (§5.15): tapping opens it (not in Reorder mode);
+                    // the rest of the row opens the conversation, long press keeps its menu.
+                    story = true, ouvrirStory = !reorganiser, appuiLong = { menu = true },
+                )
+                // A near or past deadline (§10 bis): the ✨ top right.
+                EtincelleEcheance(c.id, 52.dp, Modifier.align(Alignment.TopEnd))
+            }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -104,8 +104,13 @@ object Continuite {
         val contactNom: String = "",
         val contactPhoto: String = "",
         val iconeLocale: String? = null,
+        /** When it is due (§10 bis): `2026-12-15` or `2026-12-15T17:00`; empty without a date. */
+        val echeance: String = "",
     )
     data class Analyse(val msg: String, val points: List<Point>)
+
+    /** A near or past deadline (§10 bis): [quand] in ms, [retard] already past. */
+    data class Echeance(val conv: String, val texte: String, val genre: String, val echeance: String, val quand: Long, val retard: Boolean)
 
     private val principal = Handler(Looper.getMainLooper())
 
@@ -137,6 +142,47 @@ object Continuite {
     var atterrissage by mutableStateOf<String?>(null)
     /** A draft for this conversation, taken by its send field. */
     var brouillon by mutableStateOf<Pair<String, String>?>(null)
+    /** The near or past deadlines (§10 bis), by conversation, soonest first: the ✨ on the avatars. */
+    var echeances by mutableStateOf<Map<String, List<Echeance>>>(emptyMap())
+        private set
+
+    /**
+     * A `contexte` frame of action `echeances` (on the main thread): the
+     * server's broadcast or its reply after connecting; null forgets them
+     * (another server, or none). Empty when continuity is off.
+     */
+    fun echeancesRecues(v: JSONObject?) {
+        if (v == null) {
+            echeances = emptyMap()
+            return
+        }
+        if (v.has("actif")) actif = v.optBoolean("actif", false)
+        val l = v.optJSONArray("echeances")
+        if (actif == false || l == null) {
+            // An error (an older server) leaves the list as it was, unless off.
+            if (actif == false) echeances = emptyMap()
+            return
+        }
+        val r = LinkedHashMap<String, MutableList<Echeance>>()
+        for (i in 0 until l.length()) {
+            val e = l.optJSONObject(i) ?: continue
+            val conv = e.optString("conv")
+            if (conv.isEmpty()) continue
+            r.getOrPut(conv) { ArrayList() }.add(
+                Echeance(
+                    conv, e.optString("texte"), e.optString("genre"), e.optString("echeance"),
+                    e.optLong("quand"), e.optBoolean("retard", false),
+                ),
+            )
+        }
+        echeances = r
+    }
+
+    /** The conversation's deadline to show (the soonest), or null. */
+    fun echeanceDe(conv: String): Echeance? = echeances[conv]?.firstOrNull()
+
+    /** Is one of the conversation's deadlines already past? */
+    fun enRetard(conv: String): Boolean = echeances[conv]?.any { it.retard } == true
 
     private fun langue() = if (Langue.anglais) "en" else "fr"
 
@@ -211,6 +257,7 @@ object Continuite {
                             Point(
                                 p.optString("genre", "contexte"), texte, p.optString("conversation"),
                                 p.optString("contact_nom").trim(), photo, icone,
+                                p.optString("echeance").trim(),
                             ),
                         )
                     }
@@ -265,6 +312,13 @@ object Continuite {
             "fait" -> masques[cle] = 0L
             "plus_tard" -> masques[cle] = System.currentTimeMillis() + 3 * 3600_000L
             else -> masques.remove(cle)
+        }
+        // Its ✨ goes at once (the server broadcasts the new list to every device).
+        if (etat != "annuler" && echeances[id]?.any { it.texte == texte } == true) {
+            echeances = echeances.mapNotNull { (k, l) ->
+                val reste = if (k == id) l.filter { it.texte != texte } else l
+                if (reste.isEmpty()) null else k to reste
+            }.toMap()
         }
         // The list dealt with: back to the conversation.
         if (etat != "annuler" && ouvert == id && visibles(id).isEmpty()) ouvert = null
@@ -346,6 +400,65 @@ private fun genreLibelle(genre: String): String = when (genre) {
     "repondu" -> t("✅ Répondu :")
     "provenance" -> t("🔎 Provenance :")
     else -> "💬"
+}
+
+/** Short month names, for [libelleEcheance] (translated by [t]). */
+private val MOIS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+/**
+ * A point's due date (§10 bis), compact: « 📅 15 déc. », « 📅 demain 17 h »,
+ * « 📅 aujourd'hui » (« 📅 Dec 15 », « 📅 tomorrow 5 PM », « 📅 today »);
+ * the year only when it isn't this one. Null without a (readable) date.
+ */
+internal fun libelleEcheance(echeance: String, aujourdhui: java.time.LocalDate = java.time.LocalDate.now()): String? {
+    if (echeance.length < 10) return null
+    val jour = runCatching { java.time.LocalDate.parse(echeance.substring(0, 10)) }.getOrNull() ?: return null
+    val heure = if (echeance.length > 11 && echeance[10] == 'T') {
+        runCatching { java.time.LocalTime.parse(echeance.substring(11).take(5)) }.getOrNull()
+    } else null
+    val date = when (jour) {
+        aujourdhui -> t("aujourd'hui")
+        aujourdhui.plusDays(1) -> t("demain")
+        aujourdhui.minusDays(1) -> t("hier")
+        else -> {
+            // « %1$d %2$s » in French, « %2$s %1$d » in English (Dec 15).
+            val d = t("%1\$d %2\$s").format(jour.dayOfMonth, t(MOIS[jour.monthValue - 1]))
+            if (jour.year == aujourdhui.year) d else t("%1\$s %2\$d").format(d, jour.year)
+        }
+    }
+    val h = heure?.let {
+        if (Langue.anglais) {
+            val h12 = if (it.hour % 12 == 0) 12 else it.hour % 12
+            val suffixe = if (it.hour < 12) "AM" else "PM"
+            if (it.minute == 0) "$h12 $suffixe" else "$h12:%02d $suffixe".format(it.minute)
+        } else {
+            if (it.minute == 0) "${it.hour} h" else "${it.hour} h %02d".format(it.minute)
+        }
+    }
+    return "📅 " + if (h == null) date else "$date $h"
+}
+
+/**
+ * The small ✨ on an avatar of size [taille] whose conversation has a near
+ * or past deadline (§10 bis): on the accent color, on red once past.
+ * Nothing otherwise. Placed by the caller (top right in the list, top left
+ * in the Head grid).
+ */
+@Composable
+fun EtincelleEcheance(conv: String, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    if (Continuite.echeanceDe(conv) == null) return
+    val retard = Continuite.enRetard(conv)
+    val d = (taille * 0.36f).coerceAtLeast(16.dp)
+    Box(
+        modifier.size(d).clip(formeRonde).background(P.fond).padding(2.dp).clip(formeRonde)
+            .background(if (retard) P.danger else P.accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            iconeEtincelles, if (retard) t("Échéance passée") else t("Échéance proche"), tint = Color.White,
+            modifier = Modifier.size(d * 0.62f),
+        )
+    }
 }
 
 /**
@@ -533,6 +646,7 @@ private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> 
             LogoService(Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TexteNoms("${genreLibelle(p.genre)} ${p.texte}", P.texteFort, 16.sp, 22.sp)
+                libelleEcheance(p.echeance)?.let { Text(it, color = P.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 if (p.genre == "provenance" && p.contactNom.isNotEmpty()) ContactPropose(id, p)
             }
         }

@@ -407,6 +407,12 @@ class ConnexionServeur(
     private val surServices: (List<String>) -> Unit = {},
     private val surLien: (Boolean, String?) -> Unit = { _, _ -> },
     private val surMarques: ((JSONObject?) -> Unit)? = null,
+    /**
+     * Receives the `contexte` frames of action `echeances` (on a separate
+     * thread): the server's broadcast (id 0) and the reply to the request
+     * sent after each connection (PROTOCOLE.md §10 bis). Null: never asked.
+     */
+    private val surEcheances: ((JSONObject) -> Unit)? = null,
 ) {
     private val abonnes = ConcurrentHashMap<String, (JSONObject) -> Unit>()
     private val verrou = Any()
@@ -662,6 +668,11 @@ class ConnexionServeur(
                 }
             }
             gardees.forEach { envoyerLigne(it) }
+            // The deadlines (§10 bis): asked once per connection, then broadcast on change.
+            if (surEcheances != null) {
+                val m = JSONObject().put("id", prochain.getAndIncrement()).put("action", "echeances")
+                envoyerLigne(JSONObject().put("contexte", m).toString())
+            }
             try {
                 while (!ferme) {
                     val ligne = l.ligne() ?: break
@@ -750,6 +761,10 @@ class ConnexionServeur(
                 if (r.has("partiel")) {
                     partiels[r.optLong("id", -1)]?.invoke(r.optString("partiel"))
                     return
+                }
+                // The deadlines, broadcast (id 0) or answered (§10 bis).
+                if (v.has("contexte") && r.optString("action") == "echeances") {
+                    surEcheances?.let { se -> executer(traitement) { se(r) } }
                 }
                 attentes[r.optLong("id", -1)]?.offer(r)
             }
