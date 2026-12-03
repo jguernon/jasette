@@ -209,6 +209,7 @@ extension Depot {
         let tmp = "jasette_\(maintenant)_\(p.id.uuidString.prefix(8))"
         let idLocal = "local:\(p.id.uuidString)"
         if let v = p.vignette { vignettesLocales[idLocal] = v }
+        if let f = p.fichier { fichiersLocaux[idLocal] = f }
         var local = Msg(id: tmp, conv: conv, text: texte, fromMe: true, time: maintenant, status: "ENVOI", tmpId: tmp)
         local.attachments = [Piece(mediaId: idLocal, mime: p.mime, name: p.nom, w: p.w, h: p.h)]
         ajouterLocal(local)

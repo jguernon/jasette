@@ -48,6 +48,9 @@ struct FilView: View {
     @FocusState private var focusRecherche: Bool
     /// « Médias »: the gallery of the loaded messages' attachments.
     @State private var galerie = false
+    /// A voice message being recorded (Vocal.swift): since when, nil = not recording.
+    @State private var debutVocal: Date?
+    @State private var secondesVocal = 0
     /// The height of the blurred header and input bars over the thread.
     @State private var bordsFil = EdgeInsets()
     @Environment(\.dismiss) private var quitter
@@ -108,6 +111,17 @@ struct FilView: View {
             switch e {
             case "mood": demandeMood = DemandeMood(id: convId, nom: conv.map { depot.nomAffiche($0) } ?? "")
             case "medias": faire("medias")
+            case "vocal":
+                // A made-up voice message (a tone, local only, never sent) and the recording bar, without the microphone.
+                // `-essaiSon <path>`: another sound file instead (an Ogg/Opus one, say), read from the Mac's disk.
+                var u = Envoi.dossier.appendingPathComponent("essai-vocal.wav")
+                if let f = Essai.valeur("essaiSon") { u = URL(fileURLWithPath: f) } else { try? sonEssai().write(to: u) }
+                let idLocal = "local:essai-vocal"
+                depot.fichiersLocaux[idLocal] = u
+                var m = Msg(id: "essai-vocal", conv: convId, text: "", fromMe: true, time: maintenantMs(), status: "OUTGOING_COMPLETE", tmpId: "essai-vocal")
+                m.attachments = [Piece(mediaId: idLocal, mime: "audio/wav", name: "essai.wav", w: 0, h: 0)]
+                depot.ajouterLocal(m)
+                debutVocal = Date().addingTimeInterval(-7)
             default:
                 faire("recherche")
                 requete = Essai.valeur("essaiRecherche") ?? ""
@@ -493,6 +507,106 @@ struct FilView: View {
 
     private var champ: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            if debutVocal != nil {
+                // Recording: the + gives way to « throw away », the field to the time, « Envoyer » to the voice message's.
+                Button {
+                    debutVocal = nil
+                    Enregistrement.annuler()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.danger)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Theme.champ))
+                }
+                .accessibilityLabel(t("Annuler le message vocal"))
+                .padding(.bottom, 2)
+                HStack(spacing: 10) {
+                    Circle().fill(Theme.danger).frame(width: 10, height: 10)
+                    Text("\(t("Enregistrement…")) \(dureeVocale(Double(secondesVocal)))")
+                        .foregroundStyle(Theme.texteFort).lineLimit(1)
+                        .monospacedDigit()
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+                Button(action: envoyerVocal) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(Theme.accent)
+                }
+                .accessibilityLabel(t("Envoyer le message vocal"))
+            } else {
+                champTexte
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .task(id: debutVocal) {
+            while let d = debutVocal {
+                secondesVocal = Int(Date().timeIntervalSince(d))
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        // Leaving the thread while recording: thrown away, never sent by surprise.
+        .onDisappear {
+            if debutVocal != nil {
+                debutVocal = nil
+                Enregistrement.annuler()
+            }
+            Vocal.partage.arreter()
+        }
+    }
+
+    /// The microphone (Android's): there while the field is empty; not for Snapchat (photos only).
+    private var vocalPermis: Bool {
+        let s = Service.de(convId)
+        return s.fichiers && s != .snapchat
+    }
+
+    private var micro: some View {
+        Button(action: commencerVocal) {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 17))
+                .foregroundStyle(Theme.texteFort)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Theme.champ))
+        }
+        .accessibilityLabel(t("Message vocal"))
+        .padding(.bottom, 2)
+    }
+
+    /// The microphone's permission is asked only here, on this tap.
+    private func commencerVocal() {
+        Task {
+            guard await Enregistrement.permission() else {
+                montrer(t("Autorise le micro pour envoyer un message vocal."))
+                return
+            }
+            if Enregistrement.commencer() {
+                secondesVocal = 0
+                debutVocal = Date()
+            } else {
+                montrer(t("Micro indisponible"))
+            }
+        }
+    }
+
+    /// The recording goes through the usual file path (Envoi.swift), with « Répondre » if any.
+    private func envoyerVocal() {
+        debutVocal = nil
+        guard let u = Enregistrement.terminer(), let p = Envoi.fichier(u, mime: "audio/mp4") else {
+            montrer(t("Message vocal trop court"))
+            return
+        }
+        let refus = depot.envoyerPieces(convId, [p], texte: "", reponseA: reponse?.id)
+        if !refus.isEmpty { depot.erreur = refus.joined(separator: "\n") }
+        reponse = nil
+    }
+
+    private var champTexte: some View {
+        HStack(alignment: .bottom, spacing: 8) {
             joindre
             TextField(t("Message"), text: $texte, axis: .vertical)
                 .lineLimit(1...6)
@@ -501,6 +615,7 @@ struct FilView: View {
                 .padding(.vertical, 9)
                 .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
                 .foregroundStyle(Theme.texteFort)
+            if vide && vocalPermis { micro }
             if vide, let e = depot.emojiRapide(convId) {
                 // The quick emoji (Mood sheet): one tap sends it alone, like a text.
                 Button { depot.envoyer(convId, e, reponseA: reponse?.id); reponse = nil } label: {
@@ -511,7 +626,7 @@ struct FilView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(e)
-            } else {
+            } else if !(vide && vocalPermis) {
                 Button(action: envoyer) {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 34))
@@ -521,8 +636,6 @@ struct FilView: View {
                 .accessibilityLabel(t("Envoyer"))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
     }
 
     private var vide: Bool { texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pieces.isEmpty }
@@ -715,8 +828,12 @@ struct Bulle: View {
                 // The body (attachments and bubble), with the reactions chip straddling its bottom edge (Android's Reactions).
                 VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
                     ForEach(Array(m.attachments.enumerated()), id: \.offset) { _, p in
-                        if p.estImage || depot.vignettesLocales[p.mediaId] != nil {
+                        if p.estAudio {
+                            PieceVocale(deMoi: m.fromMe, p: p)
+                        } else if p.estImage || depot.vignettesLocales[p.mediaId] != nil {
                             ImagePiece(p: p)
+                        } else if p.estVideo {
+                            PieceVideo(deMoi: m.fromMe, p: p)
                         } else {
                             Text("📎 " + (p.name.isEmpty ? t("📎 Pièce jointe") : p.name))
                                 .font(.subheadline)
@@ -1044,3 +1161,22 @@ struct ImagePiece: View {
         }
     }
 }
+
+#if DEBUG
+/// `-essaiFil vocal`: 4 s of a varying tone (WAV, 16 bits, 16 kHz).
+private func sonEssai() -> Data {
+    let taux = 16_000, n = taux * 4
+    var d = Data()
+    func ajouter<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+    d.append(contentsOf: Array("RIFF".utf8)); ajouter(UInt32(36 + n * 2))
+    d.append(contentsOf: Array("WAVEfmt ".utf8)); ajouter(UInt32(16)); ajouter(UInt16(1)); ajouter(UInt16(1))
+    ajouter(UInt32(taux)); ajouter(UInt32(taux * 2)); ajouter(UInt16(2)); ajouter(UInt16(16))
+    d.append(contentsOf: Array("data".utf8)); ajouter(UInt32(n * 2))
+    for i in 0..<n {
+        let x = Double(i) / Double(taux)
+        let a = 0.2 + 0.8 * abs(sin(x * 2.3))
+        ajouter(Int16(a * 12_000 * sin(2 * .pi * 330 * x)))
+    }
+    return d
+}
+#endif

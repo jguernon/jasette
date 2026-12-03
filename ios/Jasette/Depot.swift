@@ -58,6 +58,8 @@ final class Depot {
     @ObservationIgnored private var demandesMedias: Set<String> = []
     /// The thumbnails of the files being sent from here (`local:` media ids, Envoi.swift).
     var vignettesLocales: [String: UIImage] = [:]
+    /// The files being sent from here (a voice message played before it is confirmed): local media_id → file.
+    @ObservationIgnored var fichiersLocaux: [String: URL] = [:]
     /// The sends not yet confirmed, to try again after a failure (Android's `envois`): tmp_id → command.
     @ObservationIgnored private var envois: [String: [String: Any]] = [:]
     /// The same for files: uploaded again, then sent.
