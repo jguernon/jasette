@@ -694,6 +694,8 @@ struct Bulle: View {
     @Environment(\.moodFil) private var mood
 
     private var service: Service { Service.de(m.conv) }
+    /// My send that failed (« Échec »).
+    private var echec: Bool { m.local && m.status == "ÉCHEC" }
     /// My own message, confirmed and not already removed.
     private var aMoi: Bool { m.fromMe && !m.local && m.systeme != "deleted" }
     /// A reply: its quote, and the text without it.
@@ -736,6 +738,7 @@ struct Bulle: View {
                         .overlay {
                             if courant { RoundedRectangle(cornerRadius: 18).stroke(Color.yellow, lineWidth: 2.5) }
                         }
+                        .onTapGesture { if echec { depot.reessayer(m) } }
                     }
                 }
                 .overlay(alignment: m.fromMe ? .bottomTrailing : .bottomLeading) {
@@ -746,6 +749,14 @@ struct Bulle: View {
                 }
                 if !(!m.text.isEmpty || m.attachments.isEmpty) {
                     pied.padding(.horizontal, 6).padding(.top, m.reactions.isEmpty ? 0 : 16)
+                }
+                // A send that failed (Android's bubble in « Échec »): a tap tries again.
+                if depot.peutReessayer(m) {
+                    Button { depot.reessayer(m) } label: {
+                        Text(t("Échec de l'envoi · Réessayer")).font(.caption).foregroundStyle(Theme.danger)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.bottom, !m.reactions.isEmpty && (!m.text.isEmpty || m.attachments.isEmpty) ? 20 : 0)
@@ -759,6 +770,13 @@ struct Bulle: View {
     /// above the bubble), then Répondre, Transférer, Copier, Modifier, Effacer, Enregistrer, Se rappeler;
     /// only what this service's bridge takes (Service.accepte, commandesRefusees).
     @ViewBuilder private var menu: some View {
+        // A send that failed: try again, or throw it away (nothing is sent).
+        if echec {
+            if depot.peutReessayer(m) {
+                Button { depot.reessayer(m) } label: { Label(t("Réessayer"), systemImage: "arrow.clockwise") }
+            }
+            Button(role: .destructive) { depot.oublierEnvoi(m) } label: { Label(t("Supprimer"), systemImage: "trash") }
+        }
         let vivant = !m.local && m.systeme != "deleted"
         if vivant && service.accepte("react") && !service.reactions.isEmpty {
             ControlGroup {

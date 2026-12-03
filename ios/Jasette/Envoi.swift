@@ -205,7 +205,6 @@ extension Depot {
 
     /// One file: the local bubble at once, then `put` and `send_media` (its failure marks the bubble « Échec »).
     func envoyerFichier(_ conv: String, _ p: PieceAEnvoyer, texte: String, reponseA: String?) {
-        let s = Service.de(conv)
         let maintenant = maintenantMs()
         let tmp = "jasette_\(maintenant)_\(p.id.uuidString.prefix(8))"
         let idLocal = "local:\(p.id.uuidString)"
@@ -213,12 +212,21 @@ extension Depot {
         var local = Msg(id: tmp, conv: conv, text: texte, fromMe: true, time: maintenant, status: "ENVOI", tmpId: tmp)
         local.attachments = [Piece(mediaId: idLocal, mime: p.mime, name: p.nom, w: p.w, h: p.h)]
         ajouterLocal(local)
+        let e = EnvoiFichier(piece: p, texte: texte, reponseA: reponseA)
+        envoisFichiers[tmp] = e
+        televerserEtEnvoyer(conv, tmp, e)
+    }
+
+    /// The upload, then `send_media` with the same tmp_id (also « Réessayer » after a failure).
+    func televerserEtEnvoyer(_ conv: String, _ tmp: String, _ e: EnvoiFichier) {
+        let s = Service.de(conv)
+        let p = e.piece
         Task {
             do {
                 let chemin = try await televerser(p.source, nom: p.nom, vers: s)
                 var cmd: [String: Any] = ["cmd": "send_media", "conv": conv, "path": chemin, "tmp_id": tmp, "mime": p.mime]
-                if !texte.isEmpty { cmd["text"] = texte }
-                if let reponseA, s.repondable { cmd["reply_to"] = reponseA }
+                if !e.texte.isEmpty { cmd["text"] = e.texte }
+                if let r = e.reponseA, s.repondable { cmd["reply_to"] = r }
                 commande(s, cmd)
             } catch {
                 echecLocal(conv, tmp)
@@ -226,6 +234,13 @@ extension Depot {
             }
         }
     }
+}
+
+/// A file send kept until its message comes back, to try again after a failure (Android's `envois`).
+struct EnvoiFichier {
+    let piece: PieceAEnvoyer
+    let texte: String
+    let reponseA: String?
 }
 
 /// The camera (photo or video), when the device has one.
