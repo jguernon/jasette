@@ -196,6 +196,12 @@ extension Depot {
 
 /// The icon's quick action (the app launched by it, or already running).
 final class DelegueApp: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // The notifications' delegate, before a tap on one can be delivered (Notifs.swift).
+        _ = Notifs.partage
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if options.shortcutItem?.type == Prive.actionRapide { Prive.partage.vueOuverte = true }

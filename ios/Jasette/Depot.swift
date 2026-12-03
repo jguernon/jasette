@@ -119,6 +119,8 @@ final class Depot {
     var ouverte: String?
     private(set) var premierPlan = false
     @ObservationIgnored private var envoiSeq = 0
+    /// The background grace period's task (Notifs.swift).
+    @ObservationIgnored private var sursis: UIBackgroundTaskIdentifier = .invalid
 
     // MARK: Service accounts and channels (open-protocol services)
 
@@ -216,10 +218,35 @@ final class Depot {
         decouverte = nil
     }
 
-    /// The app comes to the foreground (connect) or leaves it (disconnect).
+    /// The app comes to the foreground (connect) or leaves it: with notifications on (Notifs.swift),
+    /// the connection stays about 25 s more (a background task) so a reply right after leaving is announced.
     func passerPremierPlan(_ oui: Bool) {
         premierPlan = oui
-        if oui { brancher() } else { debrancher() }
+        if oui {
+            finSursis()
+            brancher()
+            if let o = ouverte { Notifs.partage.effacer(o) }
+        } else if Notifs.partage.actives && connexion != nil {
+            guard sursis == .invalid else { return }
+            sursis = UIApplication.shared.beginBackgroundTask(withName: "jasette-sursis") { [weak self] in
+                self?.finSursis(debrancher: true)
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                if !premierPlan { finSursis(debrancher: true) }
+            }
+        } else {
+            debrancher()
+        }
+    }
+
+    /// Ends the background grace period ([debrancher]: and closes the connections, as before).
+    private func finSursis(debrancher fermer: Bool = false) {
+        if fermer && !premierPlan { debrancher() }
+        if sursis != .invalid {
+            UIApplication.shared.endBackgroundTask(sursis)
+            sursis = .invalid
+        }
     }
 
     /// One connection per server, each reconnecting on its own.
@@ -721,6 +748,9 @@ final class Depot {
             l[i].fromMe = m.fromMe
             let ouverteIci = premierPlan && ouverte == m.conv
             if !m.fromMe && !ouverteIci { l[i].unread = true }
+            if !m.fromMe && !ouverteIci {
+                Notifs.partage.annoncer(m, conv: l[i], nom: nomAffiche(l[i]), depot: self, ouverteIci: ouverteIci)
+            }
             convs[s] = l
             // Not a gesture: Snapchat must not show « Opened » for it.
             if !m.fromMe && ouverteIci { marquerLu(m.conv, auto: s == .snapchat) }
@@ -928,6 +958,7 @@ final class Depot {
     /// Opens a conversation: its messages are requested, it is marked read.
     func ouvrir(_ id: String) {
         ouverte = id
+        Notifs.partage.effacer(id)
         if messages[id] == nil { chargement = id }
         demanderFil(id)
         if messages[id] != nil { marquerLu(id) }

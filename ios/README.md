@@ -148,6 +148,13 @@ xcrun simctl io $U screenshot ios-liste.png ; xcrun simctl shutdown $U
 
 ## Later: push notifications (APNs)
 
+Today (Notifs.swift, Réglages > Notifications, off by default): **local**
+notifications only, while the app is connected: in the foreground for
+another conversation than the open one, and for about 25 s after leaving
+it (a background task keeps the connection, then closes it). Muted,
+private and spam conversations never notify. Nothing arrives once the
+app has been in the background longer, or when it is closed.
+
 iOS does not let an app keep a connection in the background: the
 notifications must come from **APNs**. The simplest option, with no
 third-party service: the **Jasette server sends** the notifications to APNs **itself**, with

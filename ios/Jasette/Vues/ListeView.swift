@@ -135,6 +135,8 @@ struct ListeView: View {
         }
         .task { await essai() }
         #endif
+        // A tap on a notification (Notifs.swift): that conversation.
+        .onAppear { Notifs.partage.ouvrir = { depot.aOuvrir = $0 } }
     }
 
     /// Shows [texte] for 4 s; [annuler]: the « Annuler » button.
