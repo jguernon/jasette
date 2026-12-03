@@ -222,16 +222,18 @@ fun MenuAvatar(fermer: () -> Unit) {
                 fermer()
             }
             if (!avatarOuvert) return@Column
+            // A service's avatar: only for the services served (or the one already chosen).
+            fun montre(s: Service) = s in Depot.services || actuel == s.cle
             val google = Depot.avatarsMoi[Service.GOOGLE] != null
-            Ligne("google", t("Avatar de Google Messages"),
+            if (montre(Service.GOOGLE)) Ligne("google", t("Avatar de Google Messages"),
                 if (google) t("Votre fiche sur le téléphone") else t("Aucune photo trouvée"), google,
                 { AvatarAvecLogo("google", Service.GOOGLE) }) { choisir("google") }
             val fb = Depot.avatarsMoi[Service.MESSENGER] != null
-            Ligne("messenger", t("Avatar de Facebook"),
+            if (montre(Service.MESSENGER)) Ligne("messenger", t("Avatar de Facebook"),
                 if (fb) (Depot.noms[Service.MESSENGER] ?: "Messenger") else t("Quand Messenger sera connecté"), fb,
                 { AvatarAvecLogo("messenger", Service.MESSENGER) }) { choisir("messenger") }
             val ig = Depot.avatarsMoi[Service.INSTAGRAM] != null
-            Ligne("instagram", t("Avatar d'Instagram"),
+            if (montre(Service.INSTAGRAM)) Ligne("instagram", t("Avatar d'Instagram"),
                 if (ig) (Depot.noms[Service.INSTAGRAM] ?: "Instagram") else t("Quand Instagram sera connecté"), ig,
                 { AvatarAvecLogo("instagram", Service.INSTAGRAM) }) { choisir("instagram") }
             Ligne("fichier", t("Choisir une image…"),

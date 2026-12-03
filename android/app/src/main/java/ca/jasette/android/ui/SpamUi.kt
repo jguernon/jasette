@@ -233,8 +233,11 @@ fun SectionSpam(ouvrir: (String) -> Unit) {
             },
             text = {
                 Text(
-                    (if (Langue.anglais) "They will be deleted from their service (Google Messages, Messenger, Instagram), on all your devices. This is permanent."
-                    else "Elles seront supprimées de leur service (Google Messages, Messenger, Instagram), sur tous tes appareils. C'est définitif.") +
+                    // Named after the services of these conversations only.
+                    (oui.map { it.service.titre }.distinct().joinToString(", ").let { noms ->
+                        if (Langue.anglais) "They will be deleted from their service ($noms), on all your devices. This is permanent."
+                        else "Elles seront supprimées de leur service ($noms), sur tous tes appareils. C'est définitif."
+                    }) +
                         if (non.isEmpty()) "" else if (Langue.anglais) "\n\n${non.size} other(s) stay in Spam: their service can't delete from Jasette."
                         else "\n\n${non.size} autre(s) reste(nt) dans Spam : leur service ne permet pas de supprimer depuis Jasette.",
                     color = P.texte,

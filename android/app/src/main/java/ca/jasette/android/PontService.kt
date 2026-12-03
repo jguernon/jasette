@@ -160,7 +160,8 @@ class PontService : ServiceAndroid() {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(CANAL_SERVICE, t("Jasette en marche"), NotificationManager.IMPORTANCE_MIN).apply {
-                    description = t("Garde la connexion à Google Messages, Messenger et Instagram (ou à ton serveur Jasette).")
+                    description = if (BuildConfig.PONTS) t("Garde la connexion à Google Messages, Messenger et Instagram (ou à ton serveur Jasette).")
+                    else t("Garde la connexion à ton serveur Jasette.")
                     setShowBadge(false)
                 },
             )

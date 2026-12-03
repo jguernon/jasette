@@ -433,7 +433,8 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
     }
     ServicesDansLaBoite()
     RegrouperAutomatiquement()
-    ChoixStories()
+    // Stories come from Messenger (Facebook) and Instagram: only when one of them is served.
+    if (Service.MESSENGER in Depot.services || Service.INSTAGRAM in Depot.services) ChoixStories()
 }
 
 /**
@@ -1040,7 +1041,11 @@ fun ServeurJasette(retour: () -> Unit) {
                 ChoixRangee(
                     icone = Icons.Filled.Home,
                     titre = t("Utiliser mon serveur Jasette"),
-                    detail = t("Tous les services passent par ton serveur : rien à connecter ici. Google Messages fonctionne ainsi."),
+                    detail = if (Depot.autonomePossible) {
+                        t("Tous les services passent par ton serveur : rien à connecter ici. Google Messages fonctionne ainsi.")
+                    } else {
+                        t("Tous les services passent par ton serveur : rien à connecter ici.")
+                    },
                     actif = cfg != null || Depot.choixClient,
                     enabled = !occupe && cfg == null,
                 ) {
@@ -1186,7 +1191,9 @@ private fun AutresServeurs() {
     Spacer(Modifier.height(4.dp))
     Titre(t("Autres serveurs"))
     Text(
-        if (Depot.serveur != null) {
+        if (!Depot.autonomePossible) {
+            t("Un autre serveur Jasette peut servir certains services. Favoris, archives et autres marques restent sur ton serveur principal.")
+        } else if (Depot.serveur != null) {
             t("Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur ton serveur principal.")
         } else {
             t("Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur cet appareil.")

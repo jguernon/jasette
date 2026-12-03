@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.jasette.android.Contacts
+import ca.jasette.android.Depot
 import ca.jasette.android.Service
 import ca.jasette.android.t
 
@@ -117,7 +118,8 @@ fun ChoixContacts() {
     Groupe {
         LigneInterrupteur(
             t("Utiliser les photos de mes contacts"),
-            t("La photo d'un contact du téléphone remplace celle de Google Messages, par le numéro."),
+            if (Service.GOOGLE in Depot.services) t("La photo d'un contact du téléphone remplace celle de Google Messages, par le numéro.")
+            else t("La photo d'un contact du téléphone remplace celle de la conversation, par le numéro."),
             photos,
         ) { oui ->
             if (!oui) Contacts.choisirPhotos(false)
@@ -127,7 +129,12 @@ fun ChoixContacts() {
         HorizontalDivider(color = P.filet)
         Box(Modifier.alpha(if (photos) 1f else 0.45f)) {
             LigneInterrupteur(
-                t("Aussi pour Messenger et Instagram (par le nom)"),
+                when {
+                    Service.MESSENGER in Depot.services && Service.INSTAGRAM in Depot.services -> t("Aussi pour Messenger et Instagram (par le nom)")
+                    Service.MESSENGER in Depot.services -> t("Aussi pour Messenger (par le nom)")
+                    Service.INSTAGRAM in Depot.services -> t("Aussi pour Instagram (par le nom)")
+                    else -> t("Aussi par le nom, sans numéro")
+                },
                 t("Seulement quand un seul contact porte exactement le nom de la conversation."),
                 meta,
                 actif = photos,
