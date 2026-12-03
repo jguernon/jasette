@@ -7822,17 +7822,20 @@ impl Jasette {
                                     .bottom(px(-1.))
                                     .child(logo(service_de(&conv.id), (mesures.avatar / 3.).round().max(12.))),
                             )
-                            // A near or past deadline (§10 bis): ✨ top left (the unread dot is top right).
+                            // A near or past deadline (§10 bis): ✨ top right, as in the list
+                            // (the unread dot then moves top left).
                             .children(
                                 self.badge_echeance(&conv.id, (mesures.avatar / 3.).round().max(12.))
-                                    .map(|b| div().absolute().left(px(-3.)).top(px(-1.)).child(b)),
+                                    .map(|b| div().absolute().right(px(-3.)).top(px(-1.)).child(b)),
                             )
                             .when(conv.unread, |d| {
+                                let echeance = self.contexte.echeance_de(&conv.id).is_some();
                                 d.child(
                                     div()
                                         .absolute()
                                         .top(px(0.))
-                                        .right(px(0.))
+                                        .when(echeance, |d| d.left(px(0.)))
+                                        .when(!echeance, |d| d.right(px(0.)))
                                         .size(px(pastille))
                                         .rounded(rayon(999.))
                                         .bg(th().accent)
