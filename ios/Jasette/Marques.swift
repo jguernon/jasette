@@ -255,6 +255,28 @@ extension Depot {
         }
     }
 
+    /**
+     * Favoris > « Réorganiser »: [visibles] (the favorites shown, in their order)
+     * after a drag from [de] to [vers]; the hidden ones keep their place. The
+     * order is the shared `favoris` mark.
+     */
+    func deplacerFavoris(_ visibles: [String], de: IndexSet, vers: Int) {
+        var v = visibles
+        v.move(fromOffsets: de, toOffset: vers)
+        guard v != visibles else { return }
+        let ordre = v
+        changerMarques([.favoris]) { m in
+            let places = Set(ordre)
+            let presents = ordre.filter { m.favoris.contains($0) }
+            var i = 0
+            m.favoris = m.favoris.map { id in
+                guard places.contains(id), i < presents.count else { return id }
+                defer { i += 1 }
+                return presents[i]
+            }
+        }
+    }
+
     /// The manual correction of the automatic grouping (`aucun`: never grouped).
     func corrigerGroupe(_ id: String, _ valeur: String) {
         guard GroupeAuto.correctionValide(valeur) else { return }

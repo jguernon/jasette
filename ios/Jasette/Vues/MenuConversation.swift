@@ -26,6 +26,8 @@ struct MenuConversation: View {
         let dansHead = depot.estDansHead(id)
         let favori = depot.estFavori(id)
         let epinglee = depot.estEpinglee(id)
+        // Not loaded (a marked conversation's card): no archiving nor leaving from here.
+        let chargee = depot.conv(id) != nil
         Button {
             depot.poserHead(id, !dansHead)
         } label: {
@@ -104,7 +106,7 @@ struct MenuConversation: View {
         if let demanderMood {
             Button { demanderMood(c) } label: { Label(t("Mood"), systemImage: "paintpalette") }
         }
-        if c.large && c.service.quitteSalons {
+        if c.large && c.service.quitteSalons && chargee {
             Button(role: .destructive) {
                 depot.quitterSalon(id)
             } label: {
@@ -122,7 +124,7 @@ struct MenuConversation: View {
         } label: {
             Label(archivee ? t("Désarchiver") : t("Archiver"), systemImage: archivee ? "tray.and.arrow.up" : "archivebox")
         }
-        .disabled(!c.peutArchiver)
+        .disabled(!c.peutArchiver || !chargee)
         if !c.peutArchiver {
             Text(t("Archivée par le service : désarchive-la dans son app."))
         }

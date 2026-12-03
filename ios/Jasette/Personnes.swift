@@ -335,6 +335,7 @@ extension Depot {
     /// A conversation's photo: its own, otherwise its parent space's icon (§5.13).
     func avatarDe(_ c: Conv) -> String? {
         avatars[c.id] ?? (c.parent.isEmpty ? nil : avatars[c.service.prefixe + c.parent])
+            ?? (conv(c.id) == nil ? avatarsMarques[c.id] : nil)
     }
 
     /// The main conversation of [c]'s person, if one is chosen (never for a group).

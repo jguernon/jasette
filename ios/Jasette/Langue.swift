@@ -727,6 +727,12 @@ private let ANGLAIS: [String: String] = [
     "Voir la story Facebook": "View Facebook story",
     "Pour les stories Facebook, reconnecte Messenger « Avec Facebook ».": "For Facebook stories, reconnect Messenger “With Facebook”.",
     "Les stories Facebook ne sont pas encore réglées sur le serveur (stories-docs.json).": "Facebook stories aren't set up on the server yet (stories-docs.json).",
+    // Marked conversations not loaded (CacheMarques.swift), favorites' order.
+    "se connecte…": "is connecting…",
+    "n'est pas connecté": "is not connected",
+    "Les messages de cette conversation s'afficheront dès que le service sera connecté.": "This conversation's messages will appear as soon as the service is connected.",
+    "Réorganiser": "Reorder",
+    "Terminé": "Done",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
