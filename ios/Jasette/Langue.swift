@@ -475,6 +475,9 @@ private let ANGLAIS: [String: String] = [
     "Je vais m'en rappeler !": "I'll remember that!",
     "Pas de connexion au serveur Jasette.": "No connection to the Jasette server.",
     "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour.": "The Jasette server isn't answering. If its version has no conversation continuity, update it.",
+    // The floating + (ListeView.swift, Android's BoutonNouveau).
+    "Nouveau message": "New message",
+    "Nouvelle conversation : pas encore sur iOS.": "New conversation: not on iOS yet.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.
