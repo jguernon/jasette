@@ -88,7 +88,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.systemProperty("maven.repo.local", rootProject.file("../.cache/robolectric-m2").path)
+            // JASETTE_ROBOLECTRIC_M2: the same folder through a link without spaces
+            // (CapturesSiteTest: the native graphics engine needs it).
+            it.systemProperty("maven.repo.local", System.getenv("JASETTE_ROBOLECTRIC_M2")?.takeIf { it.isNotBlank() } ?: rootProject.file("../.cache/robolectric-m2").path)
             // Robolectric's native engine doesn't load under a path with spaces: the legacy engine is enough.
             it.systemProperty("robolectric.graphicsMode", "LEGACY")
             it.systemProperty("robolectric.sqliteMode", "LEGACY")
