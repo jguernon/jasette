@@ -23,6 +23,8 @@ struct ListeView: View {
     @State private var annonce: Annonce?
     /// « Mettre en sourdine… »: the conversation waiting for its duration.
     @State private var sourdine: DemandeSourdine?
+    /// « Nouveau message » (the floating +).
+    @State private var nouveau = false
     #if DEBUG
     @State private var essaiEcran: String?
     #endif
@@ -38,9 +40,7 @@ struct ListeView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 // The liquid glass +, like Android's BoutonNouveau (the ✨ button pressed).
-                BoutonNouveau {
-                    annoncer(t("Nouvelle conversation : pas encore sur iOS."))
-                }
+                BoutonNouveau { nouveau = true }
                 .padding(16)
             }
             .overlay(alignment: .bottom) {
@@ -92,6 +92,9 @@ struct ListeView: View {
         }
         // A conversation that became private (here or on another device) leaves the normal app.
         .onChange(of: depot.marques.privees) { _, l in chemin.removeAll { l.contains($0) } }
+        .sheet(isPresented: $nouveau) {
+            NouveauView()
+        }
         .sheet(isPresented: $moi, onDismiss: { depot.oublierResultatsNotes() }) {
             MoiView()
         }
@@ -503,6 +506,11 @@ struct ListeView: View {
         if let e = Essai.valeur("essaiEcran"), e == "gestes" || e == "pave" {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             essaiEcran = e
+        }
+        // `-essaiEcran nouveau` (with `-essaiNouveau <texte>`: a search, read only) / `nouveaugroupe` (display only).
+        if let e = Essai.valeur("essaiEcran"), e == "nouveau" || e == "nouveaugroupe" {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            nouveau = true
         }
         if Essai.valeur("essaiEcran") == "moi" {
             try? await Task.sleep(nanoseconds: 2_500_000_000)

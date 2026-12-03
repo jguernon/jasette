@@ -1,0 +1,508 @@
+// Jasette iOS — « Nouveau message » (the list's floating +), like Android's
+// NouveauMessage (App.kt), Nouveau.kt and GroupeNeuf.kt: « À : », the
+// service chips, « Créer un groupe », the known conversations, the people
+// the bridges find (`search`), a number for Google Messages, an address
+// for the open-protocol services. A tap opens or starts the conversation
+// (`new`); in group mode it checks the person, and « Suivant » leads to the
+// group's photo and name (`create_group`). Nothing is sent without a tap.
+
+import PhotosUI
+import SwiftUI
+
+struct NouveauView: View {
+    @Environment(Depot.self) private var depot
+    @Environment(\.dismiss) private var fermer
+    @State private var texte = ""
+    @State private var choix = ChoixNouveau()
+    @State private var nomGroupe = ""
+    @State private var details = false
+    @State private var avis: String?
+    @FocusState private var focus: Bool
+
+    private var connectes: [Service] { depot.servicesMontres.filter { depot.associe($0) && $0.nouvelles } }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    champ
+                    puces
+                    if choix.groupeOffert || choix.groupe { ligneGroupe }
+                    if choix.groupe && !choix.choisis.isEmpty {
+                        choisis
+                        barreSuivant
+                    }
+                    resultats
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.fond.ignoresSafeArea())
+            .navigationTitle(t("Nouveau message"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.fond, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { finir() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(t("Fermer"))
+                }
+            }
+            .navigationDestination(isPresented: $details) {
+                NouveauGroupeView(choix: choix, nom: $nomGroupe) { finir() }
+            }
+            .overlay(alignment: .bottom) {
+                if let avis {
+                    Text(avis).font(.footnote).foregroundStyle(Theme.texteFort)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Theme.surface, in: Capsule())
+                        .padding(.bottom, 24)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear {
+            focus = true
+            #if DEBUG
+            if let e = Essai.valeur("essaiNouveau") { texte = e }
+            // `-essaiEcran nouveaugroupe`: the second step with two made-up people (display only).
+            if Essai.valeur("essaiEcran") == "nouveaugroupe", let s = depot.servicesMontres.first(where: { $0.creeGroupes && depot.associe($0) }) {
+                choix = ChoixNouveau(filtre: s, groupe: true,
+                                     choisis: [Trouve(id: s.prefixe + "essai1", nom: "Alice Tremblay"),
+                                               Trouve(id: s.prefixe + "essai2", nom: "Bruno Gagnon")])
+                Task {
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    details = true
+                }
+            }
+            #endif
+        }
+        // The bridges are searched a moment after typing stops, only those of the chip.
+        .task(id: "\(texte)|\(choix.filtre?.cle ?? "")|\(choix.groupe)") {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if Task.isCancelled { return }
+            let interroges = Set(depot.servicesMontres.filter { choix.montre($0) })
+            depot.chercherContacts(texte, montre: interroges.count < depot.servicesMontres.count ? interroges : nil)
+        }
+        .onDisappear { depot.chercherContacts("") }
+    }
+
+    private func finir() {
+        depot.chercherContacts("")
+        fermer()
+    }
+
+    // MARK: - The top
+
+    private var champ: some View {
+        HStack(spacing: 10) {
+            Text(t("À :")).foregroundStyle(Theme.textePale)
+            TextField("", text: $texte, prompt: Text(t("Nom ou numéro de téléphone")).foregroundStyle(Theme.textePale))
+                .focused($focus)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(Theme.texteFort)
+                .submitLabel(.search)
+            if !texte.isEmpty {
+                Button { texte = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textePale) }
+                    .accessibilityLabel(t("Effacer"))
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+    }
+
+    /// « Tout », then each connected service; once a person is chosen, only theirs.
+    private var puces: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                puce(actif: choix.filtre == nil, permise: choix.pucePermise(nil), action: { choix = choix.avecFiltre(nil) }) {
+                    Text(t("Tout"))
+                }
+                ForEach(connectes) { s in
+                    puce(actif: choix.filtre == s, permise: choix.pucePermise(s), action: { choix = choix.avecFiltre(s) }) {
+                        HStack(spacing: 6) {
+                            Image(s.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
+                            Text(s.titre).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+    }
+
+    private func puce<C: View>(actif: Bool, permise: Bool, action: @escaping () -> Void, @ViewBuilder contenu: () -> C) -> some View {
+        Button(action: action) {
+            contenu()
+                .font(.subheadline.weight(actif ? .semibold : .regular))
+                .foregroundStyle(actif ? Color.white : (permise ? Theme.texte : Theme.textePale))
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(actif ? Theme.accent : Theme.surface, in: Capsule())
+                .opacity(permise ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .disabled(!permise)
+    }
+
+    /// « Créer un groupe »: group mode on (the accent circle) or off; only on a chip whose bridge creates groups.
+    private var ligneGroupe: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                choix = choix.basculerGroupe()
+                if !choix.groupe { nomGroupe = "" }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "person.3.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(choix.groupe ? Color.white : Theme.accent)
+                        .frame(width: 42, height: 42)
+                        .background(Circle().fill(choix.groupe ? Theme.accent : Theme.champ))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Créer un groupe")).font(.body.weight(.semibold))
+                            .foregroundStyle(choix.groupeOffert ? Theme.texteFort : Theme.textePale)
+                        if choix.groupe && choix.choisis.isEmpty {
+                            Text(t("Choisis les personnes du groupe")).font(.footnote).foregroundStyle(Theme.textePale)
+                        }
+                    }
+                    Spacer()
+                    if choix.groupe { Image(systemName: "xmark").foregroundStyle(Theme.textePale) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(choix.groupe ? Theme.choisi : Color.clear)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if choix.verrou != nil {
+                Text(t("Un groupe reste sur un seul service"))
+                    .font(.caption).foregroundStyle(Theme.textePale)
+                    .padding(.horizontal, 16).padding(.vertical, 4)
+            }
+        }
+    }
+
+    /// The chosen people, as chips; a tap removes one.
+    private var choisis: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(choix.choisis) { p in
+                    Button { choix = choix.basculer(p.id, p.nom) } label: {
+                        HStack(spacing: 6) {
+                            Text(initiales(p.nom)).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 24, height: 24).background(Circle().fill(Theme.avatarDefaut))
+                            Text(p.nom).lineLimit(1).frame(maxWidth: 150)
+                            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                        .padding(.leading, 5).padding(.trailing, 12).frame(height: 34)
+                        .background(Theme.accent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(t("Retirer")) \(p.nom)")
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+    }
+
+    /// « Suivant · n » (two people at least): the group's photo and name.
+    private var barreSuivant: some View {
+        HStack {
+            Text(choix.pret ? "" : t("Choisis au moins deux personnes")).font(.footnote).foregroundStyle(Theme.textePale)
+            Spacer()
+            Button { details = true } label: {
+                Text("\(t("Suivant")) · \(choix.choisis.count)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(choix.pret ? Color.white : Theme.textePale)
+                    .padding(.horizontal, 18).frame(height: 42)
+                    .background(choix.pret ? Theme.accent : Theme.champ, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(!choix.pret)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    // MARK: - The suggestions
+
+    @ViewBuilder private var resultats: some View {
+        let q = plier(texte.trimmingCharacters(in: .whitespaces))
+        if !q.isEmpty {
+            let groupe = choix.groupe
+            // The known one-to-one conversations (in group mode, those whose id gives the person).
+            let existantes = convsConnues(q, groupe: groupe)
+            let membresExistants = Set(existantes.compactMap { ChoixNouveau.membreDeConv($0) })
+            // The people the bridges found: with no conversation here, except in group mode (never a group, then).
+            let trouves = depot.recherche.resultats.filter { p in
+                let s = Service.de(p.id)
+                return s != .claude && choix.montre(s) && (groupe || depot.conv(p.id) == nil)
+                    && !(groupe && (ChoixNouveau.idGroupe(p.id) || membresExistants.contains(p.id)))
+            }.prefix(groupe ? 12 : 8)
+            let n = texte.trimmingCharacters(in: .whitespaces)
+            let sms = estNumero(n) && depot.associe(.google) && Service.google.nouvelles && choix.montre(.google)
+            let adresses = groupe ? [] : ChoixNouveau.adressesDirectes(n).filter { depot.associe($0) && $0.nouvelles && choix.montre($0) }
+
+            ForEach(Array(existantes)) { c in
+                let membre = ChoixNouveau.membreDeConv(c)
+                let nom = depot.nomAffiche(c).isEmpty ? t("Sans nom") : depot.nomAffiche(c)
+                Suggestion(nom: nom, detail: c.service.titre, service: c.service, conv: c, coche: coche(membre)) {
+                    if groupe {
+                        if let membre { basculer(membre, nom) }
+                    } else {
+                        finir()
+                        depot.aOuvrir = c.id
+                    }
+                } appuiLong: { commencer(membre, nom) }
+            }
+            ForEach(Array(trouves)) { p in
+                let s = Service.de(p.id)
+                let detail = groupe ? s.titre
+                    : (s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : s.nouvelleConversation)
+                Suggestion(nom: p.nom, detail: detail, service: s, conv: nil, coche: coche(p.id)) {
+                    if groupe {
+                        basculer(p.id, p.nom)
+                    } else {
+                        depot.nouvelleConversation(s, p.id)
+                        finir()
+                    }
+                } appuiLong: { commencer(p.id, p.nom) }
+            }
+            if sms {
+                Suggestion(nom: n, detail: groupe ? Service.google.titre : t("Nouveau message par Google Messages"),
+                           service: .google, conv: nil, coche: coche(n)) {
+                    if groupe {
+                        basculer(n, n)
+                    } else {
+                        depot.nouvelleConversation(.google, n)
+                        finir()
+                    }
+                } appuiLong: { commencer(n, n) }
+            }
+            ForEach(adresses) { s in
+                Suggestion(nom: n, detail: s.nouvelleConversation, service: s, conv: nil, coche: nil) {
+                    depot.nouvelleConversation(s, n)
+                    finir()
+                } appuiLong: {}
+            }
+            if existantes.isEmpty && trouves.isEmpty && !sms && adresses.isEmpty {
+                let cherche = q.count >= 2 && depot.servicesMontres.contains { choix.montre($0) && depot.pret($0) && $0.cherchePersonnes }
+                Text(cherche ? t("Recherche…") : t("Aucun résultat"))
+                    .foregroundStyle(Theme.textePale).padding(24)
+            }
+        }
+    }
+
+    /// The known one-to-one conversations matching [q] (in group mode, those whose id gives the person).
+    private func convsConnues(_ q: String, groupe: Bool) -> [Conv] {
+        var vus = Set<String>()
+        var l: [Conv] = []
+        for s in depot.servicesMontres where choix.montre(s) && s != .claude {
+            for c in (depot.convs[s] ?? []) + (depot.archivesServices[s] ?? []) {
+                if c.group || c.large || depot.estPrivee(c.id) { continue }
+                if groupe && ChoixNouveau.membreDeConv(c) == nil { continue }
+                let nom = plier(depot.nomAffiche(c))
+                let trouve = plier(c.name).contains(q) || nom.contains(q) || c.members.contains { plier($0).contains(q) }
+                if trouve && vus.insert(c.id).inserted { l.append(c) }
+            }
+        }
+        l.sort { $0.time > $1.time }
+        return Array(l.prefix(groupe ? 12 : 6))
+    }
+
+    /// The check mark of a person who can be in a group; nil otherwise.
+    private func coche(_ id: String?) -> Bool? {
+        guard let id, !ChoixNouveau.idGroupe(id), Service.de(id).creeGroupes else { return nil }
+        return choix.groupe ? choix.estChoisi(id) : nil
+    }
+
+    /// Group mode: adds or removes a person; the field clears for the next one.
+    private func basculer(_ id: String, _ nom: String) {
+        let apres = choix.basculer(id, nom)
+        if apres.choisis.count > choix.choisis.count { texte = "" }
+        choix = apres
+    }
+
+    /// Long press: a group starts with this person (their service), or they are added.
+    private func commencer(_ id: String?, _ nom: String) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        guard let id, let apres = choix.commencer(id, nom) else {
+            montrer(t("Pas encore offert pour ce service"))
+            return
+        }
+        if apres.choisis.count > choix.choisis.count { texte = "" }
+        choix = apres
+    }
+
+    private func montrer(_ s: String) {
+        Task {
+            withAnimation { avis = s }
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if avis == s { withAnimation { avis = nil } }
+        }
+    }
+}
+
+/// A suggestion: the conversation's avatar (or the service's logo), the name, the detail; ✓ in group mode.
+private struct Suggestion: View {
+    let nom: String
+    let detail: String
+    let service: Service
+    let conv: Conv?
+    let coche: Bool?
+    let action: () -> Void
+    let appuiLong: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if let conv {
+                AvatarConv(conv: conv, taille: 42)
+            } else {
+                Image(service.logo).resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 11))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(nom).font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
+                Text(detail).font(.footnote).foregroundStyle(Theme.textePale).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if let coche {
+                Image(systemName: coche ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(coche ? Theme.accent : Theme.textePale)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(coche == true ? Theme.choisi : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .onLongPressGesture(minimumDuration: 0.45, perform: appuiLong)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/**
+ * « Nouveau groupe »: the second step, once the people are chosen. The photo
+ * (the service's own when its bridge sets it, otherwise kept by Jasette), the
+ * name (when the service takes one), the members; « Créer le groupe · n ».
+ */
+struct NouveauGroupeView: View {
+    @Environment(Depot.self) private var depot
+    let choix: ChoixNouveau
+    @Binding var nom: String
+    let fini: () -> Void
+    @State private var item: PhotosPickerItem?
+    @State private var photo: Data?
+    @State private var erreur: String?
+    @State private var envoi = false
+
+    var body: some View {
+        let s = choix.verrou ?? .whatsapp
+        let reelle = ChoixNouveau.photoGroupe.contains(s)
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 8) {
+                    PhotosPicker(selection: $item, matching: .images) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Group {
+                                if let photo, let ui = UIImage(data: photo) {
+                                    Image(uiImage: ui).resizable().scaledToFill()
+                                } else {
+                                    Image(systemName: "person.3.fill").font(.system(size: 40)).foregroundStyle(Theme.accent)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.champ)
+                                }
+                            }
+                            .frame(width: 112, height: 112).clipShape(Circle())
+                            .overlay(Circle().stroke(Theme.traitFin, lineWidth: 1))
+                            Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 34, height: 34).background(Circle().fill(Theme.accent))
+                                .overlay(Circle().stroke(Theme.fond, lineWidth: 3))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    PhotosPicker(selection: $item, matching: .images) {
+                        Text(photo == nil ? t("Ajouter une photo") : t("Changer la photo")).font(.footnote).foregroundStyle(Theme.accent)
+                    }
+                    if !reelle {
+                        Text(t("Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)"))
+                            .font(.caption).foregroundStyle(Theme.textePale).multilineTextAlignment(.center).padding(.horizontal, 24)
+                    }
+                    if let erreur { Text(erreur).font(.footnote).foregroundStyle(Theme.danger) }
+                }
+                if s.nommeGroupes {
+                    TextField("", text: $nom, prompt: Text(t("Nom du groupe (facultatif)")).foregroundStyle(Theme.textePale))
+                        .foregroundStyle(Theme.texteFort)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(Theme.champ, in: RoundedRectangle(cornerRadius: 20))
+                        .padding(.horizontal, 16)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(t("Membres")) · \(choix.choisis.count + 1)").font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+                        .padding(.horizontal, 16)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            membre(t("Moi"), actif: false)
+                            ForEach(choix.choisis) { membre($0.nom, actif: true) }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 12)
+        }
+        .background(Theme.fond.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
+            Button { creer(s) } label: {
+                HStack {
+                    if envoi { ProgressView().tint(.white) }
+                    Text("\(t("Créer le groupe")) · \(choix.choisis.count + 1)").font(.body.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity).frame(height: 50)
+                .background(Theme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(envoi)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(Theme.fond)
+        }
+        .navigationTitle(t("Nouveau groupe"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Image(s.logo).resizable().frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .onChange(of: item) { _, i in
+            guard let i else { return }
+            Task {
+                let d = try? await i.loadTransferable(type: Data.self)
+                if let j = d.flatMap(PhotoCarree.jpeg) {
+                    photo = j
+                    erreur = nil
+                } else {
+                    erreur = t("Image illisible")
+                }
+            }
+        }
+    }
+
+    private func membre(_ n: String, actif: Bool) -> some View {
+        Text(n).font(.subheadline).lineLimit(1)
+            .foregroundStyle(actif ? Color.white : Theme.texte)
+            .padding(.horizontal, 12).frame(height: 34)
+            .background(actif ? Theme.accent : Theme.surface, in: Capsule())
+    }
+
+    /// Only on this tap: the photo goes up first, then `create_group`; the bridge opens the group.
+    private func creer(_ s: Service) {
+        guard choix.pret, !envoi else { return }
+        envoi = true
+        Task {
+            let e = await depot.creerGroupe(s, membres: choix.membres, nom: s.nommeGroupes ? nom : "", jpeg: photo)
+            envoi = false
+            if let e { erreur = e } else { fini() }
+        }
+    }
+}
