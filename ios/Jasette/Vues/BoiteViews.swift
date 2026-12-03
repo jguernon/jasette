@@ -42,8 +42,11 @@ struct GrilleHead: View {
         let colonnes = Array(repeating: GridItem(.flexible(), spacing: 0), count: n)
         let avatar: CGFloat = [3: 68, 4: 54, 5: 46, 6: 40][n] ?? 54
         let police = ap.liste(n >= 6 ? 10 : n == 5 ? 11 : 12)
+        // A contact's Instagram note (§5.12) in the Head: every cell keeps room for its bubble (aligned rows).
+        let espaceNote = convs.contains { depot.noteDe($0.id) != nil }
         LazyVGrid(columns: colonnes, spacing: 4) {
             ForEach(convs) { c in
+                let note = depot.noteDe(c.id)
                 Button {
                     ouvrir(c.id)
                 } label: {
@@ -65,14 +68,33 @@ struct GrilleHead: View {
                             .padding(.horizontal, 4)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
+                    .padding(.top, espaceNote ? 8 + police * 1.6 : 8)
+                    .padding(.bottom, 8)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // The contact's Instagram note, in a small bubble above the avatar, as in Instagram.
+                .overlay(alignment: .top) {
+                    if let note { BulleNoteHead(texte: note.text, police: police * 0.85).padding(.top, 2).padding(.horizontal, 3) }
+                }
                 .contextMenu {
                     MenuConversation(conv: c, demanderSpam: demanderSpam, demanderSourdine: demanderSourdine,
                                      demanderMood: demanderMood, actionFil: actionFil.map { f in { f(c, $0) } })
                 }
+            }
+        }
+        #if DEBUG
+        // `-essaiNote <texte>`: a made-up note on the first Head cell (display only, kept in memory).
+        .task(id: convs.first?.id) {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if let n = Essai.valeur("essaiNote"), let c = convs.first { depot.notesContacts[c.id] = NoteContact(conv: c.id, text: n, time: maintenantMs()) }
+        }
+        #endif
+        // Contacts' notes: reread at most every 15 minutes (Notes.swift).
+        .task {
+            while !Task.isCancelled {
+                depot.demanderNotesContacts()
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
     }
@@ -83,6 +105,24 @@ struct GrilleHead: View {
         let nom = n.isEmpty ? t("Sans nom") : n
         if c.group { return nom }
         return nom.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? nom
+    }
+}
+
+/// A contact's note above their Head avatar (Android's BulleNoteHead): a small card, two lines at most.
+struct BulleNoteHead: View {
+    let texte: String
+    let police: CGFloat
+
+    var body: some View {
+        Text(texte)
+            .font(Theme.police(police))
+            .foregroundStyle(Theme.texteFort)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 10))
+            .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 10).stroke(Theme.traitFin, lineWidth: 1))
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
