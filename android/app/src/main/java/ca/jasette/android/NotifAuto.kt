@@ -68,9 +68,13 @@ object NotifAuto {
     }
 
     /** Adds Reply (visible) and Mark as read (invisible) to a message notification. */
-    fun equiper(ctx: Context, b: NotificationCompat.Builder, conv: Conv?, id: String): NotificationCompat.Builder {
-        if (!pourVoiture(conv)) return b
-        if (peutRepondre(conv)) b.addAction(actionRepondre(ctx, id))
+    fun equiper(ctx: Context, b: NotificationCompat.Builder, conv: Conv?, id: String): NotificationCompat.Builder =
+        equiper(ctx, b, pourVoiture(conv), peutRepondre(conv), id)
+
+    /** The same, with [pourVoiture] and [peutRepondre] read beforehand on the main thread (worker thread). */
+    fun equiper(ctx: Context, b: NotificationCompat.Builder, voiture: Boolean, repondre: Boolean, id: String): NotificationCompat.Builder {
+        if (!voiture) return b
+        if (repondre) b.addAction(actionRepondre(ctx, id))
         return b.addInvisibleAction(actionLu(ctx, id))
     }
 

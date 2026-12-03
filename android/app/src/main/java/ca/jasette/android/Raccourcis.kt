@@ -54,7 +54,7 @@ object Raccourcis {
     private val publies = ConcurrentHashMap<String, String>()
 
     /** What a conversation needs for its shortcut (read on the main thread). */
-    private class Fiche(val id: String, val nom: String, val photo: String?, val couleur: String, val groupe: Boolean, val time: Long) {
+    class Fiche internal constructor(val id: String, val nom: String, val photo: String?, val couleur: String, val groupe: Boolean, val time: Long) {
         val signature get() = "$nom|$photo|$time"
     }
 
@@ -142,16 +142,20 @@ object Raccourcis {
      * A conversation's shortcut, published right away for its
      * notification (Android only treats it as a conversation if the shortcut
      * already exists). Null for a private or read-only conversation.
-     * [image]: the round photo already loaded for the notification.
+     * [f]: from [ficheNotification] (main thread); this runs on a worker
+     * thread. [image]: the round photo already loaded for the notification.
      */
-    fun pourNotification(ctx: Context, conv: Conv, image: Bitmap?): String? {
-        if (Marques.estPrivee(conv.id) || conv.readOnly || Depot.estArchivee(conv)) return null
+    /** On the main thread: what a notification's shortcut needs, or null (private, read-only, archived). */
+    fun ficheNotification(conv: Conv): Fiche? =
+        if (Marques.estPrivee(conv.id) || conv.readOnly || Depot.estArchivee(conv)) null else fiche(conv)
+
+    fun pourNotification(ctx: Context, f: Fiche, image: Bitmap?): String? {
+        if (Marques.estPrivee(f.id)) return null
         val a = ctx.applicationContext
         return try {
-            val f = fiche(conv)
             ShortcutManagerCompat.pushDynamicShortcut(a, raccourci(a, f, 0, image ?: avatarRond(a, f.photo)))
             publies[f.id] = f.signature
-            conv.id
+            f.id
         } catch (e: Exception) {
             Log.w(ETIQUETTE, "raccourci de notification : ${e.message}")
             null
