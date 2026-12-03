@@ -383,7 +383,7 @@ struct NouveauView: View {
 }
 
 /// A suggestion: the conversation's avatar (or the service's logo), the name, the detail; ✓ in group mode.
-private struct Suggestion: View {
+struct Suggestion: View {
     let nom: String
     let detail: String
     let service: Service

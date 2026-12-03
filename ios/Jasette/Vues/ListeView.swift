@@ -27,6 +27,8 @@ struct ListeView: View {
     @State private var mood: DemandeMood?
     /// « Nouveau message » (the floating +).
     @State private var nouveau = false
+    /// « Rechercher » (pull the list down): filters the view by name, members and preview, like Android.
+    @State private var recherche = ""
     /// The height of the blurred header and bottom bar over the list.
     @State private var bordsListe = EdgeInsets()
     #if DEBUG
@@ -64,6 +66,9 @@ struct ListeView: View {
             .background(Theme.liste.ignoresSafeArea())
             .navigationTitle(titre)
             .navigationBarTitleDisplayMode(.inline)
+            // Hidden at rest: pulling the list down slides it in (Android's tirerPourChercher).
+            .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(t("Rechercher")))
+            .onChange(of: recherche) { _, q in depot.chercherContacts(q.trimmingCharacters(in: .whitespaces).count >= 2 ? q : "") }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { moi = true } label: { AvatarMoiAvecNote(taille: 28) }
@@ -274,6 +279,74 @@ struct ListeView: View {
     }
 
     @ViewBuilder private var contenu: some View {
+        if !recherche.trimmingCharacters(in: .whitespaces).isEmpty {
+            resultatsRecherche
+        } else {
+            contenuVue
+        }
+    }
+
+    /// The search's results: the view's matching conversations, then (2 letters or more) the
+    /// people: the phone's contacts, then those the bridges found (Android's « Personnes »).
+    private var resultatsRecherche: some View {
+        let q = recherche.trimmingCharacters(in: .whitespaces)
+        let l = depot.chercher(filtre, q)
+        let tel = q.count >= 2 ? contactsTelephone(q) : []
+        let clesTel = Set(tel.map(\.cle))
+        let trouves = q.count >= 2 ? depot.recherche.resultats.filter { p in
+            let s = Service.de(p.id)
+            return s != .claude && depot.conv(p.id) == nil && !depot.estPrivee(p.id)
+                && !(s == .google && clesTel.contains(ContactsTel.cleDe(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))))
+        } : []
+        return List {
+            if l.isEmpty {
+                Text(t("Aucun résultat")).foregroundStyle(Theme.textePale)
+                    .padding(.vertical, 18).listRowBackground(Theme.liste).listRowSeparator(.hidden)
+            }
+            ForEach(l) { c in ligne(c) }
+            if !tel.isEmpty || !trouves.isEmpty {
+                Text(t("Personnes"))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.textePale)
+                    .listRowBackground(Theme.liste)
+                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 4, trailing: 16))
+                    .listRowSeparator(.hidden)
+                ForEach(tel) { c in
+                    Suggestion(nom: c.nom, detail: "\(t("Contact")) · \(c.numero)", service: .google, conv: nil,
+                               coche: nil, photoTel: .some(c.photo)) {
+                        recherche = ""
+                        depot.nouvelleConversation(.google, c.envoi)
+                    } appuiLong: {}
+                    .listRowBackground(Theme.liste).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                }
+                ForEach(trouves) { p in
+                    let s = Service.de(p.id)
+                    let detail = s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : s.nouvelleConversation
+                    Suggestion(nom: p.nom, detail: detail, service: s, conv: nil, coche: nil) {
+                        recherche = ""
+                        depot.nouvelleConversation(s, p.id)
+                    } appuiLong: {}
+                    .listRowBackground(Theme.liste).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                }
+            } else if q.count >= 2 && l.isEmpty && depot.servicesMontres.contains(where: { depot.pret($0) && $0.cherchePersonnes }) {
+                Text(t("Recherche…")).foregroundStyle(Theme.textePale).listRowBackground(Theme.liste)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    /// The phone's contacts matching [texte] (read on the device), without those that already have a Google conversation.
+    private func contactsTelephone(_ texte: String) -> [ContactTrouve] {
+        let ct = ContactsTel.partage
+        guard ct.permis, depot.associe(.google) else { return [] }
+        let existants = Set(((depot.convs[.google] ?? []) + (depot.archivesServices[.google] ?? []))
+            .filter { !$0.group && !depot.estPrivee($0.id) }
+            .map { ContactsTel.cleDe($0.number) }.filter { !$0.isEmpty })
+        return ct.chercher(texte).filter { !existants.contains($0.cle) }
+    }
+
+    @ViewBuilder private var contenuVue: some View {
         let l = depot.liste(filtre, anciennes: anciennesMontrees)
         let head = filtre == .tout && groupeOuvert == nil ? depot.convsHead : []
         let cachees = filtre == .tout && !anciennesMontrees ? depot.anciennesCachees : 0
@@ -531,6 +604,11 @@ struct ListeView: View {
         if let e = Essai.valeur("essaiEcran"), e == "nouveau" || e == "nouveaugroupe" {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             nouveau = true
+        }
+        // `-essaiRecherche <texte>`: the list's search filled in (read only).
+        if let q = Essai.valeur("essaiRecherche") {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            recherche = q
         }
         if Essai.valeur("essaiEcran") == "moi" {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
