@@ -1,0 +1,145 @@
+// Jasette iOS — a conversation's menu (long press in the list or the
+// Head), Android's MenuConversation in the desktop's order: Head,
+// favorites, pin, automatic grouping (« Ce n'est pas … », « Classer… »),
+// spam, archive, then « Supprimer » (into Jasette's trash, never at the
+// service). Every change goes through the shared marks (Marques.swift).
+
+import SwiftUI
+
+struct MenuConversation: View {
+    @Environment(Depot.self) private var depot
+    let conv: Conv
+    /// « Marquer comme spam »: the confirmation (with STOP for a one-to-one Google conversation).
+    let demanderSpam: (Conv) -> Void
+
+    var body: some View {
+        let c = conv
+        let id = c.id
+        let dansHead = depot.estDansHead(id)
+        let favori = depot.estFavori(id)
+        let epinglee = depot.estEpinglee(id)
+        Button {
+            depot.poserHead(id, !dansHead)
+        } label: {
+            Label(dansHead ? t("Retirer du Head") : t("Ajouter au Head"), systemImage: "square.grid.2x2")
+        }
+        Button {
+            depot.poserFavori(id, !favori)
+        } label: {
+            Label(favori ? t("Retirer des favoris") : t("Ajouter aux favoris"), systemImage: favori ? "star.slash" : "star")
+        }
+        Button {
+            depot.poserEpingle(id, !epinglee)
+        } label: {
+            Label(epinglee ? t("Désépingler") : t("Épingler en haut"), systemImage: epinglee ? "pin.slash" : "pin")
+        }
+        Divider()
+        // Automatic grouping, corrected by hand (`groupes_auto` mark): offered even
+        // without grouping, as on Android.
+        if !depot.horsClassement(c) {
+            let actuel = depot.groupeAuto(c)
+            if let actuel {
+                Button {
+                    depot.corrigerGroupe(id, "aucun")
+                } label: {
+                    Label(t(actuel.pasUn), systemImage: "xmark")
+                }
+            }
+            Menu {
+                ForEach(GroupeAuto.allCases) { g in
+                    Button {
+                        depot.corrigerGroupe(id, g.cle)
+                    } label: {
+                        if g == actuel {
+                            Label(t(g.nomLong), systemImage: "checkmark")
+                        } else {
+                            Text(t(g.nomLong))
+                        }
+                    }
+                }
+                Button(t("Ne pas regrouper")) { depot.corrigerGroupe(id, "aucun") }
+            } label: {
+                Label(actuel != nil ? t("Reclasser…") : t("Classer…"), systemImage: "list.bullet")
+            }
+        }
+        if depot.estSpam(id) {
+            Button {
+                depot.pasSpam(id)
+            } label: {
+                Label(t("Ce n'est pas du spam"), systemImage: "checkmark.circle")
+            }
+        } else {
+            Button {
+                demanderSpam(c)
+            } label: {
+                Label(t("Marquer comme spam"), systemImage: "exclamationmark.octagon")
+            }
+        }
+        if c.large && c.service.quitteSalons {
+            Button(role: .destructive) {
+                depot.quitterSalon(id)
+            } label: {
+                Label(t("Quitter le salon"), systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        }
+        let archivee = depot.estArchivee(c)
+        Button {
+            depot.archiver(id, !archivee)
+        } label: {
+            Label(archivee ? t("Désarchiver") : t("Archiver"), systemImage: archivee ? "tray.and.arrow.up" : "archivebox")
+        }
+        .disabled(!c.peutArchiver)
+        if !c.peutArchiver {
+            Text(t("Archivée par le service : désarchive-la dans son app."))
+        }
+        Divider()
+        Button(role: .destructive) {
+            depot.effacer(id)
+        } label: {
+            Label(t("Supprimer"), systemImage: "trash")
+        }
+    }
+}
+
+/// « Marquer comme spam »: the confirmation; STOP only for a one-to-one Google Messages conversation, on its own tap.
+struct ConfirmationSpam: ViewModifier {
+    @Environment(Depot.self) private var depot
+    @Binding var conv: Conv?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            t("Marquer comme spam"),
+            isPresented: Binding(get: { conv != nil }, set: { if !$0 { conv = nil } }),
+            titleVisibility: .visible, presenting: conv
+        ) { c in
+            Button(t("Marquer comme spam"), role: .destructive) { depot.marquerSpam(c.id) }
+            if c.service == .google && !c.group && !c.large {
+                Button(t("Marquer comme spam et envoyer STOP"), role: .destructive) {
+                    depot.envoyerStop(c.id)
+                    depot.marquerSpam(c.id)
+                }
+            }
+            Button(t("Annuler"), role: .cancel) {}
+        } message: { c in
+            Text("\(c.name)\n\(t("Elle quitte la boîte de réception, ne notifie plus et va dans Réglages > Spam."))")
+        }
+    }
+}
+
+extension View {
+    func confirmationSpam(_ conv: Binding<Conv?>) -> some View { modifier(ConfirmationSpam(conv: conv)) }
+}
+
+/// A group's avatar: a circle in its color, with its white icon.
+struct AvatarGroupe: View {
+    let groupe: GroupeAuto
+    var taille: CGFloat = 52
+
+    var body: some View {
+        Image(systemName: groupe.icone)
+            .font(.system(size: taille * 0.42, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: taille, height: taille)
+            .background(Circle().fill(Color(hex: groupe.couleur)))
+    }
+}

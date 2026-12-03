@@ -11,16 +11,23 @@ struct ListeView: View {
     @State private var reglages = false
     /// The service whose « Découvrir » sheet is open.
     @State private var decouvrir: Service?
+    /// The open automatic group (its conversations, in the Inbox).
+    @State private var groupeOuvert: GroupeAuto?
+    /// « Afficher » under the Inbox: the conversations hidden by `cacher_apres_jours`, until the view is left.
+    @State private var anciennesMontrees = false
+    /// « Marquer comme spam »: the conversation waiting for its confirmation.
+    @State private var spam: Conv?
 
     var body: some View {
         NavigationStack(path: $chemin) {
             VStack(spacing: 0) {
                 bandeauEtat
-                filtres
+                if montrePuces { filtres }
                 contenu
             }
             .background(Theme.liste.ignoresSafeArea())
-            .navigationTitle("Jasette")
+            .safeAreaInset(edge: .bottom, spacing: 0) { barreBas }
+            .navigationTitle(titre)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.fond, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -56,12 +63,36 @@ struct ListeView: View {
                 chemin = [id]
             }
         }
+        .confirmationSpam($spam)
+        .onChange(of: filtre) {
+            groupeOuvert = nil
+            anciennesMontrees = false
+            if filtre == .archives { depot.chargerArchives() }
+        }
         .alert(depot.erreur ?? "", isPresented: Binding(get: { depot.erreur != nil }, set: { if !$0 { depot.erreur = nil } })) {
             Button(t("OK"), role: .cancel) {}
         }
         #if DEBUG
         .task { await essai() }
         #endif
+    }
+
+    /// The service chips: in the Inbox and a service's view only.
+    private var montrePuces: Bool {
+        switch filtre {
+        case .tout, .service: return groupeOuvert == nil
+        default: return false
+        }
+    }
+
+    private var titre: String {
+        switch filtre {
+        case .tout: return t("Boîte de réception")
+        case .favoris: return t("Favoris")
+        case .groupes: return t("Canaux")
+        case .archives: return t("Archives")
+        case .service(let s): return s.titre
+        }
     }
 
     @ViewBuilder private var bandeauEtat: some View {
@@ -86,30 +117,33 @@ struct ListeView: View {
         }
     }
 
-    private var filtres: some View {
+    /// The service chips (Inbox and a service's view), like Android's PucesInbox.
+    @ViewBuilder private var filtres: some View {
         let services = depot.servicesMontres.filter { s in depot.convs[s]?.isEmpty == false }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                puce(t("Tout"), image: nil, .tout)
-                ForEach(services) { s in puce(s.titre, image: s.logo, .service(s)) }
-                if depot.aDesGroupes { puce(t("Groupes"), image: nil, .groupes) }
+        if services.count > 1 || filtre != .tout {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    puce(t("Tout"), image: nil, .tout, nonLus: 0)
+                    ForEach(services) { s in puce(s.titre, image: s.logo, .service(s), nonLus: depot.nonLus(.service(s))) }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .background(Theme.fond)
         }
-        .background(Theme.fond)
     }
 
-    private func puce(_ titre: String, image: String?, _ f: Depot.Filtre) -> some View {
+    private func puce(_ titre: String, image: String?, _ f: Depot.Filtre, nonLus: Int) -> some View {
         let choisi = filtre == f
         return Button {
-            filtre = f
+            filtre = choisi && f != .tout ? .tout : f
         } label: {
             HStack(spacing: 6) {
                 if let image {
                     Image(image).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 Text(titre).font(.subheadline.weight(choisi ? .semibold : .regular))
+                if nonLus > 0 { Pastille(n: nonLus) }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -119,28 +153,56 @@ struct ListeView: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private var contenu: some View {
-        let l = depot.liste(filtre)
-        if l.isEmpty {
-            VStack(spacing: 10) {
-                Spacer()
-                if depot.etatLien == .branche && depot.services.isEmpty {
-                    Text(t("Aucun service n'est connecté sur ton serveur Jasette. Connecte-les sur le serveur."))
-                } else if depot.etatLien != .branche || !depot.marquesRecues {
-                    ProgressView()
-                    Text(t("Chargement des conversations…"))
-                } else {
-                    Text(t("Aucune conversation"))
-                }
-                Spacer()
+    /// The bottom bar (Android's BarreBas): Inbox, Favorites, Channels, Archives.
+    private var barreBas: some View {
+        HStack(spacing: 0) {
+            onglet(.tout, "tray.fill", t("Inbox"))
+            onglet(.favoris, "star.fill", t("Favoris"))
+            onglet(.groupes, "number", t("Canaux"))
+            onglet(.archives, "archivebox.fill", t("Archives"))
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+        .background(Theme.fond.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.traitFin).frame(height: 0.5) }
+    }
+
+    private func onglet(_ f: Depot.Filtre, _ icone: String, _ nom: String) -> some View {
+        // A service's view is part of the Inbox (its chips).
+        let choisi: Bool = {
+            if case .service = filtre, f == .tout { return true }
+            return filtre == f
+        }()
+        let n = depot.nonLus(f)
+        return Button {
+            if f == .tout && filtre == .tout { groupeOuvert = nil }
+            filtre = f
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icone)
+                    .font(.system(size: 19))
+                    .frame(height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if n > 0 { Pastille(n: n).offset(x: 14, y: -6) }
+                    }
+                Text(nom).font(.caption2.weight(choisi ? .semibold : .regular)).lineLimit(1)
             }
-            .font(.callout)
-            .foregroundStyle(Theme.textePale)
-            .multilineTextAlignment(.center)
-            .padding(30)
+            .foregroundStyle(choisi ? Theme.accent : Theme.textePale)
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(nom)
+    }
+
+    @ViewBuilder private var contenu: some View {
+        let l = depot.liste(filtre, anciennes: anciennesMontrees)
+        let head = filtre == .tout && groupeOuvert == nil ? depot.convsHead : []
+        let cachees = filtre == .tout && !anciennesMontrees ? depot.anciennesCachees : 0
+        if l.isEmpty && head.isEmpty && cachees == 0 {
+            vide
         } else if filtre == .groupes {
-            // Grouped by parent (workspace, network, space, stream…), like the other clients' Groupes tab.
+            // Grouped by parent (workspace, network, space, stream…), like the other clients' Canaux tab.
             List {
                 ForEach(groupesParParent(l)) { g in
                     Section {
@@ -159,27 +221,128 @@ struct ListeView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
         } else {
-            List(l) { c in ligne(c) }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
+            boite(l, head: head, cachees: cachees)
         }
     }
 
-    private func ligne(_ c: Conv) -> some View {
+    /// The Inbox (Head, pinned, automatic groups), Favorites, Archives or a service's view.
+    private func boite(_ l: [Conv], head: [Conv], cachees: Int) -> some View {
+        let nbEpingles = filtre == .favoris || filtre == .archives ? 0 : l.prefix { depot.estEpinglee($0.id) }.count
+        let regrouper = filtre == .tout && Regroupement.partage.unActif
+        let lignes: [LigneBoite]
+        let nbTete: Int
+        if let g = groupeOuvert, regrouper {
+            lignes = l.dropFirst(nbEpingles).filter { depot.groupeActif($0) == g }.map { .conversation($0) }
+            nbTete = 0
+        } else if regrouper {
+            lignes = repartir(l, nbEpingles: nbEpingles, maintenant: maintenantMs()) { depot.groupeActif($0) }
+            nbTete = nbEpingles
+        } else {
+            lignes = l.map { .conversation($0) }
+            nbTete = nbEpingles
+        }
+        return List {
+            if let g = groupeOuvert, regrouper {
+                enteteGroupe(g, lignes.compactMap { if case .conversation(let c) = $0 { return c } else { return nil } })
+                if lignes.isEmpty {
+                    Text(t("Aucune conversation dans ce groupe"))
+                        .font(.callout).foregroundStyle(Theme.textePale)
+                        .listRowBackground(Theme.liste)
+                }
+            }
+            if !head.isEmpty {
+                GrilleHead(convs: head, ouvrir: { chemin.append($0) }, demanderSpam: { spam = $0 })
+                    .listRowBackground(Theme.liste)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+                    .listRowSeparatorTint(Theme.traitFin)
+            }
+            ForEach(Array(lignes.enumerated()), id: \.element.id) { i, ligne in
+                switch ligne {
+                case .conversation(let c):
+                    self.ligne(c, epinglee: i < nbTete)
+                case .rangee(let g, let membres):
+                    RangeeGroupe(groupe: g, membres: membres) { groupeOuvert = g }
+                        .listRowBackground(Theme.liste)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+                        .listRowSeparatorTint(Theme.traitFin)
+                }
+            }
+            if cachees > 0 && groupeOuvert == nil {
+                Button {
+                    anciennesMontrees = true
+                } label: {
+                    HStack {
+                        Text(cachees == 1 ? t("1 conversation plus ancienne cachée") : "\(cachees) \(t("conversations plus anciennes cachées"))")
+                            .foregroundStyle(Theme.textePale)
+                        Spacer()
+                        Text(t("Afficher")).foregroundStyle(Theme.accent)
+                    }
+                    .font(.subheadline)
+                }
+                .listRowBackground(Theme.liste)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    /// An open group's header: back, its name, and « Tout marquer comme lu ».
+    private func enteteGroupe(_ g: GroupeAuto, _ membres: [Conv]) -> some View {
+        let nonLues = membres.filter(\.unread).map(\.id)
+        return HStack(spacing: 10) {
+            Button { groupeOuvert = nil } label: {
+                Image(systemName: "chevron.left").font(.body.weight(.semibold)).foregroundStyle(Theme.texteFort)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("Retour"))
+            AvatarGroupe(groupe: g, taille: 30)
+            Text(t(g.titre)).font(.headline).foregroundStyle(Theme.texteFort).lineLimit(1)
+            Spacer()
+            Button(t("Tout marquer comme lu")) { depot.marquerTousLus(nonLues) }
+                .buttonStyle(.plain)
+                .font(.subheadline)
+                .foregroundStyle(nonLues.isEmpty ? Theme.textePale : Theme.accent)
+                .disabled(nonLues.isEmpty)
+        }
+        .listRowBackground(Theme.liste)
+    }
+
+    @ViewBuilder private var vide: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            if depot.etatLien == .branche && depot.services.isEmpty {
+                Text(t("Aucun service n'est connecté sur ton serveur Jasette. Connecte-les sur le serveur."))
+            } else if depot.etatLien != .branche || !depot.marquesRecues {
+                ProgressView()
+                Text(t("Chargement des conversations…"))
+            } else if filtre == .archives && depot.archivesEnAttente {
+                ProgressView()
+                Text(t("Chargement des archives…"))
+            } else if filtre == .archives {
+                Text(t("Aucune conversation archivée"))
+            } else if filtre == .favoris && depot.favoris.isEmpty {
+                Text(t("Aucun favori : ajoutez-en par un appui long sur une conversation."))
+            } else {
+                Text(t("Aucune conversation"))
+            }
+            Spacer()
+        }
+        .font(.callout)
+        .foregroundStyle(Theme.textePale)
+        .multilineTextAlignment(.center)
+        .padding(30)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func ligne(_ c: Conv, epinglee: Bool? = nil) -> some View {
         NavigationLink(value: c.id) {
-            LigneConv(conv: c, epinglee: depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+            LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
         }
         .listRowBackground(Theme.liste)
         .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
         .listRowSeparatorTint(Theme.traitFin)
         .contextMenu {
-            if c.large && c.service.quitteSalons {
-                Button(role: .destructive) {
-                    depot.quitterSalon(c.id)
-                } label: {
-                    Label(t("Quitter le salon"), systemImage: "rectangle.portrait.and.arrow.right")
-                }
-            }
+            MenuConversation(conv: c, demanderSpam: { spam = $0 })
         }
     }
 
@@ -216,6 +379,12 @@ struct ListeView: View {
 
     #if DEBUG
     private func essai() async {
+        switch Essai.valeur("essaiVue") {
+        case "favoris": filtre = .favoris
+        case "canaux": filtre = .groupes
+        case "archives": filtre = .archives
+        default: break
+        }
         if Essai.valeur("essaiEcran") == "reglages" {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             reglages = true

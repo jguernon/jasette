@@ -1,4 +1,5 @@
-// Jasette iOS — the minimal settings: the server, its services, the language,
+// Jasette iOS — the minimal settings: the server, its services, Conversations
+// (ClassementReglages.swift), the language,
 // « À propos » (About) and « Déconnecter » (Disconnect). « Autres serveurs »:
 // extra servers, each paired on its own, that can serve some services.
 
@@ -48,6 +49,8 @@ struct ReglagesView: View {
                         Text(t("Les services se connectent et se déconnectent sur le serveur. IRC, Matrix, Mastodon, XMPP, Zulip et GroupMe peuvent aussi se connecter d'ici."))
                     }
                 }
+
+                SectionClassement()
 
                 Section {
                     ForEach(depot.supps) { m in
