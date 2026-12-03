@@ -144,6 +144,7 @@ struct AvatarConv: View {
             // Réglages > Apparence: « Utiliser les photos de mes contacts ».
             Image(uiImage: ui).resizable().scaledToFill()
                 .frame(width: cote, height: cote)
+                .clipped()
                 .clipShape(forme)
                 .overlay(forme.stroke(Theme.sirene ? Color(hex: 0x808080) : .clear, lineWidth: 1))
         } else {
@@ -163,6 +164,10 @@ struct AvatarConv: View {
                     }
                 }
             }
+            // The square frame first, then the clip: a portrait or landscape photo is cropped at the center
+            // (Android's ContentScale.Crop), never stretched into an oval.
+            .frame(width: cote, height: cote)
+            .clipped()
             .clipShape(forme)
             .overlay(forme.stroke(Theme.sirene ? Color(hex: 0x808080) : .clear, lineWidth: 1))
         }
@@ -221,6 +226,7 @@ struct Mosaique: View {
             }
         }
         .frame(width: cote, height: cote)
+        .clipped()
         .clipShape(Circle())
         .overlay(Circle().stroke(Theme.liste, lineWidth: max(1, cote * 0.04)))
     }
@@ -251,6 +257,7 @@ struct AvatarMoi: View {
             }
         }
         .frame(width: taille, height: taille)
+        .clipped()
         .clipShape(Circle())
     }
 }
@@ -299,3 +306,32 @@ func jourFil(_ ms: Int64) -> String {
     f.setLocalizedDateFormatFromTemplate("EEEEdMMMMy")
     return f.string(from: d)
 }
+
+#if DEBUG
+/// `-essaiEcran avatars`: portrait (3:4) and landscape (16:9) images through the avatars' crop (display only).
+struct EssaiAvatars: View {
+    private func image(_ l: CGFloat, _ h: CGFloat) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: l, height: h)).image { c in
+            UIColor.systemTeal.setFill(); c.fill(CGRect(x: 0, y: 0, width: l, height: h))
+            UIColor.systemOrange.setFill(); c.fill(CGRect(x: l / 2 - 20, y: h / 2 - 20, width: 40, height: 40))
+            UIColor.black.setStroke(); c.stroke(CGRect(x: 2, y: 2, width: l - 4, height: h - 4))
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            ForEach([CGSize(width: 300, height: 400), CGSize(width: 640, height: 360)], id: \.width) { t in
+                HStack(spacing: 20) {
+                    ForEach([52.0, 84.0, 30.0], id: \.self) { cote in
+                        Image(uiImage: image(t.width, t.height)).resizable().aspectRatio(contentMode: .fill)
+                            .frame(width: cote, height: cote)
+                            .clipped()
+                            .clipShape(FormeAvatar(taille: cote))
+                    }
+                }
+            }
+        }
+        .padding(40)
+    }
+}
+#endif

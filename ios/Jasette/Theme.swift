@@ -121,7 +121,9 @@ struct FormeAvatar: InsettableShape {
     var retrait: CGFloat = 0
 
     func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: retrait, dy: retrait)
+        // Always a centered square: a non-square frame never stretches it into an oval.
+        let c = min(rect.width, rect.height)
+        let r = CGRect(x: rect.midX - c / 2, y: rect.midY - c / 2, width: c, height: c).insetBy(dx: retrait, dy: retrait)
         if Theme.ega || Theme.sirene { return Path(r) }
         if Theme.live { return Path(roundedRect: r, cornerRadius: max(0, taille * 0.16 - retrait), style: .continuous) }
         return Path(ellipseIn: r)

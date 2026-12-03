@@ -151,6 +151,8 @@ struct ListeView: View {
         .sheet(isPresented: Binding(get: { essaiEcran != nil }, set: { if !$0 { essaiEcran = nil } })) {
             if essaiEcran == "gestes" {
                 NavigationStack { ReglagesGestes() }.preferredColorScheme(Theme.schema)
+            } else if essaiEcran == "avatars" {
+                EssaiAvatars()
             } else if let e = essaiEcran, e.hasPrefix("compte:"), let s = Service(rawValue: String(e.dropFirst(7))) {
                 NavigationStack { CompteServiceView(service: s) }.preferredColorScheme(Theme.schema)
             } else {
@@ -679,7 +681,7 @@ struct ListeView: View {
         }
         // `-essaiEcran gestes` / `pave`: Réglages > Gestes, the Private keypad (display only, nothing set).
         // `-essaiEcran compte:<service>` (with `-essaiMode qr|telephone|avertissement`): a service's page, display only.
-        if let e = Essai.valeur("essaiEcran"), e == "gestes" || e == "pave" || e.hasPrefix("compte:") {
+        if let e = Essai.valeur("essaiEcran"), e == "gestes" || e == "pave" || e == "avatars" || e.hasPrefix("compte:") {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             essaiEcran = e
         }
