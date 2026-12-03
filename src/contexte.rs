@@ -942,12 +942,31 @@ impl Jasette {
         Some(self.boite_volante(boite, None))
     }
 
-    /// Under a point with a date (§10 bis): « 📅 demain 17 h », red once past.
+    /// Under a point with a date (§10 bis): « 📅 demain 17 h » in a chip like
+    /// the names' (src/noms.rs), accent; a softer red once past.
     fn ligne_echeance(&self, echeance: &str) -> Option<AnyElement> {
         let maintenant = chrono::Local::now().naive_local();
         let texte = echeance_courte(echeance, maintenant.date(), anglais())?;
-        let couleur = if echeance_passee(echeance, maintenant) { c(DANGER) } else { th().texte_pale };
-        Some(div().mt(px(-3.)).text_size(px(12.)).text_color(couleur).child(texte_emoji(texte, couleur, None)).into_any_element())
+        let couleur = if echeance_passee(echeance, maintenant) { c(0xf87171) } else { th().accent };
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .child(
+                    div()
+                        .px(px(8.))
+                        .py(px(1.))
+                        .rounded(rayon(999.))
+                        .bg(alpha(couleur, 0.12))
+                        .border_1()
+                        .border_color(alpha(couleur, 0.35))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(couleur)
+                        .child(texte_emoji(texte, couleur, None)),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The ✨ on the avatar of a conversation with a near or past deadline

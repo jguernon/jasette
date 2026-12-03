@@ -438,6 +438,29 @@ internal fun libelleEcheance(echeance: String, aujourdhui: java.time.LocalDate =
     return "📅 " + if (h == null) date else "$date $h"
 }
 
+/** Is the due date already past (a date alone: at the end of that day)? */
+internal fun echeancePassee(echeance: String, maintenant: java.time.LocalDateTime = java.time.LocalDateTime.now()): Boolean {
+    if (echeance.length < 10) return false
+    val jour = runCatching { java.time.LocalDate.parse(echeance.substring(0, 10)) }.getOrNull() ?: return false
+    val heure = if (echeance.length > 11 && echeance[10] == 'T') {
+        runCatching { java.time.LocalTime.parse(echeance.substring(11).take(5)) }.getOrNull()
+    } else null
+    return maintenant.isAfter(jour.atTime(heure ?: java.time.LocalTime.of(23, 59)))
+}
+
+/** The due date in a chip like the names' (Noms.kt): accent, a softer red once past. */
+@Composable
+private fun PuceEcheance(texte: String, passee: Boolean) {
+    val couleur = if (passee) Color(0xFFF87171) else P.accent
+    Text(
+        texte, color = couleur, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .background(couleur.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .border(1.dp, couleur.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
 /**
  * The small ✨ on an avatar of size [taille] whose conversation has a near
  * or past deadline (§10 bis): on the accent color, on red once past.
@@ -648,7 +671,7 @@ private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> 
             LogoService(Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TexteNoms("${genreLibelle(p.genre)} ${p.texte}", P.texteFort, 16.sp, 22.sp)
-                libelleEcheance(p.echeance)?.let { Text(it, color = P.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                libelleEcheance(p.echeance)?.let { PuceEcheance(it, echeancePassee(p.echeance)) }
                 if (p.genre == "provenance" && p.contactNom.isNotEmpty()) ContactPropose(id, p)
             }
         }
