@@ -608,7 +608,12 @@ impl Jasette {
             .justify_center()
             .rounded(rayon(r))
             .cursor_pointer()
+            // It floats over the thread: a click on it never reaches the bubble
+            // or the link under it.
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
                 // The message field lets go (like the keyboard closing on Android).
                 window.blur(cx);
                 clic(this, cx);
