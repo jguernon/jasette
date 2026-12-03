@@ -165,6 +165,10 @@ struct FilView: View {
             ScrollViewReader { defile in
                 ScrollView {
                     LazyVStack(spacing: 4) {
+                        #if DEBUG
+                        // `-essaiBas 1`: a short thread made taller than the screen (screenshots).
+                        if Essai.valeur("essaiBas") != nil { Color.clear.frame(height: 1500) }
+                        #endif
                         if depot.plusAnciens[convId] == true {
                             Button(t("Messages plus anciens")) { depot.plusVieux(convId) }
                                 .font(Theme.police(13))
@@ -230,6 +234,16 @@ struct FilView: View {
                 .onChange(of: courant) { _, id in
                     if let id { withAnimation { defile.scrollTo(id, anchor: .center) } }
                 }
+                #if DEBUG
+                .task {
+                    // `-essaiBas 1`: at the bottom, once the space above makes a short thread scrollable.
+                    guard Essai.valeur("essaiBas") != nil else { return }
+                    for _ in 0..<3 {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        defile.scrollTo("fin", anchor: .bottom)
+                    }
+                }
+                #endif
             }
             // The AI's list open: the thread blurred and darkened behind, out of reach; a touch closes it.
             if continuiteOuverte {
