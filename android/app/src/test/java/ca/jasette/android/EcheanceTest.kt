@@ -26,9 +26,9 @@ class EcheanceTest {
     @Test
     fun francais() {
         Langue.choisir("fr")
-        assertEquals("📅 aujourd'hui", libelleEcheance("2026-12-02", auj))
-        assertEquals("📅 demain 17 h", libelleEcheance("2026-12-03T17:00", auj))
-        assertEquals("📅 hier 9 h 30", libelleEcheance("2026-12-01T09:30", auj))
+        assertEquals("📅 Aujourd'hui", libelleEcheance("2026-12-02", auj))
+        assertEquals("📅 Demain 17 h", libelleEcheance("2026-12-03T17:00", auj))
+        assertEquals("📅 Hier 9 h 30", libelleEcheance("2026-12-01T09:30", auj))
         assertEquals("📅 15 déc.", libelleEcheance("2026-12-15", auj))
         assertEquals("📅 5 janv. 2027 8 h", libelleEcheance("2027-01-05T08:00", auj))
     }
@@ -36,10 +36,10 @@ class EcheanceTest {
     @Test
     fun anglais() {
         Langue.choisir("en")
-        assertEquals("📅 today", libelleEcheance("2026-12-02", auj))
-        assertEquals("📅 tomorrow 5 PM", libelleEcheance("2026-12-03T17:00", auj))
-        assertEquals("📅 today 12:15 PM", libelleEcheance("2026-12-02T12:15", auj))
-        assertEquals("📅 yesterday 12 AM", libelleEcheance("2026-12-01T00:00", auj))
+        assertEquals("📅 Today", libelleEcheance("2026-12-02", auj))
+        assertEquals("📅 Tomorrow 5 PM", libelleEcheance("2026-12-03T17:00", auj))
+        assertEquals("📅 Today 12:15 PM", libelleEcheance("2026-12-02T12:15", auj))
+        assertEquals("📅 Yesterday 12 AM", libelleEcheance("2026-12-01T00:00", auj))
         assertEquals("📅 Dec 15", libelleEcheance("2026-12-15", auj))
         assertEquals("📅 Jan 5, 2027", libelleEcheance("2027-01-05", auj))
     }
@@ -51,6 +51,6 @@ class EcheanceTest {
         assertNull(libelleEcheance("bientôt", auj))
         assertNull(libelleEcheance("2026-13-45", auj))
         // A time that can't be read: the day alone.
-        assertEquals("📅 demain", libelleEcheance("2026-12-03Tsoir", auj))
+        assertEquals("📅 Demain", libelleEcheance("2026-12-03Tsoir", auj))
     }
 }
