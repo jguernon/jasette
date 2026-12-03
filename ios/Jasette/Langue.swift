@@ -566,6 +566,15 @@ private let ANGLAIS: [String: String] = [
     "Nouvelle conversation XMPP": "New XMPP conversation",
     "Nouvelle conversation Zulip": "New Zulip conversation",
     "Nouvelle conversation X": "New X chat",
+    // Sending files (Envoi.kt).
+    "Appareil photo": "Camera",
+    "est trop gros pour": "is too large for",
+    "Fichier": "File",
+    "Joindre": "Attach",
+    "lecture impossible": "cannot be read",
+    "Mo au plus": "MB max",
+    "Photos et vidéos": "Photos and videos",
+    "Snapchat : photos JPEG ou PNG seulement.": "Snapchat: JPEG or PNG photos only.",
 ]
 
 /// The friendly preview line (Resume.swift, src/resume.rs): the sentence, « {x} » is what was received or sent.

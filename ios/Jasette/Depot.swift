@@ -56,6 +56,8 @@ final class Depot {
     private(set) var medias: [String: String] = [:]
     private(set) var echecsMedias: Set<String> = []
     @ObservationIgnored private var demandesMedias: Set<String> = []
+    /// The thumbnails of the files being sent from here (`local:` media ids, Envoi.swift).
+    var vignettesLocales: [String: UIImage] = [:]
 
     // MARK: The marks (§5.5, Marques.swift)
 
@@ -978,6 +980,21 @@ final class Depot {
         commande(cmd)
     }
 
+    /// A local bubble (a file being sent), at the end of the thread.
+    func ajouterLocal(_ m: Msg) {
+        messages[m.conv, default: []].append(m)
+    }
+
+    /// A local send that failed before reaching the bridge (the upload): « Échec ».
+    func echecLocal(_ conv: String, _ tmp: String) {
+        guard let l = messages[conv] else { return }
+        messages[conv] = l.map { m in
+            var m = m
+            if m.tmpId == tmp && m.local { m.status = "ÉCHEC" }
+            return m
+        }
+    }
+
     // MARK: - Editing and removing my messages, reactions
 
     /// « Modifier » (`edit`): the bridge answers with the message, `edited: true`.
@@ -1094,7 +1111,7 @@ final class Depot {
     /// Requests an image from the bridge, when it appears on screen (§6).
     func demanderMedia(_ p: Piece) {
         let id = p.mediaId
-        guard !id.isEmpty, medias[id] == nil, !echecsMedias.contains(id), !demandesMedias.contains(id) else { return }
+        guard !id.isEmpty, !id.hasPrefix("local:"), medias[id] == nil, !echecsMedias.contains(id), !demandesMedias.contains(id) else { return }
         demandesMedias.insert(id)
         commande(["cmd": "download", "media_id": id, "key": p.key, "mime": p.mime])
     }

@@ -525,6 +525,14 @@ struct ListeView: View {
             guard let e = depot.echeances.keys.sorted().first else { return }
             id = e
         }
+        // `-essaiOuvrir fichiers`: the first Inbox conversation whose service takes files.
+        if id == "fichiers" {
+            for _ in 0..<40 where !depot.liste(.tout).contains(where: { $0.service.fichiers }) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            guard let c = depot.liste(.tout).first(where: { $0.service.fichiers }) else { return }
+            id = c.id
+        }
         for _ in 0..<40 where depot.conv(id) == nil {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }

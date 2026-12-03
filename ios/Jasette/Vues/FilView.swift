@@ -5,8 +5,10 @@
 // like Messenger; the message menu offers « Répondre » where the service
 // takes `reply_to`, « Copier », and « Enregistrer » for an image.
 
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct FilView: View {
     @Environment(Depot.self) private var depot
@@ -29,6 +31,13 @@ struct FilView: View {
     @State private var sourdine: DemandeSourdine?
     /// « Transférer »: the message whose destination is being chosen.
     @State private var aTransferer: Msg?
+    /// The files chosen for sending (Envoi.swift), shown above the input.
+    @State private var pieces: [PieceAEnvoyer] = []
+    @State private var choixPhotos: [PhotosPickerItem] = []
+    @State private var galeriePhotos = false
+    @State private var fichiers = false
+    @State private var camera = false
+    @State private var lecture = false
     @Environment(\.dismiss) private var quitter
 
     private var conv: Conv? { depot.conv(convId) }
@@ -243,6 +252,16 @@ struct FilView: View {
             }
         }
         .task {
+            // `-essaiEnvoi 1`: a made-up photo and file in the preview above the input (display only, never sent).
+            guard Essai.valeur("essaiEnvoi") != nil else { return }
+            let ui = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { c in
+                UIColor.systemTeal.setFill()
+                c.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+            }
+            if let p = Envoi.image(ui.pngData() ?? Data(), nom: "essai.png", mime: "image/png") { pieces.append(p) }
+            pieces.append(PieceAEnvoyer(donnees: Data(), nom: "document.pdf", mime: "application/pdf", vignette: nil))
+        }
+        .task {
             guard let t = Essai.valeur("essaiTexte") else { return }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             texte = t
@@ -255,9 +274,128 @@ struct FilView: View {
     private var saisie: some View {
         VStack(spacing: 0) {
             if let r = reponse { barreReponse(r) }
+            if !pieces.isEmpty || lecture { apercuPieces }
             champ
         }
         .background(Theme.fond)
+        .photosPicker(isPresented: $galeriePhotos, selection: $choixPhotos, maxSelectionCount: 10,
+                      matching: Service.de(convId) == .snapchat ? .images : .any(of: [.images, .videos]))
+        .onChange(of: choixPhotos) { _, l in
+            guard !l.isEmpty else { return }
+            choixPhotos = []
+            lire(l)
+        }
+        .fileImporter(isPresented: $fichiers, allowedContentTypes: Service.de(convId) == .snapchat ? [.jpeg, .png] : [.item],
+                      allowsMultipleSelection: true) { r in
+            guard case .success(let urls) = r else { return }
+            lecture = true
+            Task.detached {
+                var l: [PieceAEnvoyer] = []
+                for u in urls {
+                    let ok = u.startAccessingSecurityScopedResource()
+                    defer { if ok { u.stopAccessingSecurityScopedResource() } }
+                    if let p = Envoi.fichier(u) { l.append(p) }
+                }
+                await MainActor.run {
+                    pieces += l
+                    lecture = false
+                    if l.count < urls.count { montrer(t("lecture impossible")) }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $camera) {
+            Camera { p in
+                camera = false
+                if let p { pieces.append(p) }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    /// The chosen files, each with its ✕ (Android's VignetteAEnvoyer).
+    private var apercuPieces: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(pieces) { p in
+                    ZStack(alignment: .topTrailing) {
+                        Group {
+                            if let v = p.vignette {
+                                Image(uiImage: v).resizable().scaledToFill()
+                            } else {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "doc").font(.system(size: 22))
+                                    Text(p.nom).font(.caption2).lineLimit(2).multilineTextAlignment(.center)
+                                }
+                                .foregroundStyle(Theme.texte).padding(6)
+                            }
+                        }
+                        .frame(width: 72, height: 72)
+                        .background(Theme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(alignment: .bottomLeading) {
+                            if p.mime.hasPrefix("video/") {
+                                Image(systemName: "video.fill").font(.caption2).foregroundStyle(.white).padding(5)
+                            }
+                        }
+                        Button { pieces.removeAll { $0.id == p.id } } label: {
+                            Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 22, height: 22).background(Circle().fill(Color.black.opacity(0.7)))
+                        }
+                        .padding(3)
+                        .accessibilityLabel(t("Retirer"))
+                    }
+                }
+                if lecture { ProgressView().frame(width: 72, height: 72) }
+            }
+            .padding(.horizontal, 10).padding(.top, 8)
+        }
+    }
+
+    /// The photo picker's items: images read as data, videos copied as files.
+    private func lire(_ l: [PhotosPickerItem]) {
+        lecture = true
+        Task {
+            var lues: [PieceAEnvoyer] = []
+            for item in l {
+                let video = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+                if video, let f = try? await item.loadTransferable(type: FichierPhotos.self) {
+                    if let p = await Task.detached(operation: { Envoi.fichier(f.url) }).value { lues.append(p) }
+                    try? FileManager.default.removeItem(at: f.url)
+                } else if let d = try? await item.loadTransferable(type: Data.self) {
+                    let type = item.supportedContentTypes.first
+                    let ext = type?.preferredFilenameExtension ?? "jpg"
+                    let nom = "photo_\(maintenantMs())_\(lues.count + 1).\(ext)"
+                    if let p = await Task.detached(operation: { Envoi.image(d, nom: nom, mime: Envoi.mime(nom, type)) }).value {
+                        lues.append(p)
+                    }
+                }
+            }
+            pieces += lues
+            lecture = false
+            if lues.count < l.count { montrer(t("lecture impossible")) }
+        }
+    }
+
+    /// The + (Android's « Joindre »): Photos et vidéos, Appareil photo, Fichier.
+    @ViewBuilder private var joindre: some View {
+        let s = Service.de(convId)
+        if s.fichiers {
+            Menu {
+                Button { galeriePhotos = true } label: { Label(t("Photos et vidéos"), systemImage: "photo.on.rectangle") }
+                if Camera.disponible {
+                    Button { camera = true } label: { Label(t("Appareil photo"), systemImage: "camera") }
+                }
+                Button { fichiers = true } label: { Label(t("Fichier"), systemImage: "doc") }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.texteFort)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Theme.champ))
+            }
+            .accessibilityLabel(t("Joindre"))
+            .padding(.bottom, 2)
+        }
     }
 
     /// « Répondre à Alice » and the quoted text on one line, above the input; ✕ cancels.
@@ -287,6 +425,7 @@ struct FilView: View {
 
     private var champ: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            joindre
             TextField(t("Message"), text: $texte, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($focus)
@@ -306,11 +445,17 @@ struct FilView: View {
         .padding(.vertical, 8)
     }
 
-    private var vide: Bool { texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var vide: Bool { texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pieces.isEmpty }
 
     private func envoyer() {
         guard !vide else { return }
-        depot.envoyer(convId, texte, reponseA: reponse?.id)
+        if pieces.isEmpty {
+            depot.envoyer(convId, texte, reponseA: reponse?.id)
+        } else {
+            let refus = depot.envoyerPieces(convId, pieces, texte: texte, reponseA: reponse?.id)
+            if !refus.isEmpty { depot.erreur = refus.joined(separator: "\n") }
+            pieces = []
+        }
         texte = ""
         reponse = nil
     }
@@ -391,7 +536,7 @@ struct Bulle: View {
                 // The body (attachments and bubble), with the reactions chip straddling its bottom edge (Android's Reactions).
                 VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
                     ForEach(Array(m.attachments.enumerated()), id: \.offset) { _, p in
-                        if p.estImage {
+                        if p.estImage || depot.vignettesLocales[p.mediaId] != nil {
                             ImagePiece(p: p)
                         } else {
                             Text("📎 " + (p.name.isEmpty ? t("📎 Pièce jointe") : p.name))
@@ -453,7 +598,7 @@ struct Bulle: View {
                 Label(t("Répondre"), systemImage: "arrowshape.turn.up.left")
             }
         }
-        if m.systeme != "deleted" && Transfert.possible(m) {
+        if m.systeme != "deleted" && Transfert.possible(m, depot) {
             Button {
                 transferer(m)
             } label: {
@@ -663,6 +808,17 @@ struct ImagePiece: View {
     var body: some View {
         let chemin = depot.medias[p.mediaId]
         let echec = depot.echecsMedias.contains(p.mediaId)
+        if let v = depot.vignettesLocales[p.mediaId] {
+            // A file being sent from here: its own thumbnail.
+            Image(uiImage: v).resizable().scaledToFill()
+                .frame(width: 240, height: 240 / ratio)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    if p.mime.hasPrefix("video/") {
+                        Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(.white.opacity(0.9))
+                    }
+                }
+        } else {
         ImageDistante(chemin: chemin, cote: 600, remplir: true) {
             ZStack {
                 Theme.surface
@@ -677,5 +833,6 @@ struct ImagePiece: View {
         .frame(width: 240, height: 240 / ratio)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .onAppear { depot.demanderMedia(p) }
+        }
     }
 }

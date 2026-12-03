@@ -1,17 +1,21 @@
 // Jasette iOS — « Transférer » a message (long press in the thread), like
-// Android's ui/Transfert.kt: its text without its quote, sent to another
-// conversation; the open conversation doesn't move. iOS sends no files
-// yet: a message's attachments are not forwarded (only its text).
+// Android's ui/Transfert.kt: its text without its quote, and its attachments
+// already downloaded here (the others are left out), sent to another
+// conversation (uploaded again, `send_media`); the open conversation doesn't move.
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 enum Transfert {
     /// The text forwarded: without the quote.
     static func texte(_ m: Msg) -> String { sansCitation(m.text).trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Is there something to forward?
-    static func possible(_ m: Msg) -> Bool { !m.local && !texte(m).isEmpty }
+    /// The attachments already here (their server copy known).
+    static func pieces(_ m: Msg, _ depot: Depot) -> [Piece] { m.attachments.filter { depot.medias[$0.mediaId] != nil } }
+
+    /// Is there something to forward (a text or a downloaded attachment)?
+    static func possible(_ m: Msg, _ depot: Depot) -> Bool { !m.local && (!texte(m).isEmpty || !pieces(m, depot).isEmpty) }
 
     /// Can [c] receive a forward? Not read-only, Claude, private, or a service that doesn't send.
     static func destination(_ c: Conv, _ depot: Depot) -> Bool {
@@ -20,9 +24,26 @@ enum Transfert {
 }
 
 extension Depot {
-    /// Sends [m]'s text into [dest] (an ordinary `send`, shown at once there).
+    /// Sends [m] into [dest]: its attachments (read from the local copy, uploaded again) and its text.
     func transferer(_ m: Msg, vers dest: String) {
-        envoyer(dest, Transfert.texte(m))
+        let sv = Service.de(dest)
+        let tx = Transfert.texte(m)
+        let ps = sv.fichiers ? Transfert.pieces(m, self) : []
+        guard !ps.isEmpty else {
+            envoyer(dest, tx)
+            return
+        }
+        Task {
+            var l: [PieceAEnvoyer] = []
+            for p in ps {
+                guard let distant = medias[p.mediaId], let u = await fichierLocal(distant) else { continue }
+                let ext = UTType(mimeType: p.mime)?.preferredFilenameExtension.map { "." + $0 } ?? ""
+                let nom = (p.name.isEmpty ? "fichier" + ext : p.name).replacingOccurrences(of: "/", with: "_")
+                if let x = await Task.detached(operation: { Envoi.fichier(u, nom: nom, mime: p.mime) }).value { l.append(x) }
+            }
+            let refus = envoyerPieces(dest, l, texte: tx)
+            if !refus.isEmpty { erreur = refus.joined(separator: "\n") }
+        }
     }
 }
 
