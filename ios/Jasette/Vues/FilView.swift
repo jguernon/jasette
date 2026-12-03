@@ -56,8 +56,6 @@ struct FilView: View {
     /// A voice message being recorded (Vocal.swift): since when, nil = not recording.
     @State private var debutVocal: Date?
     @State private var secondesVocal = 0
-    /// The height of the blurred header and input bars over the thread.
-    @State private var bordsFil = EdgeInsets()
     @Environment(\.dismiss) private var quitter
 
     private var conv: Conv? { depot.conv(convId) }
@@ -164,11 +162,9 @@ struct FilView: View {
             ZStack(alignment: .topTrailing) {
             ScrollViewReader { defile in
                 ScrollView {
-                    LazyVStack(spacing: 4) {
-                        #if DEBUG
-                        // `-essaiBas 1`: a short thread made taller than the screen (screenshots).
-                        if Essai.valeur("essaiBas") != nil { Color.clear.frame(height: 1500) }
-                        #endif
+                    // Not lazy: a LazyVStack's estimated heights stopped the bottom anchor and scrollTo("fin")
+                    // short of the last message (a page is 60 messages, « Messages plus anciens » adds more).
+                    VStack(spacing: 4) {
                         if depot.plusAnciens[convId] == true {
                             Button(t("Messages plus anciens")) { depot.plusVieux(convId) }
                                 .font(Theme.police(13))
@@ -219,12 +215,11 @@ struct FilView: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
-                // Under the blurred header and input (Android's Scaffold): the content starts and ends
-                // clear of them, by the height of the bars (the safe area this scroll view ignores).
-                .contentMargins(.top, bordsFil.top, for: .scrollContent)
-                .contentMargins(.bottom, bordsFil.bottom, for: .scrollContent)
-                .ignoresSafeArea(.container, edges: .vertical)
-                .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }) { bordsFil = $0 }
+                // Under the blurred header and input (Android's Scaffold): the scroll view keeps to the space
+                // between them, so a short thread sits just above the input and a long one opens on its last
+                // message, but its content still shows under them. (Ignoring the safe area and padding the
+                // content by the bars' height instead left a short thread's last messages under the input.)
+                .scrollClipDisabled()
                 .onChange(of: messages.last?.id) { _, _ in
                     if !recherche { withAnimation { defile.scrollTo("fin", anchor: .bottom) } }
                 }
@@ -234,16 +229,14 @@ struct FilView: View {
                 .onChange(of: courant) { _, id in
                     if let id { withAnimation { defile.scrollTo(id, anchor: .center) } }
                 }
-                #if DEBUG
-                .task {
-                    // `-essaiBas 1`: at the bottom, once the space above makes a short thread scrollable.
-                    guard Essai.valeur("essaiBas") != nil else { return }
-                    for _ in 0..<3 {
-                        try? await Task.sleep(nanoseconds: 2_000_000_000)
-                        defile.scrollTo("fin", anchor: .bottom)
+                .task(id: convId) {
+                    // Opening: on the last message once the thread has its final width. On an iPad the
+                    // split view's detail is laid out more than once and the anchor alone left it at the top.
+                    for attente: UInt64 in [100, 400] {
+                        try? await Task.sleep(nanoseconds: attente * 1_000_000)
+                        if !recherche { defile.scrollTo("fin", anchor: .bottom) }
                     }
                 }
-                #endif
             }
             // The AI's list open: the thread blurred and darkened behind, out of reach; a touch closes it.
             if continuiteOuverte {
