@@ -908,6 +908,12 @@ impl Jasette {
             .child(entete)
             .child(corps)
             .child(composeur)
+            // Files dragged from the file manager: dropped on the conversation, sent.
+            .when(choisie.is_some(), |d| {
+                d.group("depot-retro")
+                    .on_drop(cx.listener(|this, chemins: &gpui::ExternalPaths, _, cx| this.deposer_fichiers(chemins, cx)))
+                    .child(Self::voile_depot("depot-retro", 0.))
+            })
             .when(self.emojis_ouverts, |d| {
                 d.child(div().absolute().left(px(14.)).bottom(px(haut_composeur)).child(self.panneau_emojis(cx)))
             })
@@ -1025,9 +1031,12 @@ impl Jasette {
             }
             None => {
                 let vue = cx.entity().downgrade();
-                Input::new(&self.saisie)
-                    .appearance(false)
-                    .on_paste(move |item, _, cx| vue.update(cx, |this, cx| this.coller_pieces(item, cx)).unwrap_or(false))
+                self.capter_collage(div().size_full(), cx)
+                    .child(
+                        Input::new(&self.saisie)
+                            .appearance(false)
+                            .on_paste(move |item, _, cx| vue.update(cx, |this, cx| this.coller_pieces(item, cx)).unwrap_or(false)),
+                    )
                     .into_any_element()
             }
         };
