@@ -91,6 +91,9 @@ use serde_json::{Value, json};
 use pont::Pont;
 
 // ---- The glass theme tokens (stageshow, kit/stage.css) ----
+/// The room kept beside a bubble for its hover buttons (🙂 ↩ ⋮: three 28 px rounds,
+/// the farthest 100 px from the bubble).
+const MARGE_ACTIONS: f32 = 104.;
 const ACCENT: u32 = 0x3b82f6;
 const ACCENT_2: u32 = 0x8b5cf6;
 const PECHE: u32 = 0xffa878;
@@ -8750,6 +8753,11 @@ impl Jasette {
                 .gap(px(4.))
                 .when(m.from_me && !ligne_retro, |d| d.items_end())
                 .when(!m.from_me || ligne_retro, |d| d.items_start())
+                // Room for the hover buttons (🙂 ↩ ⋮, up to 100 px beside the bubble):
+                // a wide bubble stops short of them, so they stay in the thread
+                // instead of going under the conversation list or off the panel.
+                .when(!flou && !ligne_retro && m.from_me, |d| d.pl(px(MARGE_ACTIONS)))
+                .when(!flou && !ligne_retro && !m.from_me, |d| d.pr(px(MARGE_ACTIONS)))
                 // Without bubbles: everything indented under the header (which sticks out of the indent).
                 .when(ligne_retro, |d| d.pl(px(retrait)).gap(px(2.)));
             // Groups and spaces: the author's photo (or initial) to the left
@@ -9542,6 +9550,7 @@ impl Jasette {
     }
 
     fn bulle_reactive(&self, m: &Msg, bulle: AnyElement, flou: bool, cx: &mut Context<Self>) -> AnyElement {
+        // Never wider than its row (which keeps MARGE_ACTIONS for the buttons).
         let mut boite = div().relative().flex_none().max_w(px(540.)).child(bulle);
         if flou {
             return boite.into_any_element();
