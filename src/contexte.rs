@@ -1107,8 +1107,8 @@ impl Jasette {
                             ),
                     )
                     .child(pale(tr(
-                        "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais : quelques sous par conversation analysée.",
-                        "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost: a few cents per conversation analyzed.",
+                        "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+                        "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost. Analyses and summaries use Claude Sonnet 5.5, drafts Claude Opus 5.5: about 2¢ per conversation analyzed. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
                     )));
             }
             (Some(false), _) => {
