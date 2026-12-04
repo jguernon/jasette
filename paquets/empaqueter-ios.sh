@@ -18,7 +18,7 @@
 #    construire.sh of the macOS package) — the Mac has already crashed under the load;
 # 3. ssh: ios/construire-ios.sh under caffeinate -i (xcodebuild -jobs 4);
 # 4. the .ipa comes back into .cache/paquets/.
-# Variable: JASETTE_MAC, the ssh host (default: macminitc). XcodeGen must be in
+# Variables: JASETTE_VERSION (default: Cargo.toml; App Store needs a higher one than the last approved), JASETTE_MAC, the ssh host (default: macminitc). XcodeGen must be in
 # ~/Developer/jasette-ios/outils/xcodegen (see ios/README.md).
 set -euo pipefail
 umask 022
@@ -33,7 +33,7 @@ MODE="${1:-ipa}"
 mkdir -p "$SORTIE"
 cd "$PROJET"
 
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+VERSION="${JASETTE_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 [[ -n "$VERSION" ]] || { echo "version introuvable dans Cargo.toml" >&2; exit 1; }
 BUILD="$(git rev-list --count HEAD)"
 IPA="jasette-$VERSION-ios.ipa"
