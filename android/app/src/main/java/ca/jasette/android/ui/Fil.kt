@@ -814,7 +814,7 @@ private fun Message(
                         PieceAutre(p.name.ifEmpty { p.mime }, p, appuiLong)
                     }
                 }
-                if (m.attachments.isEmpty() && m.media.isNotEmpty()) PieceAutre(ca.jasette.android.traduirePont(m.media), null, appuiLong)
+                if (m.attachments.isEmpty() && m.media.isNotEmpty()) PieceAutre(ca.jasette.android.traduirePont(m.media), null, appuiLong, sansFichier = m)
                 // A card with a title and image already says where the link goes: the address
                 // leaves the text (and the bubble disappears if only it remained).
                 // Link previews (PROTOCOLE.md, §5.9) are asked when the message comes on screen,
@@ -1304,12 +1304,15 @@ private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}) {
+private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}, sansFichier: Msg? = null) {
     val attente = piece != null && Depot.telechargements.containsKey(piece.mediaId)
     val echec = piece != null && !attente && Depot.echecs.containsKey(piece.mediaId)
     Row(
         Modifier.carte(16.dp)
-            .combinedClickable(onClick = { if (piece != null) Depot.ouvrirPiece(piece) }, onLongClick = appuiLong)
+            .combinedClickable(
+                onClick = { if (piece != null) Depot.ouvrirPiece(piece) else if (sansFichier != null) Depot.rechargerFil(sansFichier.conv) },
+                onLongClick = appuiLong,
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1324,6 +1327,17 @@ private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}) {
             when {
                 attente -> Text(t("Téléchargement…"), color = P.textePale, fontSize = 11.sp)
                 echec -> Text(t("Indisponible · réessayer"), color = P.danger, fontSize = 11.sp)
+                // Google gave only the name: the phone's Messages hasn't got the file yet (pont/attente.go).
+                sansFichier != null && !sansFichier.fromMe -> Text(
+                    t(
+                        when {
+                            sansFichier.status == "INCOMING_YET_TO_MANUAL_DOWNLOAD" -> "Téléchargement auto désactivé dans Messages"
+                            "FAILED" in sansFichier.status || "CANCELED" in sansFichier.status -> "Échec du téléchargement dans Messages · réessayer"
+                            else -> "Pas encore reçue · toucher pour réessayer"
+                        },
+                    ),
+                    color = P.textePale, fontSize = 11.sp,
+                )
             }
         }
     }

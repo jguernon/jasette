@@ -971,6 +971,9 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Mettre à jour" to "Update",
     "réseau mobile" to "mobile data",
     "Téléchargement…" to "Downloading…",
+    "Téléchargement auto désactivé dans Messages" to "Auto-download is off in Messages",
+    "Échec du téléchargement dans Messages · réessayer" to "Download failed in Messages · retry",
+    "Pas encore reçue · toucher pour réessayer" to "Not received yet · tap to retry",
     "Vérification de l'empreinte SHA-256 et de la signature…" to "Checking the SHA-256 fingerprint and the signature…",
     "Android demande de confirmer l'installation." to "Android is asking you to confirm the installation.",
     "Pour installer la mise à jour, Android doit permettre à Jasette d'installer des apps. Active « Autoriser cette source » pour Jasette, puis reviens ici." to
