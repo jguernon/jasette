@@ -94,7 +94,7 @@ func (s *Serveur) provenance(ctx context.Context, cl anthropic.Client, fil Messa
 	}
 	demande := fmt.Sprintf("Numéro : %s\nSes messages (les derniers) :\n%s\n\nRéponds en %s.", cmpOr(strings.TrimSpace(fil.Nom), fil.Conversation), recusJSON, langueTexte)
 
-	p := paramsContexte(systemeProvenance, anthropic.BetaOutputConfigEffortLow)
+	p := paramsContexte(modeleAnalyse, systemeProvenance, anthropic.BetaOutputConfigEffortLow)
 	p.MaxTokens = 4000
 	p.Tools = []anthropic.BetaToolUnionParam{{OfWebSearchTool20260209: &anthropic.BetaWebSearchTool20260209Param{MaxUses: anthropic.Int(3)}}}
 	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
@@ -106,6 +106,7 @@ func (s *Serveur) provenance(ctx context.Context, cl anthropic.Client, fil Messa
 		if err != nil {
 			return Provenance{}, erreurClaude(err)
 		}
+		noterCout("provenance", resp)
 		if resp.StopReason != anthropic.BetaStopReasonPauseTurn {
 			break
 		}
