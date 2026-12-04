@@ -38,6 +38,11 @@ class WidgetRappels : AppWidgetProvider() {
         dessiner(ctx.applicationContext, ids)
     }
 
+    /** Resized (or turned): the texts are drawn again at the new width. */
+    override fun onAppWidgetOptionsChanged(ctx: Context, gestionnaire: AppWidgetManager, id: Int, options: android.os.Bundle) {
+        dessiner(ctx.applicationContext, intArrayOf(id))
+    }
+
     companion object {
         private const val ETIQUETTE = "jasette-widget"
         private const val DELAI_MS = 1500L
@@ -147,16 +152,31 @@ class WidgetRappels : AppWidgetProvider() {
 
 /** The rows of the reminders widget, read from `widget-rappels.json`. */
 class WidgetRappelsService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = Fabrique(applicationContext)
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        Fabrique(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
 
     private class Rappel(
         val conv: String, val nom: String, val photo: String, val couleur: String, val groupe: Boolean,
         val texte: String, val date: String, val retard: Boolean,
     )
 
-    private class Fabrique(val ctx: Context) : RemoteViewsFactory {
+    private class Fabrique(val ctx: Context, val id: Int) : RemoteViewsFactory {
         private var rappels: List<Rappel> = emptyList()
         private val images = HashMap<String, Bitmap>()
+        private var largeurTexte = 0
+
+        /**
+         * The text's width in px: the widget's (portrait: its min width,
+         * landscape: its max), less the margins of widget_rappels.xml and
+         * widget_rappels_item.xml (10 + 10, card 10 + 10, avatar 40, gap 10).
+         */
+        private fun largeur(): Int {
+            val o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id)
+            val paysage = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val w = o.getInt(if (paysage) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                .takeIf { it > 0 } ?: 300
+            return ((w - 90) * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(80)
+        }
 
         override fun onCreate() {}
 
@@ -174,6 +194,7 @@ class WidgetRappelsService : RemoteViewsService() {
                 emptyList()
             }
             images.clear()
+            largeurTexte = if (id == AppWidgetManager.INVALID_APPWIDGET_ID) 0 else largeur()
         }
 
         override fun onDestroy() {
@@ -192,7 +213,14 @@ class WidgetRappelsService : RemoteViewsService() {
             }
             v.setImageViewBitmap(R.id.avatar, image)
             v.setTextViewText(R.id.nom, r.nom)
-            v.setTextViewText(R.id.texte, r.texte)
+            val dessin = WidgetTexte.image(ctx, r.texte, largeurTexte.takeIf { it > 0 } ?: (210 * ctx.resources.displayMetrics.density).toInt())
+            if (dessin != null) {
+                v.setViewVisibility(R.id.texte, View.VISIBLE)
+                v.setImageViewBitmap(R.id.texte, dessin)
+                v.setContentDescription(R.id.texte, WidgetTexte.simple(r.texte))
+            } else {
+                v.setViewVisibility(R.id.texte, View.GONE)
+            }
             if (r.date.isEmpty()) {
                 v.setViewVisibility(R.id.date, View.GONE)
             } else {
