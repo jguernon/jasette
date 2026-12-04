@@ -57,6 +57,7 @@ mod ouverts;
 mod options;
 mod snapchat;
 mod funnel;
+mod collage;
 #[cfg(target_os = "linux")]
 mod portail;
 #[cfg(target_os = "windows")]
@@ -6902,7 +6903,6 @@ impl Jasette {
         .detach();
     }
 
-    /// The "+": choose files to send.
     /// What « Coller » (Paste) found in the clipboard: copied images and
     /// files go out as attachments. False: nothing like that (just
     /// text), the input pastes it itself.
@@ -6914,18 +6914,7 @@ impl Jasette {
         for entree in item.entries() {
             match entree {
                 gpui::ClipboardEntry::Image(image) => {
-                    let dir = dossier_medias().join("colles");
-                    let _ = std::fs::create_dir_all(&dir);
-                    let nom = format!(
-                        "image-{}.{}",
-                        chrono::Local::now().format("%Y%m%d-%H%M%S%3f"),
-                        image.format.extension()
-                    );
-                    let chemin = dir.join(nom);
-                    if std::fs::write(&chemin, image.bytes()).is_ok() {
-                        self.envoyer_fichier(chemin, Some(image.format.mime_type()));
-                        envoye = true;
-                    }
+                    envoye |= self.envoyer_image_collee(image.bytes(), image.format.extension(), image.format.mime_type());
                 }
                 gpui::ClipboardEntry::ExternalPaths(chemins) => {
                     for ch in chemins.paths().iter().filter(|p| p.is_file()) {
@@ -6933,7 +6922,15 @@ impl Jasette {
                         envoye = true;
                     }
                 }
-                gpui::ClipboardEntry::String(_) => {}
+                // Copied files that arrive as file:// addresses.
+                gpui::ClipboardEntry::String(texte) => {
+                    if let Some(fichiers) = collage::fichiers_du_texte(texte.text()) {
+                        for ch in fichiers {
+                            self.envoyer_fichier(ch, None);
+                        }
+                        envoye = true;
+                    }
+                }
             }
         }
         if envoye {
@@ -6942,6 +6939,97 @@ impl Jasette {
         envoye
     }
 
+    /// Linux: Ctrl+V read before the input (src/collage.rs), for the files
+    /// copied in a file manager and the images gpui does not see.
+    /// False: nothing for attachments, the paste goes on as before.
+    #[cfg(target_os = "linux")]
+    fn coller_linux(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.choisie.is_none() {
+            return false;
+        }
+        let envoye = match collage::lire() {
+            Some(collage::Collage::Fichiers(fichiers)) => {
+                for ch in fichiers {
+                    self.envoyer_fichier(ch, None);
+                }
+                true
+            }
+            Some(collage::Collage::Image(octets, ext, mime)) => self.envoyer_image_collee(&octets, ext, mime),
+            None => false,
+        };
+        if envoye {
+            cx.notify();
+        }
+        envoye
+    }
+
+    /// A pasted image: written to medias/colles, then sent.
+    fn envoyer_image_collee(&mut self, octets: &[u8], ext: &str, mime: &str) -> bool {
+        let dir = dossier_medias().join("colles");
+        let _ = std::fs::create_dir_all(&dir);
+        let chemin = dir.join(format!("image-{}.{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
+        if std::fs::write(&chemin, octets).is_err() {
+            return false;
+        }
+        self.envoyer_fichier(chemin, Some(mime));
+        true
+    }
+
+    /// Files dropped on the conversation: sent as attachments (folders ignored).
+    fn deposer_fichiers(&mut self, chemins: &gpui::ExternalPaths, cx: &mut Context<Self>) {
+        if self.choisie.is_none() {
+            return;
+        }
+        for ch in chemins.paths().iter().filter(|p| p.is_file()) {
+            self.envoyer_fichier(ch.clone(), None);
+        }
+        cx.notify();
+    }
+
+    /// The veil shown while files are dragged over the conversation (group
+    /// `groupe`, the element that takes the drop): transparent otherwise, and
+    /// it never catches the mouse.
+    fn voile_depot(groupe: &'static str, rayon_coins: f32) -> gpui::Div {
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .rounded(rayon(rayon_coins))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(16.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(hsla(0., 0., 0., 0.))
+            .border_2()
+            .border_color(hsla(0., 0., 0., 0.))
+            .group_drag_over::<gpui::ExternalPaths>(groupe, |s| {
+                s.bg(alpha(th().accent, 0.14)).border_color(th().accent).text_color(th().accent)
+            })
+            .child(ouverts::tr("Déposer pour envoyer", "Drop to send"))
+    }
+
+    /// The paste listener set before the input's own (Linux), on its parent.
+    fn capter_collage(&self, d: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        #[cfg(target_os = "linux")]
+        {
+            let vue = cx.entity().downgrade();
+            return d.capture_action(move |_: &gpui_base::input::Paste, _, cx| {
+                if vue.update(cx, |this, cx| this.coller_linux(cx)).unwrap_or(false) {
+                    cx.stop_propagation();
+                }
+            });
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = cx;
+            d
+        }
+    }
+
+    /// The "+": choose files to send.
     fn joindre(&mut self, cx: &mut Context<Self>) {
         let choix = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -9997,7 +10085,7 @@ impl Jasette {
                 let saisie = Input::new(&self.saisie).appearance(false).on_paste(move |item, _, cx| {
                     vue.update(cx, |this, cx| this.coller_pieces(item, cx)).unwrap_or(false)
                 });
-                div().flex_1().min_w(px(0.)).child(saisie).into_any_element()
+                self.capter_collage(div().flex_1().min_w(px(0.)), cx).child(saisie).into_any_element()
             }
         };
         let bandeau = self.bandeau_edition(cx).or_else(|| self.bandeau_reponse(cx));
@@ -10506,8 +10594,13 @@ impl Jasette {
         ));
 
         let fil = self.fil(cx);
+        // Files dragged from the file manager: dropped on the conversation, sent.
+        let depot = choisie.is_some();
         panneau(th().fil, th().rayon_fil)
             .relative()
+            .when(depot, |d| {
+                d.group("depot-fil").on_drop(cx.listener(|this, chemins: &gpui::ExternalPaths, _, cx| this.deposer_fichiers(chemins, cx)))
+            })
             .flex_1()
             .h_full()
             // In dark mode, the thread is a black panel set with a small margin.
@@ -10564,6 +10657,7 @@ impl Jasette {
             .when(self.menu_conv && choisie.is_some(), |d| {
                 d.child(div().absolute().right(px(16.)).top(px(HAUT_ENTETE - 4.)).child(self.menu_conversation(cx)))
             })
+            .when(depot, |d| d.child(Self::voile_depot("depot-fil", th().rayon_fil)))
             .into_any_element()
     }
 
