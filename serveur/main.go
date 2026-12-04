@@ -11,6 +11,7 @@
 //
 //	jasette-serveur [--port 47800] [--ecoute ADRESSE] [--services google,messenger,instagram,whatsapp,signal,x,telegram,bluesky,discord,reddit,linkedin,slack,groupme,irc,matrix,mastodon,xmpp,zulip,snapchat] [--bin DOSSIER]
 //	jasette-serveur --services imessage   macOS: iMessage only (never served unless named)
+//	jasette-serveur --services defaut,imessage   macOS: the default services and iMessage
 //	jasette-serveur --jumeler         shows a pairing code (10 minutes)
 //	jasette-serveur --appareils       lists the paired devices
 //	jasette-serveur --revoquer NOM    removes a device (disconnected at once)
@@ -54,7 +55,7 @@ func main() {
 	port := flag.Int("port", portDefaut(), "port TCP d'écoute (TLS)")
 	ecoute := flag.String("ecoute", "", "adresse d'écoute (défaut : toutes)")
 	services := flag.String("services", servicesParDefaut(),
-		"services à servir, séparés par des virgules (whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip, snapchat : omis sans leur binaire ; imessage : macOS seulement, jamais par défaut)")
+		"services à servir, séparés par des virgules (whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip, snapchat : omis sans leur binaire ; imessage : macOS seulement, jamais par défaut ; defaut : ceux par défaut, p. ex. defaut,imessage)")
 	binDir := flag.String("bin", "", "dossier des ponts (défaut : à côté de jasette-serveur)")
 	jumeler := flag.Bool("jumeler", false, "afficher un code de jumelage valable 10 minutes")
 	appareils := flag.Bool("appareils", false, "lister les appareils jumelés")
@@ -176,11 +177,7 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 		srv.depots = reel
 	}
 
-	for _, svc := range strings.Split(services, ",") {
-		svc = strings.TrimSpace(svc)
-		if svc == "" {
-			continue
-		}
+	for _, svc := range listeServices(services) {
 		p, err := nouveauPont(srv, svc, binDir)
 		if errors.Is(err, errAbsent) {
 			logf("[%s] binaire absent : service omis", svc)

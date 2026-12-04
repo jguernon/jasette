@@ -3352,14 +3352,17 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     // Windows: no Jasette server (nor systemd); client mode works.
     #[cfg(target_os = "windows")]
     return Err(t("Le serveur Jasette n'est pas offert sous Windows : installez-le sur une machine Linux, puis branchez-vous-y.").into());
-    // macOS: no systemd; the LaunchAgent that already runs jasette-serveur
-    // (ca.jasette.serveur, e.g. the Mac that serves iMessage) is taken over.
+    // macOS: no systemd; a LaunchAgent (ca.jasette.serveur). One that already
+    // runs jasette-serveur (installed separately, e.g. the Mac that serves
+    // iMessage) is taken over as is; otherwise Jasette writes one for the
+    // jasette-serveur inside Jasette.app and loads it.
     #[cfg(target_os = "macos")]
     {
         if macos::agent_serveur().is_none() {
-            return Err(macos::SERVEUR_NON_OFFERT.into());
+            macos::creer_agent_serveur()?;
+        } else {
+            macos::demarrer_agent_serveur();
         }
-        macos::demarrer_agent_serveur();
         return jumeler_serveur_local();
     }
     let bin = pont::chemin("jasette-serveur", "JASETTE_SERVEUR").ok_or("jasette-serveur introuvable")?;
@@ -3388,6 +3391,15 @@ fn installer_serveur() -> Result<pont::ConfigServeur, String> {
     // Let it run without a logged-in session too (no effect if already allowed).
     let _ = std::process::Command::new("loginctl").arg("enable-linger").status();
     jumeler_serveur_local()
+}
+
+/// Server mode off: the service stops and no longer starts with the session
+/// (macOS: the LaunchAgent Jasette wrote is removed; one installed separately stays).
+fn arreter_serveur_local() {
+    #[cfg(target_os = "macos")]
+    macos::arreter_agent_serveur();
+    #[cfg(not(target_os = "macos"))]
+    systemctl(&["disable", "--now", "jasette-serveur"]);
 }
 
 /// Waits for the server on this machine, then pairs this interface with it
@@ -12291,7 +12303,7 @@ impl Jasette {
             self.tache_serveur(
                 cx,
                 || {
-                    systemctl(&["disable", "--now", "jasette-serveur"]);
+                    arreter_serveur_local();
                     funnel::fermer_avec_le_serveur();
                     Ok(())
                 },
@@ -12372,7 +12384,7 @@ impl Jasette {
                 // sessions stay on disk) so there is only one
                 // server, hence a single Google Messages session.
                 if etait_serveur {
-                    systemctl(&["disable", "--now", "jasette-serveur"]);
+                    arreter_serveur_local();
                     funnel::fermer_avec_le_serveur();
                 }
                 Ok(cfg)
@@ -15560,6 +15572,10 @@ fn main() {
         }
         return;
     }
+    // macOS: the server's LaunchAgent that Jasette wrote follows this app
+    // (updated or moved Jasette.app); off the main thread.
+    #[cfg(target_os = "macos")]
+    std::thread::spawn(macos::suivre_agent_serveur);
     // The notifications of an earlier run (Linux): their notify-send stayed
     // after it ended (`--wait`), unknown to this run, which could never close
     // them once read: the dock's badge kept their number. Closed; the unread

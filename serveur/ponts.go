@@ -128,6 +128,28 @@ func servicesParDefaut() string {
 	return strings.Join(l, ",")
 }
 
+// listeServices: the --services list, « defaut » standing for
+// servicesParDefaut() (e.g. « defaut,imessage »: everything, iMessage too, as
+// the LaunchAgent the macOS app writes asks for); empty names and repeats dropped.
+func listeServices(services string) []string {
+	var l []string
+	vus := map[string]bool{}
+	for _, svc := range strings.Split(services, ",") {
+		svc = strings.TrimSpace(svc)
+		noms := []string{svc}
+		if svc == "defaut" {
+			noms = strings.Split(servicesParDefaut(), ",")
+		}
+		for _, n := range noms {
+			if n != "" && !vus[n] {
+				vus[n] = true
+				l = append(l, n)
+			}
+		}
+	}
+	return l
+}
+
 // errPlateforme: a service this system cannot offer (iMessage off macOS).
 var errPlateforme = errors.New("service offert seulement sur macOS")
 

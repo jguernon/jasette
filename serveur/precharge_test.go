@@ -108,6 +108,14 @@ func TestServiceIMessage(t *testing.T) {
 	if slices.Contains(defaut, "imessage") || !slices.Contains(defaut, "linkedin") || len(defaut) != len(ordreServices)-1 {
 		t.Fatalf("services par défaut : %v", defaut)
 	}
+	// « defaut,imessage » (the macOS app's LaunchAgent): everything, iMessage too, once each.
+	tous := listeServices(" defaut, imessage,,google ")
+	if len(tous) != len(ordreServices) || tous[len(tous)-1] != "imessage" || !slices.Contains(tous, "claude") {
+		t.Fatalf("defaut,imessage : %v", tous)
+	}
+	if l := listeServices("imessage"); len(l) != 1 || l[0] != "imessage" {
+		t.Fatalf("imessage : %v", l)
+	}
 	if runtime.GOOS != "darwin" {
 		t.Setenv("JASETTE_DATA", t.TempDir())
 		if _, err := nouveauPont(&Serveur{}, "imessage", ""); !errors.Is(err, errPlateforme) {
