@@ -39,9 +39,10 @@ import (
 )
 
 const (
-	modeleContexte       = "claude-opus-5-5"
-	contexteTours        = 6   // tool rounds at most per analysis
-	contexteCacheMax     = 300 // analyses kept (by conversation and last message)
+	modeleAnalyse        = "claude-sonnet-5-5" // analyses, summaries, provenance (many a day)
+	modeleBrouillon      = "claude-opus-5-5"   // drafts (written on request)
+	contexteTours        = 6                   // tool rounds at most per analysis
+	contexteCacheMax     = 300                 // analyses kept (by conversation and last message)
 	contexteMessagesConv = 30
 	resumeMessages       = 60 // a group's last messages, for its summary
 )
@@ -240,7 +241,7 @@ func enregistrerCleContexte(ctx context.Context, cle string) error {
 		return errors.New("ce n'est pas une clé de l'API Claude (elle commence par sk-ant-)")
 	}
 	cl := clientClaude(cle)
-	if _, err := cl.Models.Get(ctx, modeleContexte, anthropic.ModelGetParams{}); err != nil {
+	if _, err := cl.Models.Get(ctx, modeleAnalyse, anthropic.ModelGetParams{}); err != nil {
 		var e *anthropic.Error
 		if errors.As(err, &e) && (e.StatusCode == 401 || e.StatusCode == 403) {
 			return errors.New("Anthropic refuse cette clé")
@@ -356,9 +357,9 @@ func (s *Serveur) outilContexte(ctx context.Context, nom string, entree string) 
 	return string(b), false
 }
 
-func paramsContexte(systeme string, effort anthropic.BetaOutputConfigEffort) anthropic.BetaMessageNewParams {
+func paramsContexte(modele, systeme string, effort anthropic.BetaOutputConfigEffort) anthropic.BetaMessageNewParams {
 	return anthropic.BetaMessageNewParams{
-		Model:        modeleContexte,
+		Model:        modele,
 		MaxTokens:    16000,
 		System:       []anthropic.BetaTextBlockParam{{Text: systeme}},
 		OutputConfig: anthropic.BetaOutputConfigParam{Effort: effort},
@@ -626,7 +627,7 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 			prov <- pt
 		}()
 	}
-	p := paramsContexte(systemeAnalyse, anthropic.BetaOutputConfigEffortLow)
+	p := paramsContexte(modeleAnalyse, systemeAnalyse, anthropic.BetaOutputConfigEffortLow)
 	p.Tools = outilsContexte()
 	p.OutputConfig.Format = anthropic.BetaJSONOutputFormatParam{Schema: schemaAnalyse}
 	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
@@ -636,6 +637,7 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 		if err != nil {
 			return a, erreurClaude(err)
 		}
+		noterCout("analyse", resp)
 		if resp.StopReason == anthropic.BetaStopReasonRefusal {
 			return a, nil
 		}
@@ -715,13 +717,14 @@ func (s *Serveur) brouillonContexte(ctx context.Context, conv string, langue str
 	pointsJSON, _ := json.Marshal(points)
 	demande := fmt.Sprintf("Conversation :\n%s\n\nContexte retrouvé ailleurs :\n%s\n\nMaintenant : %s.", filJSON, pointsJSON, time.Now().Format(time.RFC3339))
 	cl := clientClaude(cfg.Cle)
-	p := paramsContexte(systemeBrouillon, anthropic.BetaOutputConfigEffortLow)
+	p := paramsContexte(modeleBrouillon, systemeBrouillon, anthropic.BetaOutputConfigEffortLow)
 	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
 	debut := time.Now()
 	resp, err := ecrire(ctx, cl, p, partiel)
 	if err != nil {
 		return "", err
 	}
+	noterCout("brouillon", resp)
 	if resp.StopReason == anthropic.BetaStopReasonRefusal {
 		return "", errors.New("Claude n'a pas voulu écrire ce brouillon")
 	}

@@ -162,7 +162,7 @@ func (s *Serveur) resumerContexte(ctx context.Context, conv, langue string, gard
 	dernier := fil.Messages[len(fil.Messages)-1].ID
 	return garderResume(ctx, conv, dernier, langue, false, func() (string, error) {
 		cl := clientClaude(cfg.Cle)
-		p := paramsContexte(systemeResume, anthropic.BetaOutputConfigEffortLow)
+		p := paramsContexte(modeleAnalyse, systemeResume, anthropic.BetaOutputConfigEffortLow)
 		p.MaxTokens = 4000
 		p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demandeResume(fil, langue, time.Now())))}
 		debut := time.Now()
@@ -170,6 +170,7 @@ func (s *Serveur) resumerContexte(ctx context.Context, conv, langue string, gard
 		if err != nil {
 			return "", err
 		}
+		noterCout("resume", resp)
 		if resp.StopReason == anthropic.BetaStopReasonRefusal {
 			return "", errors.New("Claude n'a pas voulu résumer cette conversation")
 		}
