@@ -186,7 +186,13 @@ func (p *Pont) liveMessage(conv string, r *msgRow) {
 			c.Members = []string{conv}
 			p.saveConv(conv, c)
 		}
+		// A conversation I opened from my phone (synced message, the sender is
+		// me): the person has not written yet, their name is asked too.
+		inconnu := r.SenderID != conv && (p.contacts[conv] == nil || p.contacts[conv].Name == "")
 		p.mu.Unlock()
+		if inconnu {
+			go p.fetchUnknownNames([]string{conv})
+		}
 	}
 	if p.storeRow(r) {
 		p.emitMsg(r, true)

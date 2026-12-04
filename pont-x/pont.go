@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,6 +52,10 @@ type Pont struct {
 
 	convs    map[string]*convState
 	contacts map[string]*contact
+	// The people whose profile was already asked by completerNouveaux: once
+	// per run, even if X gave nothing.
+	fichesDemandees map[string]bool
+	fichesEnCours   atomic.Bool
 	// Threads open in the UI: the oldest message shown (ms).
 	loaded map[string]int64
 	// Sends in progress: client id (UUID) -> the UI's tmp_id.
@@ -64,13 +69,14 @@ type Pont struct {
 
 func newPont(ctx context.Context) *Pont {
 	p := &Pont{
-		ctx:       ctx,
-		convs:     map[string]*convState{},
-		contacts:  map[string]*contact{},
-		loaded:    map[string]int64{},
-		pending:   map[string]string{},
-		typing:    map[string]*time.Timer{},
-		listCount: 50,
+		ctx:             ctx,
+		convs:           map[string]*convState{},
+		contacts:        map[string]*contact{},
+		fichesDemandees: map[string]bool{},
+		loaded:          map[string]int64{},
+		pending:         map[string]string{},
+		typing:          map[string]*time.Timer{},
+		listCount:       50,
 	}
 	p.ks = &keyStore{p: p}
 	go p.listLoop()
@@ -421,6 +427,56 @@ func (p *Pont) processInboxPage(ctx context.Context, cli *twittermeow.Client, pa
 		}
 	}
 	return nil
+}
+
+// A thread that appeared live (a new conversation, a message from someone
+// unknown) only brings ids: the people with no profile are asked once, in
+// the background (the inbox import asks them only at startup). Called by
+// listLoop every 2 s; at most one batch at a time.
+func (p *Pont) completerNouveaux() {
+	cli := p.client()
+	if cli == nil || !p.fichesEnCours.CompareAndSwap(false, true) {
+		return
+	}
+	var ids []string
+	p.mu.Lock()
+	if p.ready {
+		ajouter := func(id string) {
+			if id == "" || id == p.me || p.fichesDemandees[id] || len(ids) >= 50 {
+				return
+			}
+			if ct := p.contacts[id]; ct != nil && (ct.Name != "" || ct.Username != "") {
+				return
+			}
+			p.fichesDemandees[id] = true
+			ids = append(ids, id)
+		}
+		for _, c := range p.convs {
+			if c.Hidden {
+				continue
+			}
+			if c.Group {
+				for _, m := range c.Members {
+					ajouter(m)
+				}
+			} else {
+				ajouter(p.otherOf(c))
+			}
+		}
+	}
+	p.mu.Unlock()
+	if len(ids) == 0 {
+		p.fichesEnCours.Store(false)
+		return
+	}
+	go func() {
+		defer p.fichesEnCours.Store(false)
+		ctx, annule := context.WithTimeout(p.ctx, time.Minute)
+		defer annule()
+		p.fetchUsers(ctx, cli, ids)
+		log.Info().Int("demandés", len(ids)).Msg("fiches de personnes sans nom")
+		p.markDirty()
+	}()
 }
 
 // People's profiles, in batches.
@@ -826,6 +882,7 @@ func (p *Pont) listLoop() {
 			if dirty {
 				p.emitList()
 			}
+			p.completerNouveaux()
 		}
 	}
 }
@@ -1531,6 +1588,7 @@ func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}
 	p.contacts = map[string]*contact{}
+	p.fichesDemandees = map[string]bool{}
 	p.loaded = map[string]int64{}
 	p.maxSeq = ""
 	p.mu.Unlock()
