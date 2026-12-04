@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_head_nom">Head</string>
+    <string name="widget_head_description">The people of your Head, with no background, on the home screen.</string>
+    <string name="widget_rappels_nom">AI reminders</string>
+    <string name="widget_rappels_description">The AI\'s important reminders: near or past deadlines.</string>
+    <string name="apercu_rappels_titre">Important reminders</string>
+    <string name="apercu_rappel_1">Send back the signed form</string>
+    <string name="apercu_date_1">Yesterday</string>
+    <string name="apercu_rappel_2">Dinner at Marc\'s, bring dessert</string>
+    <string name="apercu_date_2">Today 6 PM</string>
+    <string name="apercu_rappel_3">Dentist appointment</string>
+    <string name="apercu_date_3">Tomorrow 9:30 AM</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reminders widget's background: the dark theme's (#1c1c1e), rounded. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF1C1C1E" />
+    <corners android:radius="22dp" />
+</shape>
