@@ -307,10 +307,46 @@ func (p *Pont) contactsManquants(n int) []int64 {
 func (p *Pont) completerContacts(cli *messagix.Client, n, plafond int) {
 	p.mu.Lock()
 	ids := p.contactsManquants(n)
-	p.mu.Unlock()
 	if len(ids) > plafond {
 		ids = ids[:plafond]
 	}
+	for _, id := range ids {
+		p.fichesDemandees[id] = true
+	}
+	p.mu.Unlock()
+	p.demanderFiches(cli, ids)
+}
+
+// A thread that appeared after startup with a nameless person (a new
+// conversation, often encrypted): their profile is asked once, in the background.
+// Called by listLoop every 2 s; at most one batch at a time.
+func (p *Pont) completerNouveaux() {
+	cli := p.client()
+	if cli == nil || !p.fichesEnCours.CompareAndSwap(false, true) {
+		return
+	}
+	p.mu.Lock()
+	var ids []int64
+	if p.ready {
+		for _, id := range p.contactsManquants(p.listCount) {
+			if !p.fichesDemandees[id] && len(ids) < 5 {
+				p.fichesDemandees[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	p.mu.Unlock()
+	if len(ids) == 0 {
+		p.fichesEnCours.Store(false)
+		return
+	}
+	go func() {
+		defer p.fichesEnCours.Store(false)
+		p.demanderFiches(cli, ids)
+	}()
+}
+
+func (p *Pont) demanderFiches(cli *messagix.Client, ids []int64) {
 	trouves := 0
 	for _, id := range ids {
 		if p.client() != cli || p.ctx.Err() != nil {
