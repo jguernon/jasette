@@ -809,6 +809,20 @@ func (p *Pont) rechargerEquipe(team string) {
 		log.Warn().Str("err", err.Error()).Msg("liste : rechargement raté")
 		return
 	}
+	// A DM that appeared live (im_created, or opened elsewhere without the other
+	// person writing): its partner's name is asked too, not only at startup
+	// (connaitre: once per person and per run).
+	p.mu.Lock()
+	var inconnus []string
+	for _, c := range p.canaux {
+		if c.Equipe == team && c.Sorte == sorteIM && c.User != "" && p.gens[team+":"+c.User] == nil {
+			inconnus = append(inconnus, c.User)
+		}
+	}
+	p.mu.Unlock()
+	if len(inconnus) > 0 {
+		p.connaitre(ctx, team, inconnus, 10)
+	}
 	p.listConversations(false)
 }
 

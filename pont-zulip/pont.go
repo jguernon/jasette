@@ -224,6 +224,16 @@ func (p *Pont) api() (*api, error) {
 	return p.a, nil
 }
 
+// apprendre: someone outside realm_users (cross-realm bots like
+// notification-bot, deactivated accounts) is known by the name the message
+// carries, instead of « Utilisateur N ». Call with p.mu held.
+func (p *Pont) apprendre(id int, nom, email string) {
+	if id == 0 || nom == "" || p.users[id] != nil {
+		return
+	}
+	p.users[id] = &zUser{ID: id, FullName: nom, Email: email}
+}
+
 func (p *Pont) userName(id int) string { // call with p.mu held
 	if u := p.users[id]; u != nil && u.FullName != "" {
 		return u.FullName
@@ -631,7 +641,9 @@ func (p *Pont) convDe(m *zMessage) *convState {
 	var ids []int
 	for _, r := range m.destinataires() {
 		ids = append(ids, r.ID)
+		p.apprendre(r.ID, r.FullName, r.Email)
 	}
+	p.apprendre(m.SenderID, m.SenderName, m.SenderEmail)
 	return p.convDirect(ids)
 }
 
