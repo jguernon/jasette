@@ -1187,7 +1187,7 @@ func contentOf(m *gmproto.Message) (text, media string, attachments []Attachment
 				attachments = append(attachments, Attachment{
 					MediaID: mc.GetMediaID(),
 					Key:     mc.GetDecryptionKey(),
-					Mime:    mc.GetMimeType(),
+					Mime:    normaliserMime(mc.GetMimeType(), mc.GetMediaName()),
 					Name:    mc.GetMediaName(),
 					Size:    mc.GetSize(),
 					W:       int64(mc.GetDimensions().GetWidth()),

@@ -1554,12 +1554,14 @@ struct Conv {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(from = "PieceBrute")]
 struct Piece {
     media_id: String,
     /// The decryption key, in base64, sent back as is to the bridge
     /// (`null` for Reddit: empty).
     #[serde(default, deserialize_with = "chaine_ou_nul")]
     key: String,
+    /// Made regular when read (`mime_regulier`, after `name`).
     #[serde(default)]
     mime: String,
     #[serde(default)]
@@ -1571,6 +1573,70 @@ struct Piece {
     #[serde(default)]
     h: i64,
 }
+
+#[derive(Deserialize)]
+struct PieceBrute {
+    media_id: String,
+    /// The decryption key, in base64, sent back as is to the bridge
+    /// (`null` for Reddit: empty).
+    #[serde(default, deserialize_with = "chaine_ou_nul")]
+    key: String,
+    /// Made regular when read (`mime_regulier`, after `name`).
+    #[serde(default)]
+    mime: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    size: i64,
+    #[serde(default)]
+    w: i64,
+    #[serde(default)]
+    h: i64,
+}
+
+impl From<PieceBrute> for Piece {
+    fn from(b: PieceBrute) -> Self {
+        Piece {
+            mime: mime_regulier(&b.mime, &b.name),
+            media_id: b.media_id,
+            key: b.key,
+            name: b.name,
+            size: b.size,
+            w: b.w,
+            h: b.h,
+        }
+    }
+}
+
+/// An attachment's type as the app expects it: an iPhone's MMS can say
+/// « image/JPG » or nothing useful (application/octet-stream) for an
+/// « IMG_0001.JPG »; as is, the photo would show as a file. Same as the
+/// bridge's (pont/mime.go).
+fn mime_regulier(mime: &str, nom: &str) -> String {
+    let m = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    match m.as_str() {
+        "image/jpg" | "image/pjpeg" => "image/jpeg".into(),
+        "" | "application/octet-stream" | "binary/octet-stream" | "application/binary" => {
+            let ext = nom.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+            let t = match ext.as_str() {
+                "jpg" | "jpeg" => "image/jpeg",
+                "png" => "image/png",
+                "gif" => "image/gif",
+                "webp" => "image/webp",
+                "heic" => "image/heic",
+                "heif" => "image/heif",
+                "bmp" => "image/bmp",
+                "mp4" | "m4v" => "video/mp4",
+                "mov" => "video/quicktime",
+                "3gp" => "video/3gpp",
+                _ => return m,
+            };
+            t.into()
+        }
+        _ => m,
+    }
+}
+
 
 impl Piece {
     fn est_image(&self) -> bool {
@@ -15617,6 +15683,18 @@ fn messages_visibles(places: &[Option<(f32, f32)>], haut: f32, bas: f32) -> Vec<
 #[cfg(test)]
 mod essais_medias {
     use super::*;
+
+    // An iPhone's MMS photo (« image/JPG », or octet-stream and « .JPG »): an image.
+    #[test]
+    fn photo_iphone_est_une_image() {
+        let p: Piece = serde_json::from_str(r#"{"media_id":"m","key":null,"mime":"image/JPG","name":"IMG_0001.JPG"}"#).unwrap();
+        assert!(p.est_image());
+        assert_eq!(p.mime, "image/jpeg");
+        assert_eq!(mime_regulier("application/octet-stream", "IMG_0001.JPG"), "image/jpeg");
+        assert_eq!(mime_regulier("", "clip.MOV"), "video/quicktime");
+        assert_eq!(mime_regulier("application/octet-stream", "notes.pdf"), "application/octet-stream");
+        assert_eq!(mime_regulier("image/png", "x.jpg"), "image/png");
+    }
 
     // A media that failed is not requested again on its own, only on click.
     #[test]
