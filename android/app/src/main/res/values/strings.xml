@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_head_nom">Head</string>
+    <string name="widget_head_description">Les personnes de ton Head, sans fond, sur l\'écran d\'accueil.</string>
+    <string name="widget_rappels_nom">Rappels IA</string>
+    <string name="widget_rappels_description">Les rappels importants de l\'IA : échéances proches ou passées.</string>
+    <string name="apercu_rappels_titre">Rappels importants</string>
+    <string name="apercu_rappel_1">Lui renvoyer le formulaire signé</string>
+    <string name="apercu_date_1">Hier</string>
+    <string name="apercu_rappel_2">Souper chez Marc, apporter le dessert</string>
+    <string name="apercu_date_2">Aujourd\'hui 18 h</string>
+    <string name="apercu_rappel_3">Rendez-vous chez le dentiste</string>
+    <string name="apercu_date_3">Demain 9 h 30</string>
+</resources>

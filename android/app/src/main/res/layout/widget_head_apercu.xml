@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Head widget in the widget picker (invented people): see WidgetHead.kt. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+        <FrameLayout android:layout_width="52dp" android:layout_height="52dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/apercu_avatar_a"
+                android:gravity="center"
+                android:text="S"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+            <FrameLayout android:layout_width="13dp" android:layout_height="13dp" android:layout_gravity="top|end" android:background="@drawable/apercu_point_bleu" />
+            <FrameLayout android:layout_width="13dp" android:layout_height="13dp" android:layout_gravity="bottom|start" android:background="@drawable/apercu_point_vert" />
+        </FrameLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Sophie"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:shadowColor="#CC000000"
+            android:shadowRadius="4"
+            android:shadowDy="1" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+        <FrameLayout android:layout_width="52dp" android:layout_height="52dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/apercu_avatar_b"
+                android:gravity="center"
+                android:text="M"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Marc"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:shadowColor="#CC000000"
+            android:shadowRadius="4"
+            android:shadowDy="1" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+        <FrameLayout android:layout_width="52dp" android:layout_height="52dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/apercu_avatar_c"
+                android:gravity="center"
+                android:text="F"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+            <FrameLayout android:layout_width="13dp" android:layout_height="13dp" android:layout_gravity="top|end" android:background="@drawable/apercu_point_bleu" />
+        </FrameLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Famille"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:shadowColor="#CC000000"
+            android:shadowRadius="4"
+            android:shadowDy="1" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+        <FrameLayout android:layout_width="52dp" android:layout_height="52dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/apercu_avatar_d"
+                android:gravity="center"
+                android:text="J"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+            <FrameLayout android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="top|end" android:background="@drawable/apercu_point_bleu">
+                <ImageView android:layout_width="11dp" android:layout_height="11dp" android:layout_gravity="center" android:src="@drawable/widget_etincelles" />
+            </FrameLayout>
+            <FrameLayout android:layout_width="13dp" android:layout_height="13dp" android:layout_gravity="top|start" android:background="@drawable/apercu_point_bleu" />
+        </FrameLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Julie"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:shadowColor="#CC000000"
+            android:shadowRadius="4"
+            android:shadowDy="1" />
+    </LinearLayout>
+</LinearLayout>

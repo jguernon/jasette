@@ -628,6 +628,7 @@ object Depot {
         val conv = item.chaine("conv")
         if (conv.isEmpty() || (presences.size > 2000 && conv !in presences)) return
         presences[conv] = Presence(item.optBoolean("online"), item.optLong("last_active", 0))
+        if (Marques.estDansHead(conv)) WidgetHead.noter()
     }
 
     private fun executable(nom: String) = File(appli.applicationInfo.nativeLibraryDir, nom)
@@ -1490,6 +1491,9 @@ object Depot {
         CacheConvs.noterListes()
         // Direct share: the recent conversations, republished (batched).
         Raccourcis.noter()
+        // The Head widget: names, photos and unread dots (batched); the reminders' names too.
+        WidgetHead.noter()
+        WidgetRappels.noter()
     }
 
     private fun remplacerArchives(liste: List<Conv>) {
@@ -1498,6 +1502,7 @@ object Depot {
         archives.clear()
         archives.addAll(triee)
         effacerNotifsLues(avant)
+        WidgetHead.noter()
         CacheMarques.noter(triee)
         CacheConvs.noterListes()
     }

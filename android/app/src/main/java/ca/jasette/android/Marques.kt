@@ -377,6 +377,21 @@ object Marques {
         prefs?.edit()?.putString("head_grille", headGrille)?.commit()
     }
 
+    /**
+     * The Head widget's indicator rims (WidgetHead.kt): "transparent" (cut out,
+     * the wallpaper shows through), "blanc" or "noir". Device-specific.
+     */
+    var widgetBordure by mutableStateOf("transparent")
+        private set
+
+    val BORDURES_WIDGET = listOf("transparent", "blanc", "noir")
+
+    fun choisirWidgetBordure(b: String) {
+        widgetBordure = b.takeIf { it in BORDURES_WIDGET } ?: "transparent"
+        prefs?.edit()?.putString("widget_bordure", widgetBordure)?.commit()
+        WidgetHead.redessiner()
+    }
+
     /** Message text size (1 = normal, 0.85 to 1.6). Device-specific. */
     var tailleMessages by mutableStateOf(1f)
         private set
@@ -417,6 +432,7 @@ object Marques {
         deuxVolets = p.getBoolean("deux_volets", true)
         heureChaqueMessage = p.getBoolean("heure_chaque_message", true)
         headGrille = colonnes(p.getString("head_grille", "4") ?: "4").toString()
+        widgetBordure = p.getString("widget_bordure", "transparent")?.takeIf { it in BORDURES_WIDGET } ?: "transparent"
         tailleMessages = p.getFloat("taille_messages", 1f).coerceIn(0.85f, 1.6f)
         head.clear()
         head.addAll(lire(p, "head"))
@@ -537,6 +553,8 @@ object Marques {
      * app update right after a change does not lose it.
      */
     private fun garder() {
+        // The Head widget follows the Head (and the private list, spam, trash).
+        WidgetHead.noter()
         prefs?.edit()
             ?.putString("favoris", JSONArray(favoris.toList()).toString())
             ?.putString("epingles", JSONArray(epingles.toList()).toString())

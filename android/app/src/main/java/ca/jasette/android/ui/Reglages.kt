@@ -275,6 +275,7 @@ private fun PageSection(
                 ChoixTheme()
                 ChoixTeinte()
                 ChoixGrilleHead()
+                ChoixBordureWidget()
                 ChoixTailleMessages()
                 ChoixHeures()
                 ChoixPastilles()
@@ -2014,6 +2015,46 @@ private fun ChoixGrilleHead() {
         }
         Text(
             t("Le nombre d'avatars par rangée ; il y a autant de rangées qu'il faut pour tout le Head."),
+            color = P.textePale, fontSize = 12.sp,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        )
+    }
+}
+
+/**
+ * Settings → Appearance → Head widget: the indicators' rim on the home
+ * screen (WidgetHead.kt), transparent (cut out), white or black.
+ */
+@Composable
+private fun ChoixBordureWidget() {
+    val choisie = ca.jasette.android.Marques.widgetBordure
+    Spacer(Modifier.height(12.dp))
+    Text(t("Widget Head : contour des indicateurs"), color = P.textePale, fontSize = 13.sp)
+    Groupe {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (b in ca.jasette.android.Marques.BORDURES_WIDGET) {
+                val actif = b == choisie
+                Column(
+                    Modifier.weight(1f).clip(forme(12.dp))
+                        .border(if (actif) 2.dp else 1.dp, if (actif) P.accent else P.filet, forme(12.dp))
+                        .clickable { ca.jasette.android.Marques.choisirWidgetBordure(b) }
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        t(when (b) { "blanc" -> "Blanc"; "noir" -> "Noir"; else -> "Transparent" }),
+                        color = if (actif) P.texteFort else P.texte, fontSize = 13.sp,
+                        fontWeight = if (actif) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, softWrap = false,
+                    )
+                }
+            }
+        }
+        Text(
+            t("Le contour des points, ✨ et logos du widget sur l'écran d'accueil. Transparent : il découpe l'avatar et laisse voir le fond d'écran."),
             color = P.textePale, fontSize = 12.sp,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         )

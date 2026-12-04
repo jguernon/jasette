@@ -77,7 +77,7 @@ object Raccourcis {
         noter()
     }
 
-    private fun fiche(c: Conv) = Fiche(
+    internal fun fiche(c: Conv) = Fiche(
         id = c.id,
         nom = nomAffiche(c).ifEmpty { c.members.joinToString(", ") }.ifEmpty { c.service.court },
         photo = photoPerso(c) ?: Contacts.photoPour(c, grande = true) ?: Depot.avatarDe(c) ?: CacheMarques.avatar(c.id),
@@ -184,7 +184,7 @@ object Raccourcis {
     }
 
     /** Without a photo: a circle in the conversation's color, with its initials (like the app's avatars). */
-    private fun initiales(nom: String, couleur: String, groupe: Boolean): Bitmap {
+    internal fun initiales(nom: String, couleur: String, groupe: Boolean): Bitmap {
         val cote = 192
         val bmp = Bitmap.createBitmap(cote, cote, Bitmap.Config.ARGB_8888)
         val toile = Canvas(bmp)

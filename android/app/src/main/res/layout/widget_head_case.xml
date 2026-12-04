@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Head cell: the round avatar (dot if unread) and the first name. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/case_head"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
+    <TextView
+        android:id="@+id/note"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/widget_bulle"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:maxWidth="70dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="#FF1D1B24"
+        android:textSize="10sp"
+        android:visibility="invisible" />
+    <FrameLayout
+        android:id="@+id/cadre_avatar"
+        android:layout_width="54dp"
+        android:layout_height="54dp">
+        <ImageView
+            android:id="@+id/avatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitCenter"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
+    <TextView
+        android:id="@+id/nom"
+        android:layout_width="match_parent"
+        android:gravity="center_horizontal"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="#FFFFFFFF"
+        android:textSize="12sp"
+        android:shadowColor="#CC000000"
+        android:shadowRadius="4"
+        android:shadowDy="1" />
+    <TextView
+        android:id="@+id/deconnecte"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="#B3FFFFFF"
+        android:textSize="10sp"
+        android:textStyle="italic"
+        android:shadowColor="#CC000000"
+        android:shadowRadius="4"
+        android:shadowDy="1"
+        android:visibility="gone" />
+</LinearLayout>

@@ -8,6 +8,8 @@ class JasetteApp : Application() {
         super.onCreate()
         Langue.charger(this)
         Raccourcis.initialiser(this)
+        WidgetHead.initialiser(this)
+        WidgetRappels.initialiser(this)
         Marques.charger(this)
         RegroupementAuto.charger(this)
         Notes.charger(this)

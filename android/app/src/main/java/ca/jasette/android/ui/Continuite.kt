@@ -172,6 +172,7 @@ object Continuite {
     fun echeancesRecues(v: JSONObject?) {
         if (v == null) {
             echeances = emptyMap()
+            ca.jasette.android.WidgetRappels.noter()
             return
         }
         if (v.has("actif")) actif = v.optBoolean("actif", false)
@@ -194,6 +195,7 @@ object Continuite {
             )
         }
         echeances = r
+        ca.jasette.android.WidgetRappels.noter()
     }
 
     /** The conversation's deadline to show (the soonest), or null. */
