@@ -54,6 +54,11 @@ Overview page and downloads: https://jasette.net/
   Code): Settings > Serveur Jasette > « Ouvrir ma connexion MCP ». Closed by
   default, protected by a token, read-only (sending messages is a separate
   checkbox). See `serveur/PROTOCOLE.md`, §9.
+  With your own Claude API key (Settings > Serveur Jasette), it adds
+  **continuity**: analyses and summaries use Claude Sonnet 5.5, drafts Claude
+  Opus 5.5. Each call is recorded, without message content, in the log file
+  `<data>/serveur/ia-couts.jsonl` (tokens and an estimate in US dollars);
+  `jasette-serveur -couts` prints the totals per day (`serveur/couts.go`).
 - **Android** (`android/`): Kotlin and Compose. It works on its own (embedded
   bridges) or as a client of your Jasette server.
 

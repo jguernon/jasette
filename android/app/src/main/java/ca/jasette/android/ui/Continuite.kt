@@ -808,7 +808,7 @@ fun ReglageContinuite(adresse: String) {
                 true -> {
                     Text("${t("Activée. Clé :")} ${Continuite.cle ?: ""}", color = P.texteFort, fontSize = 13.sp)
                     Text(
-                        t("Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais : quelques sous par conversation analysée."),
+                        t("Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."),
                         color = P.textePale, fontSize = 12.sp,
                     )
                     OutlinedButton(onClick = { Continuite.action("retirer") }, enabled = !occupe, shape = formeBouton) {
