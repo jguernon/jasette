@@ -1,4 +1,4 @@
 {
-  "fr": "Widget « Rappels IA » : les noms des personnes s'affichent comme dans l'app, en petites pastilles, et le texte s'ajuste quand tu changes la taille du widget. Sur ordinateur : glisse des fichiers ou des images sur la conversation pour les envoyer ; sous Linux, des fichiers copiés se collent avec Ctrl+V.",
-  "en": "« AI reminders » widget: people's names show as in the app, as small chips, and the text adjusts when you resize the widget. On desktop: drag files or images onto the conversation to send them; on Linux, copied files paste with Ctrl+V."
+  "fr": "Une nouvelle conversation avec quelqu'un dont le nom n'était pas encore connu (par exemple sur Messenger) affiche maintenant le nom de la personne au lieu d'un nom générique. Widget « Rappels IA » : les noms des personnes s'affichent comme dans l'app, en petites pastilles. Sur ordinateur : glisse des fichiers ou des images sur la conversation pour les envoyer ; sous Linux, des fichiers copiés se collent avec Ctrl+V.",
+  "en": "A new conversation with someone whose name wasn't known yet (on Messenger, for example) now shows the person's name instead of a generic one. « AI reminders » widget: people's names show as in the app, as small chips. On desktop: drag files or images onto the conversation to send them; on Linux, copied files paste with Ctrl+V."
 }
