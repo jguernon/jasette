@@ -5326,6 +5326,11 @@ impl Jasette {
         if !self.reglages.notifications || self.privee(&m.conv) {
             return;
         }
+        // A message more than a day old given back by a bridge (a catch-up after a
+        // reconnect: an X invite from 2024 notified as new): never notified.
+        if m.time > 0 && m.time < maintenant_ms() - 24 * 3600 * 1000 {
+            return;
+        }
         // A muted conversation (src/sourdine.rs): neither bubble nor sound of
         // notification; everything else (unread, list) goes on as usual.
         // Spam (src/spam.rs) never notifies, even if its mute was lifted.

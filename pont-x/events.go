@@ -560,6 +560,11 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 // sent if the interface already shows this message, so as not to
 // ring a notification for an old message.
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
+	// A message more than a day old (X's catch-up after a reconnect can give
+	// back a 2024 message request): never as a new one, so no notification.
+	if nouveau && r.Time > 0 && time.Since(time.UnixMilli(r.Time)) > 24*time.Hour {
+		nouveau = false
+	}
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]
 	if !nouveau && (!ok || r.Time < oldest) {
