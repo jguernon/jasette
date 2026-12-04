@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/util/exhttp"
@@ -49,11 +50,15 @@ type Pont struct {
 	me       int64
 	myAvatar string
 
-	convs      map[string]*convState
-	contacts   map[int64]*contact
-	threadMap  map[int64]int64 // "hybrid" Facebook thread -> encrypted thread
-	openThread map[int64]int64 // (old) open thread -> encrypted thread that replaced it
-	recus      compteurFils    // thread rows received since launch (diagnostics, fils.go)
+	convs    map[string]*convState
+	contacts map[int64]*contact
+	// The people whose profile was already asked (fils.go, completerContacts):
+	// once per run, even if Meta gave nothing.
+	fichesDemandees map[int64]bool
+	fichesEnCours   atomic.Bool
+	threadMap       map[int64]int64 // "hybrid" Facebook thread -> encrypted thread
+	openThread      map[int64]int64 // (old) open thread -> encrypted thread that replaced it
+	recus           compteurFils    // thread rows received since launch (diagnostics, fils.go)
 
 	auteurs     map[int64]bool // author photos already requested (auteurs.go)
 	fileAuteurs chan int64
@@ -101,23 +106,24 @@ type Pont struct {
 
 func newPont(ctx context.Context) *Pont {
 	p := &Pont{
-		presenceOn:   presenceEnv(),
-		presence:     map[int64]presenceRow{},
-		presenceHors: map[int64]int64{},
-		ctx:          ctx,
-		convs:        map[string]*convState{},
-		contacts:     map[int64]*contact{},
-		threadMap:    map[int64]int64{},
-		openThread:   map[int64]int64{},
-		waiters:      map[string][]chan struct{}{},
-		pending:      map[string]string{},
-		loaded:       map[string]int64{},
-		fetching:     map[string]bool{},
-		listCount:    50,
-		e2eeReady:    exsync.NewEvent(),
-		auteurs:      map[int64]bool{},
-		fileAuteurs:  make(chan int64, 256),
-		stories:      storiesEtat{on: storiesEnv(), now: make(chan struct{}, 1)},
+		presenceOn:      presenceEnv(),
+		presence:        map[int64]presenceRow{},
+		presenceHors:    map[int64]int64{},
+		ctx:             ctx,
+		convs:           map[string]*convState{},
+		contacts:        map[int64]*contact{},
+		fichesDemandees: map[int64]bool{},
+		threadMap:       map[int64]int64{},
+		openThread:      map[int64]int64{},
+		waiters:         map[string][]chan struct{}{},
+		pending:         map[string]string{},
+		loaded:          map[string]int64{},
+		fetching:        map[string]bool{},
+		listCount:       50,
+		e2eeReady:       exsync.NewEvent(),
+		auteurs:         map[int64]bool{},
+		fileAuteurs:     make(chan int64, 256),
+		stories:         storiesEtat{on: storiesEnv(), now: make(chan struct{}, 1)},
 	}
 	mediadl.SetHTTP(exhttp.SensibleClientSettings)
 	p.notes = nouvellesNotesFB(p)
@@ -765,6 +771,7 @@ func (p *Pont) listLoop() {
 			if dirty {
 				p.emitList()
 			}
+			p.completerNouveaux()
 			p.presenceExpire()
 			p.ecritExpire()
 		}
@@ -1348,6 +1355,7 @@ func (p *Pont) forgetAccount() {
 	p.mu.Lock()
 	p.convs = map[string]*convState{}
 	p.contacts = map[int64]*contact{}
+	p.fichesDemandees = map[int64]bool{}
 	p.threadMap = map[int64]int64{}
 	p.openThread = map[int64]int64{}
 	p.loaded = map[string]int64{}
