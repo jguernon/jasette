@@ -649,6 +649,7 @@ func (p *Pont) onEvent(raw any) {
 			return
 		}
 		emit("message", map[string]any{"item": p.msgOut(evt.Message)})
+		p.attendreMedia(evt.Message)
 	case *gmproto.TypingData:
 		emit("typing", map[string]any{"conv": evt.GetConversationID(), "on": evt.GetType() == gmproto.TypingTypes_STARTED_TYPING})
 	default:
@@ -850,6 +851,7 @@ func (p *Pont) messages(cmd Cmd) {
 	items := []Message{}
 	for _, m := range resp.GetMessages() {
 		items = append(items, p.msgOut(m))
+		p.attendreMedia(m)
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Time < items[j].Time })
 	emit("messages", map[string]any{

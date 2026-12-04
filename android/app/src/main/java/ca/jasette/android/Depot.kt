@@ -1609,6 +1609,13 @@ object Depot {
         if (id !in fraiches) demanderFil(id)
     }
 
+    /** Asks the conversation again (a received photo whose file wasn't there yet). */
+    fun rechargerFil(id: String) {
+        fraiches.remove(id)
+        demandesFil.remove(id)
+        demanderFil(id)
+    }
+
     private fun demanderFil(id: String) {
         if (!demandesFil.add(id)) return
         commande(JSONObject().put("cmd", "messages").put("conv", id).put("count", 60))
