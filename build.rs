@@ -38,9 +38,7 @@ fn main() {
         build
     };
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
-    // Windows and macOS (the target): "alpha" in the name until the version is proven.
-    let alpha = if matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "macos")) { " alpha" } else { "" };
-    let nom = if build > 0 { format!("{version}{alpha} ({build})") } else { format!("{version}{alpha}") };
+    let nom = if build > 0 { format!("{version} ({build})") } else { version.clone() };
     println!("cargo:rustc-env=JASETTE_BUILD={build}");
     println!("cargo:rustc-env=JASETTE_CODE={}", 10_000 + build);
     println!("cargo:rustc-env=JASETTE_NOM={nom}");

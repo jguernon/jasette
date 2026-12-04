@@ -47,7 +47,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$PROJET/Cargo.toml" | head -1)"
 # The same number as build.rs (10,000 + the number of commits).
 NUMERO="$(git -C "$PROJET" rev-list --count HEAD)"
 CODE=$((10000 + NUMERO))
-NOM_VERSION="$VERSION alpha ($NUMERO)"
+NOM_VERSION="$VERSION ($NUMERO)"
 echo "== Jasette $NOM_VERSION — Windows x86_64"
 
 mkdir -p "$BIN" "$SORTIE" "$C/gotmp" "$C/xwin-bin"
