@@ -388,10 +388,32 @@ data class Piece(
         .also { if (duree > 0f) it.put("duration", duree.toDouble()) }
 
     companion object {
+        private val MIME_PAR_EXTENSION = mapOf(
+            "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "gif" to "image/gif",
+            "webp" to "image/webp", "heic" to "image/heic", "heif" to "image/heif", "bmp" to "image/bmp",
+            "mp4" to "video/mp4", "m4v" to "video/mp4", "mov" to "video/quicktime", "3gp" to "video/3gpp",
+        )
+
+        /**
+         * The type as the app expects it: an iPhone's MMS can say « image/JPG »
+         * or nothing useful (application/octet-stream) for an « IMG_0001.JPG »;
+         * as is, the photo would show as a file no app opens (Android matches
+         * types case-sensitively). Same as the bridge's (pont/mime.go).
+         */
+        fun normaliserMime(mime: String, nom: String): String {
+            val m = mime.substringBefore(';').trim().lowercase()
+            return when (m) {
+                "image/jpg", "image/pjpeg" -> "image/jpeg"
+                "", "application/octet-stream", "binary/octet-stream", "application/binary" ->
+                    MIME_PAR_EXTENSION[nom.substringAfterLast('.', "").lowercase()] ?: m
+                else -> m
+            }
+        }
+
         fun de(o: JSONObject) = Piece(
             mediaId = o.chaine("media_id"),
             key = o.chaine("key"),
-            mime = o.chaine("mime"),
+            mime = normaliserMime(o.chaine("mime"), o.chaine("name")),
             name = o.chaine("name"),
             size = o.optLong("size"),
             w = o.optLong("w"),

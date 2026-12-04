@@ -351,10 +351,31 @@ struct Piece: Equatable {
         self.h = h
     }
 
+    /**
+     * The type as the app expects it: an iPhone's MMS can say « image/JPG » or
+     * nothing useful (application/octet-stream) for an « IMG_0001.JPG »; as is,
+     * the photo would show as a file. Same as the bridge's (pont/mime.go).
+     */
+    static func mimeRegulier(_ mime: String, nom: String) -> String {
+        let m = (mime.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "")
+            .trimmingCharacters(in: .whitespaces).lowercased()
+        switch m {
+        case "image/jpg", "image/pjpeg": return "image/jpeg"
+        case "", "application/octet-stream", "binary/octet-stream", "application/binary":
+            let parExtension = [
+                "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif",
+                "webp": "image/webp", "heic": "image/heic", "heif": "image/heif", "bmp": "image/bmp",
+                "mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/quicktime", "3gp": "video/3gpp",
+            ]
+            return parExtension[(nom as NSString).pathExtension.lowercased()] ?? m
+        default: return m
+        }
+    }
+
     init(_ o: [String: Any]) {
         mediaId = o.chaine("media_id")
         key = o.chaine("key")
-        mime = o.chaine("mime")
+        mime = Piece.mimeRegulier(o.chaine("mime"), nom: o.chaine("name"))
         name = o.chaine("name")
         w = o.entier("w")
         h = o.entier("h")
