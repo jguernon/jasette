@@ -547,6 +547,8 @@ fun Rangee(
     badge: Boolean,
     reorganiser: Boolean,
     retiree: (String) -> Unit,
+    /** Stacked row (Empiler.kt): the fake cards behind the badge. */
+    pile: Int = 0,
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -573,6 +575,7 @@ fun Rangee(
                     // A story's ring (§5.15): tapping opens it (not in Reorder mode);
                     // the rest of the row opens the conversation, long press keeps its menu.
                     story = true, ouvrirStory = !reorganiser, appuiLong = { menu = true },
+                    pile = pile,
                 )
                 // A near or past deadline (§10 bis): the ✨ top right.
                 EtincelleEcheance(c.id, 52.dp, Modifier.align(Alignment.TopEnd))

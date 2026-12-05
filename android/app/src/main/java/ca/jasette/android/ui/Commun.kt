@@ -113,6 +113,8 @@ fun Avatar(
     appuiLong: (() -> Unit)? = null,
     /** The person's conversations where to look for the story (card); null: those of [conv]. */
     storyIds: List<String>? = null,
+    /** Stacked row (Empiler.kt): how many fake cards behind the service badge (4 at most). */
+    pile: Int = 0,
 ) {
     // The story to ring: never for an automatic group's icon nor for a group.
     val laStory = when {
@@ -177,6 +179,17 @@ fun Avatar(
         }
         if (badge) {
             val b = taille * 0.36f
+            // The fake stack: plain cards behind the badge towards the left,
+            // their ring dark and their face light, the oldest drawn first.
+            val decalage = (b * 0.22f).value.let { kotlin.math.round(it) }.dp
+            for (i in pile downTo 1) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).offset(x = -decalage * i).size(b)
+                        .clip(formeLogo(b))
+                        .background(if (P.clair) Color(0xFFD1D1D6) else Color(0xFF8E8E93))
+                        .border(2.dp, P.fond, formeLogo(b)),
+                )
+            }
             Image(
                 painterResource(iconeService(conv.service)), null,
                 Modifier.align(Alignment.BottomEnd).size(b).border(2.dp, P.fond, formeLogo(b))
@@ -454,6 +467,9 @@ object Icones {
     }
     val video by lazy {
         icone("videocam", "M17,10.5V7c0,-0.55 -0.45,-1 -1,-1H4c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h12c0.55,0 1,-0.45 1,-1v-3.5l4,4v-11l-4,4z")
+    }
+    val audio by lazy {
+        icone("music_note", "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z")
     }
     val fichier by lazy {
         icone("attach_file", "M16.5,6v11.5c0,2.21 -1.79,4 -4,4s-4,-1.79 -4,-4V5c0,-1.38 1.12,-2.5 2.5,-2.5s2.5,1.12 2.5,2.5v10.5c0,0.55 -0.45,1 -1,1s-1,-0.45 -1,-1V6H10v9.5c0,1.38 1.12,2.5 2.5,2.5s2.5,-1.12 2.5,-2.5V5c0,-2.21 -1.79,-4 -4,-4S7,2.79 7,5v12.5c0,3.04 2.46,5.5 5.5,5.5s5.5,-2.46 5.5,-5.5V6h-1.5z")

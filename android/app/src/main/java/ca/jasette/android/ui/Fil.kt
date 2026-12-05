@@ -808,6 +808,8 @@ private fun Message(
                 for (p in m.attachments) {
                     if (p.estAudio) {
                         PieceVocale(m.fromMe, p, LocalMood.current, appuiLong)
+                    } else if (p.estVideo) {
+                        PieceVideo(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong)
                     } else if (p.estImage || Depot.vignettes.containsKey(p.mediaId)) {
                         PieceImage(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong, agrandir = agrandir)
                     } else {
@@ -1254,17 +1256,7 @@ private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir
     // On screen (the list only composes what is visible, or nearly): request it.
     if (p.estImage && chemin == null) LaunchedEffect(p.mediaId) { Depot.telecharger(p) }
     val ratio = if (p.w > 0 && p.h > 0) (p.w.toFloat() / p.h).coerceIn(0.5f, 2.5f) else 1.3f
-    val cadre = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.7f).aspectRatio(ratio)
-        .let {
-            when {
-                // Live: the photo in a 3 dp white frame, with a bluish shadow.
-                P.live -> it.shadow(4.dp, forme(6.dp), ambientColor = couleur(0x143c78), spotColor = couleur(0x143c78))
-                    .clip(forme(6.dp)).background(Color.White).padding(3.dp).clip(forme(4.dp)).background(P.surface)
-                // Sirène: a simple dark line.
-                P.sirene -> it.background(P.surface).border(1.dp, couleur(0x404040))
-                else -> it.carte(16.dp)
-            }
-        }
+    val cadre = cadrePiece(ratio)
     Box(contentAlignment = Alignment.Center) {
         if (chemin != null) {
             ImageFichier(
@@ -1288,6 +1280,79 @@ private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir
         }
         // Sending: a veil and a spinner (progress is not known).
         if (envoi && chemin != null) {
+            Box(Modifier.matchParentSize().clip(forme(16.dp)).background(Color(0x66000000)), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(30.dp), color = Color.White, strokeWidth = 3.dp)
+            }
+        }
+    }
+}
+
+/** The frame of an image or video in the thread, by theme. */
+@Composable
+private fun cadrePiece(ratio: Float): Modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.7f).aspectRatio(ratio)
+    .let {
+        when {
+            // Live: the photo in a 3 dp white frame, with a bluish shadow.
+            P.live -> it.shadow(4.dp, forme(6.dp), ambientColor = couleur(0x143c78), spotColor = couleur(0x143c78))
+                .clip(forme(6.dp)).background(Color.White).padding(3.dp).clip(forme(4.dp)).background(P.surface)
+            // Sirène: a simple dark line.
+            P.sirene -> it.background(P.surface).border(1.dp, couleur(0x404040))
+            else -> it.carte(16.dp)
+        }
+    }
+
+/**
+ * A video, sent or received: its first frame with ▶ (a dark frame until the
+ * thumbnail exists). Fetched when it comes on screen, like an image; the
+ * thumbnail is then made from the file ([Depot.assurerVignette]). A tap opens
+ * it in the system player, downloading it first if needed ([Depot.ouvrirPiece]).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PieceVideo(p: Piece, envoi: Boolean, appuiLong: () -> Unit) {
+    val id = p.mediaId
+    val fichier = Depot.medias[id]
+    val vignette = Depot.vignettes[id]
+    val attente = Depot.telechargements.containsKey(id)
+    val echec = !attente && Depot.echecs.containsKey(id)
+    val present = remember(fichier) { fichier != null && java.io.File(fichier).isFile }
+    // On screen: request the video itself (full: not a service's preview image).
+    if (!present && !id.startsWith("local:") && id.isNotEmpty()) LaunchedEffect(id) { Depot.telecharger(p, original = true) }
+    if (vignette == null) LaunchedEffect(id, fichier) { Depot.assurerVignette(p) }
+    // The video's own shape (portrait from a phone…): the bridge's w/h,
+    // otherwise its first frame's; 16:9 until then.
+    val ratioVignette = remember(vignette) {
+        vignette?.let {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(it.toString(), o)
+            if (o.outWidth > 0 && o.outHeight > 0) o.outWidth.toFloat() / o.outHeight else null
+        }
+    }
+    val ratio = when {
+        p.w > 0 && p.h > 0 -> p.w.toFloat() / p.h
+        ratioVignette != null -> ratioVignette
+        else -> 16f / 9f
+    }.coerceIn(0.5f, 2.5f)
+    val cadre = cadrePiece(ratio).background(Color(0xFF1C1C1E))
+        .combinedClickable(onClick = { Depot.ouvrirPiece(p) }, onLongClick = appuiLong)
+    Box(contentAlignment = Alignment.Center) {
+        if (vignette != null) ImageFichier(vignette, cadre, cote = 480) else Box(cadre)
+        when {
+            envoi -> {}
+            echec -> Text(
+                t("Indisponible · réessayer"), color = Color.White, fontSize = 12.sp,
+                modifier = Modifier.clip(formePilule).background(Color(0x88000000)).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            else -> Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Filled.PlayArrow, null, tint = Color.White,
+                    modifier = Modifier.size(44.dp).clip(formeRonde).background(Color(0x88000000)).padding(6.dp),
+                )
+                if (attente) CircularProgressIndicator(Modifier.size(44.dp), color = Color.White, strokeWidth = 2.dp)
+            }
+        }
+        // Sending: a veil and a spinner (progress is not known).
+        if (envoi) {
             Box(Modifier.matchParentSize().clip(forme(16.dp)).background(Color(0x66000000)), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(30.dp), color = Color.White, strokeWidth = 3.dp)
             }
@@ -1319,6 +1384,10 @@ private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}, s
     ) {
         if (attente) {
             CircularProgressIndicator(Modifier.size(14.dp), color = P.textePale, strokeWidth = 2.dp)
+        } else if (piece?.estVideo == true) {
+            Icon(Icones.video, null, tint = P.textePale, modifier = Modifier.size(16.dp))
+        } else if (piece?.estAudio == true) {
+            Icon(Icones.audio, null, tint = P.textePale, modifier = Modifier.size(16.dp))
         } else {
             Text("📎", fontSize = 13.sp)
         }

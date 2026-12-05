@@ -795,13 +795,15 @@ private fun ContactPropose(id: String, p: Continuite.Point) {
 
 /** « Continuité de conversation (Claude) », in Settings > Jasette Server, after the MCP connection. */
 @Composable
-fun ReglageContinuite(adresse: String) {
+fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
     LaunchedEffect(adresse) { Continuite.action("etat") }
     val occupe = Continuite.occupe
     var saisie by remember { mutableStateOf("") }
-    Text(t("Continuité de conversation (Claude)"), color = P.texte, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    Groupe {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (avecTitre) Text(t("Continuité de conversation (Claude)"), color = P.texte, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    // In a folded section (avecTitre = false): no card of its own.
+    val cadre: @Composable (@Composable () -> Unit) -> Unit = { c -> if (avecTitre) Groupe { c() } else c() }
+    cadre {
+        Column(if (avecTitre) Modifier.padding(16.dp) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 t("Quand quelqu'un vous écrit, Claude retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous."),
                 color = P.texte, fontSize = 13.sp,

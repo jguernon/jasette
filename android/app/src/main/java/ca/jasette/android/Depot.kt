@@ -137,7 +137,7 @@ object Depot {
     /** media_id → downloaded file. */
     val medias = mutableStateMapOf<String, String>()
     val echecs = mutableStateMapOf<String, Boolean>()
-    /** The thumbnail (jpg) of a video being sent: local media_id → file. */
+    /** A video's thumbnail (jpg), sent or received: media_id → file ([assurerVignette]). */
     val vignettes = mutableStateMapOf<String, String>()
     /** Sends not yet confirmed: tmp_id → `send` or `send_media` command (for Retry). */
     private val envois = HashMap<String, String>()
@@ -432,8 +432,8 @@ object Depot {
         for (m in liste) {
             when {
                 m.id in ids -> {}
-                m.tmpId.isNotEmpty() && m.tmpId in tmps -> {}
-                recus.any { m.localPour(it) } -> {}
+                m.tmpId.isNotEmpty() && m.tmpId in tmps -> recus.firstOrNull { it.tmpId == m.tmpId }?.let { reporterPieces(m, it) }
+                recus.firstOrNull { m.localPour(it) }?.also { reporterPieces(m, it) } != null -> {}
                 m.local -> locaux.add(m)
                 autorite && m.time in debut..fin -> {}
                 else -> autres.add(m)
@@ -1404,6 +1404,7 @@ object Depot {
             .let { if (it >= 0) it else liste.indexOfFirst { x -> x.localPour(m) } }
         val nouveau: Boolean
         if (i >= 0) {
+            if (liste[i].local) reporterPieces(liste[i], m)
             nouveau = liste[i].local && !m.fromMe
             liste[i] = m
         } else {
@@ -2080,6 +2081,79 @@ object Depot {
         ouvrirApres.add(id)
         piecesOuvertes[id] = p
         telecharger(p, original = true)
+    }
+
+    /**
+     * The bridge's echo replaces a local send bubble: its videos keep the
+     * thumbnail made at send time (copied under the new media_id so it
+     * survives restarts) and the local file (no download of one's own video).
+     */
+    private fun reporterPieces(ancien: Msg, nouveau: Msg) {
+        for ((n, a) in ancien.attachments.withIndex()) {
+            val b = nouveau.attachments.getOrNull(n) ?: continue
+            if (!a.mediaId.startsWith("local:") || b.mediaId.isEmpty() || b.mediaId.startsWith("local:")) continue
+            if (!b.estVideo && !a.estVideo) continue
+            val v = vignettes[a.mediaId]
+            if (v != null && !vignettes.containsKey(b.mediaId)) {
+                val dest = fichierVignette(b.mediaId)
+                try {
+                    dest.parentFile?.mkdirs()
+                    File(v).copyTo(dest, overwrite = true)
+                    vignettes[b.mediaId] = dest.path
+                } catch (e: Exception) {
+                    vignettes[b.mediaId] = v
+                }
+            }
+            val local = medias[a.mediaId]
+            if (local != null && !medias.containsKey(b.mediaId) && File(local).isFile) medias[b.mediaId] = local
+        }
+    }
+
+    /** Where a video's thumbnail is kept: cache/vignettes/<sha1 of the media_id>.jpg. */
+    private fun fichierVignette(id: String): File {
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(id.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return File(File(appli.cacheDir, "vignettes"), "$h.jpg")
+    }
+
+    /**
+     * Gives a video piece its thumbnail ([vignettes]): the one kept on disk,
+     * or else the first frame of the downloaded file, scaled down to 480 px
+     * and saved as a jpg (off the main thread). Nothing while the file isn't here.
+     */
+    suspend fun assurerVignette(p: Piece) {
+        val id = p.mediaId
+        if (id.isEmpty() || vignettes.containsKey(id)) return
+        val chemin = medias[id]
+        val fait = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val f = fichierVignette(id)
+            if (f.isFile) return@withContext f.path
+            if (chemin == null || !File(chemin).isFile) return@withContext null
+            if (premiereImage(chemin, f)) f.path else null
+        }
+        if (fait != null) vignettes[id] = fait
+    }
+
+    /** A video's first frame, at most 480 px, written to [dest] as a jpg. */
+    private fun premiereImage(video: String, dest: File): Boolean {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(video)
+            val bmp = r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return false
+            val cote = maxOf(bmp.width, bmp.height)
+            val petit = if (cote > 480) {
+                val k = 480f / cote
+                android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+            } else bmp
+            dest.parentFile?.mkdirs()
+            val tmp = File(dest.path + ".part")
+            tmp.outputStream().use { petit.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+            tmp.renameTo(dest)
+        } catch (e: Exception) {
+            false
+        } finally {
+            try { r.release() } catch (e: Exception) {}
+        }
     }
 
     /** The attachments requested by [ouvrirPiece] (their type and name, for the Intent). */

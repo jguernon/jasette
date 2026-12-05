@@ -410,6 +410,22 @@ private fun Liste(
                     Text(titre, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 actions = {
+                    // Stacking (Empiler.kt): stacked_off by default, stacked_on stacks a
+                    // person's linked conversations; grayed while no one is linked.
+                    // Same color on or off: only the drawing changes.
+                    val ctxEmpiler = androidx.compose.ui.platform.LocalContext.current
+                    remember { ca.jasette.android.Empiler.charger(ctxEmpiler) }
+                    val liees = ca.jasette.android.Empiler.liees()
+                    IconButton(onClick = { ca.jasette.android.Empiler.basculer() }, enabled = liees) {
+                        Icon(
+                            androidx.compose.ui.res.painterResource(
+                                if (ca.jasette.android.Empiler.actif && liees) ca.jasette.android.R.drawable.stacked_on
+                                else ca.jasette.android.R.drawable.stacked_off,
+                            ),
+                            t("Empiler les profils"),
+                            tint = if (liees) P.iconeBarre else P.iconeBarre.copy(alpha = 0.35f),
+                        )
+                    }
                     // The magnifier: the other access to search (and to close it).
                     IconButton(onClick = {
                         if (rechercheOuverte) {
@@ -496,11 +512,17 @@ private fun Liste(
             filtrees
         }
         val cachees = filtrees.size - recentes.size
+        // Stacked (Empiler.kt): the Inbox only, a person's linked conversations as one row.
+        val (empilees, piles) = if (vue == Vue.Tout && ca.jasette.android.Empiler.actif) {
+            ca.jasette.android.Empiler.empiler(recentes)
+        } else {
+            recentes to emptyMap()
+        }
         // Pinned first, in pinning order; favorites in their order.
         val visibles = if (vue == Vue.Favoris) {
             filtrees.sortedBy { Marques.favoris.indexOf(it.id) }
         } else {
-            recentes.sortedBy(rang)
+            empilees.sortedBy(rang)
         }
         val nbEpingles = if (vue == Vue.Favoris) 0 else visibles.count { rang(it) != Int.MAX_VALUE }
         // Automatic grouping (RegroupementAuto.kt): only the
@@ -639,6 +661,7 @@ private fun Liste(
                             badge = vue !is Vue.DuService,
                             reorganiser = reorg,
                             retiree = retiree,
+                            pile = piles[c.id] ?: 0,
                         ) { ouvrir(c.id) }
                     }
                 }
