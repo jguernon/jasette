@@ -20,17 +20,17 @@
     },
     {
         "dest": "pont-linkedin/vendor/go.mau.fi/mautrix-linkedin",
-        "sha256": "bb4ed3cc3022c09d7f0a7c50d4b0cbf03ac3683ce01b5def8ea995c564ac4c7e",
+        "sha256": "0275bc15058aa19c7d9132881bdbf5c1d347c321da2f3045b5ca083e61c32dd6",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/mautrix-linkedin/@v/v0.2611.0.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/mautrix-linkedin/@v/v0.2611.1-0.20261202123806-cc5383a4ae25.zip"
     },
     {
         "dest": "pont-linkedin/vendor/go.mau.fi/util",
-        "sha256": "9b8ef421125c21b1f00cc2f1d3bd810daf86ec7c9e3d8be699c67252a5efd6fa",
+        "sha256": "59b367babc2a1fe454bea63c56a41f8dba73785617990f14024cce59c0a851b1",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.1.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.2-0.20261123232031-42f343a1bef8.zip"
     },
     {
         "dest": "pont-linkedin/vendor/github.com/mattn/go-colorable",
@@ -76,9 +76,9 @@
     },
     {
         "dest": "pont-linkedin/vendor/maunium.net/go/mautrix",
-        "sha256": "09a0be3d12f821e013b50c6de49f0bd0e0d0fd2c7a5e77a63824dc0a43f5a433",
+        "sha256": "b1b244fea409fe1a56a3a6a912d475ac27bb7be0d09bd4bb16ba4192746fcc1e",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.33.0.zip"
+        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.33.1-0.20261124181705-cd9fbdda8ed9.zip"
     }
 ]

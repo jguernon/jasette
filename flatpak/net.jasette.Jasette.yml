@@ -81,8 +81,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/signalapp/libsignal.git
-        tag: v0.106.1
-        commit: 904c8dc8216073b078a5f2f5090e3da8382e6a92
+        tag: v0.109.1
+        commit: 10415b1cce9e96880e6c0161d0380ec133790efc
       - libsignal-cargo-sources.json
 
   # The bridges: one Go program per service, launched by Jasette as child

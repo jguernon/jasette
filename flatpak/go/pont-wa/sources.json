@@ -13,10 +13,10 @@
     },
     {
         "dest": "pont-wa/vendor/go.mau.fi/whatsmeow",
-        "sha256": "c29d7e2bd37018a7e8fca87cc594b0566fbfd25d568969648207f68b49b945af",
+        "sha256": "027eb409e773a2b36adb84b102d03a69e81c320a221b16e4a12d392c08cf31d8",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/whatsmeow/@v/v0.0.0-20261116172437-19d61352436f.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/whatsmeow/@v/v0.0.0-20261202155347-f9f3b1a41006.zip"
     },
     {
         "dest": "pont-wa/vendor/golang.org/x/image",
