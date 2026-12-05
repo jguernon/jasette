@@ -106,6 +106,8 @@ class Connexion(Gtk.ApplicationWindow):
         self.cookies = cookies
         self.fini = False
         self.lecture = False
+        self.demandee = plateforme
+        self.vers_messages = False
 
         self.vue = WebKit.WebView(network_session=session)
 
@@ -146,13 +148,25 @@ class Connexion(Gtk.ApplicationWindow):
         # Logged in = the c_user and xs cookies exist, whatever page is
         # shown (Messenger often changes its URLs).
         uri = self.vue.get_uri() or ""
+        if uri != getattr(self, "derniere", None):
+            self.derniere = uri
+            print(f"jasette-connexion-meta : page {uri.split('?')[0]} chargement={self.vue.is_loading()}", file=sys.stderr)
         plat = plateforme_de(uri)
         if plat is None:
             return
         # facebook.com: old cookies (closed session) can stay in
         # the jar; we only accept the fully loaded messages page
         # (not login.php nor a redirect in progress).
-        if plat == "facebook" and (self.vue.is_loading() or not ARRIVEE["facebook"].match(uri)):
+        # Same for messenger.com: its login page is also on messenger.com,
+        # and facebook.com's cookies (a Facebook login) are not a Messenger one.
+        if plat in ARRIVEE and (self.vue.is_loading() or not ARRIVEE[plat].match(uri)):
+            # Messenger now sends its logins to facebook.com, where its
+            # cross-site steps (two-step verification…) show « This content
+            # isn't available »: at the first facebook.com page, the Facebook
+            # login itself takes over (facebook.com/messages/, platform « facebook »).
+            if plat == "facebook" and self.demandee == "messenger" and not self.vers_messages:
+                self.vers_messages = True
+                self.vue.load_uri(DEBUT["facebook"])
             return
         self.lire_cookies(plat)
 
@@ -160,18 +174,25 @@ class Connexion(Gtk.ApplicationWindow):
         self.lecture = True
         trouves = {}
         restants = list(DOMAINES[plat])
+        domaine = {"actuel": ""}
 
         def suivant():
             if not restants:
                 self.lecture = False
                 self.terminer(trouves, plat)
                 return
-            self.cookies.get_cookies(restants.pop(0), None, recu)
+            domaine["actuel"] = restants.pop(0)
+            self.cookies.get_cookies(domaine["actuel"], None, recu)
 
         def recu(mgr, res):
+            # The other site's session (c_user, xs…) is not this platform's:
+            # from it, only the browser cookies (datr…).
+            etranger = plateforme_de(domaine["actuel"]) != plat
             try:
                 for ck in mgr.get_cookies_finish(res):
                     nom = ck.get_name()
+                    if etranger and nom in ("c_user", "xs", "fr", "presence"):
+                        continue
                     if nom in VOULUS and nom not in trouves:
                         trouves[nom] = ck.get_value()
             except GLib.Error as e:

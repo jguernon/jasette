@@ -1,0 +1,11 @@
+# Jasette hosted servers (jasette-hote). Only hote.jasette.net is web: the
+# apps reach their server on :47800 (jasette-hote, aiguillage par SNI), not here.
+hote.jasette.net {
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy 127.0.0.1:47700
+	}
+	handle {
+		redir https://jasette.net{uri} temporary
+	}
+}

@@ -58,6 +58,7 @@ mod options;
 mod snapchat;
 mod funnel;
 mod collage;
+mod heberge;
 #[cfg(target_os = "linux")]
 mod portail;
 #[cfg(target_os = "windows")]
@@ -390,7 +391,13 @@ fn hex(s: &str) -> Option<u32> {
 /// same drawing as Android's).
 struct Ressources;
 
-const ICONES_JASETTE: &[(&str, &[u8])] = &[("icons/jasette-etincelles.svg", include_bytes!("../assets/icones/etincelles.svg"))];
+const ICONES_JASETTE: &[(&str, &[u8])] = &[
+    ("icons/jasette-etincelles.svg", include_bytes!("../assets/icones/etincelles.svg")),
+    // The profile drawing with a second silhouette behind it, a line's width apart
+    // (stacked_on_3.svg: the same with a third one, kept aside), and alone.
+    ("icons/jasette-stacked_on.svg", include_bytes!("../assets/icones/stacked_on.svg")),
+    ("icons/jasette-stacked_off.svg", include_bytes!("../assets/icones/stacked_off.svg")),
+];
 
 impl gpui::AssetSource for Ressources {
     fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
@@ -1458,6 +1465,38 @@ fn image_service_svg(s: Service, taille: f32) -> Arc<gpui::Image> {
 /// A service tile: its official icon on a rounded white square,
 /// as in the Play Store. The image is rounded too: GPUI doesn't
 /// clip children to their parent's corners.
+/// A stacked row's logos: the newest service whole on the right, the
+/// others behind it towards the left (newest closest), each showing a part.
+fn logos_empiles(principal: Service, autres: &[Service], taille: f32) -> AnyElement {
+    if autres.is_empty() {
+        return logo(principal, taille).into_any_element();
+    }
+    // At most 5 logos in all, tight enough to leave the online dot (bottom
+    // left of the avatar) uncovered.
+    let autres = &autres[..autres.len().min(4)];
+    let decalage = (taille * 0.22).round();
+    // The others are not shown: behind the active service's logo, a fake
+    // stack of plain cards, one per other service, alternating dark (the
+    // ring) and light (the card) edges towards the left.
+    let n = autres.len();
+    let r = px(taille * 0.3);
+    let mut pile = div().relative().w(px(taille + n as f32 * decalage)).h(px(taille));
+    for i in (0..n).rev() {
+        pile = pile.child(
+            div()
+                .absolute()
+                .top(px(0.))
+                .right(px((i as f32 + 1.) * decalage))
+                .size(px(taille))
+                .rounded(r)
+                .bg(ton(c(0xd1d1d6), c(0x8e8e93)))
+                .border_2()
+                .border_color(th().liste),
+        );
+    }
+    pile.child(div().absolute().top(px(0.)).right(px(0.)).child(logo(principal, taille))).into_any_element()
+}
+
 fn logo(s: Service, taille: f32) -> Div {
     logo_gris(s, taille, false)
 }
@@ -1645,6 +1684,10 @@ fn mime_regulier(mime: &str, nom: &str) -> String {
 impl Piece {
     fn est_image(&self) -> bool {
         self.mime.starts_with("image/")
+    }
+    /// A video: shown like a photo (its first frame, ▶), opened in the system player.
+    fn est_video(&self) -> bool {
+        self.mime.starts_with("video/")
     }
     /// A voice message or a sound file, played in the thread (`lecteur_vocal`):
     /// an `audio/…` type, or an Ogg file (`application/ogg`), or, when the type
@@ -2059,6 +2102,17 @@ struct Reglages {
     /// Show the time of each message (the thread's (i) stays a one-off toggle).
     #[serde(default)]
     heures_messages: bool,
+    /// The list's stacked_on / stacked_off button: a person's linked
+    /// conversations as one row (Inbox).
+    #[serde(default)]
+    empiler: bool,
+    /// The hosted server's key (src/heberge.rs): other pairing codes. Secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cle_hebergee: Option<String>,
+    /// Its address (bob1234-srv.jasette.net), kept with the key even back
+    /// « Sur cet appareil »: « Me rebrancher » pairs again with them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    adresse_hebergee: Option<String>,
     /// The size of message text, relative to normal text (1 = normal).
     #[serde(default = "un")]
     taille_messages: f32,
@@ -2232,6 +2286,9 @@ impl Default for Reglages {
             head_grille: String::new(),
             marques_cache: HashMap::new(),
             heures_messages: true,
+            empiler: false,
+            cle_hebergee: None,
+            adresse_hebergee: None,
             taille_messages: 1.,
             liste_grosse: false,
             pastille_canaux: true,
@@ -2757,6 +2814,18 @@ struct Jasette {
     etats_annexes: Vec<Option<pont::EtatLien>>,
     adresse_serveur: Entity<InputState>,
     code_serveur: Entity<InputState>,
+    /// « Serveur hébergé » (src/heberge.rs): chosen, the e-mail request, the fields,
+    /// and another device's pairing code (code, verification).
+    heberge_choisi: bool,
+    heberge_demande: Option<String>,
+    heberge_prenom: Entity<InputState>,
+    heberge_courriel: Entity<InputState>,
+    heberge_code: Entity<InputState>,
+    heberge_jumelage: Option<(String, String)>,
+    /// « J'ai déjà un serveur hébergé »: its address and key.
+    heberge_deja: bool,
+    heberge_adresse: Entity<InputState>,
+    heberge_cle: Entity<InputState>,
     filtre: String,
     // The thread
     saisie: Entity<InputState>,
@@ -3151,6 +3220,15 @@ fn deprefixer_meta(v: &mut Value) -> Option<Service> {
 /// DISPLAY (X11 session, VNC remote desktop), GTK would still try the
 /// wayland-0 socket by default and open the window on the physical screen:
 /// so we force it onto X11, the same screen as Jasette.
+/// Forgets the Meta login window's browser data (jasette-connexion-meta.py:
+/// <XDG_DATA_HOME>/jasette/connexion-meta), so another account can sign in.
+fn oublier_fenetre_meta() {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
+    let _ = std::fs::remove_dir_all(base.join("jasette").join("connexion-meta"));
+}
+
 fn commande_fenetre_connexion() -> std::process::Command {
     // Windows: jasette-connexion.exe (WebView2), which gets the same arguments.
     #[cfg(target_os = "windows")]
@@ -3740,6 +3818,11 @@ impl Jasette {
         .detach();
         let adresse_serveur = cx.new(|cx| InputState::new(window, cx).placeholder(t("Adresse du serveur (ex. : thinkcentretc)")));
         let code_serveur = cx.new(|cx| InputState::new(window, cx).placeholder(t("Code de jumelage (6 chiffres)")));
+        let heberge_prenom = cx.new(|cx| InputState::new(window, cx).placeholder(if anglais() { "First name" } else { "Prénom" }));
+        let heberge_courriel = cx.new(|cx| InputState::new(window, cx).placeholder(if anglais() { "E-mail" } else { "Courriel" }));
+        let heberge_adresse = cx.new(|cx| InputState::new(window, cx).placeholder(if anglais() { "Address (bob1234-srv.jasette.net)" } else { "Adresse (bob1234-srv.jasette.net)" }));
+        let heberge_cle = cx.new(|cx| InputState::new(window, cx).placeholder(if anglais() { "Server key" } else { "Clé du serveur" }));
+        let heberge_code = cx.new(|cx| InputState::new(window, cx).placeholder(if anglais() { "Code received by e-mail (6 digits)" } else { "Code reçu par courriel (6 chiffres)" }));
         let adresse_annexe = cx.new(|cx| InputState::new(window, cx).placeholder(t("Adresse du serveur (ex. : thinkcentretc)")));
         // Slack, GroupMe, IRC, Matrix, Mastodon, XMPP and Zulip (src/ouverts.rs).
         let ouverts = ouverts::EtatOuverts::new(window, cx);
@@ -4157,6 +4240,15 @@ impl Jasette {
             verif_client: None,
             adresse_serveur,
             code_serveur,
+            heberge_choisi: false,
+            heberge_demande: None,
+            heberge_prenom,
+            heberge_courriel,
+            heberge_code,
+            heberge_jumelage: None,
+            heberge_deja: false,
+            heberge_adresse,
+            heberge_cle,
             adresse_annexe,
             code_annexe,
             ajout_annexe: false,
@@ -5242,7 +5334,8 @@ impl Jasette {
             messages_visibles(&places, haut, bas)
                 .into_iter()
                 .flat_map(|i| liste[i].attachments.iter())
-                .filter(|p| p.est_image() || p.est_audio())
+                // Videos too, whatever their size (each service already caps it).
+                .filter(|p| p.est_image() || p.est_audio() || p.est_video())
                 .cloned()
                 .collect()
         };
@@ -6168,7 +6261,9 @@ impl Jasette {
         }
         let texte = self.saisie.read(cx).value().trim().to_string();
         let Some(conv) = self.choisie.clone() else { return };
-        if texte.is_empty() || self.etat != Etat::Pret {
+        // The conversation's own service must be ready (not Google's: a
+        // server without Google Messages still sends on Messenger…).
+        if texte.is_empty() || self.etat_de(service_de(&conv)) != Etat::Pret {
             return;
         }
         // Editing one of my messages (src/ouverts.rs): `edit`, not `send`.
@@ -7661,6 +7756,21 @@ impl Jasette {
                                 })),
                         )
                     })
+                    // The profile drawing (an avatar without a photo), as a button.
+                    .child(
+                        Self::bouton_icone("f-profil", if self.empile_actif() { "jasette-stacked_on" } else { "jasette-stacked_off" }, false)
+                            // On or off, the same color: only the drawing changes.
+                            .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new(t("Empiler les profils")).build(w, cx))
+                            // No person linked by hand yet: grayed, does nothing.
+                            .when(!self.personnes_liees(), |d| d.opacity(0.35).cursor_default())
+                            .when(self.personnes_liees(), |d| {
+                                d.on_click(cx.listener(|this, _, _, cx| {
+                                    this.reglages.empiler = !this.reglages.empiler;
+                                    this.reglages.garder();
+                                    cx.notify();
+                                }))
+                            }),
+                    )
                     .child(Self::bouton_icone("f-nonlus", "list-filter", self.non_lus_seulement)
                         .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new(t("Non lus seulement")).build(w, cx))
                         .on_click(
@@ -8039,6 +8149,56 @@ impl Jasette {
         Some((bloc, HEAD_AIR_HAUT + h_grille + HEAD_AIR + 1.))
     }
 
+    /// At least one person linked by hand (the profile's « Lier »).
+    fn personnes_liees(&self) -> bool {
+        self.reglages.personnes.iter().any(|p| p.convs.len() > 1)
+    }
+
+    /// Stacking applies: turned on, a linked person, and the Inbox list.
+    fn empile_actif(&self) -> bool {
+        self.reglages.empiler && self.vue == Vue::Tout && self.personnes_liees()
+    }
+
+    /// One row per person linked by hand: their newest conversation stays
+    /// (at its place), the others leave the list; `piles` gets, for that row,
+    /// the services of the others, newest first (one logo per service).
+    fn empiler<'a>(&self, visibles: Vec<&'a Conv>, piles: &mut HashMap<String, Vec<Service>>) -> Vec<&'a Conv> {
+        let personne = |id: &str| self.reglages.personnes.iter().position(|p| p.convs.len() > 1 && p.convs.iter().any(|c| c == id));
+        let mut par_personne: HashMap<usize, Vec<&Conv>> = HashMap::new();
+        for c in &visibles {
+            if let Some(i) = personne(&c.id) {
+                par_personne.entry(i).or_default().push(c);
+            }
+        }
+        let mut retirees: HashSet<&str> = HashSet::new();
+        for (i, l) in par_personne.iter_mut() {
+            if l.len() < 2 {
+                continue;
+            }
+            // An unread one first (its service comes whole on the right, and the
+            // row shows its unread dot), then the newest.
+            l.sort_by_key(|c| (!c.unread, std::cmp::Reverse(c.time)));
+            let tete = l[0];
+            for c in &l[1..] {
+                retirees.insert(c.id.as_str());
+            }
+            // The person's services, from their links (not from what this
+            // device's list holds): the same stack on every device.
+            let mut services = vec![service_de(&tete.id)];
+            for id in &self.reglages.personnes[*i].convs {
+                let s = service_de(id);
+                if !services.contains(&s) {
+                    services.push(s);
+                }
+            }
+            services.remove(0);
+            if !services.is_empty() {
+                piles.insert(tete.id.clone(), services);
+            }
+        }
+        visibles.into_iter().filter(|c| !retirees.contains(c.id.as_str())).collect()
+    }
+
     fn liste(&self, haut: f32, cx: &mut Context<Self>) -> impl IntoElement {
         if self.vue == Vue::Groupes {
             return self.liste_groupes(haut, cx);
@@ -8054,6 +8214,12 @@ impl Jasette {
         let mut col =
             div().id("convs").flex().flex_col().size_full().overflow_y_scroll().track_scroll(&self.defil_liste).px(px(8.)).pt(px(haut)).pb(px(18.));
         let mut visibles: Vec<&Conv> = source.iter().copied().filter(|c| self.correspond(c)).collect();
+        // Stacked (the header's stacked_on button, Inbox only): a person's
+        // conversations become one row, the newest one, with the logos of the others.
+        let mut piles: HashMap<String, Vec<Service>> = HashMap::new();
+        if self.empile_actif() {
+            visibles = self.empiler(visibles, &mut piles);
+        }
         // « Cacher les conversations plus anciennes de la boîte de réception » (Hide older conversations from the inbox):
         // only the Inbox, without search (Favorites, Archives, services,
         // Private and the Head always show them).
@@ -8191,7 +8357,8 @@ impl Jasette {
                             // As on Android: the service logo bottom right and the ✨ top
                             // right, both 36 % of the avatar (18 px), flush with its edges.
                             .when(badge, |d| {
-                                d.child(div().absolute().right(px(0.)).bottom(px(10.)).child(logo(service_de(&conv.id), 18.)))
+                                let autres = piles.get(&conv.id).map(Vec::as_slice).unwrap_or(&[]);
+                                d.child(div().absolute().right(px(0.)).bottom(px(10.)).child(logos_empiles(service_de(&conv.id), autres, 18.)))
                             })
                             // A near or past deadline (§10 bis): ✨ top right.
                             .children(
@@ -8432,6 +8599,70 @@ impl Jasette {
 
     // ---- Drawing: the thread ----
 
+    /// A video in the thread: its first frame (once downloaded, see
+    /// `vignette_video`) or a dark frame, with ▶; a click opens it in the system
+    /// player (downloaded first if needed).
+    fn piece_video(&self, p: &Piece, chemin: Option<PathBuf>, id: SharedString, cx: &mut Context<Self>) -> AnyElement {
+        let vignette = chemin.as_deref().and_then(vignette_video);
+        // The video's own shape (portrait from a phone…): the bridge's w/h,
+        // otherwise its first frame's; 16:9 until then.
+        let (w, h) = if p.w > 0 && p.h > 0 {
+            p.cadre()
+        } else if let Some((vw, vh)) = vignette.as_deref().and_then(dimensions_image) {
+            Piece { w: vw as i64, h: vh as i64, ..p.clone() }.cadre()
+        } else {
+            (300., 169.)
+        };
+        let piece = p.clone();
+        div()
+            .id(id)
+            .relative()
+            .w(px(w))
+            .h(px(h))
+            .rounded(rayon(18.))
+            .overflow_hidden()
+            .bg(c(0x101012))
+            .border_1()
+            .border_color(th().surface_bord)
+            .shadow(ombre_flottante())
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.ouvrir_piece(&piece);
+                cx.notify();
+            }))
+            .children(vignette.map(|v| img(v).size_full().rounded(rayon(18.)).object_fit(ObjectFit::Cover)))
+            .child(
+                div().absolute().inset_0().flex().items_center().justify_center().child(
+                    div()
+                        .size(px(54.))
+                        .rounded(rayon(999.))
+                        .bg(hsla(0., 0., 0., 0.55))
+                        .border_1()
+                        .border_color(blanc(0.6))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icone("play", 24., blanc(1.))),
+                ),
+            )
+            .when(p.size > 0, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .right(px(8.))
+                        .bottom(px(8.))
+                        .px(px(6.))
+                        .py(px(1.))
+                        .rounded(rayon(8.))
+                        .bg(hsla(0., 0., 0., 0.55))
+                        .text_size(px(11.))
+                        .text_color(blanc(0.95))
+                        .child(taille(p.size)),
+                )
+            })
+            .into_any_element()
+    }
+
     /// An attachment: the image itself, or a chip to open.
     fn piece(&self, m: &Msg, p: &Piece, cx: &mut Context<Self>) -> AnyElement {
         if p.est_audio() {
@@ -8494,6 +8725,9 @@ impl Jasette {
                         .into_any_element()
                 }
             };
+        }
+        if p.est_video() {
+            return self.piece_video(p, chemin, id, cx);
         }
         let nom_icone = if p.mime.starts_with("video/") {
             "film"
@@ -11996,10 +12230,23 @@ impl Jasette {
                     .child(icone(nom_icone, 14., couleur))
                     .child(texte)
             };
+            // A hosted server (src/heberge.rs): no screen of its own, so its
+            // services always connect from here, their rows shown.
+            let heberge = self.sur_heberge();
+            let aucun_service = !self.services_presents().into_iter().any(|s| s != Service::Claude && self.meta(s).deja_connu(s));
             let mut resume = div().flex().flex_col().gap(px(3.)).pt(px(2.));
             match self.resume() {
                 Resume::Injoignable => {
                     resume = resume.child(ligne("res-injoignable".into(), "triangle-alert", t("Serveur Jasette injoignable").into(), th().danger));
+                }
+                // A new hosted server: nothing connected yet, not « all is well ».
+                Resume::ToutVaBien if heberge && aucun_service => {
+                    resume = resume.child(ligne(
+                        "res-aucun".into(),
+                        "arrow-down",
+                        if anglais() { "No service connected yet: connect them below." } else { "Aucun service connecté pour l'instant : connectez-les ci-dessous." }.into(),
+                        th().accent,
+                    ));
                 }
                 Resume::ToutVaBien => {
                     resume = resume.child(ligne("res-ok".into(), "check", t("Tous vos services sont en ligne.").into(), th().succes));
@@ -12087,7 +12334,7 @@ impl Jasette {
                             ))),
                     ),
                 )
-                .when(ouvert, |d| {
+                .when(ouvert || heberge, |d| {
                     d.child(div().pt(px(12.)).text_size(px(12.)).text_color(th().texte_pale).child(t(
                         "Les services se connectent et se déconnectent sur le serveur.",
                     )))
@@ -12650,6 +12897,8 @@ impl Jasette {
     /// The « Serveur Jasette » section of the settings.
     fn serveur_vue(&self, cx: &mut Context<Self>) -> AnyElement {
         let mode = self.reglages.mode_serveur.as_str();
+        // Paired with a hosted server (src/heberge.rs).
+        let heberge = self.sur_heberge();
         let occupe = self.serveur_occupe;
         let confine = paquet_confine();
         // GPUI does not clip children to corners: hovering the
@@ -12666,7 +12915,7 @@ impl Jasette {
                 .py(px(13.))
                 .cursor_pointer()
                 .when(id == "srv-local", |d| d.rounded_t(rayon(r)))
-                .when(id == "srv-client", |d| d.rounded_b(rayon(r)))
+                .when(id == "srv-heberge", |d| d.rounded_b(rayon(r)))
                 .hover(|s| s.bg(th().survol))
                 .child(icone(ic, 22., if actif { th().accent } else { th().texte_pale }))
                 .child(
@@ -12689,11 +12938,12 @@ impl Jasette {
                         "laptop",
                         "Sur cet appareil",
                         "Jasette se connecte elle-même à chaque service.",
-                        mode.is_empty() && !self.choix_client,
+                        mode.is_empty() && !self.choix_client && !self.heberge_choisi,
                     )
                     .when(!occupe, |d| {
                         d.on_click(cx.listener(|this, _, _, cx| {
                             this.choix_client = false;
+                            this.heberge_choisi = false;
                             this.verif_client = None;
                             if !this.reglages.mode_serveur.is_empty() {
                                 this.utiliser_cet_appareil(cx);
@@ -12715,6 +12965,7 @@ impl Jasette {
                     .when(mode != "serveur" && !occupe, |d| {
                         d.on_click(cx.listener(|this, _, _, cx| {
                             this.choix_client = false;
+                            this.heberge_choisi = false;
                             this.devenir_serveur(cx);
                             cx.notify();
                         }))
@@ -12727,12 +12978,32 @@ impl Jasette {
                         "monitor",
                         "Utiliser mon serveur Jasette",
                         "Tous les services passent par votre serveur : rien à connecter ici.",
-                        mode == "client" || self.choix_client,
+                        (mode == "client" && !heberge) || self.choix_client,
                     )
                     .when(mode != "client" && !occupe, |d| {
                         d.on_click(cx.listener(|this, _, window, cx| {
                             this.choix_client = true;
+                            this.heberge_choisi = false;
                             this.adresse_serveur.update(cx, |s, cx| s.focus(window, cx));
+                            cx.notify();
+                        }))
+                    }),
+                )
+                .child(separateur())
+                .child(
+                    choix(
+                        "srv-heberge",
+                        "cloud",
+                        "Serveur hébergé par Jasette",
+                        "Pas d'ordinateur allumé en tout temps : Jasette vous prête un serveur.",
+                        (mode == "client" && heberge) || self.heberge_choisi,
+                    )
+                    .when(!(mode == "client" && heberge) && !occupe, |d| {
+                        d.on_click(cx.listener(|this, _, window, cx| {
+                            this.heberge_choisi = true;
+                            this.choix_client = false;
+                            this.verif_client = None;
+                            this.heberge_prenom.update(cx, |s, cx| s.focus(window, cx));
                             cx.notify();
                         }))
                     }),
@@ -12776,6 +13047,9 @@ impl Jasette {
         };
         let champ_serveur = |e: &Entity<InputState>| champ_rond().pl(px(14.)).pr(px(6.)).py(px(1.)).child(Input::new(e).appearance(false));
         match mode {
+            _ if self.heberge_choisi => {
+                carte = carte.child(titre("Serveur hébergé par Jasette")).child(groupe().child(self.heberge_formulaire(cx)));
+            }
             m if self.choix_client && m != "client" => {
                 let mut boite = div().flex().flex_col().gap(px(10.)).p(px(16.));
                 if let Some((adresse, _, v)) = &self.verif_client {
@@ -12950,16 +13224,17 @@ impl Jasette {
                             .child(div().text_color(th().texte_fort).child(adresse))
                             .child(div().text_size(px(12.)).text_color(th().texte_pale).child(t(
                                 "Pour changer de serveur, choisissez « Sur cet appareil », puis jumelez de nouveau.",
-                            ))),
+                            )))
+                            .children(self.heberge_appareils(cx)),
                     ),
                 );
             }
             _ => {}
         }
-        if (mode == "serveur" || mode == "client") && !self.choix_client {
+        if (mode == "serveur" || mode == "client") && !self.choix_client && !self.heberge_choisi {
             carte = carte.child(self.mcp_vue(cx)).child(self.contexte_vue(cx));
         }
-        if !self.choix_client {
+        if !self.choix_client && !self.heberge_choisi {
             carte = carte.child(self.annexes_vue(cx));
         }
         if let Some(e) = &self.erreur {
@@ -13042,6 +13317,11 @@ impl Jasette {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.commande_svc(svc, json!({"cmd": "unpair"}));
                                     this.oublier_service(svc);
+                                    // The login window's own session (Linux): otherwise the next
+                                    // login gives back the same account at once.
+                                    if matches!(svc, Service::Messenger | Service::Instagram) {
+                                        oublier_fenetre_meta();
+                                    }
                                     cx.notify();
                                 }))
                                 .into_any_element()
@@ -15134,6 +15414,7 @@ fn t(fr: &'static str) -> &'static str {
         "Nourriture" => "Food",
         "Nouveau message" => "New message",
         "Non lus seulement" => "Unread only",
+        "Empiler les profils" => "Stack profiles",
         "Réorganiser" => "Reorder",
         "Numéro de téléphone, puis Entrée" => "Phone number, then Enter",
         "Objets" => "Objects",
@@ -15208,6 +15489,8 @@ fn t(fr: &'static str) -> &'static str {
             "To make this machine the Jasette server, you need the .deb (or .tar.gz) version: a snap can't install the service. This version can connect to your server."
         }
         "Utiliser mon serveur Jasette" => "Use my Jasette server",
+        "Serveur hébergé par Jasette" => "Server hosted by Jasette",
+        "Pas d'ordinateur allumé en tout temps : Jasette vous prête un serveur." => "No computer that's always on: Jasette lends you a server.",
         "Tous les services passent par votre serveur : rien à connecter ici." => "All services go through your server: nothing to sign in to here.",
         "Un instant…" => "One moment…",
         "Jumeler un appareil" => "Pair a device",
@@ -15779,6 +16062,73 @@ fn cle_original(id: &str) -> String {
 }
 
 /// Discord only gives a thumbnail of its images for display.
+/// An image's size (its header only), kept: the thread asks at each drawing.
+fn dimensions_image(chemin: &std::path::Path) -> Option<(u32, u32)> {
+    static VUES: LazyLock<Mutex<HashMap<PathBuf, (u32, u32)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    if let Some(d) = VUES.lock().ok()?.get(chemin) {
+        return Some(*d);
+    }
+    let d = image::image_dimensions(chemin).ok().filter(|(w, h)| *w > 0 && *h > 0)?;
+    VUES.lock().ok()?.insert(chemin.to_path_buf(), d);
+    Some(d)
+}
+
+/// A downloaded (or sent) video's first frame, made once in the background
+/// and kept in <data>/vignettes-video/. None while it's being made, or when no
+/// tool can make it (ffmpeg; qlmanage on macOS): the frame stays dark with its ▶.
+fn vignette_video(video: &std::path::Path) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    static EN_COURS: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    video.hash(&mut h);
+    std::fs::metadata(video).map(|m| m.len()).unwrap_or(0).hash(&mut h);
+    let dossier = dossier_donnees().join("vignettes-video");
+    let dest = dossier.join(format!("{:016x}.jpg", h.finish()));
+    if dest.is_file() {
+        return Some(dest);
+    }
+    if !video.is_file() || !EN_COURS.lock().ok()?.insert(dest.clone()) {
+        return None;
+    }
+    let video = video.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = std::fs::create_dir_all(&dossier);
+        let tmp = dest.with_extension("tmp.jpg");
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-ss", "0.5", "-i"])
+            .arg(&video)
+            .args(["-frames:v", "1", "-vf", "scale='min(640,iw)':-2"])
+            .arg(&tmp)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+            && tmp.is_file();
+        if ok {
+            let _ = std::fs::rename(&tmp, &dest);
+        } else if cfg!(target_os = "macos") {
+            // Quick Look's thumbnail (PNG, named after the file).
+            let ql = dossier.join("ql");
+            let _ = std::fs::create_dir_all(&ql);
+            let ok = std::process::Command::new("qlmanage")
+                .args(["-t", "-s", "640", "-o"])
+                .arg(&ql)
+                .arg(&video)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            let png = ql.join(format!("{}.png", video.file_name().unwrap_or_default().to_string_lossy()));
+            if ok && png.is_file() {
+                let _ = std::fs::rename(&png, &dest);
+            }
+        }
+        let _ = std::fs::remove_file(&tmp);
+    });
+    None
+}
+
 fn vignette_possible(p: &Piece) -> bool {
     p.media_id.starts_with("dc:") && p.est_image()
 }
