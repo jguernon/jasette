@@ -4,7 +4,7 @@ go 1.26.8
 
 require (
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
+	go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006
 	golang.org/x/image v0.48.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.63.0

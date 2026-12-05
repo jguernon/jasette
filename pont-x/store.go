@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS jasette_msg (id TEXT PRIMARY KEY, conv TEXT NOT NULL,
 CREATE INDEX IF NOT EXISTS jasette_msg_conv_time ON jasette_msg (conv, time);
 CREATE TABLE IF NOT EXISTS jasette_kv (k TEXT PRIMARY KEY, v BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS x_conv_key (conv TEXT NOT NULL, version TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (conv, version));
+CREATE TABLE IF NOT EXISTS x_conv_key_autrui (conv TEXT NOT NULL, version TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY (conv, version));
 CREATE TABLE IF NOT EXISTS x_conv_token (conv TEXT PRIMARY KEY, token TEXT NOT NULL);
 `
 
@@ -320,7 +321,7 @@ func (p *Pont) lastIncoming(conv string) *msgRow {
 
 func (p *Pont) wipeStore() error {
 	var errs []error
-	for _, q := range []string{"DELETE FROM jasette_msg", "DELETE FROM jasette_conv", "DELETE FROM jasette_contact", "DELETE FROM jasette_kv", "DELETE FROM x_conv_key", "DELETE FROM x_conv_token"} {
+	for _, q := range []string{"DELETE FROM jasette_msg", "DELETE FROM jasette_conv", "DELETE FROM jasette_contact", "DELETE FROM jasette_kv", "DELETE FROM x_conv_key", "DELETE FROM x_conv_key_autrui", "DELETE FROM x_conv_token"} {
 		if _, err := p.db.ExecContext(context.WithoutCancel(p.ctx), q); err != nil {
 			errs = append(errs, err)
 		}

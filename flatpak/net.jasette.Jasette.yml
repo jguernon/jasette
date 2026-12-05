@@ -107,6 +107,13 @@ modules:
     build-commands:
       - |
         set -e
+        # Our patched copy of mautrix-meta (a local replace, absent from the
+        # proxy.golang.org sources): vendored by hand for pont-meta and pont-ig.
+        for dossier in pont-meta pont-ig; do
+          mkdir -p "$dossier/vendor/go.mau.fi/mautrix-meta"
+          cp -r pont-meta/tiers/mautrix-meta/pkg pont-meta/tiers/mautrix-meta/LICENSE \
+            "$dossier/vendor/go.mau.fi/mautrix-meta/"
+        done
         for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
             pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky \
             pont-discord:jasette-discord pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin \

@@ -38,6 +38,11 @@ func (ks *keyStore) GetConversationKey(ctx context.Context, conversationID, keyV
 	var data []byte
 	err := ks.p.db.QueryRowContext(context.WithoutCancel(ctx), "SELECT data FROM x_conv_key WHERE conv=$1 AND version=$2", conversationID, keyVersion).Scan(&data)
 	if err != nil {
+		// A key version X sent for another of our key pairs: known as such
+		// while our signing key is the same (upstream mautrix-twitter #257).
+		if ks.pasPourNous(ctx, conversationID, keyVersion) {
+			return nil, crypto.ErrKeyNotForUs
+		}
 		return nil, crypto.ErrKeyNotFound
 	}
 	var k storedConvKey
@@ -56,6 +61,27 @@ func (ks *keyStore) PutConversationKey(ctx context.Context, key *crypto.Conversa
 	if err == nil {
 		ks.p.markXChat(key.ConversationID)
 	}
+	return err
+}
+
+// The version of our own signing key, "" if none yet.
+func (ks *keyStore) versionSignature(ctx context.Context) string {
+	if k, err := ks.GetOwnSigningKey(ctx); err == nil && k != nil {
+		return k.KeyVersion
+	}
+	return ""
+}
+
+func (ks *keyStore) pasPourNous(ctx context.Context, conversationID, keyVersion string) bool {
+	var sig string
+	if ks.p.db.QueryRowContext(context.WithoutCancel(ctx), "SELECT signature FROM x_conv_key_autrui WHERE conv=$1 AND version=$2", conversationID, keyVersion).Scan(&sig) != nil {
+		return false
+	}
+	return sig == ks.versionSignature(ctx)
+}
+
+func (ks *keyStore) PutConversationKeyNotForUs(ctx context.Context, conversationID, keyVersion string) error {
+	_, err := ks.p.db.ExecContext(context.WithoutCancel(ctx), "INSERT INTO x_conv_key_autrui (conv, version, signature) VALUES ($1, $2, $3) ON CONFLICT (conv, version) DO UPDATE SET signature=excluded.signature", conversationID, keyVersion, ks.versionSignature(ctx))
 	return err
 }
 

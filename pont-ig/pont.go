@@ -484,9 +484,21 @@ func (p *Pont) onIGEvent(ctx context.Context, cli *instameow.Client, raw slidety
 		p.ready = false
 		p.mu.Unlock()
 		if dgw.IsUnauthorized(evt.Error) || errors.Is(evt.Error, instameow.ErrUserIDMissing) {
-			log.Err(evt.Error).Msg("socket Instagram : session refusée")
+			// A refused socket (or a page without the viewer) does not prove
+			// the cookies are dead (like igconnector): reload the page first,
+			// which drops them only if instagram.com says we are logged out.
+			p.mu.Lock()
+			recent := time.Since(p.lastFull) < 2*time.Minute
+			p.mu.Unlock()
+			if !recent {
+				log.Warn().Err(evt.Error).Msg("socket Instagram : session refusée, rechargement de la page pour vérifier")
+				p.delKV("state")
+				emitState("reconnecting")
+				go p.fullReconnect(true)
+				return errors.New("session refusée : rechargement complet")
+			}
+			log.Err(evt.Error).Msg("socket Instagram : session refusée de nouveau après rechargement")
 			emitErr("listen", errors.New("Instagram a fermé la session : reconnecte-toi"))
-			p.dropCookies()
 			go p.disconnect()
 			emitState("unpaired")
 			return errors.New("session refusée")

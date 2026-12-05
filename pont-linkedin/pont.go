@@ -60,6 +60,7 @@ type Pont struct {
 	dlEnvol      map[string]bool
 	finListe     bool      // no more older conversations
 	plusVieux    int64     // the oldest activity read (ms)
+	curseurListe string    // cursor of the next (older) list page; "" = first page
 	derniereLue  time.Time // last list page requested
 	dernierDelta time.Time
 	deltaPrevu   bool
@@ -164,7 +165,7 @@ func (p *Pont) login(raw map[string]string) {
 		p.msgs = map[string][]Message{}
 		p.prev = map[string]string{}
 		p.avatars = map[string]string{}
-		p.finListe, p.plusVieux = false, 0
+		p.finListe, p.plusVieux, p.curseurListe = false, 0, ""
 		_ = os.Remove(convsPath())
 	} else {
 		sf.SyncToken = p.sf.SyncToken
@@ -338,7 +339,7 @@ func (p *Pont) forget() {
 	p.prev = map[string]string{}
 	p.avatars = map[string]string{}
 	p.envois = map[string][]envoi{}
-	p.finListe, p.plusVieux, p.sale = false, 0, false
+	p.finListe, p.plusVieux, p.curseurListe, p.sale = false, 0, "", false
 	p.mu.Unlock()
 }
 
@@ -389,6 +390,11 @@ type fichierConvs struct {
 	Convs     map[string]*conv `json:"convs"`
 	Fin       bool             `json:"fin,omitempty"`
 	PlusVieux int64            `json:"plus_vieux,omitempty"`
+	// Curseur: LinkedIn's cursor for the next older page. ParCurseur:
+	// the file was written since paging by cursor (before, by date,
+	// LinkedIn stopped after ~2 pages and « fin » could be false).
+	Curseur    string `json:"curseur,omitempty"`
+	ParCurseur bool   `json:"par_curseur,omitempty"`
 }
 
 func convsPath() string { return filepath.Join(liDir(), "convs.json") }
@@ -404,12 +410,17 @@ func (p *Pont) chargerConvs() {
 		return
 	}
 	p.convs = f.Convs
-	p.finListe, p.plusVieux = f.Fin, f.PlusVieux
+	p.finListe, p.plusVieux, p.curseurListe = f.Fin, f.PlusVieux, f.Curseur
+	if !f.ParCurseur {
+		// Older file: its « fin » may come from the date paging that
+		// stopped too soon; the list is walked again by cursor.
+		p.finListe, p.curseurListe = false, ""
+	}
 }
 
 // sauverConvs: call with p.mu held.
 func (p *Pont) sauverConvs() {
-	b, err := json.Marshal(fichierConvs{Convs: p.convs, Fin: p.finListe, PlusVieux: p.plusVieux})
+	b, err := json.Marshal(fichierConvs{Convs: p.convs, Fin: p.finListe, PlusVieux: p.plusVieux, Curseur: p.curseurListe, ParCurseur: true})
 	if err == nil && writeWhole(convsPath(), b) == nil {
 		p.sale = false
 	}
@@ -558,25 +569,34 @@ func (p *Pont) planDelta(gen int) {
 	}()
 }
 
-// pageSuivante: a page of 20 older conversations. False: nothing more.
+// pageSuivante: a page of 20 older conversations, by LinkedIn's cursor
+// (the first page without one). False: nothing more.
 func (p *Pont) pageSuivante(ctx context.Context, gen int) bool {
 	cli, me, err := p.client()
 	if err != nil {
 		return false
 	}
 	p.mu.Lock()
-	avant := p.plusVieux
-	if avant == 0 {
-		avant = time.Now().UnixMilli()
-	}
+	curseur := p.curseurListe
 	p.derniereLue = time.Now()
 	p.mu.Unlock()
-	r, err := cli.GetConversationsUpdatedBefore(ctx, time.UnixMilli(avant))
+	r, err := cli.GetConversationsPage(ctx, curseur)
 	if err != nil {
 		if estErrAuth(err) {
 			go p.sessionPerdue(err)
-		} else {
-			log.Info().Str("err", erreurCourte(err)).Msg("liste : page ratée")
+			return false
+		}
+		log.Info().Str("err", erreurCourte(err)).Msg("liste : page ratée")
+		var re *linkedingo.ResponseError
+		if curseur != "" && errors.As(err, &re) && re.StatusCode >= 400 && re.StatusCode < 500 &&
+			re.StatusCode != http.StatusTooManyRequests {
+			// Cursor refused (expired?): the next page starts over from the top.
+			p.mu.Lock()
+			if p.curseurListe == curseur {
+				p.curseurListe = ""
+				p.sale = true
+			}
+			p.mu.Unlock()
 		}
 		return false
 	}
@@ -586,11 +606,13 @@ func (p *Pont) pageSuivante(ctx context.Context, gen int) bool {
 	p.appliquerConvs(r.Elements, me, true)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if len(r.Elements) == 0 || p.plusVieux >= avant {
+	suivant := r.Metadata.NextCursor
+	p.sale = true
+	if len(r.Elements) == 0 || suivant == "" || suivant == curseur {
 		p.finListe = true
-		p.sale = true
 		return false
 	}
+	p.curseurListe = suivant
 	return true
 }
 

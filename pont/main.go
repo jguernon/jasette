@@ -430,6 +430,11 @@ type Pont struct {
 	replies       map[string]string            // tmp id of a reply sent from Jasette -> quoted message id
 	pairing       bool
 	chargeEnCours bool
+	// The check that the paired phone is still on the Google account
+	// (when it no longer answers): at most every 6 hours.
+	telVerifie time.Time
+	telEnVerif bool
+	telMuet    bool
 }
 
 func newPont(ctx context.Context) *Pont {
@@ -444,6 +449,43 @@ func (p *Pont) client() *libgm.Client {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.cli
+}
+
+// verifierTelephone: when the phone no longer answers, with a Google account
+// pairing, checks that this phone is still registered on the account (Google
+// Messages reset, or moved to another phone). If not, we stop and ask to pair
+// again, instead of waiting for a phone that will never answer.
+func (p *Pont) verifierTelephone() {
+	p.mu.Lock()
+	cli := p.cli
+	if cli == nil || p.telEnVerif || !p.telMuet || !cli.AuthData.HasCookies() || time.Since(p.telVerifie) < 6*time.Hour {
+		p.mu.Unlock()
+		return
+	}
+	p.telEnVerif, p.telVerifie = true, time.Now()
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.telEnVerif = false
+		p.mu.Unlock()
+	}()
+	ctx, annule := context.WithTimeout(p.ctx, time.Minute)
+	inscrit, err := cli.PairedPhoneRegistered(ctx)
+	annule()
+	p.mu.Lock()
+	toujours := p.cli == cli && p.telMuet
+	p.mu.Unlock()
+	switch {
+	case err != nil:
+		log.Warn().Err(err).Msg("vérification du téléphone associé")
+	case inscrit || !toujours:
+		return
+	default:
+		log.Warn().Msg("le téléphone associé n'est plus sur le compte Google")
+		cli.Disconnect()
+		emitErr("listen", errors.New("Google Messages a été réinitialisé ou déplacé sur un autre téléphone : associe de nouveau le téléphone"))
+		emit("state", map[string]any{"state": "unpaired"})
+	}
 }
 
 // Starts with the saved session, otherwise tells the UI pairing is needed.
@@ -626,11 +668,29 @@ func (p *Pont) onEvent(raw any) {
 			saveSession(cli.AuthData)
 		}
 	case *events.PhoneNotResponding:
+		p.mu.Lock()
+		p.telMuet = true
+		p.mu.Unlock()
 		emit("state", map[string]any{"state": "phone_offline"})
+		go p.verifierTelephone()
 	case *events.PhoneRespondingAgain:
+		p.mu.Lock()
+		p.telMuet = false
+		p.mu.Unlock()
 		emit("state", map[string]any{"state": "ready"})
 	case *events.ListenFatalError:
-		emitErr("listen", evt.Error)
+		err := evt.Error
+		switch {
+		case errors.Is(err, libgm.ErrPairingKeysRejected), errors.Is(err, libgm.ErrPairingPermissionDenied):
+			// The phone no longer accepts this pairing (data that no longer
+			// decrypts, or requests refused with 403): libgm keeps listening,
+			// so we stop it, or a « recovered » would bring back « ready ».
+			if cli := p.client(); cli != nil {
+				cli.Disconnect()
+			}
+			err = errors.New("Google Messages ne reconnaît plus cette association : associe de nouveau le téléphone")
+		}
+		emitErr("listen", err)
 		emit("state", map[string]any{"state": "unpaired"})
 	case *events.ListenTemporaryError:
 		emit("state", map[string]any{"state": "reconnecting"})

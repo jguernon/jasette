@@ -426,6 +426,9 @@ func (p *Pont) convertAttachment(conv, msgID string, index int, a *types.Attachm
 	if info.MediaHashKey != "" {
 		// XChat media: encrypted with the thread key (see media.go).
 		k.Conv, k.Hash, k.Ver = conv, info.MediaHashKey, keyVersion
+		if ki := a.XChatKeyInfo; ki != nil {
+			k.KExp, k.KMsg, k.KAtt = ki.SenderID, ki.MessageID, ki.AttachmentID
+		}
 	}
 	key, _ := json.Marshal(k)
 	name := info.Filename

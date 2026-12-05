@@ -43,6 +43,10 @@ type mediaKey struct {
 	Conv string `json:"conv,omitempty"`
 	Hash string `json:"hash,omitempty"`
 	Ver  string `json:"ver,omitempty"`
+	// Media encrypted with its message's own key (XChat « version 1 »).
+	KExp string `json:"kexp,omitempty"`
+	KMsg string `json:"kmsg,omitempty"`
+	KAtt string `json:"katt,omitempty"`
 }
 
 // An attachment, downloaded only once.
@@ -76,7 +80,11 @@ func (p *Pont) download(cmd Cmd) {
 	err := errors.New("pièce jointe sans adresse")
 	if k.Hash != "" && k.Conv != "" {
 		var buf bytes.Buffer
-		if _, err = cli.DownloadXChatMedia(ctx, k.Conv, k.Hash, k.Ver, &buf); err == nil {
+		var info *crypto.AttachmentKeyInfo
+		if k.KMsg != "" {
+			info = &crypto.AttachmentKeyInfo{SenderID: k.KExp, MessageID: k.KMsg, AttachmentID: k.KAtt}
+		}
+		if _, err = cli.DownloadXChatMedia(ctx, k.Conv, k.Hash, k.Ver, info, &buf); err == nil {
 			data = buf.Bytes()
 		} else {
 			log.Debug().Err(err).Msg("média XChat")
@@ -342,7 +350,7 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *twittermeow.Client, conv, m
 		media.Dimensions = &payload.MediaDimensions{Width: &w, Height: &h}
 	}
 	if mode == sendEncrypted {
-		res, err := cli.UploadXChatMedia(ctx, conv, msgID, data)
+		res, err := cli.UploadXChatMedia(ctx, conv, msgID, data, 0)
 		if errors.Is(err, twittermeow.ErrXChatMediaSizeUnsupported) {
 			return nil, "", errors.New("fichier trop gros pour X")
 		} else if err != nil {

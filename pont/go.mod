@@ -4,8 +4,8 @@ go 1.26.8
 
 require (
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-gmessages v0.2611.0
-	go.mau.fi/util v0.11.1
+	go.mau.fi/mautrix-gmessages v0.2611.1-0.20261203155623-fd59202d5b5c
+	go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8
 	golang.org/x/text v0.44.0
 	google.golang.org/protobuf v1.36.12
 )

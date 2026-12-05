@@ -451,7 +451,7 @@ func (p *Pont) rejoindreSalon(cmd Cmd) {
 	p.mu.Lock()
 	nom := firstOf(p.peerName(conv), demande)
 	p.mu.Unlock()
-	r, err := api.ChannelsJoinChannel(ctx, ch)
+	r, err := api.ChannelsJoinChannel(ctx, &tg.ChannelsJoinChannelRequest{Channel: ch})
 	if err != nil && !tgerr.Is(err, "USER_ALREADY_PARTICIPANT") {
 		echec(err, nom)
 		return

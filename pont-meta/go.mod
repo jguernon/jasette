@@ -2,12 +2,12 @@ module jasette/pont-meta
 
 go 1.26.8
 
-replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20260925135712-b49593750e56
+replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20261112020631-42bebc180e13
 
 require (
 	github.com/rs/zerolog v1.35.1
 	go.mau.fi/mautrix-meta v0.2611.0
-	go.mau.fi/util v0.11.1
+	go.mau.fi/util v0.11.2-0.20261124193158-ca7820d78067
 	go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
 	golang.org/x/image v0.48.0
 	google.golang.org/protobuf v1.36.12
@@ -64,8 +64,10 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	maunium.net/go/mautrix v0.33.0 // indirect
+	maunium.net/go/mautrix v0.33.1-0.20261125114131-b1b4ee3b87d9 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+replace go.mau.fi/mautrix-meta => ./tiers/mautrix-meta

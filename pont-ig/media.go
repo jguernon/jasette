@@ -364,8 +364,9 @@ func (p *Pont) sendMedia(cmd Cmd) {
 	p.sendCommon(cmd, strings.TrimSpace(cmd.Text), cmd.Path, cmd.Mime)
 }
 
-// Upload to Meta's server (the same « mercury » as Instagram's web app),
-// which returns the attachment's identifier.
+// Upload to Meta's server, which returns the attachment's identifier:
+// rupload.instagram.com as instagram.com does now, and the older « mercury »
+// upload when rupload refuses the file (as the mautrix-meta bridge does).
 func (p *Pont) uploadMedia(ctx context.Context, cli *instameow.Client, thread int64, path, mime string) (int64, []Attachment, error) {
 	data, mime, err := readMedia(path, mime)
 	if err != nil {
@@ -376,6 +377,11 @@ func (p *Pont) uploadMedia(ctx context.Context, cli *instameow.Client, thread in
 		MimeType:    mime,
 		MediaData:   data,
 		IsVoiceClip: strings.HasPrefix(mime, "audio/"),
+	}
+	if id, err := cli.GetHTTP().SendInstagramRUploadRequest(ctx, media); err == nil && id != 0 {
+		return id, localAttachment(path, mime, data), nil
+	} else {
+		log.Warn().Err(err).Str("mime", mime).Msg("envoi rupload refusé, essai par mercury")
 	}
 	resp, err := cli.GetHTTP().SendMercuryUploadRequest(ctx, thread, media)
 	if err != nil {
