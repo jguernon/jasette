@@ -200,7 +200,7 @@ impl Jasette {
     pub(crate) fn envoyer_emoji_rapide(&mut self, cx: &mut Context<Self>) {
         let Some(e) = self.emoji_rapide_fil().map(str::to_string) else { return };
         let Some(conv) = self.choisie.clone() else { return };
-        if self.etat != Etat::Pret {
+        if self.etat_de(service_de(&conv)) != Etat::Pret {
             return;
         }
         let tmp = self.en_attente(&conv, e.clone(), String::new(), Vec::new());
