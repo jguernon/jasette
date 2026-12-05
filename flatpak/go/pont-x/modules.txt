@@ -140,7 +140,7 @@ github.com/tidwall/pretty
 # github.com/x448/float16 v0.8.4
 ## explicit; go 1.11
 github.com/x448/float16
-# go.mau.fi/mautrix-twitter v0.2609.1-0.20261125113958-0f2e85ff6093
+# go.mau.fi/mautrix-twitter v0.2609.1-0.20261204210313-2199a2ed51e9
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-twitter/pkg/juiceboxgo
 go.mau.fi/mautrix-twitter/pkg/juiceboxgo/crypto
@@ -159,7 +159,7 @@ go.mau.fi/mautrix-twitter/pkg/twittermeow/data/payload
 go.mau.fi/mautrix-twitter/pkg/twittermeow/data/response
 go.mau.fi/mautrix-twitter/pkg/twittermeow/data/types
 go.mau.fi/mautrix-twitter/pkg/twittermeow/methods
-# go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8
+# go.mau.fi/util v0.11.2-0.20261124193158-ca7820d78067
 ## explicit; go 1.26.0
 go.mau.fi/util/exbytes
 go.mau.fi/util/exerrors
@@ -173,6 +173,7 @@ go.mau.fi/util/ffmpeg
 go.mau.fi/util/ptr
 go.mau.fi/util/random
 go.mau.fi/util/redact
+go.mau.fi/util/shape
 go.mau.fi/util/variationselector
 # golang.org/x/crypto v0.59.0
 ## explicit; go 1.26.0
@@ -244,6 +245,21 @@ golang.org/x/text/secure/bidirule
 golang.org/x/text/transform
 golang.org/x/text/unicode/bidi
 golang.org/x/text/unicode/norm
+# google.golang.org/protobuf v1.36.12
+## explicit; go 1.23
+google.golang.org/protobuf/encoding/protowire
+google.golang.org/protobuf/internal/detrand
+google.golang.org/protobuf/internal/encoding/messageset
+google.golang.org/protobuf/internal/errors
+google.golang.org/protobuf/internal/flags
+google.golang.org/protobuf/internal/genid
+google.golang.org/protobuf/internal/order
+google.golang.org/protobuf/internal/pragma
+google.golang.org/protobuf/internal/strs
+google.golang.org/protobuf/proto
+google.golang.org/protobuf/reflect/protoreflect
+google.golang.org/protobuf/reflect/protoregistry
+google.golang.org/protobuf/runtime/protoiface
 # modernc.org/libc v1.80.1
 ## explicit; go 1.26.0
 modernc.org/libc

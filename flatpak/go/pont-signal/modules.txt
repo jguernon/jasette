@@ -44,7 +44,7 @@ github.com/tidwall/match
 # github.com/tidwall/pretty v1.3.0
 ## explicit; go 1.16
 github.com/tidwall/pretty
-# go.mau.fi/mautrix-signal v0.2611.0
+# go.mau.fi/mautrix-signal v0.2611.1-0.20261205164049-b25a41b3c375
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-signal/pkg/libsignalgo
 go.mau.fi/mautrix-signal/pkg/libsignalgo/signalversion
@@ -80,7 +80,7 @@ go.mau.fi/mautrix-signal/pkg/signalmeow/store/upgrades
 go.mau.fi/mautrix-signal/pkg/signalmeow/types
 go.mau.fi/mautrix-signal/pkg/signalmeow/web
 go.mau.fi/mautrix-signal/pkg/signalmeow/wspb
-# go.mau.fi/util v0.11.1
+# go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8
 ## explicit; go 1.26.0
 go.mau.fi/util/dbutil
 go.mau.fi/util/exbytes

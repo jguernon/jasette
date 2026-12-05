@@ -100,7 +100,7 @@ github.com/gtank/ristretto255
 ## explicit; go 1.22
 github.com/icholy/digest
 github.com/icholy/digest/internal/param
-# github.com/imroc/req/v3 v3.56.0 => github.com/beeper/req/v3 v3.0.0-20260925135712-b49593750e56
+# github.com/imroc/req/v3 v3.56.0 => github.com/beeper/req/v3 v3.0.0-20261112020631-42bebc180e13
 ## explicit; go 1.26.0
 github.com/imroc/req/v3
 github.com/imroc/req/v3/http2
@@ -259,7 +259,7 @@ go.mau.fi/libsignal/util/errorhelper
 go.mau.fi/libsignal/util/keyhelper
 go.mau.fi/libsignal/util/medium
 go.mau.fi/libsignal/util/optional
-# go.mau.fi/mautrix-meta v0.2611.0
+# go.mau.fi/mautrix-meta v0.2611.0 => ./tiers/mautrix-meta
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-meta/pkg/instameow/thrift
 go.mau.fi/mautrix-meta/pkg/instameow/thrift/requeststream
@@ -284,7 +284,7 @@ go.mau.fi/mautrix-meta/pkg/messagix/types
 go.mau.fi/mautrix-meta/pkg/messagix/useragent
 go.mau.fi/mautrix-meta/pkg/metaid
 go.mau.fi/mautrix-meta/pkg/msgconv/mediadl
-# go.mau.fi/util v0.11.1
+# go.mau.fi/util v0.11.2-0.20261124193158-ca7820d78067
 ## explicit; go 1.26.0
 go.mau.fi/util/base58
 go.mau.fi/util/configupgrade
@@ -305,12 +305,14 @@ go.mau.fi/util/ffmpeg
 go.mau.fi/util/glob
 go.mau.fi/util/jsonbytes
 go.mau.fi/util/jsontime
+go.mau.fi/util/l10n
 go.mau.fi/util/pkcs7
 go.mau.fi/util/ptr
 go.mau.fi/util/random
 go.mau.fi/util/redact
 go.mau.fi/util/requestlog
 go.mau.fi/util/retryafter
+go.mau.fi/util/shape
 go.mau.fi/util/variationselector
 # go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
 ## explicit; go 1.26.0
@@ -340,7 +342,6 @@ go.mau.fi/whatsmeow/proto/waAea
 go.mau.fi/whatsmeow/proto/waArmadilloApplication
 go.mau.fi/whatsmeow/proto/waArmadilloBackupCommon
 go.mau.fi/whatsmeow/proto/waArmadilloBackupMessage
-go.mau.fi/whatsmeow/proto/waArmadilloICDC
 go.mau.fi/whatsmeow/proto/waArmadilloXMA
 go.mau.fi/whatsmeow/proto/waCert
 go.mau.fi/whatsmeow/proto/waChatLockSettings
@@ -495,7 +496,7 @@ gopkg.in/natefinch/lumberjack.v2
 # gopkg.in/yaml.v3 v3.0.1
 ## explicit
 gopkg.in/yaml.v3
-# maunium.net/go/mautrix v0.33.0
+# maunium.net/go/mautrix v0.33.1-0.20261125114131-b1b4ee3b87d9
 ## explicit; go 1.26.0
 maunium.net/go/mautrix
 maunium.net/go/mautrix/appservice
@@ -566,4 +567,5 @@ modernc.org/memory
 modernc.org/sqlite
 modernc.org/sqlite/lib
 modernc.org/sqlite/vtab
-# github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20260925135712-b49593750e56
+# github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20261112020631-42bebc180e13
+# go.mau.fi/mautrix-meta => ./tiers/mautrix-meta

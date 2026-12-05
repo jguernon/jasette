@@ -12,18 +12,11 @@
         "url": "https://proxy.golang.org/github.com/rs/zerolog/@v/v1.35.1.zip"
     },
     {
-        "dest": "pont-meta/vendor/go.mau.fi/mautrix-meta",
-        "sha256": "965d7db1858f3647b3550d9bb65207fb10af1968745578fcd7784b403a25d5b3",
-        "strip-components": 2,
-        "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/mautrix-meta/@v/v0.2611.0.zip"
-    },
-    {
         "dest": "pont-meta/vendor/go.mau.fi/util",
-        "sha256": "9b8ef421125c21b1f00cc2f1d3bd810daf86ec7c9e3d8be699c67252a5efd6fa",
+        "sha256": "8472a9278fe04d301097ed21b45c9fe327d96c21914fb8185f5299844116b410",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.1.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.2-0.20261124193158-ca7820d78067.zip"
     },
     {
         "dest": "pont-meta/vendor/go.mau.fi/whatsmeow",
@@ -188,10 +181,10 @@
     },
     {
         "dest": "pont-meta/vendor/github.com/imroc/req/v3",
-        "sha256": "a2c73e93a0b901e7433978fd39fcd99ba39f0cce8d56204186ea579fd495207e",
+        "sha256": "a5550d044cec3620c0a69a8464c8e03c4666f1e8113c737fa4a9fd7396d2254e",
         "strip-components": 4,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/beeper/req/v3/@v/v3.0.0-20260925135712-b49593750e56.zip"
+        "url": "https://proxy.golang.org/github.com/beeper/req/v3/@v/v3.0.0-20261112020631-42bebc180e13.zip"
     },
     {
         "dest": "pont-meta/vendor/github.com/klauspost/compress",
@@ -391,10 +384,10 @@
     },
     {
         "dest": "pont-meta/vendor/maunium.net/go/mautrix",
-        "sha256": "09a0be3d12f821e013b50c6de49f0bd0e0d0fd2c7a5e77a63824dc0a43f5a433",
+        "sha256": "f72a863f0955c5135ad7240a618e67d784866b2181392cbcf369b56bb047283b",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.33.0.zip"
+        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.33.1-0.20261125114131-b1b4ee3b87d9.zip"
     },
     {
         "dest": "pont-meta/vendor/modernc.org/libc",

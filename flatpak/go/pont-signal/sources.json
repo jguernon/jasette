@@ -20,17 +20,17 @@
     },
     {
         "dest": "pont-signal/vendor/go.mau.fi/mautrix-signal",
-        "sha256": "2ae6fd3056fc6ce14382fcdb741e6ba4cc900186396f47231a4b8baaed160bbe",
+        "sha256": "65731984df44cab53f9d7247d830c9247ee939f02447b6d6aa93831e19782bad",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/mautrix-signal/@v/v0.2611.0.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/mautrix-signal/@v/v0.2611.1-0.20261205164049-b25a41b3c375.zip"
     },
     {
         "dest": "pont-signal/vendor/go.mau.fi/util",
-        "sha256": "9b8ef421125c21b1f00cc2f1d3bd810daf86ec7c9e3d8be699c67252a5efd6fa",
+        "sha256": "59b367babc2a1fe454bea63c56a41f8dba73785617990f14024cce59c0a851b1",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.1.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.2-0.20261123232031-42f343a1bef8.zip"
     },
     {
         "dest": "pont-signal/vendor/google.golang.org/protobuf",

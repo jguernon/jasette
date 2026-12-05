@@ -99,7 +99,7 @@ go.mau.fi/util/jsontime
 go.mau.fi/util/ptr
 go.mau.fi/util/random
 go.mau.fi/util/retryafter
-# go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
+# go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006
 ## explicit; go 1.26.0
 go.mau.fi/whatsmeow
 go.mau.fi/whatsmeow/appstate
