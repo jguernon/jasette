@@ -10,6 +10,11 @@ All your messaging apps in a single app — **20 services**:
 
 For Linux, Android, Windows, macOS and iPhone.
 
+A free, open-source (AGPL-3.0) unified inbox — an alternative to all-in-one
+chat apps such as Beeper, with no Jasette account and no ads: your sessions
+live on your own devices, on your own always-on server, or on a server that
+Jasette lends you.
+
 Overview page and downloads: https://jasette.net/
 
 ## How it works
@@ -60,10 +65,50 @@ Overview page and downloads: https://jasette.net/
   `<data>/serveur/ia-couts.jsonl` (tokens and an estimate in US dollars);
   `jasette-serveur -couts` prints the totals per day (`serveur/couts.go`).
 - **Android** (`android/`): Kotlin and Compose. It works on its own (embedded
-  bridges) or as a client of your Jasette server.
+  bridges) or as a client of your Jasette server. Android Auto (`Voiture.kt`),
+  home-screen widgets (the Head, the AI's reminders).
+- **iPhone and iPad** (`ios/`): SwiftUI, iOS 17+, a client of a Jasette
+  server only (iOS cannot keep the bridges running in the background). App
+  Store build with push notifications, or an unsigned `.ipa` for AltStore /
+  SideStore. See `ios/README.md`.
+- **Windows and macOS**: the same desktop app. Windows is standalone or
+  client (no server mode); the macOS `.dmg` includes `jasette-serveur`, and a
+  Mac server can serve iMessage.
+- **Hosted servers** (`hote/`): for people without an always-on computer.
+  In Settings > Serveur Jasette, « Serveur hébergé par Jasette » asks for a
+  first name and an e-mail, sends a 6-digit code, then creates a
+  `jasette-serveur` of your own at `<name>1234-srv.jasette.net` and pairs the
+  app with it (`src/heberge.rs`). Each server keeps its own certificate,
+  pairing and fingerprint; the host only forwards the TLS connection by its
+  SNI (`hote/sni.go`), it never sees inside. Places are limited.
 
-Three ways to use it: **Standalone** (everything on the device), **Server**
-(this machine keeps the sessions), **Client** (goes through your server).
+Four ways to use it: **Standalone** (everything on the device), **Server**
+(this machine keeps the sessions), **Client** (goes through your server),
+**Hosted** (a client of a server Jasette lends you).
+
+## Features
+
+- One inbox for every service, sorted by arrival; the **Groupes** tab for
+  large spaces; the **Head** (your close people on top), favourites, pins and
+  archives synced between devices.
+- Global search across services; reactions, replies, read receipts,
+  « typing », presence.
+- A **card per person** links the same person across services; **« Empiler
+  les profils »** (Stack profiles, a button above the list, on every client)
+  then groups that person's conversations into a single row, with stacked
+  cards behind the avatar.
+- Photos, **videos shown in the thread** (first frame, real shape,
+  downloaded as they appear), voice messages, files, link previews; on
+  desktop, drag-and-drop or paste files to send them.
+- Automatic sorting of automated senders (Codes, Promotions, Avis,
+  Rendez-vous, Argent), mute, spam and « send STOP ».
+- Private list behind a 6-digit code, Moods per conversation, themes
+  (Sombre, Verre, EGA, RETRO), French or English.
+- « Quoi de neuf ? » posts a note or status on several services at once.
+- An optional **MCP connector** for Claude or any MCP client (read-only by
+  default), and an optional Claude API key for summaries and drafts.
+- Updates from inside the app on every platform (checksum verified), plus
+  Snap, Flatpak, Google Play and the App Store.
 
 ## Building
 
@@ -83,6 +128,13 @@ come out in `.cache/paquets/`:
 paquets/empaqueter.sh            # everything; --sans-apk for Linux only
 paquets/empaqueter.sh --apk-seul # only the release APK and version.json
 android/compiler.sh --release    # the APK alone, signed with signing/ (never in git)
+android/compiler.sh --aab        # the bundle for Google Play
+paquets/empaqueter-windows.sh    # Windows installer and portable .zip
+paquets/empaqueter-macos.sh --universel   # macOS .dmg (on the Mac)
+paquets/empaqueter-ios.sh ipa|appstore    # iOS .ipa or App Store upload (on the Mac)
+snap/publier-snap.sh             # Snap Store (see snap/README.md)
+flatpak/publier-depot.sh         # jasette.net Flatpak repository (see flatpak/README.md)
+hote/deployer.sh                 # the hosted-server droplet
 ```
 
 **Updating from inside the Android app.** `empaqueter.sh` also writes
