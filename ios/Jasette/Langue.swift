@@ -731,6 +731,7 @@ private let ANGLAIS: [String: String] = [
     "n'est pas connecté": "is not connected",
     "Les messages de cette conversation s'afficheront dès que le service sera connecté.": "This conversation's messages will appear as soon as the service is connected.",
     "Réorganiser": "Reorder",
+    "Empiler les profils": "Stack profiles",
     "Terminé": "Done",
     // Connecting the services from the phone (ConnexionServices.swift).
     "Le code se renouvelle tout seul.": "The code renews itself.",

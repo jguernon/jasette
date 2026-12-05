@@ -84,6 +84,8 @@ struct AvatarConv: View {
     var fondPoint: Color = Theme.liste
     /// Grayed: a marked conversation whose service is disconnected (Absentes.swift).
     var grise = false
+    /// Stacked row (Empiler.swift): how many fake cards behind the service logo (4 at most).
+    var pile = 0
 
     var body: some View {
         let laStory: Story? = !story || conv.group ? nil
@@ -109,6 +111,17 @@ struct AvatarConv: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if logo {
+                let b = taille * 0.38
+                let coin = Theme.carre ? 0 : taille * 0.11
+                // The fake stack: plain cards behind the logo towards the left,
+                // their face light and their ring the list's color, the oldest drawn first.
+                ForEach(Array(stride(from: pile, through: 1, by: -1)), id: \.self) { i in
+                    RoundedRectangle(cornerRadius: coin)
+                        .fill(Theme.schema == .light ? Color(red: 0.82, green: 0.82, blue: 0.84) : Color(red: 0.56, green: 0.56, blue: 0.58))
+                        .frame(width: b, height: b)
+                        .overlay(RoundedRectangle(cornerRadius: coin).stroke(Theme.liste, lineWidth: 2))
+                        .offset(x: 3 - (b * 0.22).rounded() * CGFloat(i), y: 3)
+                }
                 Image(conv.service.logo)
                     .resizable()
                     .frame(width: taille * 0.38, height: taille * 0.38)

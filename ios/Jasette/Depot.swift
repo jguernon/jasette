@@ -1359,19 +1359,22 @@ final class Depot {
         commande(s, ["cmd": "quitter_salon", "conv": conv, "req": req])
     }
 
-    /// Requests an image from the bridge, when it appears on screen (§6).
-    func demanderMedia(_ p: Piece) {
+    /// Requests an image or a video from the bridge, when it appears on screen (§6).
+    /// `original`: full resolution (otherwise Discord only gives a thumbnail).
+    func demanderMedia(_ p: Piece, original: Bool = false) {
         let id = p.mediaId
         guard !id.isEmpty, !id.hasPrefix("local:"), medias[id] == nil, !echecsMedias.contains(id), !demandesMedias.contains(id) else { return }
         demandesMedias.insert(id)
-        commande(["cmd": "download", "media_id": id, "key": p.key, "mime": p.mime])
+        var cmd: [String: Any] = ["cmd": "download", "media_id": id, "key": p.key, "mime": p.mime]
+        if original { cmd["full"] = true }
+        commande(cmd)
     }
 
     /// A new attempt on a user action.
-    func reessayerMedia(_ p: Piece) {
+    func reessayerMedia(_ p: Piece, original: Bool = false) {
         echecsMedias.remove(p.mediaId)
         demandesMedias.remove(p.mediaId)
-        demanderMedia(p)
+        demanderMedia(p, original: original)
     }
 }
 

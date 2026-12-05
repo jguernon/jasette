@@ -3,9 +3,9 @@
 // and resume, its waveform and time); the microphone of the send bar
 // records one (AAC in an `.m4a`, what Android writes when it can't write
 // Ogg), sent through the usual file path (Envoi.swift). A received video
-// shows its first frame once fetched and plays full screen (AVKit).
-// The file is fetched at the first tap, as on Android; nothing else leaves
-// the phone.
+// is fetched when it appears in the thread (as on Android and the desktop),
+// shows its first frame and plays full screen (AVKit). A voice message is
+// fetched at the first tap.
 
 import AVFoundation
 import AVKit
@@ -345,8 +345,9 @@ struct PieceVocale: View {
 }
 
 /**
- * A video in the thread: a frame with ▶ (its first image once the file is
- * here), fetched at the first tap, then played full screen.
+ * A video in the thread: a frame with ▶ in the video's own shape, its first
+ * image once the file is here (fetched as soon as it appears, at full
+ * resolution), played full screen at a tap.
  */
 struct PieceVideo: View {
     @Environment(Depot.self) private var depot
@@ -396,14 +397,14 @@ struct PieceVideo: View {
                 lire = true
             } else {
                 attente = true
-                if depot.medias[p.mediaId] == nil || echec { depot.reessayerMedia(p) }
+                if depot.medias[p.mediaId] == nil || echec { depot.reessayerMedia(p, original: true) }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(p.name.isEmpty ? t("Vidéo") : p.name)
         .accessibilityAddTraits(.isButton)
+        .onAppear { depot.demanderMedia(p, original: true) }
         .task(id: depot.medias[p.mediaId] ?? "") {
-            // Only once asked (a tap here or before): a video is never fetched by itself.
             guard url == nil, depot.medias[p.mediaId] != nil else { return }
             guard let u = await fichierPiece(p, depot) else {
                 attente = false
