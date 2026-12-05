@@ -8375,7 +8375,8 @@ impl Jasette {
                             .gap(px(2.))
                             .py(px(10.))
                             .pr(px(10.))
-                            .when(i + 1 < n && !choisie, |d| d.border_b_1().border_color(th().trait_fin))
+                            // The line stays on a chosen row, invisible, so it keeps its height (no 1 px jump).
+                            .when(i + 1 < n, |d| d.border_b_1().border_color(if choisie { gpui::transparent_black() } else { th().trait_fin }))
                             .child(
                                 div()
                                     .flex()
