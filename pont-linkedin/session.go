@@ -188,7 +188,7 @@ type (
 type liAPI interface {
 	GetCurrentUserProfile(ctx context.Context) (*linkedingo.UserProfile, error)
 	GetConversationsBySyncToken(ctx context.Context) (*deltaConvs, error)
-	GetConversationsUpdatedBefore(ctx context.Context, before time.Time) (*pageConvs, error)
+	GetConversationsPage(ctx context.Context, cursor string) (*pageConvs, error)
 	GetMessagesBefore(ctx context.Context, conv linkedingo.URN, before time.Time, count int) (*pageMessage, error)
 	GetMessagesWithPrevCursor(ctx context.Context, conv linkedingo.URN, cursor string, count int) (*pageMessage, error)
 	SendMessage(ctx context.Context, conv linkedingo.URN, body linkedingo.SendMessageBody, rc []linkedingo.SendRenderContent, txn string, state linkedingo.ConversationState) (*linkedingo.MessageSentResponse, error)
@@ -227,11 +227,11 @@ func (r *rythme) GetConversationsBySyncToken(ctx context.Context) (*deltaConvs, 
 	return r.api.GetConversationsBySyncToken(ctx)
 }
 
-func (r *rythme) GetConversationsUpdatedBefore(ctx context.Context, before time.Time) (*pageConvs, error) {
+func (r *rythme) GetConversationsPage(ctx context.Context, cursor string) (*pageConvs, error) {
 	if err := r.rest.wait(ctx); err != nil {
 		return nil, err
 	}
-	return r.api.GetConversationsUpdatedBefore(ctx, before)
+	return r.api.GetConversationsPage(ctx, cursor)
 }
 
 func (r *rythme) GetMessagesBefore(ctx context.Context, conv linkedingo.URN, before time.Time, count int) (*pageMessage, error) {

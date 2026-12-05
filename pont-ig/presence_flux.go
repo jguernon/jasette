@@ -277,10 +277,9 @@ func (f *fluxPresence) session(ctx context.Context, cfg *fluxConfig) (bool, erro
 	var demarre atomic.Bool
 	demarreCh := make(chan struct{})
 	var once sync.Once
-	var sock *dgw.Socket
 	params, corps := fluxOuverture(cfg.Referer, cfg.AppFamily, cfg.AppID)
 
-	onConnect := func(cctx context.Context, fatal func(error)) error {
+	onConnect := func(cctx context.Context, sock *dgw.Socket, fatal func(error)) error {
 		stream, err := sock.EstablishStream(cctx, dgw.StreamInit{
 			Parameters: params,
 			LogName:    "presence",
@@ -306,7 +305,7 @@ func (f *fluxPresence) session(ctx context.Context, cfg *fluxConfig) (bool, erro
 		go f.amendements(sctx, stream, demarreCh, fatal)
 		return nil
 	}
-	sock = dgw.NewSocket(dgw.SocketOptions{
+	sock := dgw.NewSocket(dgw.SocketOptions{
 		GetCookies:     cfg.Cookies,
 		OnConnect:      onConnect,
 		Origin:         cfg.Origin,

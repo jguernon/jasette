@@ -102,6 +102,20 @@ func (p *Pont) doConnectE2EE(cli *messagix.Client, s *Session, me int64) error {
 		if err := cli.RegisterE2EE(ctx, me); err != nil {
 			return fmt.Errorf("enregistrement de l'appareil : %w", err)
 		}
+		// Meta can give back a device ID we already had: its old keys must go,
+		// otherwise after a restart every new message fails with « no valid
+		// sessions » (upstream mautrix-meta e7aba0f9e, #675).
+		if dev.ID != nil {
+			ancien, err := p.waStore.GetDevice(ctx, *dev.ID)
+			if err != nil {
+				return fmt.Errorf("appareil chiffré existant illisible : %w", err)
+			} else if ancien != nil {
+				log.Warn().Stringer("jid", dev.ID).Msg("Meta redonne un numéro d'appareil déjà connu : anciennes clés effacées")
+				if err := p.waStore.DeleteDevice(ctx, ancien); err != nil {
+					return fmt.Errorf("effacement de l'ancien appareil chiffré : %w", err)
+				}
+			}
+		}
 		if err := dev.Save(ctx); err != nil {
 			return fmt.Errorf("sauvegarde de l'appareil : %w", err)
 		}

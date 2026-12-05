@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
@@ -53,15 +54,32 @@ func (p *Pont) contacts() ([]contactTrouve, error) {
 	if cli == nil {
 		return contactsCache, nil
 	}
-	ctx, annule := context.WithTimeout(context.Background(), 20*time.Second)
-	defer annule()
-	resp, err := cli.ListContacts(ctx)
-	if err != nil {
-		return contactsCache, err
+	// The phone gives its contacts by pages (nextPageToken): we follow them,
+	// within a limit and stopping on a token already seen. A failure past the
+	// first page keeps what has been read.
+	var tous []*gmproto.Contact
+	page, pages := "", map[string]bool{}
+	for {
+		ctx, annule := context.WithTimeout(context.Background(), 20*time.Second)
+		resp, err := cli.ListContacts(ctx, page)
+		annule()
+		if err != nil {
+			if page == "" {
+				return contactsCache, err
+			}
+			log.Warn().Err(err).Int("pages", len(pages)+1).Msg("contacts : page suivante")
+			break
+		}
+		tous = append(tous, resp.GetContacts()...)
+		page = resp.GetNextPageToken()
+		if page == "" || pages[page] || len(pages)+1 >= 20 {
+			break
+		}
+		pages[page] = true
 	}
 	liste := []contactTrouve{}
 	vus := map[string]bool{}
-	for _, c := range resp.GetContacts() {
+	for _, c := range tous {
 		n := c.GetNumber()
 		if n == nil {
 			continue

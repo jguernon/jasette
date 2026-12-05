@@ -43,6 +43,7 @@ type fauxAPI struct {
 	pages    map[string]*pageMessage // conversation URN → page
 	fichiers map[string][]byte       // URL → content
 	refus    map[string]int          // URL → HTTP code
+	listes   map[string]*pageConvs   // list cursor → page of conversations
 }
 
 func (f *fauxAPI) noter(a appel) {
@@ -72,8 +73,13 @@ func (f *fauxAPI) GetConversationsBySyncToken(ctx context.Context) (*deltaConvs,
 	return &deltaConvs{}, nil
 }
 
-func (f *fauxAPI) GetConversationsUpdatedBefore(ctx context.Context, before time.Time) (*pageConvs, error) {
-	f.noter(appel{quoi: "page_convs"})
+func (f *fauxAPI) GetConversationsPage(ctx context.Context, cursor string) (*pageConvs, error) {
+	f.noter(appel{quoi: "page_convs", texte: cursor})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r := f.listes[cursor]; r != nil {
+		return r, nil
+	}
 	return &pageConvs{}, nil
 }
 
@@ -416,6 +422,51 @@ func TestListeEtDemande(t *testing.T) {
 	p.ignoreRequest(Cmd{Conv: "2-C"})
 	if p.convs["2-C"].visible() || len(s.evs("deleted")) != 1 {
 		t.Fatal("ignorée")
+	}
+}
+
+// The list pages follow LinkedIn's cursor (and not the dates: by date,
+// LinkedIn stopped after two pages); no cursor = the end.
+func TestPagesDeListeParCurseur(t *testing.T) {
+	p, f, _ := essai(t)
+	page := func(suivant string, ids ...string) *pageConvs {
+		r := &pageConvs{}
+		r.Metadata.NextCursor = suivant
+		for _, id := range ids {
+			r.Elements = append(r.Elements, convLI(id, false, "P"+id))
+		}
+		return r
+	}
+	f.listes = map[string]*pageConvs{"": page("C1", "2-A"), "C1": page("C2", "2-B"), "C2": page("", "2-C")}
+	n := 0
+	for p.pageSuivante(p.ctx, p.gen) {
+		n++
+	}
+	var vus []string
+	for _, a := range f.liste("page_convs") {
+		vus = append(vus, a.texte)
+	}
+	if n != 2 || strings.Join(vus, ",") != ",C1,C2" || !p.finListe || len(p.convs) != 3 {
+		t.Fatalf("pages : %d %v fin=%v convs=%d", n, vus, p.finListe, len(p.convs))
+	}
+	// Saved, then reread: the end stays known; an older file (by date) is walked again.
+	p.mu.Lock()
+	p.finListe, p.curseurListe = false, "C2"
+	p.sauverConvs()
+	p.finListe, p.curseurListe = true, ""
+	p.chargerConvs()
+	p.mu.Unlock()
+	if p.curseurListe != "C2" || p.finListe {
+		t.Fatalf("relu : %q %v", p.curseurListe, p.finListe)
+	}
+	if err := os.WriteFile(convsPath(), []byte(`{"convs":{},"fin":true,"plus_vieux":5}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.chargerConvs()
+	p.mu.Unlock()
+	if p.finListe || p.curseurListe != "" {
+		t.Fatalf("ancien fichier : %v %q", p.finListe, p.curseurListe)
 	}
 }
 

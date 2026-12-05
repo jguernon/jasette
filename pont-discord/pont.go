@@ -538,6 +538,11 @@ func (p *Pont) onReady(r *discordgo.Ready, sf *sessionFile) {
 		}
 	}
 	sf.UserID = r.User.ID
+	// Discord may hand out a refreshed token in READY (discordgo already uses
+	// it for this session): kept for the next launch, or the old one expires.
+	if r.AuthToken != "" && r.AuthToken != sf.Token {
+		sf.Token = r.AuthToken
+	}
 	p.sf = sf
 	_ = saveSession(sf)
 	login := p.login

@@ -412,7 +412,7 @@ func (p *Pont) uploadSentToHistory(chat waTypes.JID, messageID string, msg armad
 		}
 		fr := hmac.New(sha256.New, meta.GetFrankingKey())
 		fr.Write(transport)
-		err = hc.UploadSentMessage(ctx, &securehistory.MinosSentMessage{
+		envoi := &securehistory.MinosSentMessage{
 			BackupID:       s.HistoryDevice.BackupID,
 			SenderID:       me,
 			OtherUserID:    other,
@@ -422,7 +422,27 @@ func (p *Pont) uploadSentToHistory(chat waTypes.JID, messageID string, msg armad
 			FrankingTag:    fr.Sum(nil),
 			IdentityPriv:   dev.IdentityKey.Priv,
 			IdentityPub:    dev.IdentityKey.Pub,
-		})
+		}
+		// The recipients' Minos keys are fetched for each message; when Meta
+		// says they are outdated, one more try with freshly fetched keys.
+		for essai := 0; essai < 2; essai++ {
+			envoi.Recipients, err = hc.FetchMinosRecipients(ctx, me, other)
+			if err == nil && len(envoi.Recipients) == 0 {
+				err = errors.New("aucun destinataire Minos")
+			}
+			if err != nil {
+				break
+			}
+			var res *securehistory.MinosUploadResult
+			res, err = hc.UploadSentMessages(ctx, []*securehistory.MinosSentMessage{envoi})
+			if err != nil {
+				break
+			}
+			err = res.Errors[0]
+			if err == nil || !res.KeysOutdated || errors.Is(err, securehistory.ErrMissingOwnMinosKey) {
+				break
+			}
+		}
 		if err != nil {
 			log.Warn().Err(err).Msg("dépôt dans l'historique chiffré")
 		}
