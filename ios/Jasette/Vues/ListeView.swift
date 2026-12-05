@@ -104,6 +104,15 @@ struct ListeView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    // « Empiler les profils » (Empiler.swift): grayed while no one is linked.
+                    let liees = Empiler.liees(depot.marques.personnes)
+                    Button { withAnimation { Empiler.partage.basculer() } } label: {
+                        Image(systemName: Empiler.partage.actif && liees ? "person.2" : "person")
+                    }
+                    .disabled(!liees)
+                    .accessibilityLabel(t("Empiler les profils"))
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { reglages = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel(t("Réglages"))
                 }
@@ -436,13 +445,17 @@ struct ListeView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .animation(.easeInOut(duration: 0.2), value: canauxOuverts)
+        } else if filtre == .tout && Empiler.partage.actif {
+            // Stacked (Empiler.swift): the Inbox only, a person's linked conversations as one row.
+            let (empilees, piles) = Empiler.empiler(l, depot.marques.personnes)
+            boite(empilees, head: head, cachees: cachees, piles: piles)
         } else {
             boite(l, head: head, cachees: cachees)
         }
     }
 
     /// The Inbox (Head, pinned, automatic groups), Favorites, Archives or a service's view.
-    private func boite(_ l: [Conv], head: [Conv], cachees: Int) -> some View {
+    private func boite(_ l: [Conv], head: [Conv], cachees: Int, piles: [String: Int] = [:]) -> some View {
         let nbEpingles = filtre == .favoris || filtre == .archives ? 0 : l.prefix { depot.estEpinglee($0.id) }.count
         let regrouper = filtre == .tout && Regroupement.partage.unActif
         let lignes: [LigneBoite]
@@ -480,7 +493,7 @@ struct ListeView: View {
             ForEach(Array(lignes.enumerated()), id: \.element.id) { i, ligne in
                 switch ligne {
                 case .conversation(let c):
-                    self.ligne(c, epinglee: i < nbTete)
+                    self.ligne(c, epinglee: i < nbTete, pile: piles[c.id] ?? 0)
                 case .rangee(let g, let membres):
                     RangeeGroupe(groupe: g, membres: membres) { groupeOuvert = g }
                         .listRowBackground(Theme.liste)
@@ -555,18 +568,18 @@ struct ListeView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func ligne(_ c: Conv, epinglee: Bool? = nil) -> some View {
+    private func ligne(_ c: Conv, epinglee: Bool? = nil, pile: Int = 0) -> some View {
         Group {
             if volets {
                 // Two panes: the conversation opens on the right, the row stays chosen.
                 Button { chemin = [c.id] } label: {
-                    LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+                    LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id), pile: pile)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
                 NavigationLink(value: c.id) {
-                    LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id))
+                    LigneConv(conv: c, epinglee: epinglee ?? depot.estEpinglee(c.id), sourdine: depot.estEnSourdine(c.id), pile: pile)
                 }
             }
         }
@@ -767,13 +780,15 @@ struct LigneConv: View {
     let conv: Conv
     let epinglee: Bool
     var sourdine = false
+    /// Stacked row (Empiler.swift): the fake cards behind the service logo.
+    var pile = 0
 
     var body: some View {
         // Not loaded (a favorite or Head of an absent service): its card, grayed when the service is gone.
         let absente = depot.absence(conv.id)
         HStack(spacing: 12) {
             // A story's ring (§5.15): tapping it opens it; the rest of the row opens the conversation.
-            AvatarConv(conv: conv, etincelle: true, story: true, ouvrirStory: true, presence: true, grise: absente?.grise == true)
+            AvatarConv(conv: conv, etincelle: true, story: true, ouvrirStory: true, presence: true, grise: absente?.grise == true, pile: pile)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(depot.nomAffiche(conv).isEmpty ? "…" : depot.nomAffiche(conv))
