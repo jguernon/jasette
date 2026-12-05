@@ -303,7 +303,7 @@ private fun PageSection(
                         titre = if (cfg != null || !Depot.autonomePossible) t("Utiliser mon serveur Jasette") else t("Sur cet appareil"),
                         detail = when {
                             cfg != null -> cfg.adresse
-                            Depot.autonomePossible -> t("Jasette se connecte elle-même à chaque service.")
+                            Depot.autonomePossible -> t("Jasette se connecte à chaque service.")
                             else -> t("Aucun serveur jumelé")
                         },
                         actif = false,
@@ -721,7 +721,7 @@ private fun resumeServices(maintenant: Long): List<Triple<String, androidx.compo
 @Composable
 private fun BoutonQuitterServeur() {
     var confirmer by remember { mutableStateOf(false) }
-    OutlinedButton(shape = formeBouton, onClick = { confirmer = true }) { Text(t("Ne plus l'utiliser"), color = P.danger) }
+    TextButton(shape = formeBouton, onClick = { confirmer = true }) { Text(t("Ne plus l'utiliser"), color = P.danger, fontSize = 13.sp) }
     if (confirmer) ConfirmerQuitterServeur { confirmer = false }
 }
 
@@ -1026,7 +1026,7 @@ fun ServeurJasette(retour: () -> Unit) {
                 ChoixRangee(
                     icone = Icons.Filled.Phone,
                     titre = t("Sur cet appareil"),
-                    detail = t("Jasette se connecte elle-même à chaque service."),
+                    detail = t("Jasette se connecte à chaque service."),
                     actif = Depot.autonomePossible && cfg == null && !Depot.choixClient,
                     enabled = !occupe,
                 ) {
@@ -1042,11 +1042,7 @@ fun ServeurJasette(retour: () -> Unit) {
                 ChoixRangee(
                     icone = Icons.Filled.Home,
                     titre = t("Utiliser mon serveur Jasette"),
-                    detail = if (Depot.autonomePossible) {
-                        t("Tous les services passent par ton serveur : rien à connecter ici. Google Messages fonctionne ainsi.")
-                    } else {
-                        t("Tous les services passent par ton serveur : rien à connecter ici.")
-                    },
+                    detail = t("Tous les services passent par ton serveur."),
                     actif = cfg != null || Depot.choixClient,
                     enabled = !occupe && cfg == null,
                 ) {
@@ -1057,21 +1053,28 @@ fun ServeurJasette(retour: () -> Unit) {
             }
             when {
                 cfg != null -> {
+                    // Compact: the address on one line (ellipsis), this device under it,
+                    // « Ne plus l'utiliser » beside them.
                     Groupe {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(t("Votre serveur"), color = P.texte, fontSize = 13.sp)
-                            Text(cfg.adresse, color = P.texteFort, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${t("Cet appareil")}${t(" : ")}${cfg.nomAppareil}", color = P.texte, fontSize = 13.sp)
-                            Text(
-                                if (Depot.autonomePossible) t("Pour changer de serveur, choisis « Sur cet appareil », puis jumelle de nouveau.")
-                                else t("Pour changer de serveur, choisis « Ne plus l'utiliser », puis jumelle de nouveau."),
-                                color = P.textePale, fontSize = 12.sp,
-                            )
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                TexteUneLigne(cfg.adresse, P.texteFort, 15f, FontWeight.SemiBold)
+                                Text(
+                                    "${t("Cet appareil")}${t(" : ")}${cfg.nomAppareil}", color = P.textePale, fontSize = 12.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BoutonQuitterServeur()
                         }
                     }
-                    BoutonQuitterServeur()
                     ConnexionMcp(cfg.adresse)
-                    ReglageContinuite(cfg.adresse)
+                    SectionRepliable(
+                        t("Continuité de conversation (Claude)"),
+                        when (Continuite.actif) { true -> t("Activée"); false -> t("Désactivée"); else -> "" },
+                    ) { ReglageContinuite(cfg.adresse, avecTitre = false) }
                 }
                 Depot.choixClient -> FormulaireClient(occupe)
             }
@@ -1098,14 +1101,13 @@ private fun ConnexionMcp(adresse: String) {
     }
     @Composable
     fun Copiable(v: String) {
+        // One line: the whole value is copied anyway.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(v, color = P.texteFort, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(v, color = P.texteFort, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             TextButton(onClick = { copier(v) }) { Text(if (copie == v) t("Copié") else t("Copier"), color = P.accent) }
         }
     }
-    Text(t("Connexion MCP (Claude)"), color = P.texte, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    Groupe {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionRepliable(t("Connexion MCP (Claude)"), if (e?.ouvert == true) t("Ouverte") else t("Fermée")) {
             if (e == null || !e.ouvert) {
                 Text(
                     t("Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu."),
@@ -1150,12 +1152,10 @@ private fun ConnexionMcp(adresse: String) {
                 Copiable("https://${t("VOTRE-NOM-PUBLIC")}/mcp/${e.jeton}")
             }
             Depot.mcpErreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
-        }
-    }
-    if (e != null && e.ouvert) {
-        Groupe {
+        if (e != null && e.ouvert) {
+            androidx.compose.material3.HorizontalDivider(color = P.filet)
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1168,6 +1168,61 @@ private fun ConnexionMcp(adresse: String) {
                 Spacer(Modifier.width(12.dp))
                 Interrupteur(e.envoi) { if (!occupe) Depot.actionMcp("envoi", it) }
             }
+        }
+    }
+}
+
+/**
+ * A server name or address: always one line, the font shrinking until it fits
+ * (down to 9 sp, then an ellipsis).
+ */
+@Composable
+internal fun TexteUneLigne(
+    texte: String,
+    couleur: androidx.compose.ui.graphics.Color,
+    taille: Float,
+    poids: FontWeight = FontWeight.Normal,
+) {
+    var t by remember(texte, taille) { mutableStateOf(taille) }
+    Text(
+        texte, color = couleur, fontSize = t.sp, fontWeight = poids, maxLines = 1, softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { r -> if (r.hasVisualOverflow && t > 9f) t = (t - 0.5f).coerceAtLeast(9f) },
+    )
+}
+
+/**
+ * A settings section folded by default: its title and a short state
+ * (« Ouverte », « Activée »…) on one line, the content under it once opened.
+ */
+@Composable
+internal fun SectionRepliable(
+    titre: String,
+    etat: String,
+    contenu: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    var ouvert by rememberSaveable(titre) { mutableStateOf(false) }
+    Groupe {
+        Row(
+            Modifier.fillMaxWidth().clickable { ouvert = !ouvert }.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                titre, color = P.texteFort, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            if (etat.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(etat, color = P.textePale, fontSize = 13.sp)
+            }
+            Icon(
+                if (ouvert) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                null, tint = P.textePale, modifier = Modifier.size(20.dp),
+            )
+        }
+        if (ouvert) {
+            androidx.compose.material3.HorizontalDivider(color = P.filet)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = contenu)
         }
     }
 }
@@ -1191,16 +1246,7 @@ private fun AutresServeurs() {
     val occupe = Depot.autreOccupe
     Spacer(Modifier.height(4.dp))
     Titre(t("Autres serveurs"))
-    Text(
-        if (!Depot.autonomePossible) {
-            t("Un autre serveur Jasette peut servir certains services. Favoris, archives et autres marques restent sur ton serveur principal.")
-        } else if (Depot.serveur != null) {
-            t("Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur ton serveur principal.")
-        } else {
-            t("Un autre serveur Jasette peut servir certains services, par exemple iMessage depuis un Mac. Favoris, archives et autres marques restent sur cet appareil.")
-        },
-        color = P.textePale, fontSize = 12.sp,
-    )
+    Text(t("Pour certains services seulement, par exemple iMessage depuis un Mac."), color = P.textePale, fontSize = 12.sp)
     for (a in Depot.autres) CarteAutreServeur(a)
     if (Depot.ajoutAutre) {
         FormulaireJumelage(Depot.verifAutre, occupe, Depot::verifierAutre, Depot::jumelerAutre, Depot::refuserVerificationAutre)
@@ -1232,8 +1278,9 @@ private fun CarteAutreServeur(a: ca.jasette.android.AutreServeur) {
             Icon(Icons.Filled.Home, null, tint = P.accent, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(a.nom, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(a.config.adresse, color = P.texte, fontSize = 13.sp)
+                TexteUneLigne(a.nom, P.texteFort, 16f, FontWeight.SemiBold)
+                // The address only when it says more than the name (another port, an IP…).
+                if (a.config.adresse.substringBeforeLast(':') != a.nom) TexteUneLigne(a.config.adresse, P.texte, 13f)
             }
         }
         val erreur = lien?.erreur

@@ -370,6 +370,8 @@ data class Piece(
     val duree: Float = 0f,
 ) {
     val estImage get() = mime.startsWith("image/")
+    /** A video: shown in the thread as its first frame with ▶ (ui/Fil.kt, PieceVideo). */
+    val estVideo get() = mime.startsWith("video/")
     /**
      * A voice message or a sound file, played in the thread (ui/Vocal.kt): an
      * `audio/…` type, or an Ogg file (`application/ogg`), or, when the type
