@@ -44,6 +44,12 @@ const (
 	contexteTours        = 6                   // tool rounds at most per analysis
 	contexteCacheMax     = 300                 // analyses kept (by conversation and last message)
 	contexteMessagesConv = 30
+	// Prompt caching: the current conversation is sent from a fixed first
+	// message (its anchor), 30 to 45 messages, in blocks of 10. A new message
+	// changes only the end, so the next analysis reads the full blocks from
+	// Anthropic's cache (about a tenth of the price) instead of paying them again.
+	contexteMessagesMax = 45
+	contexteBloc        = 10
 	resumeMessages       = 60 // a group's last messages, for its summary
 )
 
@@ -559,10 +565,70 @@ func (s *Serveur) pointsGardes(conv string) []PointContexte {
 	}
 }
 
+// ancres: per conversation, the first message sent to Claude last time.
+var ancres = struct {
+	mu sync.Mutex
+	m  map[string]string
+}{m: map[string]string{}}
+
+// fenetreStable: the messages from the conversation's anchor, if it is still
+// among the last 45; otherwise the last 30, from a new anchor.
+func fenetreStable(conv string, msgs []MsgMCP) []MsgMCP {
+	ancres.mu.Lock()
+	defer ancres.mu.Unlock()
+	if id := ancres.m[conv]; id != "" {
+		for i, m := range msgs {
+			if m.ID == id && len(msgs)-i <= contexteMessagesMax {
+				return msgs[i:]
+			}
+		}
+	}
+	debut := max(0, len(msgs)-contexteMessagesConv)
+	if len(ancres.m) > 2000 {
+		ancres.m = map[string]string{}
+	}
+	if len(msgs) > 0 {
+		ancres.m[conv] = msgs[debut].ID
+	}
+	return msgs[debut:]
+}
+
+// blocsConversation: the conversation as text blocks, a cache breakpoint on
+// the last full block of 10 (the part that doesn't change before the anchor moves).
+func blocsConversation(fil MessagesMCP, msgs []MsgMCP) []anthropic.BetaContentBlockParamUnion {
+	tete := fmt.Sprintf("Conversation courante (%s, %s, service %s). Ses messages, du plus ancien au plus récent, un objet JSON par ligne", fil.Conversation, cmpOr(fil.Nom, "sans nom"), fil.Service)
+	if fil.PlusAnciens || len(msgs) > 0 && len(fil.Messages) > 0 && msgs[0].ID != fil.Messages[0].ID {
+		tete += " (il y en a de plus anciens)"
+	}
+	blocs := []anthropic.BetaContentBlockParamUnion{{OfText: &anthropic.BetaTextBlockParam{Text: tete + " :\n"}}}
+	var dernierPlein *anthropic.BetaTextBlockParam
+	for i := 0; i < len(msgs); i += contexteBloc {
+		var sb strings.Builder
+		fin := min(i+contexteBloc, len(msgs))
+		for _, m := range msgs[i:fin] {
+			b, _ := json.Marshal(m)
+			sb.Write(b)
+			sb.WriteByte('\n')
+		}
+		t := &anthropic.BetaTextBlockParam{Text: sb.String()}
+		blocs = append(blocs, anthropic.BetaContentBlockParamUnion{OfText: t})
+		if fin-i == contexteBloc {
+			dernierPlein = t
+		}
+	}
+	if dernierPlein != nil {
+		dernierPlein.CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
+	}
+	return blocs
+}
+
 func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, personne []string, langue string) (AnalyseContexte, error) {
 	var a AnalyseContexte
 	debut := time.Now()
-	filJSON, _ := json.Marshal(fil)
+	if _, large, err := s.mcp.outilLire(ctx, nil, entreeLire{Conversation: fil.Conversation, Nombre: contexteMessagesMax}); err == nil && len(large.Messages) > 0 {
+		fil = large
+	}
+	msgs := fenetreStable(fil.Conversation, fil.Messages)
 	// The person's other conversations: their last messages, given right away.
 	var autres []string
 	var ailleurs []MessagesMCP
@@ -606,8 +672,8 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 	if !francais(langue) {
 		langueTexte = "anglais"
 	}
-	demande := fmt.Sprintf("Conversation courante (%s, %s) :\n%s\n\nLes autres conversations de cette même personne, sur d'autres réseaux : %s.\nLeurs derniers messages :\n%s%s\n\nRéponds en %s. Maintenant : %s.",
-		fil.Conversation, cmpOr(fil.Nom, "sans nom"), filJSON, cmpOr(strings.Join(autres, ", "), "aucune connue"), ailleursJSON, regles, langueTexte, time.Now().Format(time.RFC3339))
+	demande := fmt.Sprintf("\nLes autres conversations de cette même personne, sur d'autres réseaux : %s.\nLeurs derniers messages :\n%s%s\n\nRéponds en %s. Maintenant : %s.",
+		cmpOr(strings.Join(autres, ", "), "aucune connue"), ailleursJSON, regles, langueTexte, time.Now().Format(time.RFC3339))
 
 	cl := clientClaude(cle)
 	// An SMS from an unknown number: where it comes from (web search), at the same time.
@@ -630,7 +696,8 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 	p := paramsContexte(modeleAnalyse, systemeAnalyse, anthropic.BetaOutputConfigEffortLow)
 	p.Tools = outilsContexte()
 	p.OutputConfig.Format = anthropic.BetaJSONOutputFormatParam{Schema: schemaAnalyse}
-	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
+	contenu := append(blocsConversation(fil, msgs), anthropic.NewBetaTextBlock(demande))
+	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(contenu...)}
 	outils := 0
 	for tour := 0; ; tour++ {
 		resp, err := cl.Beta.Messages.New(ctx, p)
