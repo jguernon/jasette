@@ -27,8 +27,10 @@ var enAttente sync.Map // message id → struct{}
 // mediaManquant: a received message that names an attachment without giving it.
 func mediaManquant(m *gmproto.Message) bool {
 	for _, info := range m.GetMessageInfo() {
-		if mc := info.GetMediaContent(); mc != nil && mc.GetMediaID() == "" {
-			return true
+		if mc := info.GetMediaContent(); mc != nil {
+			if id, _ := idMedia(mc); id == "" {
+				return true
+			}
 		}
 	}
 	return false

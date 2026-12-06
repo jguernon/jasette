@@ -1245,10 +1245,10 @@ func contentOf(m *gmproto.Message) (text, media string, attachments []Attachment
 			text += c.GetContent()
 		}
 		if mc := info.GetMediaContent(); mc != nil {
-			if mc.GetMediaID() != "" {
+			if id, cle := idMedia(mc); id != "" {
 				attachments = append(attachments, Attachment{
-					MediaID: mc.GetMediaID(),
-					Key:     mc.GetDecryptionKey(),
+					MediaID: id,
+					Key:     cle,
 					Mime:    normaliserMime(mc.GetMimeType(), mc.GetMediaName()),
 					Name:    mc.GetMediaName(),
 					Size:    mc.GetSize(),
@@ -1269,4 +1269,15 @@ func contentOf(m *gmproto.Message) (text, media string, attachments []Attachment
 		text = m.GetSubject() + "\n" + text
 	}
 	return text, media, attachments
+}
+
+// idMedia: the attachment's file, or else its preview. Some versions of
+// Google Messages (seen on a Galaxy S25, Messages 2026-11) give a received or
+// sent photo only as a preview (thumbnailMediaID), even once downloaded; the
+// mautrix-gmessages bridge then uses that preview too.
+func idMedia(mc *gmproto.MediaContent) (string, []byte) {
+	if id := mc.GetMediaID(); id != "" {
+		return id, mc.GetDecryptionKey()
+	}
+	return mc.GetThumbnailMediaID(), mc.GetThumbnailDecryptionKey()
 }
