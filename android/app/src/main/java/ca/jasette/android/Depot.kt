@@ -1310,6 +1310,8 @@ object Depot {
                         if (liste.any { m -> m.attachments.any { it.mediaId == id } }) CacheConvs.noterFil(conv)
                     }
                 } else {
+                    // The bridge's reason only (no content), to diagnose a failed attachment.
+                    android.util.Log.w("jasette-media", "pièce non reçue (${id.substringBefore(':', "google").take(12)}) : ${v.optString("error").ifEmpty { "sans raison" }.take(200)}")
                     echecs[id] = true
                     ouvrirApres.remove(id)
                 }
