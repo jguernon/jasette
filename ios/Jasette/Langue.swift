@@ -50,6 +50,9 @@ private let ANGLAIS: [String: String] = [
     "Sur un appareil déjà jumelé : Réglages > Serveur Jasette > Jumeler un appareil (ou, sur le serveur : jasette-serveur --jumeler). Entre ici son adresse et le code affiché.":
         "On a device that's already paired: Settings > Jasette server > Pair a device (or, on the server: jasette-serveur --jumeler). Enter its address and the code shown here.",
     "Continuer": "Continue",
+    "ex.": "e.g.",
+    "Entre l'adresse du serveur.": "Enter the server's address.",
+    "Le code de jumelage a 6 chiffres.": "The pairing code has 6 digits.",
     "Le serveur": "Does the server",
     "affiche-t-il ce code de vérification ?": "show this verification code?",
     "Oui, jumeler": "Yes, pair",

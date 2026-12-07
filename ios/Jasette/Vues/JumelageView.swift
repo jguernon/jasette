@@ -58,13 +58,21 @@ struct JumelageView: View {
             Text(t("Sur un appareil déjà jumelé : Réglages > Serveur Jasette > Jumeler un appareil (ou, sur le serveur : jasette-serveur --jumeler). Entre ici son adresse et le code affiché."))
                 .font(Theme.police(16)).foregroundStyle(Theme.texte)
                 .fixedSize(horizontal: false, vertical: true)
-            champ(t("Adresse du serveur"), texte: $adresse, exemple: "100.64.0.1 · serveur.tail1234.ts.net:47800")
+            champ(t("Adresse du serveur"), texte: $adresse, exemple: t("ex.") + " serveur.tail1234.ts.net")
                 .keyboardType(.URL)
-            champ(t("Code de jumelage"), texte: $code, exemple: "123 456")
+            champ(t("Code de jumelage"), texte: $code, exemple: t("ex.") + " 123 456")
                 .keyboardType(.numberPad)
             champ(t("Nom de cet appareil"), texte: $nom, exemple: "iPhone")
+            // Never greyed out for an empty field: it says what is missing instead
+            // (App Review, iPad: a greyed button read as a bug).
             Button {
-                Task { await verifier() }
+                if adresse.trimmingCharacters(in: .whitespaces).isEmpty {
+                    erreur = t("Entre l'adresse du serveur.")
+                } else if code.filter(\.isNumber).count != 6 {
+                    erreur = t("Le code de jumelage a 6 chiffres.")
+                } else {
+                    Task { await verifier() }
+                }
             } label: {
                 HStack {
                     if occupe { ProgressView().tint(.white) }
@@ -73,7 +81,7 @@ struct JumelageView: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(occupe || adresse.trimmingCharacters(in: .whitespaces).isEmpty || code.filter(\.isNumber).count != 6)
+            .disabled(occupe)
         }
     }
 
