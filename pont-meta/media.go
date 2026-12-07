@@ -45,6 +45,9 @@ type mediaKey struct {
 	SHA256    []byte `json:"sha256,omitempty"`
 	EncSHA256 []byte `json:"enc_sha256,omitempty"`
 	Path      string `json:"path,omitempty"`
+	// Encrypted threads, a sticker from Messenger's catalogue: no file, only
+	// its receiver-fetch id (Meta gives its address when asked).
+	Fetch string `json:"fetch,omitempty"`
 }
 
 func removeFile(path string) error {
@@ -80,6 +83,16 @@ func (p *Pont) download(cmd Cmd) {
 	var data []byte
 	var err error
 	mime := firstOf(cmd.Mime, k.Mime)
+	if k.Fetch != "" {
+		// Its address is asked of Meta each time (it expires).
+		var m *messagix.ReceiverFetchMedia
+		if m, err = p.client().FetchReceiverFetchMedia(ctx, k.Fetch); err != nil {
+			fail(fmt.Errorf("autocollant introuvable chez Meta : %w", err))
+			return
+		}
+		mime = firstOf(m.MimeType, mime)
+		k.URL = m.URL
+	}
 	if k.WA {
 		data, err = p.downloadWA(ctx, &k)
 	} else if k.URL != "" {

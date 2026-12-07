@@ -452,6 +452,14 @@ func (p *Pont) waConsumer(r *msgRow, c *waConsumerApplication.ConsumerApplicatio
 		if t, err := content.StickerMessage.Decode(); err == nil {
 			if t.GetIntegral().GetTransport().GetIntegral().GetDirectPath() != "" {
 				p.waAttach(r, t.GetIntegral().GetTransport(), whatsmeow.MediaImage, "autocollant", int64(t.GetAncillary().GetWidth()), int64(t.GetAncillary().GetHeight()))
+			} else if id := t.GetAncillary().GetReceiverFetchID(); id != "" {
+				// A sticker from Messenger's catalogue: fetched when shown (media.go).
+				key, _ := json.Marshal(mediaKey{Fetch: id, Mime: "image/webp"})
+				r.Attachments = append(r.Attachments, Attachment{
+					MediaID: "wa:" + r.ID + ":" + strconv.Itoa(len(r.Attachments)),
+					Key:     key, Mime: "image/webp", Name: "autocollant",
+					W: int64(t.GetAncillary().GetWidth()), H: int64(t.GetAncillary().GetHeight()),
+				})
 			} else {
 				r.Text = "(autocollant)"
 			}
