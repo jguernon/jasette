@@ -171,7 +171,7 @@ Jasette is an independent project. It is not affiliated with, endorsed or sponso
 | Field | Value |
 |---|---|
 | Sign-in required | Yes (pairing with a Jasette server, no username/password) |
-| User name | `thinkcentretc.tail14026a.ts.net` (server address) |
+| User name | `thinkcentretc.tail14026a.ts.net:10000` (server address, with its port) |
 | Password | `246810` (pairing code) |
 | Contact | Jonathan Guernon, email and phone: TO FILL IN |
 
@@ -183,7 +183,7 @@ Jasette is a client for a self-hosted Jasette server: the app has no account sys
 For the review we host a demo server. It contains only invented conversations (made-up people, example.org addresses) on open services: Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP and Zulip. It never connects to any real service.
 
 To sign in:
-1. Open Jasette and enter the server address: thinkcentretc.tail14026a.ts.net, port 10000.
+1. Open Jasette and enter the server address exactly as written, with its port: thinkcentretc.tail14026a.ts.net:10000
 2. Enter the pairing code: 246810 (permanent, works for any number of devices).
 3. The app shows a verification code: it must be 043 689. Confirm it.
 
