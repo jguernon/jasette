@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android Auto: message notifications (NotifAuto.kt) and the
-     Car App Library Jasette screen (Voiture.kt). Not "sms": Jasette is
-     never the default SMS app (it reads the phone's SMS, PontSms.kt). -->
+<!-- Android Auto, every variant: message notifications only (NotifAuto.kt:
+     read aloud, dictated reply). The Car App Library screen (template,
+     Voiture.kt) is only in the « complet » variant (src/complet): Google Play
+     refuses the templated messaging category in Production. Not "sms":
+     Jasette is never the default SMS app (PontSms.kt). -->
 <automotiveApp>
     <uses name="notification" />
-    <uses name="template" />
 </automotiveApp>

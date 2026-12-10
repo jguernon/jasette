@@ -153,8 +153,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.webkit:webkit:1.14.0")
     // Android Auto: the Jasette screen (Voiture.kt), messaging category.
-    implementation("androidx.car.app:app:1.7.0")
-    implementation("androidx.car.app:app-projected:1.7.0")
+    // Android Auto screen (Voiture.kt): website APK only, see src/complet.
+    "completImplementation"("androidx.car.app:app:1.7.0")
+    "completImplementation"("androidx.car.app:app-projected:1.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // QR codes for WhatsApp and Signal pairing (zxing core: the encoder only, no camera).
     implementation("com.google.zxing:core:3.5.3")
