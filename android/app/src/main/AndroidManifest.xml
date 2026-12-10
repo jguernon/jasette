@@ -156,24 +156,12 @@
                 android:resource="@xml/fichiers" />
         </provider>
 
-        <!-- Android Auto: message notifications (read aloud,
-             dictated reply, NotifAuto.kt) and the Jasette screen (Voiture.kt). -->
+        <!-- Android Auto: message notifications (read aloud, dictated reply,
+             NotifAuto.kt). The Jasette screen (Voiture.kt) is declared in
+             src/complet only: Google Play refuses its category in Production. -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-        <!-- The Jasette screen in Android Auto (Voiture.kt): Car App Library,
-             messaging category, Car API 7 (ConversationItem). -->
-        <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="7" />
-        <service
-            android:name=".JasetteVoitureService"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.MESSAGING" />
-            </intent-filter>
-        </service>
         <!-- The Head widget on the home screen (WidgetHead.kt). -->
         <receiver
             android:name=".WidgetHead"
