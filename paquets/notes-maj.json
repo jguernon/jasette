@@ -1,4 +1,4 @@
 {
-  "fr": "Google Messages : les photos envoyées par les versions récentes de Messages s'affichent enfin (elles restaient « Pas encore reçue »). Bureau : la liste ne bouge plus d'un pixel quand tu choisis une conversation. Toujours là : le serveur hébergé par Jasette, les vidéos dans la conversation et le bouton « Empiler les profils ».",
-  "en": "Google Messages: photos sent by recent versions of Messages finally show (they stayed « Not received yet »). Desktop: the list no longer shifts by a pixel when you choose a conversation. Still here: the server hosted by Jasette, videos in the conversation and the « Stack profiles » button."
+  "fr": "Snapchat a maintenant sa vraie icône. Messenger : les autocollants du catalogue reçus dans une conversation chiffrée s'affichent en image (au lieu de « (autocollant) »). Serveur : l'analyse ✨ coûte moins cher dans les conversations actives, et les tâches Claude (connecteur Jasette) se connectent de nouveau. Toujours là : le serveur hébergé et chiffré par Jasette.",
+  "en": "Snapchat now has its real icon. Messenger: catalogue stickers received in an encrypted conversation show as an image (instead of « (sticker) »). Server: the ✨ analysis costs less in active conversations, and Claude tasks (Jasette connector) connect again. Still here: the encrypted server hosted by Jasette."
 }
