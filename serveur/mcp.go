@@ -312,13 +312,17 @@ func memeJeton(a, b string) bool {
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
 }
 
-// ServeHTTP: the token first (Bearer header, or /mcp/<jeton>), then the
-// MCP server. The URL is never logged (it may carry the token).
+// ServeHTTP: the token first (the secret URL /mcp/<jeton>, or a Bearer
+// header), then the MCP server. The URL is never logged (it may carry the
+// token).
+//
+// The token in the path wins: when it is valid, any Authorization header is
+// ignored. claude.ai may add a Bearer from another OAuth server on the same
+// domain (Standard Notes at the root of the Funnel), with the good token
+// still in the path. A valid token never meets the attempt limiter, and a
+// refusal carries no WWW-Authenticate, which would send claude.ai looking
+// for OAuth.
 func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ip := r.RemoteAddr
-	if h, _, err := net.SplitHostPort(ip); err == nil {
-		ip = h
-	}
 	m.mu.Lock()
 	cfg, h := m.cfg, m.handler
 	m.mu.Unlock()
@@ -327,29 +331,28 @@ func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chemin := r.URL.Path
-	jeton := ""
+	duChemin, entete := "", ""
 	if a := r.Header.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "Bearer ") {
-		jeton = strings.TrimSpace(a[7:])
+		entete = strings.TrimSpace(a[7:])
 	}
 	switch {
 	case chemin == mcpChemin || chemin == mcpChemin+"/":
 	case strings.HasPrefix(chemin, mcpChemin+"/"):
-		if jeton == "" {
-			jeton = strings.Trim(strings.TrimPrefix(chemin, mcpChemin+"/"), "/")
-		}
+		duChemin = strings.Trim(strings.TrimPrefix(chemin, mcpChemin+"/"), "/")
 	default:
 		http.NotFound(w, r)
 		return
 	}
-	if m.refus.depasse(ip) {
-		http.Error(w, "trop d'essais, réessayez plus tard", http.StatusTooManyRequests)
-		return
-	}
-	if !memeJeton(jeton, cfg.Jeton) {
-		m.refus.permis(ip)
-		logf("mcp : jeton refusé depuis %s", ip)
-		time.Sleep(500 * time.Millisecond)
-		w.Header().Set("WWW-Authenticate", `Bearer realm="jasette"`)
+	valide := memeJeton(duChemin, cfg.Jeton) || (duChemin == "" && memeJeton(entete, cfg.Jeton))
+	if !valide {
+		client := clientMCP(r)
+		if m.refus.depasse(client) {
+			http.Error(w, "trop d'essais, réessayez plus tard", http.StatusTooManyRequests)
+			return
+		}
+		m.refus.permis(client)
+		logf("mcp : jeton refusé depuis %s", client)
+		time.Sleep(delaiRefusMCP)
 		http.Error(w, "jeton manquant ou invalide", http.StatusUnauthorized)
 		return
 	}
@@ -357,6 +360,28 @@ func (m *ServiceMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r2.URL.Path, r2.URL.RawPath = mcpChemin, ""
 	r2.Header.Del("Authorization")
 	h.ServeHTTP(w, r2)
+}
+
+// clientMCP: the address that counts for the attempt limiter. Behind a
+// local proxy (Tailscale Funnel or serve, everything arrives from loopback),
+// the client is the first X-Forwarded-For address, when there is one.
+// delaiRefusMCP: slows down guessing.
+var delaiRefusMCP = 500 * time.Millisecond
+
+func clientMCP(r *http.Request) string {
+	ip := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(ip); err == nil {
+		ip = h
+	}
+	if a := net.ParseIP(ip); a != nil && a.IsLoopback() {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			premier := strings.TrimSpace(strings.Split(xff, ",")[0])
+			if net.ParseIP(premier) != nil {
+				return premier
+			}
+		}
+	}
+	return ip
 }
 
 // ---- The MCP server and its tools ----

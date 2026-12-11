@@ -50,7 +50,7 @@ const (
 	// Anthropic's cache (about a tenth of the price) instead of paying them again.
 	contexteMessagesMax = 45
 	contexteBloc        = 10
-	resumeMessages       = 60 // a group's last messages, for its summary
+	resumeMessages      = 60 // a group's last messages, for its summary
 )
 
 type ConfigContexte struct {
