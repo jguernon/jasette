@@ -14159,8 +14159,11 @@ impl Render for Jasette {
             self.anciennes_montrees = false;
         }
         let contenu = self.rendu(window, cx);
-        // No shadow: its edge was painted white around the window.
-        gpui_component::window_border().shadow_size(px(0.)).child(
+        // The frame (shadow margin, border, resizable edges) is drawn by
+        // gpui-component's Root, which wraps every window in `window_border()`.
+        // A second border here declared a zero inset to the compositor while
+        // Root's 20 px margin stayed: a transparent ring around the window.
+        div().size_full().child(
             div()
                 .size_full()
                 .flex()
