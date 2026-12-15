@@ -767,13 +767,26 @@ Threads API has no direct messages:
 - Commands: `conversations`, `messages` (20 per page, older ones through
   `before`), `send` (1,000 characters; `reply_to`), `react` (one at a time),
   `edit` and `retirer` (my messages), `read` (only on user action, and only
-  if unread), `download` (`full`: the original), `search` (known
-  conversations), `search_messages`, `new` (a known conversation).
+  if unread), `download` (`full`: the original), `search`,
+  `search_messages`, `new`.
+- `search` answers up to twice for the same `query`, the second replacing the
+  first: the known conversations at once, then, 0.45 s after the last
+  keystroke (2 characters at least), the same followed by the people
+  Threads' account search finds (10, those I follow first; kept 10 minutes
+  in memory). A person without a conversation has the id
+  `nouveau:<account id>`, the name `Full Name (@username)` and `avatar` (a
+  remote address). A failure → `error` (`where`: `search`).
+- `new` with such an id: Threads says whether this account may write to them;
+  a refusal → `error` (`where`: `new`) with the reason. Otherwise
+  `conversation` (`open: true`) `nouveau:<account id>`, which exists only
+  here: it is created at Threads with its first message, then `deleted` for
+  it and `conversation` (`open: true`) for the real one. Unused, it is
+  forgotten when the bridge stops, or by `delete`.
 - Live: new, edited and removed messages, reactions, read marks, names,
   photos, folders, deletions. Received photos, videos, GIFs, shared posts and
   links are shown.
-- Clearly refused (`error`): `send_media`, a new conversation,
-  `create_group`, `archive`, `delete`, `pair`. `typing` and `presence` are
+- Clearly refused (`error`): `send_media`, `create_group`, `archive`,
+  `delete` (of a conversation that exists at Threads), `pair`. `typing` and `presence` are
   ignored: never sent.
 - Caution: 1.1 s at least (plus randomness) between two requests, no polling,
   a rest of 2 minutes to 1 hour when Threads limits reading, a message never
