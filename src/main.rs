@@ -1017,6 +1017,8 @@ enum Service {
     Bluesky,
     Discord,
     Reddit,
+    /// EXPERIMENTAL: pont-tiktok (the website's own messaging).
+    TikTok,
     LinkedIn,
     /// EXPERIMENTAL (pont-snapchat/INTEGRATION.md): src/snapchat.rs.
     Snapchat,
@@ -1048,6 +1050,7 @@ impl Service {
             Service::Bluesky => "Bluesky",
             Service::Discord => "Discord",
             Service::Reddit => "Reddit",
+            Service::TikTok => "TikTok",
             Service::LinkedIn => "LinkedIn",
             Service::Snapchat => "Snapchat",
             Service::IMessage => "iMessage",
@@ -1075,6 +1078,7 @@ impl Service {
             Service::Bluesky => "Bluesky",
             Service::Discord => "Discord",
             Service::Reddit => "Reddit",
+            Service::TikTok => "TikTok",
             Service::LinkedIn => "LinkedIn",
             Service::Snapchat => "Snapchat",
             Service::IMessage => "iMessage",
@@ -1102,6 +1106,7 @@ impl Service {
             Service::Bluesky => "b:",
             Service::Discord => "d:",
             Service::Reddit => "r:",
+            Service::TikTok => "o:",
             Service::LinkedIn => "l:",
             Service::Snapchat => "p:",
             Service::IMessage => "a:",
@@ -1141,6 +1146,7 @@ impl Service {
             Service::Bluesky => "bluesky",
             Service::Discord => "discord",
             Service::Reddit => "reddit",
+            Service::TikTok => "tiktok",
             Service::LinkedIn => "linkedin",
             Service::Snapchat => "snapchat",
             Service::IMessage => "imessage",
@@ -1158,7 +1164,7 @@ impl Service {
     /// An optional service: its bridge only exists if its binary is present
     /// (or if the Jasette server offers it); otherwise it's absent from the interface.
     fn facultatif(self) -> bool {
-        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Claude) || self.ouvert()
+        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Claude) || self.ouvert()
     }
 
     /// Element ids specific to this service (sidebar, badges).
@@ -1174,6 +1180,7 @@ impl Service {
             Service::Bluesky => "r-bluesky",
             Service::Discord => "r-discord",
             Service::Reddit => "r-reddit",
+            Service::TikTok => "r-tiktok",
             Service::LinkedIn => "r-linkedin",
             Service::Snapchat => "r-snapchat",
             Service::IMessage => "r-imessage",
@@ -1200,6 +1207,7 @@ impl Service {
             Service::Bluesky => "chargement-bluesky",
             Service::Discord => "chargement-discord",
             Service::Reddit => "chargement-reddit",
+            Service::TikTok => "chargement-tiktok",
             Service::LinkedIn => "chargement-linkedin",
             Service::Snapchat => "chargement-snapchat",
             Service::IMessage => "chargement-imessage",
@@ -1256,8 +1264,8 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
 
 /// Services other than Google, all handled like a Meta account: the Meta
 /// bridge (one copy per service) for Messenger and Instagram, one bridge each
-/// (same protocol) for WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn.
-const SERVICES_META: [Service; 20] = [
+/// (same protocol) for WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn.
+const SERVICES_META: [Service; 21] = [
     Service::Messenger,
     Service::Instagram,
     Service::WhatsApp,
@@ -1267,6 +1275,7 @@ const SERVICES_META: [Service; 20] = [
     Service::Bluesky,
     Service::Discord,
     Service::Reddit,
+    Service::TikTok,
     Service::LinkedIn,
     Service::IMessage,
     Service::Slack,
@@ -1399,6 +1408,9 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         // EGA, Live and Sirène: Snoo in pixels, EGA light red.
         Service::Reddit if th().ega || retro::retro() => (11u8, variantes!("reddit-ega")),
         Service::Reddit => (10u8, variantes!("reddit")),
+        // EGA, Live and Sirène: the note in pixels, in EGA colors.
+        Service::TikTok if th().ega || retro::retro() => (35u8, variantes!("tiktok-ega")),
+        Service::TikTok => (34u8, variantes!("tiktok")),
         // EGA, Live and Sirène: « in » in pixels, EGA light blue.
         Service::LinkedIn if th().ega || retro::retro() => (13u8, variantes!("linkedin-ega")),
         Service::LinkedIn => (12u8, variantes!("linkedin")),
@@ -2688,6 +2700,7 @@ struct Jasette {
     bluesky: CompteMeta,
     discord: CompteMeta,
     reddit: CompteMeta,
+    tiktok: CompteMeta,
     linkedin: CompteMeta,
     snapchat: CompteMeta,
     /// Snapchat (experimental): warning sheet and blocking state (src/snapchat.rs).
@@ -3582,7 +3595,7 @@ fn adresse_appel(conv: &Conv) -> Option<String> {
         Service::Instagram => Some(format!("https://www.instagram.com/direct/t/{id}/")),
         Service::Discord => Some(format!("https://discord.com/channels/@me/{id}")),
         // No web calling for these: the phone app.
-        Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::LinkedIn | Service::Snapchat | Service::IMessage => None,
+        Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage => None,
         _ => None,
     }
 }
@@ -4078,6 +4091,7 @@ impl Jasette {
             bluesky: CompteMeta::lancer(Service::Bluesky, &reglages),
             discord: CompteMeta::lancer(Service::Discord, &reglages),
             reddit: CompteMeta::lancer(Service::Reddit, &reglages),
+            tiktok: CompteMeta::lancer(Service::TikTok, &reglages),
             linkedin: CompteMeta::lancer(Service::LinkedIn, &reglages),
             snapchat: CompteMeta::lancer(Service::Snapchat, &reglages),
             snap: Default::default(),
@@ -4331,6 +4345,7 @@ impl Jasette {
             Service::Bluesky => &self.bluesky,
             Service::Discord => &self.discord,
             Service::Reddit => &self.reddit,
+            Service::TikTok => &self.tiktok,
             Service::LinkedIn => &self.linkedin,
             Service::Snapchat => &self.snapchat,
             Service::IMessage => &self.imessage,
@@ -4356,6 +4371,7 @@ impl Jasette {
             Service::Bluesky => &mut self.bluesky,
             Service::Discord => &mut self.discord,
             Service::Reddit => &mut self.reddit,
+            Service::TikTok => &mut self.tiktok,
             Service::LinkedIn => &mut self.linkedin,
             Service::Snapchat => &mut self.snapchat,
             Service::IMessage => &mut self.imessage,
@@ -4730,8 +4746,8 @@ impl Jasette {
         if self.meta(svc).connexion_ouverte {
             return;
         }
-        // Reddit and LinkedIn: the site's window; its cookies go to the bridge through `login`.
-        if matches!(svc, Service::Reddit | Service::LinkedIn) {
+        // Reddit, TikTok and LinkedIn: the site's window; its cookies go to the bridge through `login`.
+        if matches!(svc, Service::Reddit | Service::TikTok | Service::LinkedIn) {
             self.ajout_service = Some(svc);
             self.section = Some(Section::Comptes);
         }
@@ -4739,6 +4755,7 @@ impl Jasette {
             Service::Instagram => ("jasette-connexion-meta.py", "--instagram"),
             Service::X => ("jasette-connexion-x.py", "--sans-code"),
             Service::Reddit => ("jasette-connexion-reddit.py", "--reddit"),
+            Service::TikTok => ("jasette-connexion-tiktok.py", "--tiktok"),
             Service::LinkedIn => ("jasette-connexion-linkedin.py", "--linkedin"),
             _ if std::mem::take(&mut self.messenger_par_facebook) => ("jasette-connexion-meta.py", "--facebook"),
             _ => ("jasette-connexion-meta.py", "--messenger"),
@@ -6300,6 +6317,11 @@ impl Jasette {
             self.erreur = Some(ouverts::tr("Snapchat : photos JPEG ou PNG seulement.", "Snapchat: JPEG or PNG photos only.").into());
             return;
         }
+        // TikTok (experimental): the same limit, in its website's messaging.
+        if service_de(&conv) == Service::TikTok && !snapchat::image_permise(mime.unwrap_or_default(), &chemin) {
+            self.erreur = Some(ouverts::tr("TikTok : photos JPEG ou PNG seulement.", "TikTok: JPEG or PNG photos only.").into());
+            return;
+        }
         let nom = chemin.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let ext = chemin.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let mime_local = mime.map(str::to_string).unwrap_or_else(|| {
@@ -6897,6 +6919,7 @@ impl Jasette {
                     Service::Bluesky => ("av-bluesky", t("Avatar de Bluesky"), "B", "#1185fe"),
                     Service::Discord => ("av-discord", t("Avatar de Discord"), "D", "#5865f2"),
                     Service::Reddit => ("av-reddit", t("Avatar de Reddit"), "R", "#ff4500"),
+                    Service::TikTok => ("av-tiktok", t("Avatar de TikTok"), "T", "#010101"),
                     Service::LinkedIn => ("av-linkedin", t("Avatar de LinkedIn"), "L", "#0a66c2"),
                     Service::Snapchat => ("av-snapchat", t("Avatar de Snapchat"), "S", "#fffc00"),
                     Service::IMessage => ("av-imessage", t("Avatar d'iMessage"), "A", "#34c759"),
@@ -10334,8 +10357,8 @@ impl Jasette {
         };
         let bandeau = self.bandeau_edition(cx).or_else(|| self.bandeau_reponse(cx));
         let bandeau_snap = self.snap_bandeau(cx);
-        // Snapchat takes photos only: no voice notes.
-        let snap = self.choisie.as_deref().map(service_de) == Some(Service::Snapchat);
+        // Snapchat and TikTok take photos only: no voice notes.
+        let snap = matches!(self.choisie.as_deref().map(service_de), Some(Service::Snapchat | Service::TikTok));
         let rangee = div()
             .flex()
             .flex_row()
@@ -12148,6 +12171,7 @@ impl Jasette {
                                 Service::Bluesky => ("Bluesky", "XRPC (AT Protocol)"),
                                 Service::Discord => ("Discord", "mautrix-discord"),
                                 Service::Reddit => ("Reddit", "mautrix-go (Matrix)"),
+                                Service::TikTok => ("TikTok", t("messagerie du site de TikTok (expérimental)")),
                                 Service::LinkedIn => ("LinkedIn", "linkedingo (mautrix-linkedin)"),
                                 Service::Snapchat => ("Snapchat", "snapcap-native (MIT), Node.js"),
                                 Service::IMessage => ("iMessage", "Messages (macOS)"),
@@ -13260,6 +13284,7 @@ impl Jasette {
                 Service::Instagram => t("Connectez-vous dans la fenêtre Instagram…").to_string(),
                 Service::X => t("Connectez-vous dans la fenêtre x.com…").to_string(),
                 Service::Reddit => t("Connectez-vous dans la fenêtre reddit.com…").to_string(),
+                Service::TikTok => t("Connectez-vous dans la fenêtre tiktok.com…").to_string(),
                 Service::LinkedIn => t("Connectez-vous dans la fenêtre linkedin.com…").to_string(),
                 Service::Snapchat => ouverts::tr("Connectez-vous dans la fenêtre web.snapchat.com…", "Sign in in the web.snapchat.com window…").to_string(),
                 s if s.ouvert() => ouverts::tr("Connectez-vous dans la fenêtre de connexion…", "Sign in in the login window…").to_string(),
@@ -13303,7 +13328,7 @@ impl Jasette {
                                         d.child(div().size(px(8.)).rounded(px(8.)).bg(c(compte.etat.couleur())))
                                     })
                                     .child(div().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(svc.nom()))
-                                    .when(svc == Service::Snapchat, |d| d.child(snapchat::badge_experimental())),
+                                    .when(matches!(svc, Service::Snapchat | Service::TikTok), |d| d.child(snapchat::badge_experimental())),
                             )
                             .child(
                                 div()
@@ -13445,6 +13470,7 @@ impl Jasette {
                 Service::Bluesky => "choix-bluesky",
                 Service::Discord => "choix-discord",
                 Service::Reddit => "choix-reddit",
+                Service::TikTok => "choix-tiktok",
                 Service::LinkedIn => "choix-linkedin",
                 Service::Snapchat => "choix-snapchat",
                 Service::IMessage => "choix-imessage",
@@ -13771,6 +13797,27 @@ impl Jasette {
             Service::IMessage => {
                 carte = carte.child(texte(t("iMessage passe par le serveur Jasette de votre Mac : ouvrez Messages sur ce Mac et connectez-vous avec votre identifiant Apple. Rien à faire ici.").into()));
             }
+            Service::TikTok => {
+                if compte.connexion_ouverte {
+                    carte = carte.child(attente("Connectez-vous dans la fenêtre tiktok.com…"));
+                } else if matches!(compte.etat, Etat::Association | Etat::Connexion) {
+                    carte = carte.child(attente("Connexion à la messagerie TikTok…"));
+                } else {
+                    carte = carte
+                        .child(texte(t("Expérimental : Jasette lit et envoie vos messages privés TikTok (texte, réponses, photos, réactions). Connectez-vous à tiktok.com dans la fenêtre qui s'ouvre : code QR, captcha et vérifications s'y font comme d'habitude.").into()))
+                        .child(Self::bouton_principal("tt-fenetre", t("Se connecter à tiktok.com")).mt(px(6.)).on_click(cx.listener(|this, _, _, cx| {
+                            this.connecter_meta(Service::TikTok);
+                            cx.notify();
+                        })));
+                }
+                carte = carte.child(
+                    div()
+                        .text_center()
+                        .text_size(px(12.))
+                        .text_color(th().texte_pale)
+                        .child(t("TikTok n'a pas d'API officielle pour les messages : Jasette passe par la messagerie de son site, ce que ses conditions n'autorisent pas. TikTok peut demander une vérification, fermer la session ou limiter le compte. À vos risques.")),
+                );
+            }
             Service::LinkedIn => {
                 if compte.connexion_ouverte {
                     carte = carte.child(attente("Connectez-vous dans la fenêtre linkedin.com…"));
@@ -13889,7 +13936,7 @@ impl Jasette {
                 div()
                     .text_center()
                     .text_color(th().texte)
-                    .child(t("Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn au même endroit.")),
+                    .child(t("Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok et LinkedIn au même endroit.")),
             );
 
         if let Some(emoji) = &self.emoji {
@@ -13939,6 +13986,7 @@ impl Jasette {
                 Service::Instagram => t("Connectez-vous dans la fenêtre Instagram…"),
                 Service::X => t("Connectez-vous dans la fenêtre x.com…"),
                 Service::Reddit => t("Connectez-vous dans la fenêtre reddit.com…"),
+                Service::TikTok => t("Connectez-vous dans la fenêtre tiktok.com…"),
                 Service::LinkedIn => t("Connectez-vous dans la fenêtre linkedin.com…"),
                 Service::Snapchat => ouverts::tr("Connectez-vous dans la fenêtre web.snapchat.com…", "Sign in in the web.snapchat.com window…"),
                 s if s.ouvert() => ouverts::tr("Connectez-vous dans la fenêtre de connexion…", "Sign in in the login window…"),
@@ -14049,6 +14097,7 @@ impl Jasette {
                         Service::Bluesky => "accueil-bluesky",
                         Service::Discord => "accueil-discord",
                         Service::Reddit => "accueil-reddit",
+                        Service::TikTok => "accueil-tiktok",
                         Service::LinkedIn => "accueil-linkedin",
                         Service::Snapchat => "accueil-snapchat",
                         Service::IMessage => "accueil-imessage",
@@ -15467,8 +15516,8 @@ fn t(fr: &'static str) -> &'static str {
         "Jasette s'ouvre toute seule à l'ouverture de session : les messages arrivent dès le départ." => "Jasette opens by itself when you log in, so messages arrive right away.",
         "Icône de l'app" => "App icon",
         "Blanche" => "White",
-        "Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit et LinkedIn au même endroit." => {
-            "Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn in one place."
+        "Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok et LinkedIn au même endroit." => {
+            "Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn in one place."
         }
         "Connectez un premier service :" => "Connect a first service:",
         "← Autres services" => "← Other services",
@@ -15774,6 +15823,18 @@ fn t(fr: &'static str) -> &'static str {
         "Se connecter à reddit.com" => "Sign in to reddit.com",
         "Avatar de Reddit" => "Reddit avatar",
         "Nouvelle conversation Reddit" => "New Reddit chat",
+        "Connectez-vous dans la fenêtre tiktok.com…" => "Sign in in the tiktok.com window…",
+        "Connexion à la messagerie TikTok…" => "Connecting to TikTok messaging…",
+        "Se connecter à tiktok.com" => "Sign in to tiktok.com",
+        "Avatar de TikTok" => "TikTok avatar",
+        "Nouvelle conversation TikTok" => "New TikTok conversation",
+        "messagerie du site de TikTok (expérimental)" => "TikTok website messaging (experimental)",
+        "Expérimental : Jasette lit et envoie vos messages privés TikTok (texte, réponses, photos, réactions). Connectez-vous à tiktok.com dans la fenêtre qui s'ouvre : code QR, captcha et vérifications s'y font comme d'habitude." => {
+            "Experimental: Jasette reads and sends your TikTok direct messages (text, replies, photos, reactions). Sign in to tiktok.com in the window that opens: QR code, captcha and verification work as usual."
+        }
+        "TikTok n'a pas d'API officielle pour les messages : Jasette passe par la messagerie de son site, ce que ses conditions n'autorisent pas. TikTok peut demander une vérification, fermer la session ou limiter le compte. À vos risques." => {
+            "TikTok has no official API for messages: Jasette goes through its website's messaging, which its terms don't allow. TikTok may ask for a verification, close the session or restrict the account. At your own risk."
+        }
         "Connectez-vous dans la fenêtre linkedin.com…" => "Sign in in the linkedin.com window…",
         "Connexion à la messagerie LinkedIn…" => "Connecting to LinkedIn messaging…",
         "Se connecter à linkedin.com" => "Sign in to linkedin.com",
@@ -16257,7 +16318,7 @@ mod essais_reglages {
         assert_eq!(cles(&ordonner_services(&[])), cles(&defaut));
         let ordre: Vec<String> = ["signal", "inconnu", "google", "signal", "x"].iter().map(|s| s.to_string()).collect();
         let l = ordonner_services(&ordre);
-        assert_eq!(l.len(), 21);
+        assert_eq!(l.len(), 22);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
         assert!(*l.last().unwrap() == Service::Claude);
         // A full order saved before Zulip: Zulip goes to the end.
@@ -16266,9 +16327,9 @@ mod essais_reglages {
         assert!(l[0] == Service::Claude);
         assert!(*l.last().unwrap() == Service::Zulip);
         // Saved before the new bridges: they come after, in the default order.
-        let ancien: Vec<String> = defaut.iter().take(12).map(|s| s.cle().to_string()).collect();
+        let ancien: Vec<String> = defaut.iter().take(13).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&ancien);
-        assert_eq!(cles(&l[12..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
+        assert_eq!(cles(&l[13..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
         // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);

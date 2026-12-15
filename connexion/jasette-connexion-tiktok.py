@@ -112,6 +112,8 @@ class Connexion(Gtk.ApplicationWindow):
         self.lecture = False
         self.portrait = {}
         self.essais = 0
+        # The session the window already had when it opened (perhaps closed by TikTok since).
+        self.ancienne = None
 
         self.vue = WebKit.WebView(network_session=session)
 
@@ -206,8 +208,13 @@ class Connexion(Gtk.ApplicationWindow):
         suivant()
 
     def connecte(self, trouves):
+        if self.ancienne is None:
+            self.ancienne = trouves.get("sessionid", "")
         if self.fini or not REQUIS.issubset(trouves):
             # Not logged in yet: the timer checks again.
+            return
+        if not connexion_finie(self.vue.get_uri() or "") and trouves["sessionid"] == self.ancienne:
+            # Still on the login page with an old session: TikTok wants a new login.
             return
         self.lecture = True
 
