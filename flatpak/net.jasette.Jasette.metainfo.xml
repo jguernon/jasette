@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.7" date="2026-12-15">
+      <description>
+        <p>Two new services: Threads and TikTok (experimental). Sign in from Settings › Accounts, and their conversations arrive in your inbox. Threads: you can look someone up and write to them for the first time. TikTok: to get the same account as your phone, sign in with the QR code.</p>
+        <p xml:lang="fr">Deux nouveaux services : Threads et TikTok (expérimental). Connecte-toi dans Réglages › Comptes, et leurs conversations arrivent dans ta boîte de réception. Threads : tu peux chercher quelqu'un et lui écrire pour la première fois. TikTok : pour prendre le même compte que ton téléphone, connecte-toi avec le code QR.</p>
+      </description>
+    </release>
     <release version="1.0.6" date="2026-12-03">
       <description>
         <p>Remember: send a message to the AI by hand, which makes a point of it. Share offers only people and groups of people. Clearer Spam screen.</p>
