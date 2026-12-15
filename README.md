@@ -255,8 +255,10 @@ the Instagram service alone. Login in a threads.com window (desktop:
 Instagram account, codes and verification included; Jasette then keeps the
 threads.com cookies in `<data>/threads/session.json` (0600). Text (1,000
 characters), replies, reactions (one at a time), editing and unsending my
-messages; photos, videos, GIFs and shared posts are received. No files sent,
-no new conversation or group (start them in Threads), and the first sync
+messages; photos, videos, GIFs and shared posts are received. « New message »
+also finds people without a conversation (those you follow first); if Threads
+lets you write to them, the conversation is created with the first message.
+No files sent, no new group (create it in Threads), and the first sync
 shows the 10 most recent conversations, the others as they move. Meta offers
 no official API for these messages and may limit or block the account, and
 the linked Instagram account: slow pace, no polling, no automatic action,

@@ -20,12 +20,20 @@ var (
 	// The query the live feed runs on each change (given at subscription).
 	reqDeltas = requete{"SlideUQPPDeltasQuery", "40578369201808141"}
 
-	reqEnvoi          = requete{"WmiSlideTextMessageMutation", "29041643068870261"}
-	reqReaction       = requete{"WmiSlideSetReactionMutation", "30181807461409156"}
-	reqSansReaction   = requete{"WmiSlideRemoveReactionMutation", "39784047317877706"}
-	reqLu             = requete{"WmiSlideThreadMutationsMarkReadMutation", "28922846890740640"}
-	reqRetirer        = requete{"WmiSlideUnsendForEveryoneMessageMutation", "29219538821013908"}
-	reqModifier       = requete{"WmiSlideEditMessageMutation", "28882470164713864"}
+	reqEnvoi        = requete{"WmiSlideTextMessageMutation", "29041643068870261"}
+	reqReaction     = requete{"WmiSlideSetReactionMutation", "30181807461409156"}
+	reqSansReaction = requete{"WmiSlideRemoveReactionMutation", "39784047317877706"}
+	reqLu           = requete{"WmiSlideThreadMutationsMarkReadMutation", "28922846890740640"}
+	reqRetirer      = requete{"WmiSlideUnsendForEveryoneMessageMutation", "29219538821013908"}
+	reqModifier     = requete{"WmiSlideEditMessageMutation", "28882470164713864"}
+
+	// People without a conversation: the account search, the profile card,
+	// the « Message » button (may I?, then create). See personnes.go.
+	reqChercher = requete{"useBarcelonaAccountSearchGraphQLDataSourceQuery", "29416896677921114"}
+	reqPersonne = requete{"BarcelonaUserHovercardImplQuery", "29614359408202323"}
+	reqDroit    = requete{"useBarcelonaNavigateToUserThread_EligibilityQuery", "29865997976317941"}
+	reqCreer    = requete{"WmiSlideThreadMutationsCreate1To1Mutation", "29446472568377603"}
+
 	pv                = "__relay_internal__pv__"
 	drapeauQnA        = pv + "BarcelonaMessagesHasLiveChatQnArelayprovider"
 	drapeauChatDirect = pv + "BarcelonaMessagesHasLiveChatMessagingrelayprovider"
