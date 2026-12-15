@@ -1874,6 +1874,8 @@ mod essais {
         assert!(service_de("c:libera/#go-nuts") == Service::Irc);
         assert!(service_de("e:!abc:matrix.org") == Service::Matrix);
         assert!(service_de("f:nouveau:1,2") == Service::Mastodon);
+        // TikTok: a conversation that waits for its first message, a person found.
+        assert!(service_de("o:nouveau:7000000000000000077") == Service::TikTok && service_de("o:7000000000000000077") == Service::TikTok);
         assert!(service_de("j:go@conference.example.org/jo") == Service::Xmpp);
         assert!(service_de("z:t12:hello: world") == Service::Zulip);
         assert_eq!(sans_prefixe(Service::Zulip, "z:t12:a:b"), "t12:a:b");
