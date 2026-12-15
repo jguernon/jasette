@@ -80,7 +80,7 @@ object Transfert {
             val pretes = ArrayList<Pair<File, Piece>>()
             for ((f, p) in fs) {
                 if (f.length() > sv.limiteEnvoi) continue
-                if (sv == Service.SNAPCHAT && !ca.jasette.android.Snapchat.photoPermise(p.mime)) continue
+                if (sv.photosSeulement && !ca.jasette.android.Snapchat.photoPermise(p.mime)) continue
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(p.mime)
                 val nom = p.name.ifEmpty { "fichier" + (ext?.let { ".$it" } ?: "") }.replace('/', '_')
                 try {

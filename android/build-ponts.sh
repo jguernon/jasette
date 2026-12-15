@@ -2,7 +2,7 @@
 # Jasette Android — builds the Go bridges for android/arm64.
 #
 # The bridges (../pont, ../pont-meta, ../pont-wa, ../pont-x, ../pont-telegram, ../pont-bluesky,
-# ../pont-discord, ../pont-reddit, ../pont-linkedin, ../pont-slack, ../pont-groupme,
+# ../pont-discord, ../pont-reddit, ../pont-tiktok, ../pont-linkedin, ../pont-slack, ../pont-groupme,
 # ../pont-irc, ../pont-matrix, ../pont-mastodon, ../pont-xmpp, ../pont-zulip
 # and ../pont-signal)
 # are not modified: they are built
@@ -59,6 +59,7 @@ construire pont-telegram libjasette-telegram.so
 construire pont-bluesky libjasette-bluesky.so
 construire pont-discord libjasette-discord.so
 construire pont-reddit libjasette-reddit.so
+construire pont-tiktok libjasette-tiktok.so
 construire pont-linkedin libjasette-linkedin.so
 construire pont-slack libjasette-slack.so
 construire pont-groupme libjasette-groupme.so

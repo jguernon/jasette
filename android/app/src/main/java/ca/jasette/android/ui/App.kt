@@ -722,6 +722,7 @@ private fun detailPersonne(s: Service, id: String): String = when (s) {
     Service.BLUESKY -> t("Nouvelle conversation Bluesky")
     Service.DISCORD -> t("Nouvelle conversation Discord")
     Service.REDDIT -> t("Nouvelle conversation Reddit")
+    Service.TIKTOK -> t("Nouvelle conversation TikTok")
     Service.LINKEDIN -> t("Nouvelle conversation LinkedIn")
     Service.SNAPCHAT -> t("Nouvelle conversation Snapchat")
     Service.CLAUDE -> "Claude"

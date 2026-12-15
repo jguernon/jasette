@@ -645,6 +645,7 @@ object Depot {
         Service.BLUESKY -> executable("libjasette-bluesky.so")
         Service.DISCORD -> executable("libjasette-discord.so")
         Service.REDDIT -> executable("libjasette-reddit.so")
+        Service.TIKTOK -> executable("libjasette-tiktok.so")
         Service.LINKEDIN -> executable("libjasette-linkedin.so")
         Service.SLACK -> executable("libjasette-slack.so")
         Service.GROUPME -> executable("libjasette-groupme.so")

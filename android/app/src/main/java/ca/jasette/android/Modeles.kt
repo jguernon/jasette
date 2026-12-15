@@ -8,13 +8,13 @@ import org.json.JSONObject
  * the UI, as on desktop: "m:" for Messenger, "i:" for
  * Instagram, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
  * for Telegram, "b:" for Bluesky, "d:" for Discord, "r:" for Reddit,
- * "l:" for LinkedIn, "p:" for Snapchat, "a:" for iMessage, "k:" for Slack, "g:" for GroupMe,
+ * "o:" for TikTok, "l:" for LinkedIn, "p:" for Snapchat, "a:" for iMessage, "k:" for Slack, "g:" for GroupMe,
  * "c:" for IRC, "e:" for Matrix, "f:" for Mastodon, "j:" for XMPP, "z:" for
  * Zulip. The prefix also tells which bridge to send a command to. The part
  * after the prefix is opaque (IRC `libera/#go`, Slack `T01:C02`, Matrix
  * `!abc:matrix.org`, Zulip `t12:topic`): never split it on `:`.
  *
- * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn: their bridges run on the Jasette server, or
+ * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn: their bridges run on the Jasette server, or
  * on the phone (« Sur cet appareil » mode) when the APK embeds them
  * (see [serveurSeulement] and Depot.services).
  */
@@ -29,6 +29,8 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     BLUESKY("Bluesky", "Bluesky", "b:", "bluesky"),
     DISCORD("Discord", "Discord", "d:", "discord"),
     REDDIT("Reddit", "Reddit", "r:", "reddit"),
+    /** TikTok: EXPERIMENTAL, its website's own messaging (pont-tiktok). */
+    TIKTOK("TikTok", "TikTok", "o:", "tiktok"),
     LINKEDIN("LinkedIn", "LinkedIn", "l:", "linkedin"),
 
     /**
@@ -60,8 +62,11 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      */
     CLAUDE("Claude", "Claude", "y:", "claude");
 
-    /** Marked « Expérimental » (Snapchat). */
-    val experimental get() = this == SNAPCHAT
+    /** Marked « Expérimental » (Snapchat, TikTok). */
+    val experimental get() = this == SNAPCHAT || this == TIKTOK
+
+    /** The service takes photos only, JPEG or PNG: no videos, voice notes or other files. */
+    val photosSeulement get() = this == SNAPCHAT || this == TIKTOK
 
     /** A prefixed service (all but Google): its news goes through `nouvelleMeta`. */
     val meta get() = this != GOOGLE
@@ -75,7 +80,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val archiveNatif get() = (this == GOOGLE && !Depot.smsActif) || this == WHATSAPP || this == TELEGRAM
 
     /**
-     * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit or LinkedIn: served by the Jasette server, or on this device
+     * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok or LinkedIn: served by the Jasette server, or on this device
      * only if its bridge was compiled into the APK (otherwise, service absent).
      */
     val serveurSeulement get() = this !in LOCAUX
@@ -144,7 +149,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val nouvelles get() = accepte("new")
 
     /** Does « Nouveau message » query this bridge (`search` command)? */
-    val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN ||
+    val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == TIKTOK || this == LINKEDIN ||
         this == IRC || this == MATRIX || this == MASTODON || this == XMPP || this == ZULIP || this == SNAPCHAT
 
     /** Is a typed number also searched in this bridge? (not at Meta) */
@@ -160,6 +165,8 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         this == DISCORD -> 10L shl 20
         // Reddit: images only, 20 MB (100 MB for a GIF, checked by the bridge).
         this == REDDIT -> 100L shl 20
+        // TikTok: photos only, 10 MB (checked by the bridge).
+        this == TIKTOK -> 10L shl 20
         // LinkedIn: 20 MB (checked by the bridge).
         this == LINKEDIN -> 20L shl 20
         // GroupMe: images only, 20 MB (its image service).
@@ -194,6 +201,12 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
                     "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
                     "note_set", "note_clear", "stories", "ignore",
                 ),
+                // TikTok (experimental): text, replies, JPEG/PNG photos and reactions;
+                // message requests and groups are managed in TikTok.
+                TIKTOK to setOf(
+                    "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
+                    "accept", "ignore", "note_set", "note_clear", "stories",
+                ),
                 // Claude (serveur/claude.go): reading and text replies only.
                 CLAUDE to setOf(
                     "react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing", "new",
@@ -217,7 +230,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         private val REPONDABLES by lazy {
             setOf(
                 GOOGLE, MESSENGER, INSTAGRAM, WHATSAPP, SIGNAL, X, TELEGRAM, DISCORD, MATRIX, REDDIT,
-                LINKEDIN, SLACK, GROUPME, MASTODON, XMPP, ZULIP,
+                TIKTOK, LINKEDIN, SLACK, GROUPME, MASTODON, XMPP, ZULIP,
             )
         }
 

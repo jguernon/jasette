@@ -17,7 +17,7 @@ class OrdreServicesTest {
     @Test
     fun ordreChoisiNomInconnuEtRepete() {
         val l = Service.ordonnes(listOf("signal", "inconnu", "google", "signal", "x"))
-        assertEquals(21, l.size)
+        assertEquals(22, l.size)
         assertEquals(listOf("signal", "google", "x", "messenger"), cles(l.take(4)))
         assertEquals(Service.CLAUDE, l.last())
     }
