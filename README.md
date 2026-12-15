@@ -1,10 +1,10 @@
 # Jasette
 
-All your messaging apps in a single app — **20 services**:
+All your messaging apps in a single app — **21 services**:
 
 | | |
 |---|---|
-| **Phone and social** | Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Snapchat (experimental), iMessage (through a Mac) |
+| **Phone and social** | Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok (experimental), LinkedIn, Snapchat (experimental), iMessage (through a Mac) |
 | **Work** | Slack, GroupMe, Zulip |
 | **Open protocols** | IRC, Matrix, XMPP, Mastodon |
 
@@ -40,7 +40,10 @@ Overview page and downloads: https://jasette.net/
   on a Mac and reads Messages' database read-only (sending goes through
   AppleScript). The Snapchat bridge (experimental) drives a small Node.js
   helper built on [snapcap-native](https://github.com/codingbutter/snapcap-native)
-  (MIT), which runs Snap's own web code, downloaded from Snap at sign-in.
+  (MIT), which runs Snap's own web code, downloaded from Snap at sign-in. The
+  TikTok bridge (experimental) makes the requests of tiktok.com/messages itself,
+  from what [matrix-tiktok](https://github.com/httpjamesm/matrix-tiktok) and other
+  MIT projects document (`pont-tiktok/proto.go`).
 - **Jasette server** (`serveur/`): optional. It keeps the sessions on an
   always-on machine, and your other devices (desktop, Android) connect to
   it, over a pinned TLS link and code-based pairing. Protocol:
@@ -214,6 +217,18 @@ official API for chat, no automatic action, « typing » never
 sent, one page of history when opening; at your own
 risk.
 
+TikTok (**experimental**): **direct messages** only. Login in a tiktok.com
+window (desktop: `connexion/jasette-connexion-tiktok.py`; Android: a WebView);
+Jasette then keeps the site's cookies in `<data>/tiktok/session.json` (0600).
+Text, replies, JPEG/PNG photos (10 MB) and reactions; photos, videos,
+stickers, « typing » and « seen » received. No message editing or deletion, no
+video, voice note or file sent, no new conversation or group; message requests
+stay in TikTok. Conversation ids carry the `o:` prefix. There is no official
+API for personal messages and TikTok's terms don't allow this access: TikTok may ask
+for a verification, close the session or restrict the account. Slow pace, small
+pages, no automatic action, « typing » never sent; at your own risk.
+`JASETTE_TIKTOK_LECTURE_SEULE=1` forbids sending, reacting and marking as read.
+
 LinkedIn: **messaging** only (one-to-one and group conversations,
 message requests, received InMails). Login in a linkedin.com window
 (desktop: `connexion/jasette-connexion-linkedin.py`; Android: a
@@ -301,7 +316,7 @@ device, hashed (PBKDF2).
 ## Disclaimer
 
 Jasette is not affiliated with any of the services it connects (Google, Meta,
-WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Apple,
+WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok, LinkedIn, Apple,
 Slack, GroupMe, Snap, Zulip, Mastodon, the Matrix.org Foundation…; IRC and
 XMPP are open protocols). For several services it uses their unofficial web
 protocols: a service can change and break a connection at any time. Use it at your own risk, respecting the terms of

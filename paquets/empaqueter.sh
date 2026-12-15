@@ -59,7 +59,7 @@ export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord pont-reddit:jasette-reddit \
-	pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
+	pont-tiktok:jasette-tiktok pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
 	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon \
 	pont-xmpp:jasette-xmpp pont-zulip:jasette-zulip pont-snapchat:jasette-snapchat serveur:jasette-serveur; do
 	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
@@ -98,9 +98,9 @@ helper() {
 	find "$1" -type f -exec chmod 644 {} +
 }
 
-EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-linkedin \
+EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-tiktok jasette-linkedin \
 	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
-SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-linkedin.py \
+SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py \
 	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py \
 	jasette-connexion-snapchat.py)
 
@@ -190,7 +190,7 @@ Priority: optional
 Homepage: https://jonathanguernon.net/jasette/
 Description: toutes tes messageries dans une seule app
  Jasette rassemble Google Messages (SMS/RCS), Messenger, Instagram,
- WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack,
+ WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok, LinkedIn, Slack,
  GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip et Snapchat (expérimental, avec
  Node.js 22 ou plus) dans une seule fenêtre. Il fonctionne seul, comme
  serveur toujours allumé (jasette-serveur, service systemd de
