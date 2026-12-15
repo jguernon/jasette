@@ -28,6 +28,7 @@ impl Service {
                 | Service::Discord
                 | Service::Matrix
                 | Service::Reddit
+                | Service::TikTok
                 | Service::LinkedIn
                 | Service::Slack
                 | Service::GroupMe
@@ -466,7 +467,7 @@ impl Jasette {
         }
         if svc.accepte("send_media") {
             for (chemin, mime) in tr_.fichiers {
-                if svc == Service::Snapchat && !snapchat::image_permise(&mime, &chemin) {
+                if matches!(svc, Service::Snapchat | Service::TikTok) && !snapchat::image_permise(&mime, &chemin) {
                     continue;
                 }
                 self.envoyer_fichier_vers(dest, chemin, Some(&mime), None);

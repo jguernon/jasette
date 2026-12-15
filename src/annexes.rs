@@ -115,6 +115,14 @@ impl Service {
         if self == Service::Snapchat {
             return crate::snapchat::accepte(cmd);
         }
+        // TikTok (experimental): no archives, deletion, groups or edits, and
+        // message requests stay in TikTok.
+        if self == Service::TikTok {
+            return !matches!(
+                cmd,
+                "archive" | "unarchive" | "delete" | "create_group" | "edit" | "retirer" | "unsend" | "typing" | "accept" | "ignore" | "note_set" | "note_clear"
+            );
+        }
         // Claude (serveur/claude.go): only reading and replying.
         if self == Service::Claude {
             return matches!(cmd, "conversations" | "messages" | "send" | "read");
@@ -574,6 +582,8 @@ mod essais {
         assert!(!Service::IMessage.accepte("react"));
         assert!(!Service::IMessage.accepte("delete"));
         assert!(Service::IMessage.accepte("send"));
+        assert!(Service::TikTok.accepte("react") && Service::TikTok.accepte("read") && Service::TikTok.repondable());
+        assert!(!Service::TikTok.accepte("delete") && !Service::TikTok.accepte("typing") && !Service::TikTok.cree_groupes());
         assert!(Service::IMessage.accepte("read"));
         assert!(Service::Claude.accepte("send") && Service::Claude.accepte("read"));
         assert!(!Service::Claude.accepte("react") && !Service::Claude.accepte("delete") && !Service::Claude.accepte("login"));

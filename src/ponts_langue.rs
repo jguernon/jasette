@@ -108,6 +108,7 @@ pub const EXACTS: &[(&str, &str)] = &[
     ("Conversation Telegram", "Telegram conversation"),
     ("Conversation X", "X conversation"),
     ("Conversation Snapchat", "Snapchat conversation"),
+    ("Conversation TikTok", "TikTok conversation"),
     ("Conversation LinkedIn", "LinkedIn conversation"),
 ];
 
@@ -332,6 +333,7 @@ mod tests {
         assert_eq!(en("Alice a créé le groupe « Souper »"), "Alice created the group “Souper”");
         assert_eq!(en("Canal « Nouvelles » créé"), "Channel “Nouvelles” created");
         assert_eq!(en("(message non pris en charge : ouvre WhatsApp)"), "(unsupported message: open WhatsApp)");
+        assert_eq!(en("🎤 Message vocal\n(message non pris en charge : ouvre TikTok)"), "🎤 Voice message\n(unsupported message: open TikTok)");
         assert_eq!(en("Conversation Signal"), "Signal conversation");
         assert_eq!(en("Conversation intéressante"), "Conversation intéressante");
         assert_eq!(en("Alice a retiré la photo du groupe"), "Alice removed the group photo");
