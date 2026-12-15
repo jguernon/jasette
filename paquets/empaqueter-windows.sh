@@ -105,7 +105,7 @@ cp "$C/target-connexion-windows/$CIBLE_RUST/release/jasette-connexion.exe" "$BIN
 # ---- 3. The bridges (Go) ----
 export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
-for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
+for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-threads:jasette-threads pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
 	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
 	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
@@ -115,7 +115,7 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa
 	echo "== $nom.exe"
 	(cd "$dossier" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom.exe" .)
 done
-EXECUTABLES=(jasette jasette-connexion jasette-pont jasette-meta jasette-ig jasette-wa jasette-x jasette-telegram \
+EXECUTABLES=(jasette jasette-connexion jasette-pont jasette-meta jasette-ig jasette-threads jasette-wa jasette-x jasette-telegram \
 	jasette-bluesky jasette-discord jasette-reddit jasette-linkedin jasette-slack jasette-groupme jasette-irc \
 	jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
 

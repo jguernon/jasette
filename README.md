@@ -1,10 +1,10 @@
 # Jasette
 
-All your messaging apps in a single app — **20 services**:
+All your messaging apps in a single app — **21 services**:
 
 | | |
 |---|---|
-| **Phone and social** | Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Snapchat (experimental), iMessage (through a Mac) |
+| **Phone and social** | Google Messages (SMS/RCS), Messenger, Instagram, Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Snapchat (experimental), iMessage (through a Mac) |
 | **Work** | Slack, GroupMe, Zulip |
 | **Open protocols** | IRC, Matrix, XMPP, Mastodon |
 
@@ -32,7 +32,9 @@ Overview page and downloads: https://jasette.net/
   Reddit bridge talks to Reddit chat's Matrix server with
   [mautrix-go](https://github.com/mautrix/go). The LinkedIn bridge (messaging
   only) relies on linkedingo, the library from
-  [mautrix-linkedin](https://github.com/mautrix/linkedin). The Matrix bridge
+  [mautrix-linkedin](https://github.com/mautrix/linkedin). The Threads bridge
+  (direct messages only) speaks threads.com's own web requests, and its live
+  feed through mautrix-meta's `dgw` package. The Matrix bridge
   uses [mautrix-go](https://github.com/mautrix/go) (built with `-tags goolm`,
   no libolm), the IRC bridge [irc-go](https://github.com/ergochat/irc-go), the
   XMPP bridge [mellium.im/xmpp](https://mellium.im/xmpp); Slack, GroupMe,
@@ -230,6 +232,21 @@ watches for automation: slow pace (one request per second at most),
 small pages, no automatic action, never « typing » nor
 read receipts sent; at your own risk. `JASETTE_LINKEDIN_LECTURE_SEULE=1`
 forbids the bridge from sending, reacting and marking as read.
+
+**Threads** (`h:`): Meta's Threads, **direct messages** only (one-to-one,
+groups, message requests), on its own: connecting or disconnecting it leaves
+the Instagram service alone. Login in a threads.com window (desktop:
+`connexion/jasette-connexion-threads.py`; Android: a WebView) with the
+Instagram account, codes and verification included; Jasette then keeps the
+threads.com cookies in `<data>/threads/session.json` (0600). Text (1,000
+characters), replies, reactions (one at a time), editing and unsending my
+messages; photos, videos, GIFs and shared posts are received. No files sent,
+no new conversation or group (start them in Threads), and the first sync
+shows the 10 most recent conversations, the others as they move. Meta offers
+no official API for these messages and may limit or block the account, and
+the linked Instagram account: slow pace, no polling, no automatic action,
+never « typing »; at your own risk. `JASETTE_THREADS_LECTURE_SEULE=1` forbids
+the bridge from sending, reacting, editing and marking as read.
 
 **Slack** (`k:`): workspaces signed in through an app.slack.com window
 (desktop: `connexion/jasette-connexion-slack.py`); channels, DMs, threads,

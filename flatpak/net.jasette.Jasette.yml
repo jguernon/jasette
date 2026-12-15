@@ -108,13 +108,14 @@ modules:
       - |
         set -e
         # Our patched copy of mautrix-meta (a local replace, absent from the
-        # proxy.golang.org sources): vendored by hand for pont-meta and pont-ig.
-        for dossier in pont-meta pont-ig; do
+        # proxy.golang.org sources): vendored by hand for pont-meta, pont-ig and
+        # pont-threads.
+        for dossier in pont-meta pont-ig pont-threads; do
           mkdir -p "$dossier/vendor/go.mau.fi/mautrix-meta"
           cp -r pont-meta/tiers/mautrix-meta/pkg pont-meta/tiers/mautrix-meta/LICENSE \
             "$dossier/vendor/go.mau.fi/mautrix-meta/"
         done
-        for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
+        for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-threads:jasette-threads pont-wa:jasette-wa \
             pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky \
             pont-discord:jasette-discord pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin \
             pont-slack:jasette-slack pont-groupme:jasette-groupme pont-irc:jasette-irc \
@@ -137,6 +138,7 @@ modules:
       - go/pont/sources.json
       - go/pont-meta/sources.json
       - go/pont-ig/sources.json
+      - go/pont-threads/sources.json
       - go/pont-wa/sources.json
       - go/pont-signal/sources.json
       - go/pont-x/sources.json

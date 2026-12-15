@@ -99,7 +99,7 @@ strip -x "$BIN/jasette" 2>/dev/null || true
 # jasette-serveur sits next to the bridges (it finds them there): « Je suis le
 # serveur Jasette » runs it as a LaunchAgent (src/macos.rs), with iMessage
 # (jasette-imessage, macOS only).
-for paire in serveur:jasette-serveur pont-imessage:jasette-imessage pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-wa:jasette-wa \
+for paire in serveur:jasette-serveur pont-imessage:jasette-imessage pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-threads:jasette-threads pont-wa:jasette-wa \
 	pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky pont-discord:jasette-discord \
 	pont-reddit:jasette-reddit pont-linkedin:jasette-linkedin pont-slack:jasette-slack pont-groupme:jasette-groupme \
 	pont-irc:jasette-irc pont-matrix:jasette-matrix:goolm pont-mastodon:jasette-mastodon pont-xmpp:jasette-xmpp \
