@@ -181,10 +181,10 @@ Responses:
 
 `services`: those this server runs (`--services`), in the order
 `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`,
-`bluesky`, `discord`, `reddit`, `linkedin`, `slack`, `groupme`, `irc`,
-`matrix`, `mastodon`, `xmpp`, `zulip`, `snapchat`, `imessage`. The last seventeen are **optional**: the server only launches them if their
+`bluesky`, `discord`, `reddit`, `tiktok`, `linkedin`, `slack`, `groupme`, `irc`,
+`matrix`, `mastodon`, `xmpp`, `zulip`, `snapchat`, `imessage`. The last eighteen are **optional**: the server only launches them if their
 binary is present (`jasette-wa`, `jasette-signal`, `jasette-x`,
-`jasette-telegram`, `jasette-bluesky`, `jasette-discord`, `jasette-reddit`, `jasette-linkedin`,
+`jasette-telegram`, `jasette-bluesky`, `jasette-discord`, `jasette-reddit`, `jasette-tiktok`, `jasette-linkedin`,
 `jasette-slack`, `jasette-groupme`, `jasette-irc`, `jasette-matrix`,
 `jasette-mastodon`, `jasette-xmpp`, `jasette-zulip`, `jasette-snapchat`,
 `jasette-imessage`, see §5.4); otherwise
@@ -207,12 +207,12 @@ Revocation: `jasette-serveur --appareils` lists the devices,
 {"svc":"google","cmd":{"cmd":"messages","conv":"123","count":30}}
 ```
 
-`svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit`, `linkedin`,
+`svc`: `google`, `messenger`, `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`, `reddit`, `tiktok`, `linkedin`,
 `slack`, `groupme`, `irc`, `matrix`, `mastodon`, `xmpp`, `zulip`, `snapchat` or `imessage`.
 `cmd`: exactly the command one would write on the bridge's standard input
 (see the header of `pont/main.go`, `pont-meta/main.go`, `pont-wa/main.go`,
 `pont-signal/main.go`, `pont-x/main.go`, `pont-telegram/main.go`,
-`pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go`, `pont-linkedin/main.go`,
+`pont-bluesky/main.go`, `pont-discord/main.go`, `pont-reddit/main.go`, `pont-tiktok/main.go`, `pont-linkedin/main.go`,
 `pont-slack/main.go`, `pont-groupme/main.go`, `pont-irc/main.go`, `pont-matrix/main.go`,
 `pont-mastodon/main.go`, `pont-xmpp/main.go`, `pont-zulip/main.go`, `pont-snapchat/main.go` and `pont-imessage/main.go`).
 The server relays **any** command as is, known to it or not (the
@@ -262,6 +262,7 @@ on the services marked yes below.
 | `discord` | yes | yes | message reference |
 | `matrix` | yes | yes | `m.in_reply_to` |
 | `reddit` | yes | yes | `m.thread` reply |
+| `tiktok` | yes | yes (the photo; a caption goes as its own message) | quoted reply |
 | `linkedin` | yes | yes | quoted reply |
 | `slack` | yes | yes | answers in the message's thread (`thread_ts`) |
 | `groupme` | yes | yes | `reply` attachment |
@@ -359,7 +360,7 @@ in again »).
   client must do the same (no line for 90 s → connection lost).
 - A client that is too slow (8192 pending events) is disconnected; it
   reconnects and receives the replay.
-### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip and Snapchat; iMessage
+### 5.4 Logging in to WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip and Snapchat; iMessage
 
 These bridges speak the same protocol as the others (same commands
 `conversations`, `messages`, `send`, `send_media`, `react`, `read`,
@@ -379,6 +380,7 @@ the linking differs. States: `connecting`, `pairing`, `ready`,
 | `bluesky` | `jasette-bluesky` (or `JASETTE_BLUESKY`) | `<data>/bluesky/` | handle + app password |
 | `discord` | `jasette-discord` (or `JASETTE_DISCORD`) | `<data>/discord/` | QR (Discord app), or token |
 | `reddit` | `jasette-reddit` (or `JASETTE_REDDIT`) | `<data>/reddit/` | reddit.com cookies (login window) |
+| `tiktok` (**experimental**) | `jasette-tiktok` (or `JASETTE_TIKTOK`) | `<data>/tiktok/` | tiktok.com cookies (login window) |
 | `linkedin` | `jasette-linkedin` (or `JASETTE_LINKEDIN`) | `<data>/linkedin/` | linkedin.com cookies (login window) |
 | `slack` | `jasette-slack` (or `JASETTE_SLACK`) | `<data>/slack/` | app.slack.com window: `d` cookie + one `xoxc-` token per workspace |
 | `groupme` | `jasette-groupme` (or `JASETTE_GROUPME`) | `<data>/groupme/` | web.groupme.com window (access token), or token pasted from dev.groupme.com |
@@ -391,7 +393,7 @@ the linking differs. States: `connecting`, `pairing`, `ready`,
 | `imessage` | `jasette-imessage` (or `JASETTE_IMESSAGE`), macOS only | `<data>/imessage/` | none: the Mac's Messages account; two macOS permissions |
 
 Conversation prefixes on the client side: `k:` Slack, `g:` GroupMe, `c:` IRC,
-`e:` Matrix, `f:` Mastodon, `j:` XMPP, `z:` Zulip, `p:` Snapchat, `a:` iMessage. The part
+`e:` Matrix, `f:` Mastodon, `j:` XMPP, `z:` Zulip, `p:` Snapchat, `o:` TikTok, `a:` iMessage. The part
 after the prefix is **opaque**: IRC, Zulip and Slack ids contain `/` or
 `:`, Matrix and XMPP ids `!`, `@`, `:`; never split it after the first
 `:`.
@@ -733,6 +735,41 @@ linkedingo, the mautrix-linkedin library; pure Go, no CGO):
   from Giphy and Tenor). `JASETTE_LINKEDIN_LECTURE_SEULE=1`: `send`,
   `send_media`, `react` and `read` are not sent (`error` / ignored). No
   Sales Navigator, no InMail sent, no company pages.
+
+**TikTok** (**experimental**, direct messages only; no official API: the
+bridge makes the unsigned protobuf requests of tiktok.com/messages):
+
+```json
+{"svc":"tiktok","cmd":{"cmd":"login","cookies":{"sessionid":"…","ttwid":"…","msToken":"…","jasette_user_agent":"Mozilla/5.0 …","jasette_wid":"…","jasette_region":"CA","jasette_langue":"fr-CA","jasette_fuseau":"America/Toronto"},"platform":"tiktok"}}
+```
+
+- `login`: the tiktok.com cookies, as returned by the login window
+  (`connexion/jasette-connexion-tiktok.py` on desktop, a WebView on
+  Android: `https://www.tiktok.com/login`, until `sessionid` exists outside
+  `/login` and `/signup`). Only `sessionid` is required. The `jasette_*`
+  fields are not cookies but what the window says about itself (all
+  optional). `jasette_wid` is TikTok's « web id » for this browser, read
+  from the page's `__UNIVERSAL_DATA_FOR_REHYDRATION__` (`webapp.app-context`):
+  without it or `ttwid` there is no live socket and the bridge rereads the
+  list every 40 s. Refusal → `error` (`where`: `login`) and `state: unpaired`.
+- Success: `paired`, `account`, `state: ready`. Session closed by TikTok:
+  `error` (`where`: `login`) and `state: unpaired`. `unpair` forgets the
+  session on this machine only.
+- Ids: `0:1:<a>:<b>` for a one-to-one conversation (so `o:0:1:…` in the
+  clients), a number for a group; a message: its number at TikTok.
+- Commands: `conversations`, `messages` (20 at most, `before`), `send`
+  (6,000 characters, `reply_to`), `send_media` (PNG or JPEG photos, 10 MB;
+  the caption goes as its own message), `react` (one at a time), `read`
+  (only on user action), `download`, `new` (opens a known conversation),
+  `search`, `search_messages`.
+- Live: `message` (text, replies, photos, videos, stickers; a shared TikTok
+  is a title and a link), removals, `typing`, « seen », reactions.
+- Clearly refused (`error`): `edit`, `delete`, `archive`, `create_group`,
+  `accept`, `ignore` (message requests stay in TikTok). `typing` is never
+  sent. If TikTok asks for a verification, the bridge reports the refusal
+  and goes no further: nothing is signed, forged or worked around.
+- `JASETTE_TIKTOK_LECTURE_SEULE=1`: `send`, `send_media`, `react` and `read`
+  are not sent.
 
 **iMessage** (macOS server only; reads what Messages keeps on the Mac):
 
@@ -1093,7 +1130,7 @@ The user's marks are kept by the server and shared between
 all their devices. They are five **ordered** lists of conversation
 ids, as the interface sees them (« m: » for Messenger,
 « i: » for Instagram, « w: » for WhatsApp, « s: » for Signal, « x: »
-for X, « t: » for Telegram, « b: » for Bluesky, « d: » for Discord, « r: » for Reddit, « l: » for LinkedIn,
+for X, « t: » for Telegram, « b: » for Bluesky, « d: » for Discord, « r: » for Reddit, « l: » for LinkedIn, « o: » for TikTok,
 « k: » for Slack, « g: » for GroupMe, « c: » for IRC, « e: » for Matrix, « f: » for Mastodon,
 « j: » for XMPP, « z: » for Zulip, « p: » for Snapchat, « a: » for iMessage, no prefix for Google):
 
@@ -1101,7 +1138,7 @@ for X, « t: » for Telegram, « b: » for Bluesky, « d: » for Discord, « r: 
 - `favoris`: the star view (`etoiles` in the desktop settings);
 - `epingles`: the conversations pinned at the top of the list;
 - `archives`: **Jasette's own archiving**, for the services that cannot
-  archive (Messenger, Instagram, Signal, X, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe,
+  archive (Messenger, Instagram, Signal, X, Bluesky, Discord, Reddit, TikTok, LinkedIn, Slack, GroupMe,
   IRC, Matrix, Mastodon, XMPP, Zulip). Google, WhatsApp and
   Telegram archive for real (their bridge's `archive` command) and do not
   go there;
@@ -1184,7 +1221,7 @@ And settings (optional):
   boîte de réception », shared between devices like the order of
   favorites. These are the service keys (`google`, `messenger`,
   `instagram`, `whatsapp`, `signal`, `x`, `telegram`, `bluesky`, `discord`,
-  `reddit`, `linkedin`, `slack`, `groupme`, `irc`, `matrix`, `mastodon`,
+  `reddit`, `tiktok`, `linkedin`, `slack`, `groupme`, `irc`, `matrix`, `mastodon`,
   `xmpp`, `zulip`, `snapchat`, `imessage`). The client orders its services this way everywhere they
   are listed (rail, filters, New, settings…): those in the list
   first, then those not in it (a service added later) in its
@@ -1451,7 +1488,7 @@ rule for `spam` (union by id).
     `<number>@s.whatsapp.net` id; an `@lid` has none), Signal and Telegram
     (`number` field of the one-to-one conversation, when the bridge knows it:
     Signal contact with their E.164, Telegram contact whose number is
-    visible). Messenger, Instagram, X, Bluesky, Discord, Reddit and LinkedIn provide
+    visible). Messenger, Instagram, X, Bluesky, Discord, Reddit, TikTok and LinkedIn provide
     none;
   - only **suggested**, never certain: a very close name (ignoring accents,
     case and punctuation, whatever the first/last name order; one typo
@@ -1816,7 +1853,7 @@ lacks the last message announced by the list (`time`). Never a
 (marked ones included), 4 s pause. **Reddit**: the same measure (8 conversations, 30 messages,
 15 at most, 4 s pause), never a subreddit chat. **LinkedIn**, which
 watches for automation: 5 conversations, 20 messages, 10 at most, 6 s
-pause. **Slack**: 8 conversations, 30 messages, 15 at most, 4 s pause (a
+pause. **TikTok** (experimental): the same as LinkedIn. **Slack**: 8 conversations, 30 messages, 15 at most, 4 s pause (a
 user session, Web API tier limits). **GroupMe**: 8, 30, 15, 2 s. **IRC**: 8,
 40, 15, 1 s (most networks keep no history: the bridge answers with what it
 saw; channels are `large` and never preloaded). **Matrix**, **XMPP**,
@@ -2929,7 +2966,7 @@ The server only serves regular files:
 `<data>` = `JASETTE_DATA`, otherwise `$XDG_DATA_HOME/jasette`, otherwise
 `~/.local/share/jasette` (the same folder as the bridges).
 Each bridge has its folder, as 0700: `<data>/whatsapp/`,
-`<data>/signal/`, `<data>/x/`, `<data>/telegram/`, `<data>/bluesky/`, `<data>/discord/`, `<data>/reddit/`, `<data>/linkedin/`, `<data>/imessage/`, `<data>/slack/` (`session.json`, `gens.json`),
+`<data>/signal/`, `<data>/x/`, `<data>/telegram/`, `<data>/bluesky/`, `<data>/discord/`, `<data>/reddit/`, `<data>/tiktok/` (`session.json`, `convs.json`), `<data>/linkedin/`, `<data>/imessage/`, `<data>/slack/` (`session.json`, `gens.json`),
 `<data>/groupme/` (`session.json`, `etat.json`), `<data>/irc/` (`reseaux.json`,
 `journal/`), `<data>/matrix/` (`session.json`, `matrix.db`, `salons.json`),
 `<data>/mastodon/` (`apps.json`, `session.json`, `statuts.json`),

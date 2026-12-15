@@ -88,6 +88,28 @@ func TestServiceLinkedIn(t *testing.T) {
 	}
 }
 
+// TikTok (experimental): optional service, prefix « o: », as cautious as LinkedIn.
+func TestServiceTikTok(t *testing.T) {
+	if svc, id := svcDeId("o:0:1:111:222"); prefixeService["tiktok"] != "o:" || svc != "tiktok" || id != "0:1:111:222" {
+		t.Fatalf("préfixe : %q, svcDeId : %s %s", prefixeService["tiktok"], svc, id)
+	}
+	if f, ok := pontsFacultatifs["tiktok"]; !ok || f.bin != "jasette-tiktok" || f.variable != "JASETTE_TIKTOK" || f.dossier != "tiktok" {
+		t.Fatalf("pont facultatif : %+v", f)
+	}
+	if !slices.Contains(strings.Split(servicesParDefaut(), ","), "tiktok") || nomService("tiktok") != "TikTok" {
+		t.Fatalf("services par défaut : %v", servicesParDefaut())
+	}
+	t.Setenv("JASETTE_DATA", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	if _, err := nouveauPont(&Serveur{}, "tiktok", t.TempDir()); err != errAbsent {
+		t.Fatalf("sans binaire : %v", err)
+	}
+	nombre, compte, total, pause := reglagesPrecharge("tiktok")
+	if nombre > 5 || compte > 20 || total > 10 || pause < 5e9 {
+		t.Fatalf("préchargement : %d, %d, %d, %v", nombre, compte, total, pause)
+	}
+}
+
 // iMessage: optional service, prefix « a: », macOS only, never served by
 // default (only when named in --services).
 func TestServiceIMessage(t *testing.T) {

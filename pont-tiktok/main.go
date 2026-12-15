@@ -1,6 +1,6 @@
 // Jasette — the TikTok bridge (direct messages only). EXPERIMENTAL.
 //
-// Sibling of the X, Reddit and TikTok bridges: a windowless program that
+// Sibling of the X, Reddit and LinkedIn bridges: a windowless program that
 // the interface launches and talks to in JSON, one line per message:
 //   - standard input: the interface's commands ({"cmd": ...});
 //   - standard output: replies and news ({"ev": ...}).

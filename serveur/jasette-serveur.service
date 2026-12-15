@@ -3,13 +3,13 @@
 # Installation (example):
 #   install -Dm755 .cache/bin/jasette-serveur .cache/bin/jasette-pont .cache/bin/jasette-meta \
 #       .cache/bin/jasette-ig -t ~/.local/bin/
-#   # Optional (WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe,
+#   # Optional (WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok, LinkedIn, Slack, GroupMe,
 #   # IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat: services skipped without their binary):
 #   install -Dm755 .cache/bin/jasette-wa .cache/bin/jasette-signal .cache/bin/jasette-x \
 #       .cache/bin/jasette-telegram .cache/bin/jasette-bluesky .cache/bin/jasette-discord .cache/bin/jasette-reddit \
 #       .cache/bin/jasette-linkedin .cache/bin/jasette-slack .cache/bin/jasette-groupme .cache/bin/jasette-irc \
 #       .cache/bin/jasette-matrix .cache/bin/jasette-mastodon .cache/bin/jasette-xmpp .cache/bin/jasette-zulip \
-#       .cache/bin/jasette-snapchat -t ~/.local/bin/
+#       .cache/bin/jasette-tiktok .cache/bin/jasette-snapchat -t ~/.local/bin/
 #   # Snapchat (experimental) also needs its Node helper next to its binary
 #   # (pont-snapchat/helper/preparer.sh --out ~/.local/bin/snapchat-helper) and
 #   # Node.js >= 22: `node` in this unit's PATH (/usr/bin, /usr/local/bin), or
@@ -23,7 +23,7 @@
 # Logs:                   journalctl --user -u jasette-serveur -f
 
 [Unit]
-Description=Jasette, serveur de messagerie (Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat)
+Description=Jasette, serveur de messagerie (Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat)
 After=network-online.target
 Wants=network-online.target
 
