@@ -60,6 +60,10 @@ mod funnel;
 mod collage;
 mod heberge;
 #[cfg(target_os = "linux")]
+mod notifs;
+#[cfg(target_os = "linux")]
+mod reponse;
+#[cfg(target_os = "linux")]
 mod portail;
 #[cfg(target_os = "windows")]
 mod windows;
@@ -3015,8 +3019,9 @@ struct Jasette {
     ajout_compte: bool,
     /// Is the window in the foreground (otherwise: notifications)?
     active: bool,
-    /// The conversation of a clicked notification.
-    a_ouvrir: Boite<String>,
+    /// The answers sent from a notification, not confirmed yet: tmp_id -> conversation.
+    #[cfg(target_os = "linux")]
+    reponses_notif: HashMap<String, String>,
     // Search in the open conversation (Ctrl+F): the field, the folded
     // text, the messages found (oldest to newest), the current one,
     // and « Recherche plus loin… » (Searching further…) while history loads.
@@ -3124,10 +3129,6 @@ fn icone_variante(blanche: bool, taille: u32) -> Arc<gpui::Image> {
 }
 
 /// Is the icon chosen in the settings the white one?
-/// The notify-send processes still showing a notification (Linux), by conversation.
-static NOTIFS_OUVERTES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Vec<u32>>>> =
-    std::sync::LazyLock::new(Default::default);
-
 static ICONE_EST_BLANCHE: AtomicBool = AtomicBool::new(false);
 
 /// Jasette's icon: small for the title bar, large for the home screen.
@@ -3651,6 +3652,16 @@ fn plier(s: &str) -> String {
         .collect()
 }
 
+/// A notification's image: the automatic group's icon (rendered once, then
+/// kept: off the UI thread), or the person's photo.
+#[cfg(not(target_os = "macos"))]
+fn image_notif(groupe: Option<(groupes_auto::Groupe, u32)>, photo: Option<String>) -> Option<String> {
+    match groupe {
+        Some((g, fond)) => boite_groupes::image_groupe(g, fond).map(|p| p.to_string_lossy().to_string()),
+        None => photo,
+    }
+}
+
 impl Jasette {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let saisie = cx.new(|cx| InputState::new(window, cx).placeholder("Message"));
@@ -4064,13 +4075,9 @@ impl Jasette {
                             }
                             change = true;
                         }
-                        let cliquee = this.a_ouvrir.lock().ok().and_then(|mut r| r.take());
-                        if let Some(id) = cliquee {
-                            this.section = None;
-                        this.galerie = None;
-                            this.vers_espace(&id);
-                            this.choisir(id);
-                            activer = true;
+                        #[cfg(target_os = "linux")]
+                        for g in notifs::gestes() {
+                            activer |= this.geste_notif(g);
                             change = true;
                         }
                         if change {
@@ -4286,7 +4293,8 @@ impl Jasette {
             section: None,
             ajout_compte: false,
             active: window.is_window_active(),
-            a_ouvrir: Arc::new(Mutex::new(None)),
+            #[cfg(target_os = "linux")]
+            reponses_notif: HashMap::new(),
             fil_cherche_ouvert: false,
             fil_cherche,
             fil_requete: String::new(),
@@ -5387,23 +5395,10 @@ impl Jasette {
     }
 
     /// The notifications (Linux) of the conversations now read, here or
-    /// elsewhere: their notify-send is stopped, and GNOME then removes them
-    /// (and the dock's number with them).
+    /// elsewhere, are closed (and the dock's number with them).
     fn fermer_notifs_lues(&self) {
-        let Ok(mut n) = NOTIFS_OUVERTES.lock() else { return };
-        if n.is_empty() {
-            return;
-        }
-        let lues: Vec<String> = n
-            .keys()
-            .filter(|id| self.convs.iter().chain(self.archives.iter()).find(|c| &c.id == *id).is_some_and(|c| !c.unread))
-            .cloned()
-            .collect();
-        for id in lues {
-            for pid in n.remove(&id).unwrap_or_default() {
-                let _ = std::process::Command::new("kill").arg(pid.to_string()).stderr(std::process::Stdio::null()).status();
-            }
-        }
+        #[cfg(target_os = "linux")]
+        notifs::fermer_si(|id| self.convs.iter().chain(self.archives.iter()).find(|c| c.id == id).is_some_and(|c| !c.unread));
     }
 
     fn marquer_lu(&mut self, id: &str) {
@@ -5524,65 +5519,94 @@ impl Jasette {
                 .filter(|p| p.is_file())
                 .map(|p| p.to_string_lossy().to_string())
         };
-        let conv_id = m.conv.clone();
-        let boite = self.a_ouvrir.clone();
         // macOS: Notification Center, through osascript (no image or click).
         #[cfg(target_os = "macos")]
         {
-            let _ = (photo, conv_id, boite);
+            let _ = photo;
             std::thread::spawn(move || macos::notifier(&titre, &corps));
-            return;
         }
+        // Windows: a system notification (no click action).
+        #[cfg(target_os = "windows")]
         std::thread::spawn(move || {
-            // Rendered once, then kept (off the UI thread).
-            let photo = match groupe {
-                Some((g, fond)) => boite_groupes::image_groupe(g, fond).map(|p| p.to_string_lossy().to_string()),
-                None => photo,
-            };
-            let icone = photo.clone().unwrap_or_else(|| "mail-message-new".into());
-            // Windows: a system notification (no click action).
-            #[cfg(target_os = "windows")]
-            return windows::notifier(&titre, &corps, photo.as_deref());
-            // Snap: jasette_jasette; Flatpak: net.jasette.Jasette ([id_bureau]).
-            let entree = format!("string:desktop-entry:{}", id_bureau());
-            let enfant = std::process::Command::new("notify-send")
-                // `desktop-entry`: GNOME shows Jasette's logo and name in the header.
-                // But GNOME 50 destroys an app's notification as soon as its sender
-                // leaves D-Bus (FdoNotificationDaemonSource._onNameVanished): hence
-                // `--wait`, notify-send stays until the notification is closed.
-                .args(["--wait", "-a", "Jasette", "-i", &icone, "-h", &entree])
-                .args(photo.iter().flat_map(|p| ["-h".to_string(), format!("string:image-path:{p}")]))
-                .args(["-A", "default=Ouvrir"])
-                .arg(&titre)
-                .arg(&corps)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .spawn();
-            let Ok(enfant) = enfant else { return };
-            // Kept until it ends: read elsewhere, the conversation closes it
-            // ([fermer_notifs_lues]); otherwise it stayed in the tray and the
-            // dock's badge (Ubuntu Dock counts them) kept its number.
-            let pid = enfant.id();
-            if let Ok(mut n) = NOTIFS_OUVERTES.lock() {
-                n.entry(conv_id.clone()).or_default().push(pid);
-            }
-            let sortie = enfant.wait_with_output();
-            if let Ok(mut n) = NOTIFS_OUVERTES.lock()
-                && let Some(l) = n.get_mut(&conv_id)
-            {
-                l.retain(|p| *p != pid);
-                if l.is_empty() {
-                    n.remove(&conv_id);
-                }
-            }
-            if let Ok(o) = sortie
-                && String::from_utf8_lossy(&o.stdout).trim() == "default"
-                && let Ok(mut b) = boite.lock()
-            {
-                *b = Some(conv_id);
-            }
+            let photo = image_notif(groupe, photo);
+            windows::notifier(&titre, &corps, photo.as_deref());
         });
+        // Linux (src/notifs.rs): a click opens, the buttons react or answer.
+        #[cfg(target_os = "linux")]
+        {
+            let svc = service_de(&m.conv);
+            // An automated sender (codes, promotions, notices) or a notice in
+            // the thread: nothing to answer.
+            let parle = groupe.is_none() && m.kind != "admin" && conv.is_some_and(|c| !c.read_only && !c.request);
+            let reactions: Vec<&'static str> = match svc.reactions_permises() {
+                _ if !parle || !svc.reactions_envoyables() => Vec::new(),
+                Some(l) => l.to_vec(),
+                None => vec!["❤️", "👍", "😂"],
+            };
+            let repondre = conv.filter(|_| parle).map(|c| reponse::Invite {
+                nom: self.nom_affiche(c),
+                texte: corps.clone(),
+                service: svc.cle().into(),
+                couleur: c.color.clone(),
+                groupe: c.group,
+                photo: photo.as_ref().map(PathBuf::from),
+            });
+            let (conv, msg) = (m.conv.clone(), m.id.clone());
+            std::thread::spawn(move || {
+                let image = image_notif(groupe, photo);
+                // Snap: jasette_jasette; Flatpak: net.jasette.Jasette ([id_bureau]).
+                notifs::montrer(notifs::Bulle { conv, msg, titre, corps, image, reactions, repondre }, &id_bureau(), anglais());
+            });
+        }
+    }
+
+    /// What was done on a notification (Linux). True: bring the window forward.
+    #[cfg(target_os = "linux")]
+    fn geste_notif(&mut self, g: notifs::Geste) -> bool {
+        match g {
+            notifs::Geste::Ouvrir(id) => {
+                self.section = None;
+                self.galerie = None;
+                self.vers_espace(&id);
+                self.choisir(id);
+                return true;
+            }
+            notifs::Geste::Reagir { conv, msg, emoji } => {
+                self.poser_reaction(&conv, &msg, &emoji);
+                self.marquer_lu(&conv);
+            }
+            notifs::Geste::Repondre { conv, texte } => {
+                // The open thread keeps its place if the answer goes elsewhere.
+                let descendre = self.descendre;
+                let tmp = self.en_attente(&conv, texte.clone(), String::new(), Vec::new());
+                if self.choisie.as_deref() != Some(conv.as_str()) {
+                    self.descendre = descendre;
+                }
+                if self.etat_de(service_de(&conv)) == Etat::Pret {
+                    self.reponses_notif.insert(tmp.clone(), conv.clone());
+                    self.commande(json!({"cmd": "send", "conv": conv, "text": texte, "tmp_id": tmp}));
+                    self.son_envoi(&conv, false);
+                } else {
+                    // Not connected: kept in the thread as failed (« Réessayer »).
+                    if let Some(m) = self.messages.get_mut(&conv).and_then(|l| l.iter_mut().find(|m| m.tmp_id == tmp)) {
+                        m.status = "ÉCHEC".into();
+                    }
+                    self.notifier_echec(&conv);
+                }
+                self.marquer_lu(&conv);
+            }
+        }
+        false
+    }
+
+    /// An answer sent from a notification did not leave: nobody is looking at
+    /// the thread, so another notification says it.
+    #[cfg(target_os = "linux")]
+    fn notifier_echec(&self, conv: &str) {
+        let nom = self.conv(conv).map(|c| self.nom_affiche(c)).unwrap_or_else(|| "Jasette".into());
+        let corps = if anglais() { "Your reply was not sent. Open the conversation to try again." } else { "Ta réponse n'est pas partie. Ouvre la conversation pour réessayer." };
+        let b = notifs::Bulle { conv: conv.into(), msg: String::new(), titre: nom, corps: corps.into(), image: None, reactions: Vec::new(), repondre: None };
+        std::thread::spawn(move || notifs::montrer(b, &id_bureau(), anglais()));
     }
 
     /// A line from the bridge.
@@ -5900,6 +5924,12 @@ impl Jasette {
             "typing" => self.ecrit_recu(&v),
             "sent" => {
                 let tmp = v.get("tmp_id").and_then(Value::as_str).unwrap_or_default();
+                #[cfg(target_os = "linux")]
+                if let Some(conv) = self.reponses_notif.remove(tmp)
+                    && !v.get("ok").and_then(Value::as_bool).unwrap_or(false)
+                {
+                    self.notifier_echec(&conv);
+                }
                 if !v.get("ok").and_then(Value::as_bool).unwrap_or(false) {
                     for liste in self.messages.values_mut() {
                         if let Some(m) = liste.iter_mut().find(|m| m.tmp_id == tmp) {
@@ -6240,15 +6270,21 @@ impl Jasette {
         if !service_de(&conv).reactions_envoyables() {
             return;
         }
-        let Some(m) = self.messages.get_mut(&conv).and_then(|l| l.iter_mut().find(|m| m.id == msg)) else { return };
+        let Some(m) = self.messages.get(&conv).and_then(|l| l.iter().find(|m| m.id == msg)) else { return };
         if m.id == m.tmp_id {
             return;
         }
-        let mienne = m.reactions.iter().find(|r| r.from_me).map(|r| r.emoji.clone());
-        let emoji = if mienne.as_deref() == Some(emoji) { String::new() } else { emoji.to_string() };
-        m.reactions.retain(|r| !r.from_me);
-        if !emoji.is_empty() {
-            m.reactions.push(Reaction { emoji: emoji.clone(), sender: t("Moi").into(), from_me: true });
+        let deja = m.reactions.iter().any(|r| r.from_me && r.emoji == emoji);
+        self.poser_reaction(&conv, msg, if deja { "" } else { emoji });
+    }
+
+    /// My reaction on a message becomes this one (empty: none).
+    fn poser_reaction(&mut self, conv: &str, msg: &str, emoji: &str) {
+        if let Some(m) = self.messages.get_mut(conv).and_then(|l| l.iter_mut().find(|m| m.id == msg)) {
+            m.reactions.retain(|r| !r.from_me);
+            if !emoji.is_empty() {
+                m.reactions.push(Reaction { emoji: emoji.into(), sender: t("Moi").into(), from_me: true });
+            }
         }
         self.commande(json!({"cmd": "react", "conv": conv, "id": msg, "emoji": emoji}));
     }
@@ -16064,6 +16100,32 @@ fn statut(s: &str) -> &'static str {
     }
 }
 
+/// Fonts, components and the chosen theme: for the app's window and the quick answer's.
+fn preparer_interface(cx: &mut App) {
+    if let Err(e) = cx
+        .text_system()
+        .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/polices/JasetteEmoji.ttf").as_slice())])
+    {
+        eprintln!("jasette : police d'emojis : {e}");
+    }
+    gpui_component::init(cx);
+    #[cfg(target_os = "macos")]
+    macos::installer_menus(cx);
+    gpui_component::Theme::update(cx, |t| {
+        t.font_family = POLICE.into();
+        t.font_size = px(15.);
+        t.radius = px(12.);
+        t.radius_lg = px(20.);
+        t.focus_ring = false;
+        t.input = blanc(0.);
+    });
+    let reglages = Reglages::charger();
+    ANGLAIS.store(reglages.langue == "en", std::sync::atomic::Ordering::Relaxed);
+    // Flatpak, snap: the icon comes from the package, the switch is hidden.
+    ICONE_EST_BLANCHE.store(reglages.icone == "blanche" && !paquet_confine(), Ordering::Relaxed);
+    appliquer_theme(Theme::depuis(&reglages.theme), &reglages.teinte, cx);
+}
+
 fn main() {
     #[cfg(target_os = "windows")]
     windows::preparer();
@@ -16076,6 +16138,12 @@ fn main() {
     // macOS: data in ~/Library/Application Support/Jasette, Homebrew's PATH.
     #[cfg(target_os = "macos")]
     macos::preparer();
+    // The quick answer window of a notification (src/reponse.rs).
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some("--repondre") {
+        reponse::fenetre();
+        return;
+    }
     // Without a window: make this machine the Jasette server (like the
     // settings button), for a remote install.
     if std::env::args().any(|a| a == "--devenir-serveur") {
@@ -16098,39 +16166,15 @@ fn main() {
     // (updated or moved Jasette.app); off the main thread.
     #[cfg(target_os = "macos")]
     std::thread::spawn(macos::suivre_agent_serveur);
-    // The notifications of an earlier run (Linux): their notify-send stayed
-    // after it ended (`--wait`), unknown to this run, which could never close
-    // them once read: the dock's badge kept their number. Closed; the unread
-    // conversations show again in the list.
+    // The notifications of a version before 1.0.9 (Linux), shown by notify-send,
+    // which stayed after the app ended (`--wait`): closed.
     #[cfg(target_os = "linux")]
     let _ = std::process::Command::new("pkill")
         .args(["-f", "^notify-send --wait -a Jasette "])
         .stderr(std::process::Stdio::null())
         .status();
     gpui_platform::application().with_assets(Ressources).run(|cx: &mut App| {
-        if let Err(e) = cx
-            .text_system()
-            .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/polices/JasetteEmoji.ttf").as_slice())])
-        {
-            eprintln!("jasette : police d'emojis : {e}");
-        }
-        gpui_component::init(cx);
-        #[cfg(target_os = "macos")]
-        macos::installer_menus(cx);
-        gpui_component::Theme::update(cx, |t| {
-            t.font_family = POLICE.into();
-            t.font_size = px(15.);
-            t.radius = px(12.);
-            t.radius_lg = px(20.);
-            t.focus_ring = false;
-            t.input = blanc(0.);
-        });
-        let reglages = Reglages::charger();
-        ANGLAIS.store(reglages.langue == "en", std::sync::atomic::Ordering::Relaxed);
-        // Flatpak, snap: the icon comes from the package, the switch is hidden.
-        ICONE_EST_BLANCHE.store(reglages.icone == "blanche" && !paquet_confine(), Ordering::Relaxed);
-        appliquer_theme(Theme::depuis(&reglages.theme), &reglages.teinte, cx);
-
+        preparer_interface(cx);
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
         cx.open_window(
             WindowOptions {
