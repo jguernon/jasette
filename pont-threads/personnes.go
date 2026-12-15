@@ -325,7 +325,7 @@ func qui(pseudo string) string {
 func texteRefus(refus, pseudo string) string {
 	switch {
 	case strings.Contains(refus, "REACHABILITY_SETTING_CONNECTED_ONLY"):
-		return qui(pseudo) + " n'accepte pas vos messages : seulement ceux des comptes qu'il suit"
+		return qui(pseudo) + " n'accepte pas vos messages : seulement ceux des comptes que cette personne suit"
 	case strings.Contains(refus, "UNCONNECTED_RECIPIENT"):
 		return qui(pseudo) + " doit d'abord vous suivre dans Threads (ou vous suivre mutuellement dans Instagram)"
 	case strings.Contains(refus, "MESSAGE_REQUEST_LIMIT_REACHED"):
