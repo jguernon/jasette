@@ -130,3 +130,16 @@ data class ChoixNouveau(
         }
     }
 }
+
+/**
+ * The people to show when the bridges found more than [max]: one per service
+ * in turn, so that a slower bridge's aren't pushed out by the first ones'
+ * (the desktop's `part_egale`). Their order stays the same.
+ */
+fun partEgale(trouvees: List<Pair<String, String>>, max: Int): List<Pair<String, String>> {
+    val rangs = HashMap<Service, Int>()
+    return trouvees.withIndex()
+        .map { (i, p) -> Triple(rangs.merge(Service.de(p.first), 1, Int::plus)!!, i, p) }
+        .sortedBy { it.first }.take(max)
+        .sortedBy { it.second }.map { it.third }
+}
