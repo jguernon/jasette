@@ -51,11 +51,14 @@ type Pont struct {
 	avatars      map[string]string    // conversation or person → photo already announced
 	envois       map[string][]envoi
 	dlEnvol      map[string]bool
-	aCompleter   map[string]bool // conversations being asked for (people, name)
-	seq          int64           // the last change applied
-	instantane   time.Time       // when « seq » was true
-	sale         bool            // convs.json to rewrite
+	aCompleter   map[string]bool      // conversations being asked for (people, name)
+	nouvelles    map[string]*nouvelle // conversations not started yet (« nouveau:… »)
+	rech         recherches
+	seq          int64     // the last change applied
+	instantane   time.Time // when « seq » was true
+	sale         bool      // convs.json to rewrite
 	lectureSeule bool
+	frappe       time.Duration
 
 	rest throttle
 	cdn  throttle
@@ -68,6 +71,7 @@ func newPont(ctx context.Context) *Pont {
 	p := &Pont{
 		ctx:          ctx,
 		lectureSeule: lectureSeule(),
+		frappe:       pauseFrappe,
 		rest:         throttle{gap: gapREST},
 		cdn:          throttle{gap: gapCDN},
 		dl:           make(chan struct{}, dlSimultanes),
@@ -86,6 +90,11 @@ func (p *Pont) vider() {
 	p.avatars = map[string]string{}
 	p.envois = map[string][]envoi{}
 	p.aCompleter = map[string]bool{}
+	p.nouvelles = map[string]*nouvelle{}
+	if p.rech.annule != nil {
+		p.rech.annule()
+	}
+	p.rech = recherches{num: p.rech.num + 1, gardees: map[string]rechercheGardee{}, trouves: map[string]trouve{}}
 	p.seq, p.instantane, p.sale = 0, time.Time{}, false
 }
 
@@ -597,6 +606,11 @@ func (p *Pont) listConversations(archive bool, count int) {
 	p.mu.Lock()
 	l := slices.Collect(maps.Values(p.convs))
 	l = slices.DeleteFunc(l, func(c *conv) bool { return !c.visible() || (c.Time == 0 && c.LastID == "") })
+	for _, n := range p.nouvelles { // opened here, nothing sent yet
+		if n.devenue == "" {
+			l = append(l, n.conv)
+		}
+	}
 	sort.Slice(l, func(i, j int) bool {
 		if l[i].Time != l[j].Time {
 			return l[i].Time > l[j].Time

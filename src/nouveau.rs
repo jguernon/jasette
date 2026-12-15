@@ -58,6 +58,18 @@ pub(super) fn groupable(id: &str) -> bool {
     !id_groupe(id) && service_de(id).cree_groupes()
 }
 
+/// Which results to show when there are more than `max`: one per service in
+/// turn, so that a slower bridge's people aren't pushed out by the first ones'.
+/// Their order stays the same.
+fn part_egale(services: &[Service], max: usize) -> Vec<usize> {
+    let mut rangs: Vec<(usize, usize)> =
+        services.iter().enumerate().map(|(i, s)| (services[..i].iter().filter(|x| *x == s).count(), i)).collect();
+    rangs.sort_unstable();
+    let mut l: Vec<usize> = rangs.into_iter().take(max).map(|(_, i)| i).collect();
+    l.sort_unstable();
+    l
+}
+
 /// The services whose bridge puts the group's photo at creation (`photo`,
 /// PROTOCOLE.md §5.6 bis).
 pub(super) const PHOTO_GROUPE: [Service; 5] = [Service::WhatsApp, Service::Telegram, Service::Signal, Service::Discord, Service::Messenger];
@@ -694,16 +706,20 @@ impl Jasette {
             }
         }
         // People found by the bridges (in group mode, even with a conversation here).
-        let mut montres = 0;
-        for (id, nom) in &self.resultats_meta {
-            let svc = service_de(id);
-            if !choix.montre(svc) || (groupe && id_groupe(id)) || (!groupe && self.conv(id).is_some()) || membres_vus.contains(id) {
-                continue;
-            }
-            if montres >= if groupe { 12 } else { 8 } {
-                break;
-            }
-            montres += 1;
+        let trouvees: Vec<&(String, String)> = self
+            .resultats_meta
+            .iter()
+            .filter(|(id, _)| {
+                choix.montre(service_de(id))
+                    && !(groupe && id_groupe(id))
+                    && (groupe || self.conv(id).is_none())
+                    && !membres_vus.contains(id)
+            })
+            .collect();
+        let services: Vec<Service> = trouvees.iter().map(|(id, _)| service_de(id)).collect();
+        for i in part_egale(&services, if groupe { 12 } else { 8 }) {
+            let (id, nom) = trouvees[i];
+            let svc = services[i];
             let fbid = id[svc.prefixe().len()..].to_string();
             let detail = match svc {
                 Service::Instagram => t("Nouvelle conversation Instagram").to_string(),
@@ -1225,5 +1241,18 @@ mod essais {
         assert!(!Service::X.cree_groupes() && !Service::Bluesky.cree_groupes());
         assert!(Service::Discord.cree_groupes() && Service::Discord.nomme_groupes());
         assert!(!Service::Threads.cree_groupes() && !Service::Instagram.nomme_groupes() && Service::WhatsApp.nomme_groupes());
+    }
+
+    /// Threads answers after Instagram: its people still show, at the end.
+    #[test]
+    fn part_de_chaque_service() {
+        let (i, h) = (Service::Instagram, Service::Threads);
+        let l = [vec![i; 10], vec![h; 3]].concat();
+        assert_eq!(part_egale(&l, 8), [0, 1, 2, 3, 4, 10, 11, 12]);
+        assert_eq!(part_egale(&l[..4], 8), [0, 1, 2, 3]);
+        assert!(part_egale(&[], 8).is_empty());
+        // A person without a conversation: the id goes back as is in `new`.
+        assert!(service_de("h:nouveau:63000000001") == h);
+        assert_eq!(&"h:nouveau:63000000001"[h.prefixe().len()..], "nouveau:63000000001");
     }
 }

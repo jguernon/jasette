@@ -756,7 +756,7 @@ private fun personnesPonts(tel: List<ContactTrouve>, avecConvs: Boolean = false)
     return Depot.resultatsMeta.filter { (id, _) ->
         (avecConvs || Depot.conv(id) == null) &&
             !(Service.de(id) == Service.GOOGLE && Contacts.cleDe(Depot.numerosContacts[id] ?: id) in cles)
-    }.let { if (avecConvs) it else it.take(8) }
+    }.let { if (avecConvs) it else ca.jasette.android.partEgale(it, 8) }
 }
 
 /**
@@ -1040,7 +1040,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 val trouvees = personnesPonts(tel, avecConvs = groupe).filter { (id, _) ->
                     Service.de(id) != Service.CLAUDE && choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id)) &&
                         !(groupe && id in membresExistants)
-                }.take(if (groupe) 12 else 8)
+                }.let { ca.jasette.android.partEgale(it, if (groupe) 12 else 8) }
                 items(trouvees, key = { "m-" + it.first }) { (id, nom) ->
                     val s = Service.de(id)
                     val detail = if (groupe) s.court else detailPersonne(s, id)

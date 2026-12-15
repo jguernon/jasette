@@ -40,7 +40,13 @@
 //   - edit and retirer (unsend) act on my own messages.
 //   - send_media: clearly refused (Threads' upload of private attachments is
 //     not known); received photos, videos and GIFs work.
-//   - no new conversation, group creation, archive or deletion: refused.
+//   - search: the known conversations at once, then (second « search » for the
+//     same text) the people Threads' account search finds, followed ones
+//     first; their id is « nouveau:<account id> ».
+//   - new with such an id: Threads says whether we may write to them, then the
+//     conversation opens here only; it is created at Threads with its first
+//     message: « deleted » for it, then the real one (open).
+//   - no group creation, archive or deletion: refused.
 //
 // All state is kept in <data>/threads/ (folder 700, files 600):
 //   - session.json: threads.com's cookies, the account identity and the
@@ -352,7 +358,7 @@ func (p *Pont) dispatch(cmd Cmd) {
 	case "ignore":
 		go p.ignoreRequest(cmd)
 	case "search":
-		go p.search(strings.TrimSpace(cmd.Text))
+		p.search(strings.TrimSpace(cmd.Text)) // in order: the last text typed wins
 	case "search_messages":
 		go p.searchMessages(cmd.Text, int(cmd.Limit))
 	case "new":
@@ -369,7 +375,9 @@ func (p *Pont) dispatch(cmd Cmd) {
 		// Threads: nothing to follow.
 	case "note_set", "note_clear":
 		emit("note_result", map[string]any{"op": cmd.Cmd, "ok": false, "error": "Threads n'a pas de note ni de statut"})
-	case "archive", "delete":
+	case "delete":
+		p.supprimer(cmd)
+	case "archive":
 		emitErr(cmd.Cmd, fmt.Errorf("Threads : pas d'archives ni de suppression ici (celles de Jasette s'en chargent)"))
 	case "history_pin":
 		// Specific to Messenger's encrypted threads: nothing to do here.
