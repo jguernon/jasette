@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.9" date="2026-12-15">
+      <description>
+        <p>Answer a message or react to it right from the notification. “Reply” opens a small window without leaving your workspace.</p>
+        <p xml:lang="fr">Réponds à un message ou mets une réaction directement depuis la notification. « Répondre » ouvre une petite fenêtre sans quitter ton espace de travail.</p>
+      </description>
+    </release>
     <release version="1.0.8" date="2026-12-15">
       <description>
         <p>TikTok fixed: a reaction, a streak or a read receipt no longer shows up as an “unsupported message”, and a shared profile shows with its name and link. New Snapchat icon in the EGA and retro themes.</p>

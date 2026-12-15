@@ -146,6 +146,9 @@ ln -s ../lib/jasette/jasette "$RACINE/usr/bin/jasette"
 ln -s ../lib/jasette/jasette-serveur "$RACINE/usr/bin/jasette-serveur"
 install -m644 "$ICI/jasette.desktop" "$RACINE/usr/share/applications/jasette.desktop"
 icones "$RACINE/usr/share/icons/hicolor"
+# The reply field in GNOME notifications: installed, turned on by the user.
+mkdir -p "$RACINE/usr/share/gnome-shell/extensions/reponse@jasette.net"
+install -m644 gnome/reponse@jasette.net/* "$RACINE/usr/share/gnome-shell/extensions/reponse@jasette.net/"
 unite /usr/lib/jasette > "$RACINE/usr/lib/systemd/user/jasette-serveur.service"
 chmod 644 "$RACINE/usr/lib/systemd/user/jasette-serveur.service"
 cat > "$RACINE/usr/share/doc/jasette/copyright" <<EOF
@@ -213,6 +216,8 @@ helper "$ARBRE/snapchat-helper"
 install -m755 "$ICI/installer.sh" "$ARBRE/installer.sh"
 install -m644 "$ICI/jasette.desktop" "$ARBRE/jasette.desktop"
 icones "$ARBRE/icons"
+mkdir -p "$ARBRE/gnome/reponse@jasette.net"
+install -m644 gnome/reponse@jasette.net/* "$ARBRE/gnome/reponse@jasette.net/"
 unite @LIB@ > "$ARBRE/jasette-serveur.service"
 install -m644 LICENSE "$ARBRE/LICENSE"
 cat > "$ARBRE/LISEZMOI.txt" <<EOF

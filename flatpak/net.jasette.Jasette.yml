@@ -22,7 +22,7 @@ finish-args:
   - --socket=pulseaudio
   # Voice-message recording: pw-record talks to PipeWire directly.
   - --filesystem=xdg-run/pipewire-0:ro
-  # New-message notifications with a click action (notify-send).
+  # New-message notifications with their buttons (src/notifs.rs).
   - --talk-name=org.freedesktop.Notifications
   # « Share what I'm listening to »: reads Spotify over MPRIS (opt-in setting).
   - --talk-name=org.mpris.MediaPlayer2.spotify
