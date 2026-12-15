@@ -110,6 +110,13 @@ func (p *Pont) appliquerPage(id string, f *thFil, page *thMessages, older bool) 
 			items = append(items, p.remember(m))
 		}
 	}
+	if !older { // what I just sent may not be in Threads' history yet
+		for _, m := range p.msgs[id] {
+			if m.FromMe && time.Since(time.UnixMilli(m.Time)) < time.Minute && !slices.ContainsFunc(items, func(x Message) bool { return x.ID == m.ID }) {
+				items = append(items, m)
+			}
+		}
+	}
 	slices.SortStableFunc(items, func(a, b Message) int { return int(a.Time - b.Time) })
 	if !older && len(items) > 0 {
 		p.noteLast(c, items[len(items)-1])
@@ -152,7 +159,11 @@ func (p *Pont) send(cmd Cmd) {
 		fail(errLectureSeule)
 		return
 	}
-	if !p.knownConv(cmd.Conv) {
+	p.mu.Lock()
+	neuve := p.nouvelles[cmd.Conv]
+	inconnue := neuve == nil && p.convs[cmd.Conv] == nil
+	p.mu.Unlock()
+	if inconnue {
 		fail(errInconnue)
 		return
 	}
@@ -165,34 +176,51 @@ func (p *Pont) send(cmd Cmd) {
 		fail(err)
 		return
 	}
+	if neuve != nil { // the others wait for the first message
+		neuve.envoi.Lock()
+		defer neuve.envoi.Unlock()
+	}
 	ctx, annule := context.WithTimeout(p.ctx, time.Minute)
 	defer annule()
+	refus := func(err error) {
+		if finDeSession(err) {
+			p.sessionPerdue(gen, err)
+		}
+		fail(expliquer(err))
+	}
+	conv := cmd.Conv
+	if neuve != nil {
+		if conv, err = p.pourEnvoi(ctx, cli, neuve); err != nil {
+			refus(err)
+			return
+		}
+	}
 	numero := numeroEnvoi()
 	p.mu.Lock()
-	p.envois[cmd.Conv] = append(p.envois[cmd.Conv], envoi{tmp: tmp, numero: numero, quand: time.Now()})
+	p.envois[conv] = append(p.envois[conv], envoi{tmp: tmp, numero: numero, quand: time.Now()})
 	cite := ""
-	if o := p.trouver(cmd.Conv, cmd.ReplyTo); o != nil && o.Kind != "admin" {
+	if o := p.trouver(conv, cmd.ReplyTo); o != nil && o.Kind != "admin" {
 		cite = citeDe(o)
 	} else {
 		cmd.ReplyTo = ""
 	}
 	p.mu.Unlock()
-	n, err := cli.envoyer(ctx, cmd.Conv, text, cmd.ReplyTo, numero)
+	n, err := cli.envoyer(ctx, conv, text, cmd.ReplyTo, numero)
 	if err != nil {
-		if finDeSession(err) {
-			p.sessionPerdue(gen, err)
-		}
-		fail(expliquer(err))
+		refus(err)
 		return
 	}
 	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": tmp, "ok": true})
+	if neuve != nil {
+		p.livrer(cmd.Conv, conv, neuve)
+	}
 	p.mu.Lock()
-	c := p.convs[cmd.Conv]
+	c := p.convs[conv]
 	if c == nil {
 		p.mu.Unlock()
 		return
 	}
-	m := convertir(n, cmd.Conv, p.moi, p.nomDe(c))
+	m := convertir(n, conv, p.moi, p.nomDe(c))
 	if m.ID == "" {
 		p.mu.Unlock() // no id in the response: the live feed will bring it
 		return
@@ -205,7 +233,7 @@ func (p *Pont) send(cmd Cmd) {
 	if m.Time == 0 {
 		m.Time = time.Now().UnixMilli()
 	}
-	p.echo(cmd.Conv, numero) // the live feed won't attach it anymore
+	p.echo(conv, numero) // the live feed won't attach it anymore
 	m = p.remember(m)
 	p.noteLast(c, m)
 	c.Unread = false
@@ -214,7 +242,7 @@ func (p *Pont) send(cmd Cmd) {
 	}
 	p.mu.Unlock()
 	emit("message", map[string]any{"item": m})
-	p.emitConv(cmd.Conv)
+	p.emitConv(conv)
 }
 
 // sendMedia: refused: how Threads uploads a private attachment is not known.
@@ -367,50 +395,7 @@ func (p *Pont) ignoreRequest(cmd Cmd) {
 	emit("deleted", map[string]any{"conv": cmd.Conv})
 }
 
-// ---- Search ----
-
-// search: among the known conversations (nothing is asked of Threads).
-func (p *Pont) search(q string) {
-	type item struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	items := []item{}
-	if lq := plier(q); lq != "" {
-		p.mu.Lock()
-		for _, c := range p.convs {
-			trouve := strings.Contains(plier(c.nom()), lq)
-			for _, m := range c.Membres {
-				trouve = trouve || strings.Contains(plier(m.Pseudo), lq)
-			}
-			if c.visible() && trouve {
-				items = append(items, item{ID: c.ID, Name: c.nom()})
-			}
-		}
-		p.mu.Unlock()
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	emit("search", map[string]any{"query": q, "items": items[:min(len(items), 30)]})
-}
-
-// newChat: a « search » result (a known conversation) opens. Jasette does
-// not start Threads conversations.
-func (p *Pont) newChat(cmd Cmd) {
-	q := strings.TrimPrefix(strings.TrimSpace(firstOf(cmd.Number, cmd.ID, cmd.Conv, cmd.Text)), "h:")
-	p.mu.Lock()
-	c := p.convs[q]
-	var item Conversation
-	if c != nil {
-		c.Ignoree = false
-		item = c.out()
-	}
-	p.mu.Unlock()
-	if c == nil {
-		emitErr("new", errors.New("Threads : commencez la conversation dans Threads, elle apparaîtra ici"))
-		return
-	}
-	emit("conversation", map[string]any{"item": item, "open": true})
-}
+// ---- Search in the messages ----
 
 // searchMessages: the in-memory messages whose text contains « text ».
 func (p *Pont) searchMessages(text string, limit int) {

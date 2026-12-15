@@ -254,7 +254,7 @@ func (p *Pont) fetchAvatars(list []Conversation) {
 		}
 		p.mu.Lock()
 		u := ""
-		if c := p.convs[it.ID]; c != nil && c.Groupe {
+		if c := p.convDe(it.ID); c != nil && c.Groupe {
 			u = c.Photo
 		} else if c != nil && len(c.Membres) > 0 {
 			u = c.Membres[0].Photo
