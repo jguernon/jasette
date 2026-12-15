@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.8" date="2026-12-15">
+      <description>
+        <p>TikTok fixed: a reaction, a streak or a read receipt no longer shows up as an “unsupported message”, and a shared profile shows with its name and link. New Snapchat icon in the EGA and retro themes.</p>
+        <p xml:lang="fr">TikTok corrigé : une réaction, une série ou un accusé de lecture n'apparaît plus comme « message non pris en charge », et un profil partagé s'affiche avec son nom et son lien. Nouvelle icône Snapchat dans les thèmes EGA et rétro.</p>
+      </description>
+    </release>
     <release version="1.0.7" date="2026-12-15">
       <description>
         <p>Two new services: Threads and TikTok (experimental). Sign in from Settings › Accounts, and their conversations arrive in your inbox. Threads: you can look someone up and write to them for the first time. TikTok: to get the same account as your phone, sign in with the QR code.</p>
