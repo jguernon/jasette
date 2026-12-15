@@ -8,7 +8,7 @@
 //
 // The google, messenger and instagram services are the core services:
 // without their bridge, the server reports it. The whatsapp, signal and x services
-// (and telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix,
+// (and telegram, bluesky, discord, reddit, tiktok, linkedin, slack, groupme, irc, matrix,
 // mastodon, xmpp, zulip, snapchat) are optional: without their binary, they are simply omitted.
 // snapchat is EXPERIMENTAL (pont-snapchat/INTEGRATION.md): its bridge may stop
 // itself (locked, relogin_required, unavailable); the server then never
@@ -110,7 +110,7 @@ type demande struct {
 var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin", "reseaux", "chiffrement"}
 
 // All known services, in the order they are presented to clients.
-var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin",
+var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin",
 	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "imessage", "claude"}
 
 // servicesSurDemande: services only served when named in --services
@@ -163,6 +163,7 @@ var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
 	"bluesky":  {"jasette-bluesky", "JASETTE_BLUESKY", "bluesky"},
 	"discord":  {"jasette-discord", "JASETTE_DISCORD", "discord"},
 	"reddit":   {"jasette-reddit", "JASETTE_REDDIT", "reddit"},
+	"tiktok":   {"jasette-tiktok", "JASETTE_TIKTOK", "tiktok"},
 	"linkedin": {"jasette-linkedin", "JASETTE_LINKEDIN", "linkedin"},
 	"imessage": {"jasette-imessage", "JASETTE_IMESSAGE", "imessage"},
 	"slack":    {"jasette-slack", "JASETTE_SLACK", "slack"},
@@ -240,7 +241,7 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 			p.bin = trouverPont("jasette-meta", "JASETTE_META", binDir)
 		}
 		p.env = append(p.env, "JASETTE_META_SERVICE=instagram")
-	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "linkedin", "imessage",
+	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin", "imessage",
 		"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat":
 		if svc == "imessage" && runtime.GOOS != "darwin" {
 			return nil, errPlateforme

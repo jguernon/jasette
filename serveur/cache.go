@@ -48,6 +48,8 @@ var prechargeParService = map[string]struct {
 	"discord": {nombre: 8, compte: 30, total: 15, pause: 4 * time.Second},
 	// Reddit: same caution (no official API for chat).
 	"reddit": {nombre: 8, compte: 30, total: 15, pause: 4 * time.Second},
+	// TikTok (experimental): no official API; same measure as LinkedIn.
+	"tiktok": {nombre: 5, compte: 20, total: 10, pause: 6 * time.Second},
 	// LinkedIn: watches for automation; few conversations, small
 	// pages, long pauses.
 	"linkedin": {nombre: 5, compte: 20, total: 10, pause: 6 * time.Second},
