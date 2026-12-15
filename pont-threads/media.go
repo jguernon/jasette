@@ -1,0 +1,312 @@
+package main
+
+// Files: attachments (downloaded on demand, a thumbnail for display),
+// conversation photos, authors' photos and mine (lazily, at the CDN's pace).
+//
+// Images come with a preview: display takes it, the original comes on demand
+// (`full`). The addresses are signed and expire: a refused address is renewed
+// by rereading the conversation's newest page (one request).
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// hoteSur: the accepted file hosts (Meta's CDN, and the GIFs from GIF
+// keyboards).
+func hoteSur(u string) bool {
+	pu, err := url.Parse(u)
+	if err != nil || pu.Scheme != "https" {
+		return false
+	}
+	h := strings.ToLower(pu.Hostname())
+	switch {
+	case strings.HasSuffix(h, ".cdninstagram.com"), strings.HasSuffix(h, ".fbcdn.net"):
+		return true
+	case strings.HasSuffix(h, ".giphy.com"), strings.HasSuffix(h, ".tenor.com"), h == "tenor.com":
+		return true
+	}
+	return false
+}
+
+// telecharger: a file (at most limit bytes), at the CDN's pace. Returns
+// the HTTP code of a refusal (0 without a response).
+func (p *Pont) telecharger(ctx context.Context, cli *client, u string, limit int64) ([]byte, string, int, error) {
+	if !hoteSur(u) {
+		return nil, "", 0, errors.New("adresse de fichier refusée")
+	}
+	resp, err := cli.fichier(ctx, u)
+	if err != nil {
+		var h *errHTTP
+		if errors.As(err, &h) {
+			return nil, "", h.code, h
+		}
+		// Without the address (it is signed).
+		return nil, "", 0, errors.New("réseau")
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, "", resp.StatusCode, errors.New("lecture interrompue")
+	}
+	if int64(len(data)) > limit {
+		return nil, "", resp.StatusCode, errors.New("fichier trop gros")
+	}
+	return data, resp.Header.Get("Content-Type"), resp.StatusCode, nil
+}
+
+func expiree(code int) bool { return code == 401 || code == 403 || code == 404 || code == 410 }
+
+// nomVignette: an attachment's thumbnail, next to the original without being
+// confused with it (« <hash>.* » doesn't match it).
+func nomVignette(dir, mediaID string) string {
+	return filepath.Join(dir, hashName(mediaID)+"-v.jpg")
+}
+
+// original: the already-kept copy of the original, or "".
+func original(dir, mediaID string) string {
+	matches, _ := filepath.Glob(filepath.Join(dir, hashName(mediaID)+".*"))
+	for _, m := range matches {
+		if !strings.HasSuffix(m, ".tmp") {
+			return m
+		}
+	}
+	return ""
+}
+
+// download: an attachment, downloaded only once. For display,
+// the thumbnail (images); the original on demand (`full`). At most
+// dlSimultanes at a time, only once per file concurrently.
+func (p *Pont) download(cmd Cmd) {
+	dir := filepath.Join(mediaDir(), "pieces")
+	ok := func(path string, full bool) {
+		emit("media", map[string]any{"media_id": cmd.MediaID, "path": path, "full": full})
+	}
+	fail := func(err error) {
+		log.Warn().Str("err", err.Error()).Msg("téléchargement")
+		emit("media", map[string]any{"media_id": cmd.MediaID, "error": err.Error()})
+	}
+	if m := original(dir, cmd.MediaID); m != "" {
+		ok(m, true)
+		return
+	}
+	var k mediaKey
+	if len(cmd.Key) == 0 || json.Unmarshal(cmd.Key, &k) != nil || k.URL == "" {
+		fail(errors.New("clé de pièce jointe illisible"))
+		return
+	}
+	vignette := !cmd.Full && k.Vign != ""
+	if vignette {
+		if st, err := os.Stat(nomVignette(dir, cmd.MediaID)); err == nil && st.Size() > 0 {
+			ok(nomVignette(dir, cmd.MediaID), false)
+			return
+		}
+	}
+	cle := cmd.MediaID
+	if vignette {
+		cle += "\x00v"
+	}
+	p.mu.Lock()
+	if p.dlEnvol[cle] {
+		p.mu.Unlock()
+		return
+	}
+	p.dlEnvol[cle] = true
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.dlEnvol, cle)
+		p.mu.Unlock()
+	}()
+	cli, _, err := p.client()
+	if err != nil {
+		fail(err)
+		return
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 10*time.Minute)
+	defer annule()
+	select {
+	case p.dl <- struct{}{}:
+		defer func() { <-p.dl }()
+	case <-ctx.Done():
+		fail(errors.New("Threads : délai dépassé"))
+		return
+	}
+	adresse := func(k mediaKey) string {
+		if vignette && k.Vign != "" {
+			return k.Vign
+		}
+		return k.URL
+	}
+	data, typ, code, err := p.telecharger(ctx, cli, adresse(k), maxDlFile)
+	if err != nil && expiree(code) {
+		if neuve, trouvee := p.cleFraiche(ctx, cli, k); trouvee {
+			data, typ, _, err = p.telecharger(ctx, cli, adresse(neuve), maxDlFile)
+		}
+	}
+	if err != nil {
+		fail(fmt.Errorf("Threads : %w", err))
+		return
+	}
+	path := filepath.Join(dir, hashName(cmd.MediaID)+extension(firstOf(typ, cmd.Mime), data))
+	if vignette {
+		path = nomVignette(dir, cmd.MediaID)
+	}
+	if err := writeWhole(path, data); err != nil {
+		fail(err)
+		return
+	}
+	ok(path, !vignette)
+}
+
+// cleFraiche: the attachment reread from its conversation (fresh addresses);
+// only for a message among the 20 newest.
+func (p *Pont) cleFraiche(ctx context.Context, cli *client, k mediaKey) (mediaKey, bool) {
+	if k.Conv == "" || k.Msg == "" {
+		return k, false
+	}
+	f, err := cli.messages(ctx, k.Conv)
+	if err != nil {
+		return k, false
+	}
+	for _, e := range f.Messages.Edges {
+		if e.Node == nil || e.Node.Micg == nil || string(e.Node.Micg.ID) != k.Msg {
+			continue
+		}
+		if l := pieces(e.Node.Micg.Contenu, k.Conv, k.Msg); k.Rang < len(l) {
+			var neuve mediaKey
+			return neuve, json.Unmarshal(l[k.Rang].Key, &neuve) == nil
+		}
+	}
+	return k, false
+}
+
+// ---- Photos ----
+
+// cleImage: an image address without its query (the signature changes,
+// the image doesn't).
+func cleImage(u string) string {
+	if i := strings.IndexByte(u, '?'); i >= 0 {
+		return u[:i]
+	}
+	return u
+}
+
+// image: a photo kept under avatars/ (only once per image).
+func (p *Pont) image(ctx context.Context, u string) string {
+	if u == "" {
+		return ""
+	}
+	path := filepath.Join(mediaDir(), "avatars", hashName(cleImage(u))+".jpg")
+	if st, err := os.Stat(path); err == nil && st.Size() > 0 {
+		return path
+	}
+	cli, _, err := p.client()
+	if err != nil {
+		return ""
+	}
+	data, _, _, err := p.telecharger(ctx, cli, u, maxAvatar)
+	if err != nil {
+		log.Info().Str("raison", err.Error()).Msg("photo : téléchargement raté")
+		return ""
+	}
+	if writeWhole(path, data) != nil {
+		return ""
+	}
+	return path
+}
+
+// photoMoi: my photo (avatar_moi).
+func (p *Pont) photoMoi() {
+	p.mu.Lock()
+	u := ""
+	if p.sf != nil {
+		u = p.sf.Photo
+	}
+	p.mu.Unlock()
+	if u == "" {
+		return
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 2*time.Minute)
+	defer annule()
+	if path := p.image(ctx, u); path != "" {
+		emit("avatar_moi", map[string]any{"service": serviceName(), "path": path})
+	}
+}
+
+// fetchAvatars: conversation photos, one at a time,
+// only those that changed; 60 at most.
+func (p *Pont) fetchAvatars(list []Conversation) {
+	ctx, annule := context.WithTimeout(p.ctx, 10*time.Minute)
+	defer annule()
+	n := 0
+	for _, it := range list {
+		if n >= 60 || ctx.Err() != nil {
+			return
+		}
+		p.mu.Lock()
+		u := ""
+		if c := p.convs[it.ID]; c != nil && c.Groupe {
+			u = c.Photo
+		} else if c != nil && len(c.Membres) > 0 {
+			u = c.Membres[0].Photo
+		}
+		fait := u == "" || cleImage(p.avatars[it.ID]) == cleImage(u)
+		p.mu.Unlock()
+		if fait {
+			continue
+		}
+		n++
+		if path := p.image(ctx, u); path != "" {
+			p.mu.Lock()
+			p.avatars[it.ID] = u
+			p.mu.Unlock()
+			emit("avatar", map[string]any{"conv": it.ID, "path": path})
+		}
+	}
+}
+
+// auteursDe: the photos of a group's message authors
+// (sender_avatar), once per person, 20 per call at most.
+func (p *Pont) auteursDe(id string, items []Message) {
+	type demande struct{ qui, u string }
+	var l []demande
+	p.mu.Lock()
+	c := p.convs[id]
+	if c == nil || !c.Groupe {
+		p.mu.Unlock()
+		return
+	}
+	vus := map[string]bool{}
+	for _, m := range items {
+		if m.SenderID == "" || m.FromMe || vus[m.SenderID] {
+			continue
+		}
+		vus[m.SenderID] = true
+		if pe := c.membre(m.SenderID); pe != nil && pe.Photo != "" && cleImage(p.avatars["@"+m.SenderID]) != cleImage(pe.Photo) {
+			l = append(l, demande{m.SenderID, pe.Photo})
+		}
+	}
+	p.mu.Unlock()
+	if len(l) > 20 {
+		l = l[:20]
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 5*time.Minute)
+	defer annule()
+	for _, d := range l {
+		if path := p.image(ctx, d.u); path != "" {
+			p.mu.Lock()
+			p.avatars["@"+d.qui] = d.u
+			p.mu.Unlock()
+			emit("sender_avatar", map[string]any{"service": serviceName(), "id": d.qui, "path": path})
+		}
+	}
+}

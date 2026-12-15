@@ -18,7 +18,7 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
 /// Default section order: services with the most large
 /// spaces first. An order chosen in « Dans la boîte de réception »
 /// (`ordre_services`) replaces it.
-const ORDRE_GROUPES: [Service; 21] = [
+const ORDRE_GROUPES: [Service; 22] = [
     Service::Discord,
     Service::Slack,
     Service::Zulip,
@@ -30,6 +30,7 @@ const ORDRE_GROUPES: [Service; 21] = [
     Service::WhatsApp,
     Service::Messenger,
     Service::Instagram,
+    Service::Threads,
     Service::Signal,
     Service::X,
     Service::Bluesky,

@@ -52,7 +52,7 @@ import ca.jasette.android.Service
  * The WebView's cookies stay in the app's private storage: the
  * service remembers the account next time.
  */
-private object Pages {
+internal object Pages {
     // Google: the same path as messages.google.com.
     const val GOOGLE = "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config"
     val GOOGLE_VOULUS = setOf("SID", "HSID", "SSID", "APISID", "SAPISID", "OSID", "__Secure-1PSIDTS")
@@ -161,6 +161,23 @@ private object Pages {
         return LINKEDIN_EN_COURS.none { chemin.startsWith(it) }
     }
 
+    // Threads: the same page and the same cookies as connexion/jasette-connexion-threads.py.
+    // Only threads.com's, never instagram.com's, even when the login goes through Instagram's page.
+    const val THREADS_DEBUT = "https://www.threads.com/login"
+    val THREADS_DOMAINES = listOf("https://www.threads.com/")
+    val THREADS_REQUIS = setOf("sessionid", "csrftoken", "ds_user_id")
+    val THREADS_VOULUS = THREADS_REQUIS + setOf("mid", "ig_did", "rur", "datr", "ig_nrcb", "ps_l", "ps_n", "wd", "dpr")
+    private val THREADS_EN_COURS = listOf(
+        "/login", "/challenge", "/checkpoint", "/accounts", "/auth_platform", "/consent", "/oauth", "/signup", "/two_factor",
+    )
+
+    /** On threads.com, outside the login and verification pages. */
+    fun threadsConnecte(url: String): Boolean {
+        val m = Regex("^https://(?:www\\.)?threads\\.com(/[^?#]*)?(?:[?#].*)?$").find(url) ?: return false
+        val chemin = m.groupValues[1].ifEmpty { "/" }
+        return THREADS_EN_COURS.none { chemin == it || chemin.startsWith("$it/") }
+    }
+
     fun estReddit(url: String) = listOf(
         "https://www.reddit.com/", "https://reddit.com/", "https://old.reddit.com/",
         "https://new.reddit.com/", "https://chat.reddit.com/", "https://sh.reddit.com/",
@@ -214,21 +231,23 @@ private object Pages {
 
 /** The cookies wanted for these addresses (the first found wins, as on desktop). */
 /**
- * Forgets the login window's session for [service] (Messenger or Instagram):
+ * Forgets the login window's session for [service] (Messenger, Instagram, Threads or TikTok, each its own sites):
  * its cookies are expired, for the host and for its whole domain. Otherwise
  * the window finds the old session again and closes at once on it, with no
  * way to sign in afresh or with another account. Nothing for the other
  * services.
  */
 fun oublierSessionFenetre(service: Service) {
-    val plat = when (service) {
-        Service.INSTAGRAM -> "instagram"
-        Service.MESSENGER -> "messenger"
+    val domaines = when (service) {
+        Service.INSTAGRAM -> Pages.META_DOMAINES.getValue("instagram")
+        Service.MESSENGER -> Pages.META_DOMAINES.getValue("messenger")
+        Service.THREADS -> Pages.THREADS_DOMAINES
+        Service.TIKTOK -> Pages.TIKTOK_DOMAINES
         else -> return
     }
     try {
         val cm = CookieManager.getInstance()
-        for (url in Pages.META_DOMAINES.getValue(plat)) {
+        for (url in domaines) {
             val hote = android.net.Uri.parse(url).host ?: continue
             val domaine = "." + hote.removePrefix("www.")
             for (morceau in (cm.getCookie(url) ?: continue).split(";")) {
@@ -401,6 +420,16 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
             // This WebView's user agent: the bridge reuses it (not a cookie).
             Depot.connecterMeta(Service.LINKEDIN, c + ("jasette_user_agent" to Pages.AGENT_META), "linkedin")
             fini()
+        } else if (service == Service.THREADS) {
+            if (!Pages.threadsConnecte(url)) return
+            val c = lireCookies(Pages.THREADS_DOMAINES, Pages.THREADS_VOULUS).toMutableMap()
+            // As for Instagram: a WebView may not get ds_user_id, the account id that starts the session cookie.
+            if ("ds_user_id" !in c) idDeSessionInstagram(c["sessionid"])?.let { c["ds_user_id"] = it }
+            if (!c.keys.containsAll(Pages.THREADS_REQUIS)) return
+            etat.fini = true
+            // This WebView's user agent: the bridge reuses it (not a cookie).
+            Depot.connecterMeta(Service.THREADS, c + ("jasette_user_agent" to Pages.AGENT_META), "threads")
+            fini()
         } else if (service == Service.REDDIT) {
             if (!Pages.estReddit(url)) return
             val c = lireCookies(Pages.REDDIT_DOMAINES, Pages.REDDIT_VOULUS)
@@ -474,6 +503,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         Service.GOOGLE -> t("Connexion à Google")
         Service.MESSENGER -> if (plateforme == "facebook") t("Connexion à Facebook") else t("Connexion à Messenger")
         Service.INSTAGRAM -> t("Connexion à Instagram")
+        Service.THREADS -> t("Connexion à Threads")
         Service.X -> t("Connexion à X")
         Service.REDDIT -> t("Connexion à Reddit")
         Service.TIKTOK -> t("Connexion à TikTok")
@@ -550,6 +580,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                     loadUrl(
                         when (service) {
                             Service.GOOGLE -> Pages.GOOGLE
+                            Service.THREADS -> Pages.THREADS_DEBUT
                             Service.X -> Pages.X_DEBUT
                             Service.REDDIT -> Pages.REDDIT_DEBUT
                             Service.TIKTOK -> Pages.TIKTOK_DEBUT

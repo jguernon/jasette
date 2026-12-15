@@ -54,7 +54,7 @@ COMMIT="$(git ls-remote https://github.com/signalapp/libsignal.git "refs/tags/$V
 [[ -n "$COMMIT" ]] || COMMIT="$(git ls-remote https://github.com/signalapp/libsignal.git "refs/tags/$VERSION" | cut -f1)"
 
 # ---- The Go bridges ----
-for pont in pont pont-meta pont-ig pont-wa pont-signal pont-x pont-telegram pont-bluesky pont-discord pont-reddit pont-tiktok pont-linkedin \
+for pont in pont pont-meta pont-ig pont-threads pont-wa pont-signal pont-x pont-telegram pont-bluesky pont-discord pont-reddit pont-tiktok pont-linkedin \
 	pont-slack pont-groupme pont-irc pont-matrix pont-mastodon pont-xmpp pont-zulip pont-snapchat; do
 	echo "== go/$pont"
 	sortie="$ICI/go/$pont"

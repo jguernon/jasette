@@ -15,9 +15,9 @@ name: jasette
 title: Jasette
 summary: All your messengers in one app
 description: |
-  Jasette brings 21 messengers together in a single fast window: Google Messages
-  (SMS and RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky,
-  Discord, Reddit, TikTok (experimental), LinkedIn, Slack, GroupMe, Snapchat (experimental), iMessage
+  Jasette brings 22 messengers together in a single fast window: Google Messages
+  (SMS and RCS), Messenger, Instagram, Threads, WhatsApp, Signal, X, Telegram,
+  Bluesky, Discord, Reddit, TikTok (experimental), LinkedIn, Slack, GroupMe, Snapchat (experimental), iMessage
   (through a Mac running the Jasette server), and the open protocols IRC, Matrix,
   XMPP, Mastodon and Zulip. One inbox, favorites, archives, groups and search
   across every service.

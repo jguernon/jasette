@@ -53,6 +53,8 @@ var prechargeParService = map[string]struct {
 	// LinkedIn: watches for automation; few conversations, small
 	// pages, long pauses.
 	"linkedin": {nombre: 5, compte: 20, total: 10, pause: 6 * time.Second},
+	// Threads: private web requests, quickly rate-limited by Meta.
+	"threads": {nombre: 5, compte: 20, total: 10, pause: 6 * time.Second},
 	// Slack: a user session (like app.slack.com), Web API tier limits.
 	"slack": {nombre: 8, compte: 30, total: 15, pause: 4 * time.Second},
 	// GroupMe: public API, generous.

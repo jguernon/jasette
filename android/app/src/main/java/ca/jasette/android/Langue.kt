@@ -522,6 +522,11 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Nouvelle conversation Reddit" to "New Reddit chat",
     // Reddit (Connexion.kt, Fil.kt).
     "Connexion à Reddit" to "Sign in to Reddit",
+    // Threads (Connexion.kt, App.kt, Reglages.kt).
+    "Connexion à Threads" to "Sign in to Threads",
+    "Nouvelle conversation Threads" to "New Threads conversation",
+    "Meta peut limiter ou bloquer le compte Threads, et le compte Instagram lié. À vos risques." to
+        "Meta may limit or block the Threads account, and the linked Instagram account. At your own risk.",
     // TikTok, experimental (Connexion.kt, App.kt, Reglages.kt).
     "Connexion à TikTok" to "Sign in to TikTok",
     "TikTok : photos JPEG ou PNG seulement." to "TikTok: JPEG or PNG photos only.",
@@ -1180,6 +1185,7 @@ internal val PONT_EXACTS: List<Pair<String, String>> = listOf(
     "Conversation Signal" to "Signal conversation",
     "Conversation Telegram" to "Telegram conversation",
     "Conversation X" to "X conversation",
+    "Conversation Threads" to "Threads conversation",
     "Conversation TikTok" to "TikTok conversation",
     "Conversation LinkedIn" to "LinkedIn conversation",
     "Conversation Snapchat" to "Snapchat conversation",
