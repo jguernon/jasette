@@ -522,6 +522,12 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Nouvelle conversation Reddit" to "New Reddit chat",
     // Reddit (Connexion.kt, Fil.kt).
     "Connexion à Reddit" to "Sign in to Reddit",
+    // TikTok, experimental (Connexion.kt, App.kt, Reglages.kt).
+    "Connexion à TikTok" to "Sign in to TikTok",
+    "TikTok : photos JPEG ou PNG seulement." to "TikTok: JPEG or PNG photos only.",
+    "Nouvelle conversation TikTok" to "New TikTok conversation",
+    "TikTok n'a pas d'API officielle pour les messages : Jasette passe par la messagerie de son site, ce que ses conditions n'autorisent pas. TikTok peut demander une vérification, fermer la session ou limiter le compte. À tes risques." to
+        "TikTok has no official API for messages: Jasette goes through its website's messaging, which its terms don't allow. TikTok may ask for a verification, close the session or restrict the account. At your own risk.",
     // LinkedIn (Connexion.kt, App.kt).
     "Connexion à LinkedIn" to "Sign in to LinkedIn",
     "Nouvelle conversation LinkedIn" to "New LinkedIn conversation",
@@ -1174,6 +1180,7 @@ internal val PONT_EXACTS: List<Pair<String, String>> = listOf(
     "Conversation Signal" to "Signal conversation",
     "Conversation Telegram" to "Telegram conversation",
     "Conversation X" to "X conversation",
+    "Conversation TikTok" to "TikTok conversation",
     "Conversation LinkedIn" to "LinkedIn conversation",
     "Conversation Snapchat" to "Snapchat conversation",
 )

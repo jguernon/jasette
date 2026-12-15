@@ -1584,9 +1584,9 @@ private fun Saisie(
                         leadingIcon = { Icon(Icones.images, null) },
                         onClick = {
                             choix = false
-                            // Snapchat (experimental): photos only.
+                            // Snapchat and TikTok (experimental): photos only.
                             galerie.launch(PickVisualMediaRequest(
-                                if (Service.de(conv) == Service.SNAPCHAT) ActivityResultContracts.PickVisualMedia.ImageOnly
+                                if (Service.de(conv).photosSeulement) ActivityResultContracts.PickVisualMedia.ImageOnly
                                 else ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                             ))
                         },
@@ -1602,7 +1602,7 @@ private fun Saisie(
                             }
                         },
                     )
-                    if (Service.de(conv) != Service.SNAPCHAT) DropdownMenuItem(
+                    if (!Service.de(conv).photosSeulement) DropdownMenuItem(
                         text = { Text(t("Vidéo")) },
                         leadingIcon = { Icon(Icones.video, null) },
                         onClick = {
@@ -1618,7 +1618,7 @@ private fun Saisie(
                         leadingIcon = { Icon(Icones.fichier, null) },
                         onClick = {
                             choix = false
-                            fichiers.launch(if (Service.de(conv) == Service.SNAPCHAT) arrayOf("image/jpeg", "image/png") else arrayOf("*/*"))
+                            fichiers.launch(if (Service.de(conv).photosSeulement) arrayOf("image/jpeg", "image/png") else arrayOf("*/*"))
                         },
                     )
                 }
@@ -1671,7 +1671,7 @@ private fun Saisie(
             // The microphone: there while the field is empty, replaced by « Envoyer » as
             // soon as there is something to send, back when the text is erased. Not for
             // Snapchat (photos only) nor phone SMS (no MMS yet).
-            val vocalPermis = actif && service != Service.SNAPCHAT && !ca.jasette.android.Depot.estSms(conv)
+            val vocalPermis = actif && !service.photosSeulement && !ca.jasette.android.Depot.estSms(conv)
             if (debutVocal != 0L) {
                 Spacer(Modifier.width(8.dp))
                 IconButton(

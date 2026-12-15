@@ -401,6 +401,14 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                         Service.DISCORD -> BoutonAccent(t("Connecter Discord")) { connecter(s, "") }
                         // Reddit: the reddit.com web window (Connexion.kt).
                         Service.REDDIT -> BoutonAccent(t("Se connecter")) { connecter(s, "reddit") }
+                        // TikTok (experimental): the tiktok.com web window, the risk said first.
+                        Service.TIKTOK -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                t("TikTok n'a pas d'API officielle pour les messages : Jasette passe par la messagerie de son site, ce que ses conditions n'autorisent pas. TikTok peut demander une vérification, fermer la session ou limiter le compte. À tes risques."),
+                                color = P.textePale, fontSize = 13.sp,
+                            )
+                            BoutonAccent(t("Se connecter")) { connecter(s, "tiktok") }
+                        }
                         // LinkedIn: the linkedin.com web window (Connexion.kt).
                         Service.LINKEDIN -> BoutonAccent(t("Se connecter")) { connecter(s, "linkedin") }
                         // iMessage: signed in on the Mac running its Jasette server, nothing to do here.

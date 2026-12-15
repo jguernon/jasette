@@ -12,7 +12,7 @@ class RepondreTest {
     fun servicesRepondables() {
         val oui = setOf(
             Service.GOOGLE, Service.MESSENGER, Service.INSTAGRAM, Service.WHATSAPP, Service.SIGNAL, Service.X,
-            Service.TELEGRAM, Service.DISCORD, Service.MATRIX, Service.REDDIT, Service.LINKEDIN, Service.SLACK,
+            Service.TELEGRAM, Service.DISCORD, Service.MATRIX, Service.REDDIT, Service.TIKTOK, Service.LINKEDIN, Service.SLACK,
             Service.GROUPME, Service.MASTODON, Service.XMPP, Service.ZULIP,
         )
         for (s in Service.entries) assertEquals(s.name, s in oui, s.repondable)

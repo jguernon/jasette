@@ -107,6 +107,40 @@ private object Pages {
     val REDDIT_REQUIS = setOf("reddit_session")
     val REDDIT_VOULUS = REDDIT_REQUIS + setOf("csrf_token", "token_v2", "loid", "session_tracker", "edgebucket", "rdt", "csv")
 
+    // TikTok: the same page as connexion/jasette-connexion-tiktok.py.
+    const val TIKTOK_DEBUT = "https://www.tiktok.com/login"
+    val TIKTOK_DOMAINES = listOf("https://www.tiktok.com/", "https://tiktok.com/")
+    val TIKTOK_REQUIS = setOf("sessionid")
+    val TIKTOK_VOULUS = TIKTOK_REQUIS + setOf(
+        "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "uid_tt_ss", "sid_ucp_v1", "ssid_ucp_v1", "tt_session_tlb_tag",
+        "ttwid", "msToken", "odin_tt", "tt_csrf_token", "tt_chain_token", "s_v_web_id", "cmpl_token", "multi_sids",
+        "passport_csrf_token", "passport_csrf_token_default", "passport_auth_status", "passport_auth_status_ss",
+        "store-idc", "store-country-code", "store-country-code-src", "tt-target-idc", "tt-target-idc-sign",
+    )
+    // How long (ms) to wait, once logged in, for the page and its « web id » before doing without.
+    const val TIKTOK_PATIENCE = 12_000L
+    // What the page knows about this browser (the website's own start-up data), as on desktop.
+    const val TIKTOK_PORTRAIT = """
+(() => {
+  const r = { langue: navigator.language || "" };
+  try { r.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  try {
+    const d = JSON.parse(document.getElementById("__UNIVERSAL_DATA_FOR_REHYDRATION__").textContent);
+    const c = d["__DEFAULT_SCOPE__"]["webapp.app-context"];
+    r.wid = String(c.wid || ""); r.region = String(c.region || "");
+  } catch (e) {}
+  return JSON.stringify(r);
+})()
+"""
+
+    fun estTiktok(url: String) = url.startsWith("https://www.tiktok.com/") || url.startsWith("https://tiktok.com/")
+
+    fun tiktokConnecte(url: String): Boolean {
+        if (!estTiktok(url)) return false
+        val chemin = url.removePrefix("https://www.tiktok.com").removePrefix("https://tiktok.com")
+        return listOf("/login", "/signup").none { chemin.startsWith(it) }
+    }
+
     // LinkedIn: the same page and the same cookies as connexion/jasette-connexion-linkedin.py.
     const val LINKEDIN_DEBUT = "https://www.linkedin.com/login"
     val LINKEDIN_DOMAINES = listOf("https://www.linkedin.com/", "https://linkedin.com/")
@@ -252,6 +286,16 @@ internal fun equipesSlack(brut: String): List<org.json.JSONObject> {
     return sortie
 }
 
+/** What the tiktok.com page says about this browser → the `jasette_*` fields of `login`. */
+internal fun portraitTiktok(brut: String): Map<String, String> {
+    val o = runCatching { org.json.JSONObject(brut) }.getOrNull() ?: return emptyMap()
+    val sortie = LinkedHashMap<String, String>()
+    for (champ in listOf("wid", "region", "langue", "fuseau")) {
+        (o.opt(champ) as? String)?.take(100)?.takeIf { it.isNotEmpty() }?.let { sortie["jasette_$champ"] = it }
+    }
+    return sortie
+}
+
 private val JETON_GROUPME = Regex("^[A-Za-z0-9_-]{20,200}$")
 
 /** Instagram's account id, at the start of its session cookie (« 123%3Aabc… »), or null. */
@@ -273,7 +317,11 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         return
     }
     val principal = remember { Handler(Looper.getMainLooper()) }
-    val etat = remember { object { var fini = false; var vue: WebView? = null; var chatOuvert = false; var chatCharge = false } }
+    val etat = remember { object { var fini = false; var vue: WebView? = null; var chatOuvert = false; var chatCharge = false
+        // TikTok: what the page says about this browser, and since when the session exists (ms).
+        var portrait = emptyMap<String, String>(); var depuis = 0L
+        // The session the window already had when it opened (perhaps closed by TikTok since).
+        var ancienne: String? = null } }
     // Slack: the workspaces opened so far (several allowed), until « Terminer ».
     var equipes by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
     var avisSlack by remember { mutableStateOf<String?>(null) }
@@ -321,6 +369,27 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                     ?: return@evaluateJavascript
                 etat.fini = true
                 Depot.connecterMeta(Service.GROUPME, mapOf("token" to jeton), "groupme")
+                fini()
+            }
+        } else if (service == Service.TIKTOK) {
+            if (!Pages.estTiktok(url)) return
+            // The « web id » is already there on the login page; the next one may not have it.
+            etat.vue?.evaluateJavascript(Pages.TIKTOK_PORTRAIT) { r ->
+                if (etat.fini) return@evaluateJavascript
+                etat.portrait = etat.portrait + portraitTiktok(chaineJs(r))
+                val c = lireCookies(Pages.TIKTOK_DOMAINES, Pages.TIKTOK_VOULUS)
+                if (etat.ancienne == null) etat.ancienne = c["sessionid"].orEmpty()
+                if (!c.keys.containsAll(Pages.TIKTOK_REQUIS)) return@evaluateJavascript
+                // Still on the login page with an old session: TikTok wants a new login.
+                val connecte = Pages.tiktokConnecte(etat.vue?.url.orEmpty())
+                if (!connecte && c["sessionid"] == etat.ancienne) return@evaluateJavascript
+                val maintenant = android.os.SystemClock.elapsedRealtime()
+                if (etat.depuis == 0L) etat.depuis = maintenant
+                val pret = connecte && "jasette_wid" in etat.portrait
+                if (!pret && maintenant - etat.depuis < Pages.TIKTOK_PATIENCE) return@evaluateJavascript
+                etat.fini = true
+                // This WebView's user agent: the bridge reuses it (not a cookie).
+                Depot.connecterMeta(Service.TIKTOK, c + etat.portrait + ("jasette_user_agent" to Pages.AGENT_META), "tiktok")
                 fini()
             }
         } else if (service == Service.LINKEDIN) {
@@ -407,6 +476,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         Service.INSTAGRAM -> t("Connexion à Instagram")
         Service.X -> t("Connexion à X")
         Service.REDDIT -> t("Connexion à Reddit")
+        Service.TIKTOK -> t("Connexion à TikTok")
         Service.LINKEDIN -> t("Connexion à LinkedIn")
         Service.SLACK -> t("Connexion à Slack")
         Service.GROUPME -> t("Connexion à GroupMe")
@@ -482,6 +552,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                             Service.GOOGLE -> Pages.GOOGLE
                             Service.X -> Pages.X_DEBUT
                             Service.REDDIT -> Pages.REDDIT_DEBUT
+                            Service.TIKTOK -> Pages.TIKTOK_DEBUT
                             Service.LINKEDIN -> Pages.LINKEDIN_DEBUT
                             Service.SLACK -> Pages.SLACK_DEBUT
                             Service.GROUPME -> Pages.GROUPME_DEBUT
