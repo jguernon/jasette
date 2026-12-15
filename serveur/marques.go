@@ -33,7 +33,7 @@ const (
 // « b: », « d: », « r: », « l: », « a: » for WhatsApp, Signal, X, Telegram, Bluesky, Discord,
 // Reddit, LinkedIn and iMessage, « k: », « g: », « c: », « e: », « f: »,
 // « j: », « z: » for Slack, GroupMe, IRC, Matrix, Mastodon, XMPP and Zulip,
-// « p: » for Snapchat,
+// « p: » for Snapchat, « h: » for Threads,
 // no prefix for Google).
 // Version 0: the server hasn't received anything yet.
 //
@@ -718,7 +718,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 
 // The id prefix of a service, as clients see them.
 var prefixeService = map[string]string{
-	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:", "imessage": "a:",
+	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "linkedin": "l:", "imessage": "a:", "threads": "h:",
 	"slack": "k:", "groupme": "g:", "irc": "c:", "matrix": "e:", "mastodon": "f:", "xmpp": "j:", "zulip": "z:", "snapchat": "p:",
 	"claude": "y:",
 }

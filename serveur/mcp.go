@@ -386,8 +386,8 @@ func clientMCP(r *http.Request) string {
 
 // ---- The MCP server and its tools ----
 
-const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Google Messages (SMS/RCS), Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat (expérimental) et iMessage (si ce serveur est un Mac qui le sert).
-Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn, « k: » Slack, « g: » GroupMe, « c: » IRC, « e: » Matrix, « f: » Mastodon, « j: » XMPP, « z: » Zulip, « p: » Snapchat, « a: » iMessage, « y: » Claude. La partie après le préfixe est opaque (elle peut contenir « : », « / », « ! » ou « @ »). Utilisez-les tels que lister_conversations les rend.
+const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Google Messages (SMS/RCS), Messenger, Instagram, Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, LinkedIn, Slack, GroupMe, IRC, Matrix, Mastodon, XMPP, Zulip, Snapchat (expérimental) et iMessage (si ce serveur est un Mac qui le sert).
+Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « h: » Threads, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « l: » LinkedIn, « k: » Slack, « g: » GroupMe, « c: » IRC, « e: » Matrix, « f: » Mastodon, « j: » XMPP, « z: » Zulip, « p: » Snapchat, « a: » iMessage, « y: » Claude. La partie après le préfixe est opaque (elle peut contenir « : », « / », « ! » ou « @ »). Utilisez-les tels que lister_conversations les rend.
 Lire ne marque rien comme lu. Les marques de l'utilisateur : head (sa grille en tête), favoris, epingles, archives.
 Snapchat (expérimental) : lecture seulement, les messages récents gardés par le serveur ; envoyer_message ne s'y applique pas.
 Pour écrire à l'utilisateur lui-même dans Jasette (un rappel, le résultat d'une tâche planifiée, une réponse), utilisez ecrire_dans_jasette : le message arrive dans sa conversation « Claude » (id « y:claude »), sur tous ses appareils. Ses réponses s'y lisent avec lire_messages.
@@ -870,7 +870,7 @@ func (m *ServiceMCP) marquesDe() map[string][]string {
 // -- lister_conversations
 
 type entreeLister struct {
-	Service         string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip, snapchat ou imessage"`
+	Service         string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, threads, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip, snapchat ou imessage"`
 	Marque          string `json:"marque,omitempty" jsonschema:"seulement les conversations de cette marque : head, favoris, epingles ou archives"`
 	NonLusSeulement bool   `json:"non_lus_seulement,omitempty" jsonschema:"seulement les conversations non lues"`
 	InclureArchives bool   `json:"inclure_archives,omitempty" jsonschema:"inclure les conversations archivées"`
@@ -1174,7 +1174,7 @@ func lirePage(ligne []byte) ([]json.RawMessage, bool) {
 
 type entreeChercher struct {
 	Texte   string `json:"texte" jsonschema:"le texte à chercher (2 caractères au moins)"`
-	Service string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip, snapchat ou imessage"`
+	Service string `json:"service,omitempty" jsonschema:"un seul service : google, messenger, instagram, threads, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin, slack, groupme, irc, matrix, mastodon, xmpp, zulip, snapchat ou imessage"`
 	Limite  int    `json:"limite,omitempty" jsonschema:"nombre maximal de résultats (30 par défaut, 100 au plus)"`
 }
 

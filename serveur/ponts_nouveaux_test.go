@@ -132,3 +132,32 @@ func TestMasquerSecrets(t *testing.T) {
 		t.Fatalf("ligne ordinaire changée : %s", masquerSecrets(l))
 	}
 }
+
+// Threads: optional service, prefix « h: », its own folder (never
+// Instagram's), preloaded as cautiously as LinkedIn.
+func TestServiceThreads(t *testing.T) {
+	if svc, id := svcDeId("h:340282366841710300001"); prefixeService["threads"] != "h:" || svc != "threads" || id != "340282366841710300001" {
+		t.Fatalf("préfixe : %q, %s %s", prefixeService["threads"], svc, id)
+	}
+	if f, ok := pontsFacultatifs["threads"]; !ok || f.bin != "jasette-threads" || f.variable != "JASETTE_THREADS" || f.dossier != "threads" {
+		t.Fatalf("pont facultatif : %+v", f)
+	}
+	if i := slices.Index(ordreServices, "threads"); i < 1 || ordreServices[i-1] != "instagram" || !slices.Contains(strings.Split(servicesParDefaut(), ","), "threads") {
+		t.Fatalf("ordre : %v", ordreServices)
+	}
+	if nombre, compte, total, pause := reglagesPrecharge("threads"); nombre > 5 || compte > 20 || total > 10 || pause < 5e9 {
+		t.Fatalf("préchargement : %d, %d, %d, %v", nombre, compte, total, pause)
+	}
+	if nomService("threads") != "Threads" {
+		t.Fatalf("nom : %q", nomService("threads"))
+	}
+	t.Setenv("JASETTE_DATA", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	if _, err := nouveauPont(&Serveur{}, "threads", t.TempDir()); err != errAbsent {
+		t.Fatalf("sans binaire : %v", err)
+	}
+	m := masquerSecrets(`commande illisible : {"cmd":"login","cookies":{"sessionid":"SESSIONSECRET","csrftoken":"CSRFSECRET","ds_user_id":"1"}}`)
+	if strings.Contains(m, "SECRET") {
+		t.Fatalf("cookies visibles : %s", m)
+	}
+}
