@@ -485,7 +485,7 @@ func nomService(svc string) string {
 		"signal": "Signal", "x": "X", "telegram": "Telegram", "bluesky": "Bluesky", "discord": "Discord",
 		"reddit": "Reddit", "linkedin": "LinkedIn", "slack": "Slack", "groupme": "GroupMe", "irc": "IRC",
 		"matrix": "Matrix", "mastodon": "Mastodon", "xmpp": "XMPP", "zulip": "Zulip", "snapchat": "Snapchat",
-		"imessage": "iMessage", "claude": "Claude",
+		"imessage": "iMessage", "threads": "Threads", "claude": "Claude",
 	}
 	return cmpOr(noms[svc], "Jasette")
 }
