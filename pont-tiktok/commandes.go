@@ -310,8 +310,9 @@ func (p *Pont) envoyer(cmd Cmd, texte string, ph *photo) bool {
 	if cmd.TmpID == "" {
 		cmd.TmpID = fmt.Sprintf("tmp_%d", time.Now().UnixNano())
 	}
+	origine := cmd // the conversation the interface knows
 	rate := func(err error) bool {
-		p.envoiRate(cmd, err)
+		p.envoiRate(origine, err)
 		return false
 	}
 	if p.lectureSeule {
@@ -323,6 +324,20 @@ func (p *Pont) envoyer(cmd Cmd, texte string, ph *photo) bool {
 	cli, gen, err := p.client()
 	if err != nil {
 		return rate(err)
+	}
+	ctx, annule := context.WithTimeout(p.ctx, 5*time.Minute)
+	defer annule()
+	// echec: a refusal, or the end of the session.
+	echec := func(err error) bool {
+		if p.echouer(ctx, gen, cli, err) {
+			return rate(errors.New("TikTok a fermé la session : le message n'est pas parti"))
+		}
+		return rate(expliquer(err))
+	}
+	if strings.HasPrefix(cmd.Conv, prefixeNouvelle) {
+		if cmd.Conv, err = p.commencer(ctx, gen, cli, cmd.Conv); err != nil {
+			return echec(err)
+		}
 	}
 	id := uuid.NewString()
 	p.mu.Lock()
@@ -346,8 +361,6 @@ func (p *Pont) envoyer(cmd Cmd, texte string, ph *photo) bool {
 	if c == nil || cv.Court == 0 {
 		return rate(errors.New("conversation TikTok inconnue"))
 	}
-	ctx, annule := context.WithTimeout(p.ctx, 5*time.Minute)
-	defer annule()
 	var corps ecrit
 	if ph != nil {
 		d, err := cli.deposer(ctx, ph.data, ph.ext)
@@ -360,13 +373,9 @@ func (p *Pont) envoyer(cmd Cmd, texte string, ph *photo) bool {
 	}
 	numero, err := cli.envoyer(ctx, cv, id, corps)
 	if err != nil {
-		if p.echouer(ctx, gen, cli, err) {
-			p.envoiRate(cmd, errors.New("TikTok a fermé la session : le message n'est pas parti"))
-			return false
-		}
-		return rate(expliquer(err))
+		return echec(err)
 	}
-	emit("sent", map[string]any{"conv": cmd.Conv, "tmp_id": cmd.TmpID, "ok": true})
+	emit("sent", map[string]any{"conv": origine.Conv, "tmp_id": cmd.TmpID, "ok": true})
 	p.mu.Lock()
 	c = p.convs[cmd.Conv]
 	if p.gen != gen || c == nil {
@@ -408,6 +417,9 @@ func (p *Pont) envoyer(cmd Cmd, texte string, ph *photo) bool {
 	c.Unread = false
 	sortie := *m
 	p.mu.Unlock()
+	if origine.Conv != cmd.Conv {
+		p.remplacerNouvelle(origine.Conv, cmd.Conv)
+	}
 	emit("message", map[string]any{"item": sortie})
 	p.emitConv(cmd.Conv)
 	return true
@@ -516,51 +528,7 @@ func (p *Pont) markRead(cmd Cmd) {
 	}
 }
 
-// ---- Search ----
-
-// search: among the known conversations (nothing is asked of TikTok).
-func (p *Pont) search(q string) {
-	type item struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	items := []item{}
-	defer func() { emit("search", map[string]any{"query": q, "items": items}) }()
-	lq := strings.TrimPrefix(plier(strings.TrimSpace(q)), "@")
-	if lq == "" {
-		return
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for _, c := range p.triees() {
-		nom := p.nomConv(c)
-		trouve := strings.Contains(plier(nom), lq)
-		for _, m := range c.Membres {
-			trouve = trouve || (!c.Groupe && strings.Contains(plier(p.gens[m].Pseudo), lq))
-		}
-		if trouve && len(items) < 30 {
-			items = append(items, item{ID: c.ID, Name: nom})
-		}
-	}
-}
-
-// newChat: a « search » result (a known conversation) opens. Jasette does not
-// start TikTok conversations.
-func (p *Pont) newChat(cmd Cmd) {
-	id := strings.TrimPrefix(strings.TrimSpace(firstOf(cmd.Number, cmd.ID, cmd.Conv, cmd.Text)), "o:")
-	p.mu.Lock()
-	c := p.convs[id]
-	var item Conversation
-	if c != nil {
-		item = p.out(c)
-	}
-	p.mu.Unlock()
-	if c == nil {
-		emitErr("new", errors.New("TikTok : commencez la conversation dans TikTok, elle apparaîtra ici"))
-		return
-	}
-	emit("conversation", map[string]any{"item": item, "open": true})
-}
+// ---- Message search (people: nouveau.go) ----
 
 // searchMessages: the in-memory messages whose text contains « text ».
 func (p *Pont) searchMessages(text string, limit int) {

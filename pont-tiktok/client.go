@@ -361,11 +361,8 @@ func (c *client) envoyer(ctx context.Context, cv cible, uuid string, suite ecrit
 	if err != nil {
 		return "", err
 	}
-	if s := r.u(3); s != 0 {
-		return "", &errStatut{100, s}
-	}
-	if s := r.u(5); s != 0 {
-		return "", &errStatut{100, s}
+	if statut, code := r.u(3), r.u(5); statut != 0 || code != 0 {
+		return "", refusPrecis(100, statut, code, r.s(6))
 	}
 	id := r.id(1)
 	if id == "" || (r.s(4) != "" && r.s(4) != uuid) {

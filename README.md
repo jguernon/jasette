@@ -224,8 +224,10 @@ window (desktop: `connexion/jasette-connexion-tiktok.py`; Android: a WebView);
 Jasette then keeps the site's cookies in `<data>/tiktok/session.json` (0600).
 Text, replies, JPEG/PNG photos (10 MB) and reactions; photos, videos,
 stickers, « typing » and « seen » received. No message editing or deletion, no
-video, voice note or file sent, no new conversation or group; message requests
-stay in TikTok. Conversation ids carry the `o:` prefix. There is no official
+video, voice note or file sent, no new group; message requests
+stay in TikTok. A new conversation can be started with your friends and the
+accounts you follow (not with any TikTok user); it is created at TikTok only
+when its first message is sent. Conversation ids carry the `o:` prefix. There is no official
 API for personal messages and TikTok's terms don't allow this access: TikTok may ask
 for a verification, close the session or restrict the account. Slow pace, small
 pages, no automatic action, « typing » never sent; at your own risk.

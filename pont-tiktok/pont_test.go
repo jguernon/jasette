@@ -75,6 +75,11 @@ type fauxTikTok struct {
 	pages    map[uint64][]ecrit // history: cursor → rows
 	filMsgs  []ecrit            // the feed (first call only)
 	statut   uint64             // a refusal for every command
+	suivis   [][]string         // the accounts I follow, a page each: JSON people
+	listes   []string           // the cursors asked for
+	sansList bool               // the empty answer of a refused web request
+	refuse   ecrit              // the refusal of a creation (fields 2, 3, 5)
+	refuseM  ecrit              // the refusal of a send (fields 3, 5, 6)
 	expiree  bool               // the account page: session over
 	fichiers map[string][]byte
 	cookies  []string // Cookie headers the file host got
@@ -112,6 +117,22 @@ func (f *fauxTikTok) servir(w http.ResponseWriter, r *http.Request) {
 				id, id[17:], id[17:], f.ts.URL+"/fichier/avatar"+id+"?x=1"))
 		}
 		fmt.Fprintf(w, `{"status_code":0,"users":[%s]}`, strings.Join(l, ","))
+	case r.URL.Path == "/api/im/spotlight/relation/":
+		q := r.URL.Query()
+		f.listes = append(f.listes, q.Get("max_time"))
+		if f.sansList {
+			return
+		}
+		n := 0
+		if c := q.Get("max_time"); c != "0" {
+			n = int(nombre(c)) - 1000
+		}
+		if n < len(f.suivis) {
+			fmt.Fprintf(w, `{"status_code":0,"has_more":%v,"max_time":%d,"min_time":0,"followings":[%s]}`,
+				n+1 < len(f.suivis), 1000+n+1, strings.Join(f.suivis[n], ","))
+			return
+		}
+		fmt.Fprint(w, `{"status_code":0,"has_more":false,"max_time":0,"min_time":0}`)
 	case strings.HasPrefix(r.URL.Path, "/fichier/"):
 		f.cookies = append(f.cookies, r.Header.Get("Cookie"))
 		d, ok := f.fichiers[strings.TrimPrefix(r.URL.Path, "/fichier/")]
@@ -171,7 +192,23 @@ func (f *fauxTikTok) messagerie(w http.ResponseWriter, r *http.Request, b []byte
 		for _, m := range f.pages[corps.u(5)] {
 			rep = rep.m(1, m)
 		}
+	case 609:
+		if f.refuse != nil {
+			rep = f.refuse
+			break
+		}
+		l := corps.l0(2)
+		if corps.u(1) != 1 || len(l) != 2 || l[1] != nombre(moi) {
+			f.t.Errorf("création : %v", corps)
+			break
+		}
+		// The order of the ids is TikTok's business.
+		rep = rep.m(1, ecrit{}.s(1, fmt.Sprintf("0:1:%d:%d", l[0], l[1])).u(2, 9007199254740995).u(3, 1).s(4, "BILLET2")).u(5, 0)
 	case 100:
+		if f.refuseM != nil {
+			rep = f.refuseM
+			break
+		}
 		rep = rep.u(1, 7700000000000000009).u(3, 0).s(4, corps.s(8)).u(5, 0)
 	case 2059:
 		rep = rep.m(1, ecrit{}.u(1, 1).s(2, "svc").s(3, strings.TrimPrefix(f.ts.URL, "https://")).s(6, "CLE").s(7, "JETON").s(8, "S3"))
@@ -274,7 +311,7 @@ func pontEssai(t *testing.T, f *fauxTikTok) (*Pont, *sortie) {
 	outMu.Unlock()
 	ctx, annule := context.WithCancel(context.Background())
 	p := newPont(ctx)
-	p.rest.gap, p.cdn.gap = 0, 0
+	p.rest.gap, p.cdn.gap, p.pause = 0, 0, 5*time.Millisecond
 	p.nouveau = func(sf *sessionFile) *client {
 		c := nouveauClient(sf, &p.rest, &p.cdn)
 		c.im, c.web, c.direct = f.ts.URL, f.ts.URL, strings.Replace(f.ts.URL, "https:", "wss:", 1)+"/ws/v2"

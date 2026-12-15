@@ -31,6 +31,9 @@
 //     jasette_wid), the list is reread from time to time.
 //   - files: PNG or JPEG photos are sent; photos, videos and stickers are
 //     received. Shared TikToks show as a title and a link.
+//   - search: the known conversations, then the accounts I follow; « new » on
+//     one of them opens « nouveau:<person id> », created at TikTok by its
+//     first message only (nouveau.go).
 //   - no archiving, deletion, group creation or editing: clearly refused.
 //     Message requests stay in TikTok.
 //
