@@ -672,7 +672,7 @@ private fun CarteServeur(adresse: String) {
                 Row(verticalAlignment = if (etroit) Alignment.Top else Alignment.CenterVertically) {
                     PastilleEtat(etat, Modifier.padding(top = if (etroit) (6.dp - (taillePastilleEtat - 8.dp) / 2).coerceAtLeast(1.dp) else 0.dp))
                     Spacer(Modifier.width(8.dp))
-                    val nom = Depot.noms[s]?.takeIf { etat.associe }
+                    val nom = Depot.compte(s)?.takeIf { etat.associe }
                     if (etroit) {
                         Column {
                             Text(s.court, color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1457,7 +1457,7 @@ private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> U
                     Text(s.titre, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     if (s.experimental) BadgeExperimental()
                 }
-                Depot.noms[s]?.let { if (etat.associe) Text(it, color = P.texte, fontSize = 13.sp) }
+                Depot.compte(s)?.let { if (etat.associe) Text(it, color = P.texte, fontSize = 13.sp) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PastilleEtat(etat)
                     Spacer(Modifier.width(6.dp))

@@ -272,7 +272,7 @@ func (p *Pont) emitAccount() {
 	if s == nil {
 		return
 	}
-	emit("account", map[string]any{"service": serviceName(), "name": moi.nom(), "id": "@" + s.Acct, "email": ""})
+	emit("account", map[string]any{"service": serviceName(), "name": moi.nom(), "id": "@" + s.Acct, "email": "", "address": "@" + s.Acct})
 }
 
 // ---- statuts.json: status → conversation ----

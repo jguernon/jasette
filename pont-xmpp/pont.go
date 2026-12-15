@@ -383,7 +383,7 @@ func (p *Pont) emitAccount() {
 	if moi == "" {
 		return
 	}
-	emit("account", map[string]any{"service": serviceName(), "name": localPart(moi), "id": moi, "email": ""})
+	emit("account", map[string]any{"service": serviceName(), "name": localPart(moi), "id": moi, "email": "", "address": moi})
 }
 
 // forget: no more account.

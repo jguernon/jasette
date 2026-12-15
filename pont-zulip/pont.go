@@ -419,7 +419,8 @@ func (p *Pont) emitAccount() {
 	if sf == nil {
 		return
 	}
-	emit("account", map[string]any{"service": serviceName(), "name": firstOf(name, sf.Email), "id": strconv.Itoa(me), "email": sf.Email})
+	emit("account", map[string]any{"service": serviceName(), "name": firstOf(name, sf.Email), "id": strconv.Itoa(me), "email": sf.Email,
+		"address": sf.Email + " · " + hoteDe(sf.Server)})
 }
 
 // forget: no more account (logout, key refused).

@@ -48,7 +48,7 @@ struct CompteServiceView: View {
                         .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(service.titre).font(Theme.police(17, .semibold))
-                        if let c = depot.comptes[service.cle] {
+                        if let c = depot.compteAffiche(service.cle) {
                             Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                         }
                     }

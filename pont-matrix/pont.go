@@ -978,7 +978,7 @@ func (p *Pont) emitAccount() {
 	if me == "" {
 		return
 	}
-	emit("account", map[string]any{"service": serviceName(), "name": firstOf(nom, localpart(me)), "id": me, "email": ""})
+	emit("account", map[string]any{"service": serviceName(), "name": firstOf(nom, localpart(me)), "id": me, "email": "", "address": me})
 }
 
 // emitChiffrement: whether the user should give the recovery key.

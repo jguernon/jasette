@@ -30,6 +30,16 @@ final class Depot {
     private(set) var etats: [String: String] = [:]
     /// Each service's account (`account`).
     private(set) var comptes: [String: String] = [:]
+    /// Who is signed in, and on which server (« @moi:matrix.org »), where a service has several.
+    private(set) var adressesComptes: [String: String] = [:]
+
+    /// The account for the settings: « Nom · adresse », or the address alone
+    /// when it already says the name; nil when unknown.
+    func compteAffiche(_ svc: String) -> String? {
+        guard let a = adressesComptes[svc] else { return comptes[svc] }
+        guard let nom = comptes[svc], a.range(of: nom, options: .caseInsensitive) == nil else { return a }
+        return "\(nom) · \(a)"
+    }
     @ObservationIgnored private var connexion: ConnexionServeur?
 
     // MARK: The extra servers
@@ -222,6 +232,7 @@ final class Depot {
         servicesPrincipal = []
         etats = [:]
         comptes = [:]
+        adressesComptes = [:]
         convs = [:]
         avatars = [:]
         mosaiques = [:]
@@ -452,6 +463,7 @@ final class Depot {
         archivesRecues.remove(s)
         etats[cle] = nil
         comptes[cle] = nil
+        adressesComptes[cle] = nil
         let du = { (id: String) in Service.de(id) == s }
         messages = messages.filter { !du($0.key) }
         plusAnciens = plusAnciens.filter { !du($0.key) }
@@ -633,6 +645,7 @@ final class Depot {
                 convs[service] = nil
                 archivesServices[service] = nil
                 comptes[svc] = nil
+                adressesComptes[svc] = nil
                 oublierMoi(service)
                 oublierStories(service)
                 if service == .matrix { cleManquante = false }
@@ -693,6 +706,9 @@ final class Depot {
         case "account":
             let nom = v.chaine("name").isEmpty ? v.chaine("email") : v.chaine("name")
             if !nom.isEmpty { comptes[svc] = nom }
+            // `address`, otherwise (older server) an `id` that is itself an address.
+            let adresse = v.chaine("address").isEmpty ? v.chaine("id") : v.chaine("address")
+            adressesComptes[svc] = v.chaine("address").isEmpty && !adresse.contains("@") ? nil : adresse
         case "conversations":
             var vus = Set<String>()
             let items = v.objets("items").map(Conv.init).filter { !$0.id.isEmpty && vus.insert($0.id).inserted }

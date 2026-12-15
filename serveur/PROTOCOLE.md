@@ -311,6 +311,11 @@ device, the server log says so, one line per minute at most:
 `appareil "…" : 4.8 Mo/s envoyés sur 10 s (fichiers/discord 97 %, discord/messages 2 %, …)`
 (service and kind of event only, never content).
 
+**Account.** `{"ev":"account","service","name","id","email","address"}`.
+`address` is optional: who is signed in and on which server, ready to show
+(`@me:matrix.org`, `@me@mastodon.social`, a JID, Zulip's email and host,
+Slack's workspaces). Without it, a client shows an `id` that contains « @ ».
+
 **Replay.** Right after `{"auth":"ok"}`, the server first sends the
 marks (`{"marques":{…}}`, §5.5), then, for each service, the last
 known state, in this order and if they exist: `hello`,

@@ -613,12 +613,20 @@ func (p *Pont) emitAccount() {
 	}
 	e := eqs[0]
 	p.mu.Lock()
+	// Every workspace signed in to, not only the first one's name.
+	var espaces []string
+	for _, x := range eqs {
+		if x.Nom != "" {
+			espaces = append(espaces, x.Nom)
+		}
+	}
 	nom := e.MonNom
 	if g := p.gens[e.ID+":"+e.Moi]; g != nil && g.Nom != "" {
 		nom = g.Nom
 	}
 	p.mu.Unlock()
-	emit("account", map[string]any{"service": serviceName(), "name": nom, "id": e.ID + ":" + e.Moi, "email": ""})
+	emit("account", map[string]any{"service": serviceName(), "name": nom, "id": e.ID + ":" + e.Moi, "email": "",
+		"address": strings.Join(espaces, ", ")})
 }
 
 // ---- The resolver (names), with p.mu held ----

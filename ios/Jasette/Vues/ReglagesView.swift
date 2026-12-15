@@ -381,7 +381,7 @@ private struct LigneService: View {
                         Text(b.ligne).font(Theme.police(12)).foregroundStyle(Theme.danger)
                     }
                 }
-                if let c = depot.comptes[s.cle] {
+                if let c = depot.compteAffiche(s.cle) {
                     Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                 }
                 if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {
