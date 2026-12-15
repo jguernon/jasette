@@ -152,7 +152,7 @@ enum Envoi {
     static func limite(_ s: Service) -> Int64 {
         let l: Int64 = switch s {
         case .google, .whatsapp, .signal, .telegram, .reddit: 100 << 20
-        case .discord: 10 << 20
+        case .discord, .tiktok: 10 << 20
         case .linkedin, .groupme: 20 << 20
         default: 25 << 20
         }
@@ -165,16 +165,16 @@ enum Envoi {
         if p.taille > l {
             return "« \(p.nom) » \(t("est trop gros pour")) \(s.titre) (\(l >> 20) \(t("Mo au plus")))."
         }
-        if s == .snapchat && !Snapchat.photoPermise(p.mime) {
-            return "« \(p.nom) » : \(t("Snapchat : photos JPEG ou PNG seulement."))"
+        if s.photosSeulement && !Snapchat.photoPermise(p.mime) {
+            return "« \(p.nom) » : \(t(s == .tiktok ? "TikTok : photos JPEG ou PNG seulement." : "Snapchat : photos JPEG ou PNG seulement."))"
         }
         return nil
     }
 }
 
 extension Service {
-    /// The service takes files (`send_media`): not Bluesky's direct messages, IRC or Claude.
-    var fichiers: Bool { accepte("send_media") && ![.bluesky, .irc, .claude].contains(self) }
+    /// The service takes files (`send_media`): not Bluesky's direct messages, Threads, IRC or Claude.
+    var fichiers: Bool { accepte("send_media") && ![.bluesky, .threads, .irc, .claude].contains(self) }
 
     /// The text can go with a file (`text` of `send_media`): every bridge but Google Messages'.
     var texteAvecFichier: Bool { self != .google }

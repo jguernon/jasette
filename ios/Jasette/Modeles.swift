@@ -10,7 +10,7 @@ import Foundation
  * bridge (and which server, see Routage) to send a command to.
  */
 enum Service: String, CaseIterable, Identifiable {
-    case google, messenger, instagram, whatsapp, signal, x, telegram, bluesky, discord, reddit, linkedin,
+    case google, messenger, instagram, threads, whatsapp, signal, x, telegram, bluesky, discord, reddit, tiktok, linkedin,
          imessage, slack, groupme, irc, matrix, mastodon, xmpp, zulip,
          snapchat,  // after Zulip, as in the server's ordreServices
          claude  // serveur/claude.go: what Claude (an MCP client) writes to the user; server-only, last
@@ -23,6 +23,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .google: return "Google Messages"
         case .messenger: return "Messenger"
         case .instagram: return "Instagram"
+        case .threads: return "Threads"
         case .snapchat: return "Snapchat"
         case .whatsapp: return "WhatsApp"
         case .signal: return "Signal"
@@ -31,6 +32,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .bluesky: return "Bluesky"
         case .discord: return "Discord"
         case .reddit: return "Reddit"
+        case .tiktok: return "TikTok"
         case .linkedin: return "LinkedIn"
         case .slack: return "Slack"
         case .groupme: return "GroupMe"
@@ -49,6 +51,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .google: return ""
         case .messenger: return "m:"
         case .instagram: return "i:"
+        case .threads: return "h:"
         case .snapchat: return "p:"
         case .whatsapp: return "w:"
         case .signal: return "s:"
@@ -57,6 +60,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .bluesky: return "b:"
         case .discord: return "d:"
         case .reddit: return "r:"
+        case .tiktok: return "o:"
         case .linkedin: return "l:"
         case .slack: return "k:"
         case .groupme: return "g:"
@@ -76,6 +80,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .google: return 0x1A73E8
         case .messenger: return 0x0084FF
         case .instagram: return 0xE1306C
+        case .threads: return 0x000000
         case .snapchat: return 0xFFFC00
         case .whatsapp: return 0x25D366
         case .signal: return 0x3A76F0
@@ -84,6 +89,7 @@ enum Service: String, CaseIterable, Identifiable {
         case .bluesky: return 0x1185FE
         case .discord: return 0x5865F2
         case .reddit: return 0xFF4500
+        case .tiktok: return 0x010101
         case .linkedin: return 0x0A66C2
         case .slack: return 0x4A154B
         case .groupme: return 0x00AFF0
@@ -110,6 +116,12 @@ enum Service: String, CaseIterable, Identifiable {
         case .snapchat:
             return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
                     "note_set", "note_clear", "stories", "ignore"]
+        // TikTok (experimental): text, replies, JPEG/PNG photos and reactions;
+        // message requests and groups are managed in TikTok.
+        case .tiktok:
+            return ["edit", "retirer", "unsend", "delete", "archive", "create_group", "typing",
+                    "accept", "ignore", "note_set", "note_clear", "stories"]
+        case .threads: return ["create_group", "archive", "delete", "typing"]
         // Claude (serveur/claude.go): reading and text replies only.
         case .claude:
             return ["react", "edit", "retirer", "unsend", "delete", "archive", "create_group", "typing", "new",
@@ -128,8 +140,8 @@ enum Service: String, CaseIterable, Identifiable {
      * removing only (IRC: REDACT, when the network offers it); the older
      * bridges answer `edit` with an error.
      */
-    var peutModifier: Bool { [.slack, .matrix, .xmpp, .zulip, .mastodon].contains(self) }
-    var peutRetirer: Bool { [.slack, .groupme, .irc, .matrix, .xmpp, .zulip, .mastodon].contains(self) }
+    var peutModifier: Bool { [.slack, .matrix, .xmpp, .zulip, .mastodon, .threads].contains(self) }
+    var peutRetirer: Bool { [.slack, .groupme, .irc, .matrix, .xmpp, .zulip, .mastodon, .threads].contains(self) }
 
     /**
      * Can the bridge send a real reply to a message (`reply_to` on `send`,
@@ -137,8 +149,8 @@ enum Service: String, CaseIterable, Identifiable {
      * Google: quoted in RCS only (no « Répondre » on an SMS or MMS, FilView).
      */
     var repondable: Bool {
-        [.google, .messenger, .instagram, .whatsapp, .signal, .x, .telegram, .discord, .matrix, .reddit,
-         .linkedin, .slack, .groupme, .mastodon, .xmpp, .zulip].contains(self) && accepte("send")
+        [.google, .messenger, .instagram, .threads, .whatsapp, .signal, .x, .telegram, .discord, .matrix, .reddit,
+         .tiktok, .linkedin, .slack, .groupme, .mastodon, .xmpp, .zulip].contains(self) && accepte("send")
     }
 
     /// The reactions offered in the message menu (iOS has no emoji picker
@@ -188,8 +200,11 @@ enum Service: String, CaseIterable, Identifiable {
      */
     var archiveNatif: Bool { [.google, .whatsapp, .telegram].contains(self) }
 
-    /// Marked « Expérimental » (Snapchat).
-    var experimental: Bool { self == .snapchat }
+    /// Marked « Expérimental » (Snapchat, TikTok).
+    var experimental: Bool { self == .snapchat || self == .tiktok }
+
+    /// Photos only, JPEG or PNG: no videos, voice notes or other files.
+    var photosSeulement: Bool { self == .snapchat || self == .tiktok }
 
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }

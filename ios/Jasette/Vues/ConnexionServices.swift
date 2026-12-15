@@ -71,6 +71,9 @@ extension Depot {
         if s == .messenger || s == .instagram {
             FenetreConnexion.oublierSession(s == .instagram ? ["instagram.com"] : ["messenger.com", "facebook.com"])
         }
+        // Threads: its own cookies, never Instagram's.
+        if s == .threads { FenetreConnexion.oublierSession(["threads.com"]) }
+        if s == .tiktok { FenetreConnexion.oublierSession(["tiktok.com"]) }
     }
 }
 
@@ -181,8 +184,11 @@ struct ConnexionService: View {
                 case .google: boutonsFenetre([(t("Se connecter"), "google")])
                 case .messenger: boutonsFenetre([(t("Avec Messenger"), "messenger"), (t("Avec Facebook"), "facebook")])
                 case .instagram: boutonsFenetre([(t("Se connecter"), "instagram")])
+                case .threads: avecAvis("Meta peut limiter ou bloquer le compte Threads, et le compte Instagram lié. À vos risques.", "threads")
                 case .x: boutonsFenetre([(t("Se connecter"), "x")])
                 case .reddit: boutonsFenetre([(t("Se connecter"), "reddit")])
+                // TikTok (experimental): the risk said first.
+                case .tiktok: avecAvis("TikTok n'a pas d'API officielle pour les messages : Jasette passe par la messagerie de son site, ce que ses conditions n'autorisent pas. TikTok peut demander une vérification, fermer la session ou limiter le compte. À tes risques.", "tiktok")
                 case .linkedin: boutonsFenetre([(t("Se connecter"), "linkedin")])
                 case .slack: boutonsFenetre([(t("Se connecter"), "slack")])
                 case .groupme: boutonsFenetre([(t("Se connecter"), "groupme")])
@@ -223,6 +229,12 @@ struct ConnexionService: View {
 
     private func vide(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func net(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The risk first, then the window's button (Threads, TikTok).
+    @ViewBuilder private func avecAvis(_ avis: String, _ plateforme: String) -> some View {
+        Section { Text(t(avis)).font(Theme.police(13)).foregroundStyle(Theme.textePale) }
+        boutonsFenetre([(t("Se connecter"), plateforme)])
+    }
 
     private func boutonsFenetre(_ l: [(String, String)]) -> some View {
         Section {
@@ -550,8 +562,10 @@ struct FenetreConnexion: View {
         case .google: return t("Connexion à Google")
         case .messenger: return plateforme == "facebook" ? t("Connexion à Facebook") : t("Connexion à Messenger")
         case .instagram: return t("Connexion à Instagram")
+        case .threads: return t("Connexion à Threads")
         case .x: return t("Connexion à X")
         case .reddit: return t("Connexion à Reddit")
+        case .tiktok: return t("Connexion à TikTok")
         case .linkedin: return t("Connexion à LinkedIn")
         case .slack: return t("Connexion à Slack")
         case .groupme: return t("Connexion à GroupMe")
@@ -603,6 +617,8 @@ enum Pages {
         case .google: u = "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config"
         case .x: u = "https://x.com/i/flow/login"
         case .reddit: u = "https://www.reddit.com/login/"
+        case .tiktok: u = "https://www.tiktok.com/login"
+        case .threads: u = "https://www.threads.com/login"
         case .linkedin: u = "https://www.linkedin.com/login"
         case .slack: u = "https://app.slack.com/"
         case .groupme: u = "https://web.groupme.com/"
@@ -649,6 +665,45 @@ enum Pages {
         else { return false }
         if chemin.isEmpty { chemin = "/" }
         return !["/login", "/checkpoint", "/uas/", "/authwall", "/signup"].contains { chemin.hasPrefix($0) }
+    }
+
+    /// TikTok: the same page and cookies as connexion/jasette-connexion-tiktok.py.
+    static let TIKTOK_DOMAINES = ["www.tiktok.com", "tiktok.com"]
+    static let TIKTOK_VOULUS: Set<String> = [
+        "sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "uid_tt_ss", "sid_ucp_v1", "ssid_ucp_v1", "tt_session_tlb_tag",
+        "ttwid", "msToken", "odin_tt", "tt_csrf_token", "tt_chain_token", "s_v_web_id", "cmpl_token", "multi_sids",
+        "passport_csrf_token", "passport_csrf_token_default", "passport_auth_status", "passport_auth_status_ss",
+        "store-idc", "store-country-code", "store-country-code-src", "tt-target-idc", "tt-target-idc-sign"]
+    /// How long to wait, once logged in, for the page and its « web id » before doing without.
+    static let TIKTOK_PATIENCE: TimeInterval = 12
+    /// What the page knows about this browser (the website's own start-up data), as on desktop.
+    static let TIKTOK_PORTRAIT = """
+    (() => {
+      const r = { langue: navigator.language || "" };
+      try { r.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+      try {
+        const d = JSON.parse(document.getElementById("__UNIVERSAL_DATA_FOR_REHYDRATION__").textContent);
+        const c = d["__DEFAULT_SCOPE__"]["webapp.app-context"];
+        r.wid = String(c.wid || ""); r.region = String(c.region || "");
+      } catch (e) {}
+      return JSON.stringify(r);
+    })()
+    """
+    static func estTiktok(_ url: String) -> Bool { url.hasPrefix("https://www.tiktok.com/") || url.hasPrefix("https://tiktok.com/") }
+    static func tiktokConnecte(_ url: String) -> Bool {
+        guard estTiktok(url), let chemin = URL(string: url)?.path else { return false }
+        return !["/login", "/signup"].contains { chemin.hasPrefix($0) }
+    }
+
+    /// Threads: the same page and cookies as connexion/jasette-connexion-threads.py: threads.com's
+    /// only, never instagram.com's, even when the login goes through Instagram's page.
+    static let THREADS_DOMAINES = ["www.threads.com"]
+    static let THREADS_REQUIS: Set<String> = ["sessionid", "csrftoken", "ds_user_id"]
+    static let THREADS_VOULUS: Set<String> = THREADS_REQUIS.union(["mid", "ig_did", "rur", "datr", "ig_nrcb", "ps_l", "ps_n", "wd", "dpr"])
+    static func threadsConnecte(_ url: String) -> Bool {
+        guard let u = URL(string: url), u.scheme == "https", ["www.threads.com", "threads.com"].contains(u.host?.lowercased() ?? "") else { return false }
+        return !["/login", "/challenge", "/checkpoint", "/accounts", "/auth_platform", "/consent", "/oauth", "/signup", "/two_factor"]
+            .contains { u.path == $0 || u.path.hasPrefix($0 + "/") }
     }
 
     static let SLACK_DOMAINES = ["app.slack.com", "slack.com"]
@@ -736,6 +791,10 @@ final class ModeleFenetre {
     @ObservationIgnored private var chatOuvert = false
     @ObservationIgnored var chatCharge = false
     @ObservationIgnored private var arriveeSnap: Date?
+    // TikTok: what the page said about this browser, the session there at opening, the login's time.
+    @ObservationIgnored private var portrait: [String: String] = [:]
+    @ObservationIgnored private var ancienneTiktok: String?
+    @ObservationIgnored private var arriveeTiktok: Date?
     @ObservationIgnored private var tic: Timer?
     var manquants: [String] = []
     var equipes: [[String: Any]] = []
@@ -781,6 +840,18 @@ final class ModeleFenetre {
         }
     }
 
+    private func verifierTiktok(_ c: [String: String]) {
+        if ancienneTiktok == nil { ancienneTiktok = c["sessionid"] ?? "" }
+        guard let session = c["sessionid"] else { return }
+        // Still on the login page with an old session: TikTok wants a new login.
+        let connecte = Pages.tiktokConnecte(vue?.url?.absoluteString ?? "")
+        guard connecte || session != ancienneTiktok else { return }
+        if arriveeTiktok == nil { arriveeTiktok = Date() }
+        let pret = connecte && portrait["jasette_wid"] != nil
+        guard pret || Date().timeIntervalSince(arriveeTiktok!) >= Pages.TIKTOK_PATIENCE else { return }
+        terminer(c.merging(portrait) { a, _ in a }.merging(["jasette_user_agent": Pages.AGENT_META]) { _, b in b })
+    }
+
     func verifier() {
         guard !fini, let vue, let url = vue.url?.absoluteString else { return }
         switch service {
@@ -819,6 +890,30 @@ final class ModeleFenetre {
             cookies { [self] l in
                 var c = choisirCookies(l, Pages.LINKEDIN_DOMAINES, Pages.LINKEDIN_VOULUS)
                 guard Pages.LINKEDIN_REQUIS.isSubset(of: Set(c.keys)) else { return }
+                c["jasette_user_agent"] = Pages.AGENT_META
+                terminer(c)
+            }
+        case .tiktok:
+            guard Pages.estTiktok(url) else { return }
+            // The « web id » is already there on the login page; the next one may not have it.
+            vue.evaluateJavaScript(Pages.TIKTOK_PORTRAIT) { [weak self] r, _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if let s = r as? String, let d = s.data(using: .utf8), let lu = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+                        for cle in ["wid", "region", "langue", "fuseau"] {
+                            if let v = lu[cle] as? String, !v.isEmpty { self.portrait["jasette_" + cle] = String(v.prefix(100)) }
+                        }
+                    }
+                    self.cookies { l in self.verifierTiktok(choisirCookies(l, Pages.TIKTOK_DOMAINES, Pages.TIKTOK_VOULUS)) }
+                }
+            }
+        case .threads:
+            guard Pages.threadsConnecte(url) else { return }
+            cookies { [self] l in
+                var c = choisirCookies(l, Pages.THREADS_DOMAINES, Pages.THREADS_VOULUS)
+                // As for Instagram: the account id also starts the session cookie.
+                if c["ds_user_id"] == nil, let id = Pages.idDeSessionInstagram(c["sessionid"]) { c["ds_user_id"] = id }
+                guard Pages.THREADS_REQUIS.isSubset(of: Set(c.keys)) else { return }
                 c["jasette_user_agent"] = Pages.AGENT_META
                 terminer(c)
             }
