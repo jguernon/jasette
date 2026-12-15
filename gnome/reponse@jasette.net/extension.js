@@ -59,6 +59,14 @@ export default class ReponseJasette extends Extension {
                 original.call(this, action);
         });
 
+        // A bubble one can answer shows its buttons and its field right away,
+        // not only under the pointer.
+        this._injections.overrideMethod(Object.getPrototypeOf(Main.messageTray), '_updateShowingNotification', original => function () {
+            if (this._notification.actions.some(a => ext._demandes.has(a.label)))
+                this._expandBanner(true);
+            original.call(this);
+        });
+
         // While someone is writing, the bubble stays, wherever the pointer is.
         this._injections.overrideMethod(Object.getPrototypeOf(Main.messageTray), '_onNotificationLeftTimeout', original => function () {
             if (ext._champActif && this._bannerBin.contains(ext._champActif)) {
