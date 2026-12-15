@@ -10,6 +10,8 @@
 //   jasette-connexion jasette-connexion-x.py --sans-code         X
 //   jasette-connexion jasette-connexion-reddit.py --reddit       Reddit
 //   jasette-connexion jasette-connexion-linkedin.py --linkedin   LinkedIn
+//   jasette-connexion jasette-connexion-tiktok.py --tiktok       TikTok
+//   jasette-connexion jasette-connexion-threads.py --threads     Threads
 //
 // The contract is the same as the scripts': once logged in, a single
 // JSON line on standard output,
@@ -19,7 +21,9 @@
 //
 // Each service keeps its own browsing session (WKWebsiteDataStore
 // with a fixed identifier, macOS 14 and later; the app's default store
-// before), so that the site remembers you next time.
+// before), so that the site remembers you next time. Except TikTok: a store in
+// memory, gone with the window (an earlier session would close it at once,
+// always on the same account).
 //
 // Build (macos/construire.sh):
 //   swiftc -O -target arm64-apple-macos12 main.swift -o jasette-connexion
@@ -30,7 +34,7 @@ import WebKit
 // MARK: - The services
 
 enum Genre {
-    case google, meta, x, reddit, linkedin
+    case google, meta, x, reddit, linkedin, tiktok, threads
 }
 
 struct Profil {
@@ -117,10 +121,46 @@ func profil(arguments: [String]) -> Profil? {
             requis: ["li_at", "JSESSIONID"], voulus: nil,
             plateforme: "linkedin", agent: env["JASETTE_LINKEDIN_AGENT"],
             magasin: "4A415345-5454-4500-0000-000000000006")
+    case "jasette-connexion-tiktok.py":
+        return Profil(
+            genre: .tiktok, titre: "TikTok",
+            debut: URL(string: "https://www.tiktok.com/login")!,
+            hotes: ["www.tiktok.com", "tiktok.com"],
+            requis: ["sessionid"], voulus: nil,
+            plateforme: "tiktok", agent: env["JASETTE_TIKTOK_AGENT"],
+            magasin: "") // in memory
+    case "jasette-connexion-threads.py":
+        return Profil(
+            genre: .threads, titre: "Threads",
+            debut: URL(string: "https://www.threads.com/login")!,
+            hotes: ["www.threads.com", "threads.com"],
+            requis: ["sessionid", "csrftoken", "ds_user_id"], voulus: nil,
+            plateforme: "threads", agent: env["JASETTE_THREADS_AGENT"],
+            magasin: "4A415345-5454-4500-0000-000000000008")
     default:
         return nil
     }
 }
+
+/// TikTok: what the page says about this browser (the website's own start-up
+/// data), as in jasette-connexion-tiktok.py.
+let PORTRAIT_JS = #"""
+(function () {
+  var r = { ua: navigator.userAgent, langue: navigator.language || "" };
+  try { r.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  try {
+    var d = JSON.parse(document.getElementById("__UNIVERSAL_DATA_FOR_REHYDRATION__").textContent);
+    var c = d["__DEFAULT_SCOPE__"]["webapp.app-context"];
+    r.wid = String(c.wid || ""); r.region = String(c.region || "");
+  } catch (e) {}
+  return JSON.stringify(r);
+})()
+"""#
+/// TikTok: how many checks wait for the page after the login, and for the
+/// « web id » it carries, before doing without.
+let PATIENCE = 6
+/// Threads: the pages of a login under way (jasette-connexion-threads.py's EN_COURS).
+let THREADS_EN_COURS = ["/login", "/challenge", "/checkpoint", "/accounts", "/auth_platform", "/consent", "/oauth", "/signup", "/two_factor"]
 
 func journal(_ texte: String) {
     FileHandle.standardError.write(("jasette-connexion : " + texte + "\n").data(using: .utf8)!)
@@ -156,13 +196,18 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
     var chatOuvert = false
     var chatPret = false
     var versionReddit: String?
-    // LinkedIn
+    // LinkedIn and Threads
     var agentLu: String?
+    // TikTok
+    var portrait: [String: String] = [:]
+    var essais = 0
 
     init(_ p: Profil) {
         self.p = p
         let config = WKWebViewConfiguration()
-        if #available(macOS 14.0, *), let id = UUID(uuidString: p.magasin) {
+        if p.genre == .tiktok {
+            config.websiteDataStore = .nonPersistent()
+        } else if #available(macOS 14.0, *), let id = UUID(uuidString: p.magasin) {
             config.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)
         } else {
             config.websiteDataStore = .default()
@@ -207,7 +252,8 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         if webView !== vue { return }
         switch p.genre {
         case .reddit where chatOuvert: lireVersionReddit()
-        case .linkedin where agentLu == nil: lireAgent()
+        case .linkedin where agentLu == nil, .threads where agentLu == nil: lireAgent()
+        case .tiktok: lirePortrait() // the next page may not have it
         default: break
         }
         verifier()
@@ -260,7 +306,17 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
                                    "https://new.reddit.com/", "https://chat.reddit.com/", "https://sh.reddit.com/"])
         case .linkedin:
             return connexionLinkedinFinie(u)
+        case .tiktok:
+            return commencePar(u, ["https://www.tiktok.com/", "https://tiktok.com/"])
+        case .threads:
+            guard let url = vue.url, url.scheme == "https", ["www.threads.com", "threads.com"].contains(url.host ?? "") else { return false }
+            return !THREADS_EN_COURS.contains { url.path == $0 || url.path.hasPrefix($0 + "/") }
         }
+    }
+
+    func tiktokFini() -> Bool {
+        guard let url = vue.url else { return false }
+        return !commencePar(url.path, ["/login", "/signup"])
     }
 
     func connexionLinkedinFinie(_ u: String) -> Bool {
@@ -300,7 +356,16 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
             }
             if !chatPret || (trouves["csrf_token"] == nil && trouves["token_v2"] == nil) { return }
             if let v = versionReddit { trouves["jasette_client_version"] = v }
-        case .linkedin:
+        case .tiktok:
+            if essais < PATIENCE && (!tiktokFini() || portrait["wid"] == nil) {
+                essais += 1
+                lirePortrait()
+                return
+            }
+            for (champ, cle) in [("ua", "user_agent"), ("wid", "wid"), ("region", "region"), ("langue", "langue"), ("fuseau", "fuseau")] {
+                if let v = portrait[champ] { trouves["jasette_" + cle] = v }
+            }
+        case .linkedin, .threads:
             guard let a = agentLu else { lireAgent(); return }
             trouves["jasette_user_agent"] = a
         default:
@@ -333,6 +398,17 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
                 self.versionReddit = String(texte[r])
             }
             self.verifier()
+        }
+    }
+
+    /// The timer checks again afterwards.
+    func lirePortrait() {
+        vue.evaluateJavaScript(PORTRAIT_JS) { [weak self] res, _ in
+            guard let self, let texte = res as? String, let data = texte.data(using: .utf8),
+                  let lu = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            for (cle, v) in lu {
+                if let v = v as? String, !v.isEmpty { self.portrait[cle] = String(v.prefix(400)) }
+            }
         }
     }
 

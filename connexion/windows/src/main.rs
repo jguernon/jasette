@@ -8,6 +8,8 @@
 //!   jasette-connexion.exe jasette-connexion-x.py --sans-code
 //!   jasette-connexion.exe jasette-connexion-reddit.py --reddit
 //!   jasette-connexion.exe jasette-connexion-linkedin.py --linkedin
+//!   jasette-connexion.exe jasette-connexion-tiktok.py --tiktok
+//!   jasette-connexion.exe jasette-connexion-threads.py --threads
 //!
 //! and reads its answer the same way: once logged in, a single line
 //! of JSON on standard output, {"cookies": {…}, "platform": "…"}, then the
@@ -15,7 +17,8 @@
 //!
 //! Browsing data stays in
 //! %LOCALAPPDATA%\jasette\<connexion…>\webview2 (the service remembers you
-//! next time). Nothing else is read. Requires the WebView2 runtime
+//! next time), except TikTok's, erased each time its window opens (an earlier
+//! session would close it at once, always on the same account). Nothing else is read. Requires the WebView2 runtime
 //! (included in Windows 11 and in up-to-date Windows 10).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -47,6 +50,8 @@ enum Genre {
     X,
     Reddit,
     LinkedIn,
+    TikTok,
+    Threads,
 }
 
 struct Service {
@@ -86,6 +91,10 @@ fn service(args: &[String]) -> Option<Service> {
         "jasette-connexion-linkedin.py" => {
             s(Genre::LinkedIn, "LinkedIn", "connexion-linkedin", "https://www.linkedin.com/login", None)
         }
+        "jasette-connexion-tiktok.py" => s(Genre::TikTok, "TikTok", "connexion-tiktok", "https://www.tiktok.com/login", None),
+        "jasette-connexion-threads.py" => {
+            s(Genre::Threads, "Threads", "connexion-threads", "https://www.threads.com/login", None)
+        }
         _ => None,
     }
 }
@@ -93,6 +102,31 @@ fn service(args: &[String]) -> Option<Service> {
 fn commence(url: &str, prefixes: &[&str]) -> bool {
     prefixes.iter().any(|p| url.starts_with(p))
 }
+
+/// TikTok: what the page says about this browser (the website's own start-up
+/// data), as in jasette-connexion-tiktok.py.
+const PORTRAIT_JS: &str = r#"(function () {
+  var r = { ua: navigator.userAgent, langue: navigator.language || "" };
+  try { r.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  try {
+    var d = JSON.parse(document.getElementById("__UNIVERSAL_DATA_FOR_REHYDRATION__").textContent);
+    var c = d["__DEFAULT_SCOPE__"]["webapp.app-context"];
+    r.wid = String(c.wid || ""); r.region = String(c.region || "");
+  } catch (e) {}
+  return JSON.stringify(r);
+})()"#;
+/// TikTok: how many checks wait for the page after the login, and for the
+/// « web id » it carries, before doing without.
+const PATIENCE: u32 = 6;
+
+/// TikTok: is the page shown past the login?
+fn tiktok_fini(url: &str) -> bool {
+    let chemin = url.strip_prefix("https://www.tiktok.com").or_else(|| url.strip_prefix("https://tiktok.com"));
+    chemin.is_some_and(|c| !commence(c, &["/login", "/signup"]))
+}
+
+/// Threads: the pages of a login under way (jasette-connexion-threads.py's EN_COURS).
+const THREADS_EN_COURS: &[&str] = &["/login", "/challenge", "/checkpoint", "/accounts", "/auth_platform", "/consent", "/oauth", "/signup", "/two_factor"];
 
 /// Is the displayed page the one where the session is checked? Returns the platform
 /// (Meta: the page's platform, since Messenger may redirect to Facebook).
@@ -138,6 +172,16 @@ fn page_a_verifier(genre: Genre, url: &str) -> Option<&'static str> {
             let chemin = url.strip_prefix("https://www.linkedin.com").or_else(|| url.strip_prefix("https://linkedin.com"))?;
             let en_cours = ["/login", "/checkpoint", "/uas/", "/authwall", "/signup"];
             (!en_cours.iter().any(|p| chemin.starts_with(p))).then_some("linkedin")
+        }
+        Genre::TikTok => commence(url, &["https://www.tiktok.com/", "https://tiktok.com/"]).then_some("tiktok"),
+        Genre::Threads => {
+            let reste = url.strip_prefix("https://www.threads.com").or_else(|| url.strip_prefix("https://threads.com"))?;
+            let chemin = reste.split(['?', '#']).next().unwrap_or_default();
+            if !(chemin.is_empty() || chemin.starts_with('/')) {
+                return None; // another host (threads.com.example)
+            }
+            let en_cours = |p: &&str| chemin.strip_prefix(*p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+            (!THREADS_EN_COURS.iter().any(en_cours)).then_some("threads")
         }
     }
 }
@@ -187,6 +231,12 @@ fn cookies_voulus(genre: Genre, plateforme: &str) -> Voulus {
             vec!["reddit_session"],
         ),
         (Genre::LinkedIn, _) => (vec!["https://www.linkedin.com/", "https://linkedin.com/"], None, vec!["li_at", "JSESSIONID"]),
+        (Genre::TikTok, _) => (vec!["https://www.tiktok.com/", "https://tiktok.com/"], None, vec!["sessionid"]),
+        (Genre::Threads, _) => (
+            vec!["https://www.threads.com/", "https://threads.com/"],
+            None,
+            vec!["sessionid", "csrftoken", "ds_user_id"],
+        ),
     }
 }
 
@@ -222,8 +272,10 @@ enum Signal {
     Chargee,
     /// Reddit: the chat page's HTML (for the web client version).
     HtmlReddit(String),
-    /// LinkedIn: the browser's user agent (the bridge reuses it).
+    /// LinkedIn and Threads: the browser's user agent (the bridge reuses it).
     Agent(String),
+    /// TikTok: PORTRAIT_JS's answer.
+    Portrait(String),
 }
 
 /// Reddit: the displayed page's HTML (truncated).
@@ -245,6 +297,17 @@ struct Etat {
     chat_pret: Cell<bool>,
     version_reddit: RefCell<Option<String>>,
     agent: RefCell<Option<String>>,
+    /// TikTok: what the page said about this browser, and the checks since the login.
+    portrait: RefCell<BTreeMap<String, String>>,
+    essais: Cell<u32>,
+}
+
+/// TikTok: asks the page what it says about this browser.
+fn lire_portrait(vue: &WebView, proxy: &EventLoopProxy<Signal>) {
+    let p = proxy.clone();
+    let _ = vue.evaluate_script_with_callback(PORTRAIT_JS, move |r| {
+        let _ = p.send_event(Signal::Portrait(serde_json::from_str::<String>(&r).unwrap_or_default()));
+    });
 }
 
 impl Etat {
@@ -294,7 +357,7 @@ impl Etat {
                     trouves.insert("jasette_client_version".into(), v);
                 }
             }
-            Genre::LinkedIn => {
+            Genre::LinkedIn | Genre::Threads => {
                 let Some(a) = self.agent.borrow().clone() else {
                     let p = proxy.clone();
                     let _ = vue.evaluate_script_with_callback("navigator.userAgent", move |r| {
@@ -303,6 +366,21 @@ impl Etat {
                     return None;
                 };
                 trouves.insert("jasette_user_agent".into(), a);
+            }
+            Genre::TikTok => {
+                let portrait = self.portrait.borrow();
+                if self.essais.get() < PATIENCE && (!tiktok_fini(&url) || !portrait.contains_key("wid")) {
+                    self.essais.set(self.essais.get() + 1);
+                    lire_portrait(vue, proxy);
+                    return None;
+                }
+                for (champ, cle) in
+                    [("ua", "user_agent"), ("wid", "wid"), ("region", "region"), ("langue", "langue"), ("fuseau", "fuseau")]
+                {
+                    if let Some(v) = portrait.get(champ) {
+                        trouves.insert(format!("jasette_{cle}"), v.clone());
+                    }
+                }
             }
             _ => {}
         }
@@ -321,6 +399,9 @@ fn main() {
         std::process::exit(2);
     };
     let donnees = dossier_donnees(svc.dossier);
+    if svc.genre == Genre::TikTok {
+        let _ = std::fs::remove_dir_all(&donnees); // always a new login
+    }
     let _ = std::fs::create_dir_all(&donnees);
 
     let boucle = EventLoopBuilder::<Signal>::with_user_event().build();
@@ -380,6 +461,8 @@ fn main() {
         chat_pret: Cell::new(false),
         version_reddit: RefCell::new(None),
         agent: RefCell::new(None),
+        portrait: RefCell::new(BTreeMap::new()),
+        essais: Cell::new(0),
     };
     let motif_version =
         regex_lite::Regex::new(r#""?(?:client[-_]?version|clientVersion)"?\s*[:=]\s*"(\d{4}-\d{2}-\d{2}T[^"]{1,40})""#)
@@ -400,6 +483,9 @@ fn main() {
                 if etat.genre == Genre::Reddit && etat.chat_ouvert.get() && !etat.chat_pret.get() {
                     lire_html(&vue, &proxy);
                 }
+                if etat.genre == Genre::TikTok {
+                    lire_portrait(&vue, &proxy); // the next page may not have it
+                }
                 verifier();
             }
             Event::UserEvent(Signal::HtmlReddit(html)) => {
@@ -413,6 +499,15 @@ fn main() {
                 if a.starts_with("Mozilla/") {
                     *etat.agent.borrow_mut() = Some(a.chars().take(400).collect());
                     verifier();
+                }
+            }
+            // The timer checks again: no check here, it would use up PATIENCE at once.
+            Event::UserEvent(Signal::Portrait(json)) => {
+                let lu = serde_json::from_str::<BTreeMap<String, Value>>(&json).unwrap_or_default();
+                for (cle, v) in lu {
+                    if let Some(v) = v.as_str().filter(|v| !v.is_empty()) {
+                        etat.portrait.borrow_mut().insert(cle, v.chars().take(400).collect());
+                    }
                 }
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
