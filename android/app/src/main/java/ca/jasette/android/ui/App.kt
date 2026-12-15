@@ -714,6 +714,7 @@ private fun Liste(
 private fun detailPersonne(s: Service, id: String): String = when (s) {
     Service.GOOGLE -> "${t("Contact")} · ${Depot.numerosContacts[id] ?: id}"
     Service.INSTAGRAM -> t("Nouvelle conversation Instagram")
+    Service.THREADS -> t("Nouvelle conversation Threads")
     Service.MESSENGER -> t("Nouvelle conversation Messenger")
     Service.WHATSAPP -> t("Nouvelle conversation WhatsApp")
     Service.SIGNAL -> t("Nouvelle conversation Signal")

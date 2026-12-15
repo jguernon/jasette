@@ -9,7 +9,7 @@
 // The google, messenger and instagram services are the core services:
 // without their bridge, the server reports it. The whatsapp, signal and x services
 // (and telegram, bluesky, discord, reddit, tiktok, linkedin, slack, groupme, irc, matrix,
-// mastodon, xmpp, zulip, snapchat) are optional: without their binary, they are simply omitted.
+// mastodon, xmpp, zulip, snapchat, and threads) are optional: without their binary, they are simply omitted.
 // snapchat is EXPERIMENTAL (pont-snapchat/INTEGRATION.md): its bridge may stop
 // itself (locked, relogin_required, unavailable); the server then never
 // restarts it on its own, only on the user's next login (stopVoulu).
@@ -110,7 +110,7 @@ type demande struct {
 var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin", "reseaux", "chiffrement"}
 
 // All known services, in the order they are presented to clients.
-var ordreServices = []string{"google", "messenger", "instagram", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin",
+var ordreServices = []string{"google", "messenger", "instagram", "threads", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin",
 	"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "imessage", "claude"}
 
 // servicesSurDemande: services only served when named in --services
@@ -156,6 +156,7 @@ var errPlateforme = errors.New("service offert seulement sur macOS")
 // Optional services: binary, environment variable that may
 // point to it, and data directory (under <data>) the bridge uses.
 var pontsFacultatifs = map[string]struct{ bin, variable, dossier string }{
+	"threads":  {"jasette-threads", "JASETTE_THREADS", "threads"},
 	"whatsapp": {"jasette-wa", "JASETTE_WA", "whatsapp"},
 	"signal":   {"jasette-signal", "JASETTE_SIGNAL", "signal"},
 	"x":        {"jasette-x", "JASETTE_X", "x"},
@@ -241,7 +242,7 @@ func nouveauPont(srv *Serveur, svc, binDir string) (*Pont, error) {
 			p.bin = trouverPont("jasette-meta", "JASETTE_META", binDir)
 		}
 		p.env = append(p.env, "JASETTE_META_SERVICE=instagram")
-	case "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin", "imessage",
+	case "threads", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin", "imessage",
 		"slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat":
 		if svc == "imessage" && runtime.GOOS != "darwin" {
 			return nil, errPlateforme

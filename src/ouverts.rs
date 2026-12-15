@@ -43,13 +43,13 @@ impl Service {
 
     /// Can I edit my messages (`edit`)?
     pub(super) fn modifiable(self) -> bool {
-        matches!(self, Service::Slack | Service::Matrix | Service::Mastodon | Service::Xmpp | Service::Zulip)
+        matches!(self, Service::Slack | Service::Matrix | Service::Mastodon | Service::Xmpp | Service::Zulip | Service::Threads)
     }
 
     /// Can I remove my messages (`retirer`)? IRC: when the server has
     /// draft/message-redaction (otherwise the bridge answers an error).
     pub(super) fn retirable(self) -> bool {
-        self.ouvert()
+        self.ouvert() || self == Service::Threads
     }
 
     /// The only reactions the service takes, if limited (GroupMe: a like, ❤️).
@@ -69,7 +69,11 @@ impl Service {
             _ => {}
         }
         if !self.ouvert() {
-            return !matches!(cmd, "edit" | "retirer");
+            return match cmd {
+                "edit" => self.modifiable(),
+                "retirer" => self.retirable(),
+                _ => true,
+            };
         }
         match cmd {
             "edit" => self.modifiable(),
@@ -1804,7 +1808,7 @@ impl Jasette {
     /// « Modifier » / « Retirer » in a message's options menu (my messages, where supported).
     pub(crate) fn actions_message(&self, m: &Msg, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let svc = service_de(&m.conv);
-        if !m.from_me || m.id == m.tmp_id || !m.system.is_empty() || !svc.ouvert() {
+        if !m.from_me || m.id == m.tmp_id || !m.system.is_empty() || !(svc.modifiable() || svc.retirable()) {
             return Vec::new();
         }
         let bouton = crate::options::ligne_menu;
@@ -1845,6 +1849,7 @@ mod essais {
     fn capacites() {
         assert!(Service::Slack.modifiable() && Service::Slack.retirable() && !Service::Slack.annuaire());
         assert!(!Service::GroupMe.modifiable() && Service::GroupMe.retirable());
+        assert!(Service::Threads.ouvert_accepte("edit") && Service::Threads.ouvert_accepte("retirer") && !Service::Threads.ouvert());
         assert!(!Service::Irc.modifiable() && Service::Irc.annuaire());
         assert!(Service::Matrix.annuaire() && Service::Zulip.annuaire() && Service::Xmpp.annuaire() && !Service::Mastodon.annuaire());
         // Telegram: search and join; WhatsApp: join by invite link only; Discord: never.

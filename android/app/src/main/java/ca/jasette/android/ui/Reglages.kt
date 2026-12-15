@@ -385,6 +385,11 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                             OutlinedButton(shape = formeBouton, onClick = { connecter(s, "facebook") }) { Text(t("Avec Facebook")) }
                         }
                         Service.INSTAGRAM -> BoutonAccent(t("Se connecter")) { connecter(s, "instagram") }
+                        // Threads: the threads.com web window (Connexion.kt).
+                        Service.THREADS -> {
+                            Text(t("Meta peut limiter ou bloquer le compte Threads, et le compte Instagram lié. À vos risques."), color = P.textePale, fontSize = 13.sp)
+                            BoutonAccent(t("Se connecter")) { connecter(s, "threads") }
+                        }
                         // WhatsApp: by phone number (default) or QR code (Association.kt).
                         Service.WHATSAPP -> {
                             BoutonAccent(t("Avec un numéro de téléphone")) { connecter(s, "telephone") }

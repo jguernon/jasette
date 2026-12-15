@@ -1010,6 +1010,8 @@ enum Service {
     GoogleMessages,
     Messenger,
     Instagram,
+    /// Meta's Threads: direct messages (pont-threads), apart from Instagram.
+    Threads,
     WhatsApp,
     Signal,
     X,
@@ -1043,6 +1045,7 @@ impl Service {
             Service::GoogleMessages => "Google Messages",
             Service::Messenger => "Facebook Messenger",
             Service::Instagram => "Instagram",
+            Service::Threads => "Threads",
             Service::WhatsApp => "WhatsApp",
             Service::Signal => "Signal",
             Service::X => "X",
@@ -1071,6 +1074,7 @@ impl Service {
             Service::GoogleMessages => "Google Messages",
             Service::Messenger => "Messenger",
             Service::Instagram => "Instagram",
+            Service::Threads => "Threads",
             Service::WhatsApp => "WhatsApp",
             Service::Signal => "Signal",
             Service::X => "X",
@@ -1099,6 +1103,7 @@ impl Service {
             Service::GoogleMessages => "",
             Service::Messenger => "m:",
             Service::Instagram => "i:",
+            Service::Threads => "h:",
             Service::WhatsApp => "w:",
             Service::Signal => "s:",
             Service::X => "x:",
@@ -1139,6 +1144,7 @@ impl Service {
             Service::GoogleMessages => "google",
             Service::Messenger => "messenger",
             Service::Instagram => "instagram",
+            Service::Threads => "threads",
             Service::WhatsApp => "whatsapp",
             Service::Signal => "signal",
             Service::X => "x",
@@ -1164,7 +1170,7 @@ impl Service {
     /// An optional service: its bridge only exists if its binary is present
     /// (or if the Jasette server offers it); otherwise it's absent from the interface.
     fn facultatif(self) -> bool {
-        matches!(self, Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Claude) || self.ouvert()
+        matches!(self, Service::Threads | Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Claude) || self.ouvert()
     }
 
     /// Element ids specific to this service (sidebar, badges).
@@ -1173,6 +1179,7 @@ impl Service {
             Service::GoogleMessages => "r-gm",
             Service::Messenger => "r-messenger",
             Service::Instagram => "r-instagram",
+            Service::Threads => "r-threads",
             Service::WhatsApp => "r-whatsapp",
             Service::Signal => "r-signal",
             Service::X => "r-x",
@@ -1200,6 +1207,7 @@ impl Service {
             Service::GoogleMessages => "chargement-google",
             Service::Messenger => "chargement-messenger",
             Service::Instagram => "chargement-instagram",
+            Service::Threads => "chargement-threads",
             Service::WhatsApp => "chargement-whatsapp",
             Service::Signal => "chargement-signal",
             Service::X => "chargement-x",
@@ -1264,10 +1272,11 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
 
 /// Services other than Google, all handled like a Meta account: the Meta
 /// bridge (one copy per service) for Messenger and Instagram, one bridge each
-/// (same protocol) for WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn.
-const SERVICES_META: [Service; 21] = [
+/// (same protocol) for Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn.
+const SERVICES_META: [Service; 22] = [
     Service::Messenger,
     Service::Instagram,
+    Service::Threads,
     Service::WhatsApp,
     Service::Signal,
     Service::X,
@@ -1398,6 +1407,9 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         Service::GoogleMessages => (0u8, variantes!("google-messages")),
         Service::Messenger => (1u8, variantes!("messenger")),
         Service::Instagram => (2u8, variantes!("instagram")),
+        // EGA, Live and Sirène: the mark in pixels, white on black.
+        Service::Threads if th().ega || retro::retro() => (37u8, variantes!("threads-ega")),
+        Service::Threads => (36u8, variantes!("threads")),
         Service::WhatsApp => (3u8, variantes!("whatsapp")),
         Service::Signal => (4u8, variantes!("signal")),
         Service::Telegram => (6u8, variantes!("telegram")),
@@ -2692,6 +2704,7 @@ struct Jasette {
     /// Messenger and Instagram: one Meta bridge each. The history PIN belongs to Messenger.
     messenger: CompteMeta,
     instagram: CompteMeta,
+    threads: CompteMeta,
     /// WhatsApp, Signal and X: one bridge each, handled like the Meta accounts.
     whatsapp: CompteMeta,
     signal: CompteMeta,
@@ -3233,13 +3246,14 @@ fn deprefixer_meta(v: &mut Value) -> Option<Service> {
 /// DISPLAY (X11 session, VNC remote desktop), GTK would still try the
 /// wayland-0 socket by default and open the window on the physical screen:
 /// so we force it onto X11, the same screen as Jasette.
-/// Forgets the Meta login window's browser data (jasette-connexion-meta.py:
-/// <XDG_DATA_HOME>/jasette/connexion-meta), so another account can sign in.
-fn oublier_fenetre_meta() {
+/// Forgets a login window's browser data (`dossier`: « connexion-meta » for
+/// jasette-connexion-meta.py, « connexion-threads » for Threads', in
+/// <XDG_DATA_HOME>/jasette), so another account can sign in.
+fn oublier_fenetre(dossier: &str) {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
-    let _ = std::fs::remove_dir_all(base.join("jasette").join("connexion-meta"));
+    let _ = std::fs::remove_dir_all(base.join("jasette").join(dossier));
 }
 
 fn commande_fenetre_connexion() -> std::process::Command {
@@ -3595,7 +3609,7 @@ fn adresse_appel(conv: &Conv) -> Option<String> {
         Service::Instagram => Some(format!("https://www.instagram.com/direct/t/{id}/")),
         Service::Discord => Some(format!("https://discord.com/channels/@me/{id}")),
         // No web calling for these: the phone app.
-        Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage => None,
+        Service::Threads | Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage => None,
         _ => None,
     }
 }
@@ -4084,6 +4098,7 @@ impl Jasette {
             connexion_ouverte: false,
             messenger: CompteMeta::lancer(Service::Messenger, &reglages),
             instagram: CompteMeta::lancer(Service::Instagram, &reglages),
+            threads: CompteMeta::lancer(Service::Threads, &reglages),
             whatsapp: CompteMeta::lancer(Service::WhatsApp, &reglages),
             signal: CompteMeta::lancer(Service::Signal, &reglages),
             x: CompteMeta::lancer(Service::X, &reglages),
@@ -4338,6 +4353,7 @@ impl Jasette {
     fn meta(&self, svc: Service) -> &CompteMeta {
         match svc {
             Service::Instagram => &self.instagram,
+            Service::Threads => &self.threads,
             Service::WhatsApp => &self.whatsapp,
             Service::Signal => &self.signal,
             Service::X => &self.x,
@@ -4364,6 +4380,7 @@ impl Jasette {
     fn meta_mut(&mut self, svc: Service) -> &mut CompteMeta {
         match svc {
             Service::Instagram => &mut self.instagram,
+            Service::Threads => &mut self.threads,
             Service::WhatsApp => &mut self.whatsapp,
             Service::Signal => &mut self.signal,
             Service::X => &mut self.x,
@@ -4753,8 +4770,8 @@ impl Jasette {
             self.section = Some(Section::Comptes);
             return;
         }
-        // Reddit, TikTok and LinkedIn: the site's window; its cookies go to the bridge through `login`.
-        if matches!(svc, Service::Reddit | Service::TikTok | Service::LinkedIn) {
+        // Reddit, LinkedIn, TikTok and Threads: the site's window; its cookies go to the bridge through `login`.
+        if matches!(svc, Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Threads) {
             self.ajout_service = Some(svc);
             self.section = Some(Section::Comptes);
         }
@@ -4764,6 +4781,7 @@ impl Jasette {
             Service::Reddit => ("jasette-connexion-reddit.py", "--reddit"),
             Service::TikTok => ("jasette-connexion-tiktok.py", "--tiktok"),
             Service::LinkedIn => ("jasette-connexion-linkedin.py", "--linkedin"),
+            Service::Threads => ("jasette-connexion-threads.py", "--threads"),
             _ if std::mem::take(&mut self.messenger_par_facebook) => ("jasette-connexion-meta.py", "--facebook"),
             _ => ("jasette-connexion-meta.py", "--messenger"),
         };
@@ -6918,8 +6936,9 @@ impl Jasette {
                 )
             })
             // WhatsApp, Signal and X: only if they gave a photo.
-            .children([Service::WhatsApp, Service::Signal, Service::X, Service::Telegram, Service::Bluesky, Service::Discord, Service::Reddit, Service::LinkedIn, Service::Snapchat, Service::IMessage, Service::Slack, Service::GroupMe, Service::Irc, Service::Matrix, Service::Mastodon, Service::Xmpp, Service::Zulip].into_iter().filter(|s| self.meta(*s).avatar.is_some()).map(|svc| {
+            .children([Service::Threads, Service::WhatsApp, Service::Signal, Service::X, Service::Telegram, Service::Bluesky, Service::Discord, Service::Reddit, Service::LinkedIn, Service::Snapchat, Service::IMessage, Service::Slack, Service::GroupMe, Service::Irc, Service::Matrix, Service::Mastodon, Service::Xmpp, Service::Zulip].into_iter().filter(|s| self.meta(*s).avatar.is_some()).map(|svc| {
                 let (id, titre, initiale, couleur) = match svc {
+                    Service::Threads => ("av-threads", t("Avatar de Threads"), "T", "#000000"),
                     Service::WhatsApp => ("av-wa", t("Avatar de WhatsApp"), "W", "#25d366"),
                     Service::Signal => ("av-signal", t("Avatar de Signal"), "S", "#3a76f0"),
                     Service::Telegram => ("av-telegram", t("Avatar de Telegram"), "T", "#2aabee"),
@@ -12172,6 +12191,7 @@ impl Jasette {
                         .child(separateur())
                         .children(self.services_presents().into_iter().filter(|s| s.facultatif()).flat_map(|svc| {
                             let (nom, bibli) = match svc {
+                                Service::Threads => ("Threads", t("Requêtes web de threads.com, dgw (mautrix-meta)")),
                                 Service::WhatsApp => ("WhatsApp", "whatsmeow (mautrix-whatsapp)"),
                                 Service::Signal => ("Signal", "signalmeow (mautrix-signal)"),
                                 Service::Telegram => ("Telegram", "gotd/td"),
@@ -13293,6 +13313,7 @@ impl Jasette {
                 Service::Reddit => t("Connectez-vous dans la fenêtre reddit.com…").to_string(),
                 Service::TikTok => t("Connectez-vous dans la fenêtre tiktok.com…").to_string(),
                 Service::LinkedIn => t("Connectez-vous dans la fenêtre linkedin.com…").to_string(),
+                Service::Threads => t("Connectez-vous dans la fenêtre threads.com…").to_string(),
                 Service::Snapchat => ouverts::tr("Connectez-vous dans la fenêtre web.snapchat.com…", "Sign in in the web.snapchat.com window…").to_string(),
                 s if s.ouvert() => ouverts::tr("Connectez-vous dans la fenêtre de connexion…", "Sign in in the login window…").to_string(),
                 _ => t("Connectez-vous dans la fenêtre Facebook…").to_string(),
@@ -13353,7 +13374,11 @@ impl Jasette {
                                     // The login window's own session (Linux): otherwise the next
                                     // login gives back the same account at once.
                                     if matches!(svc, Service::Messenger | Service::Instagram) {
-                                        oublier_fenetre_meta();
+                                        oublier_fenetre("connexion-meta");
+                                    }
+                                    // Threads: its own window data, never Instagram's.
+                                    if svc == Service::Threads {
+                                        oublier_fenetre("connexion-threads");
                                     }
                                     cx.notify();
                                 }))
@@ -13471,6 +13496,7 @@ impl Jasette {
             let id = match svc {
                 Service::Messenger => "choix-messenger",
                 Service::Instagram => "choix-instagram",
+                Service::Threads => "choix-threads",
                 Service::WhatsApp => "choix-whatsapp",
                 Service::Signal => "choix-signal",
                 Service::Telegram => "choix-telegram",
@@ -13804,6 +13830,27 @@ impl Jasette {
             Service::IMessage => {
                 carte = carte.child(texte(t("iMessage passe par le serveur Jasette de votre Mac : ouvrez Messages sur ce Mac et connectez-vous avec votre identifiant Apple. Rien à faire ici.").into()));
             }
+            Service::Threads => {
+                if compte.connexion_ouverte {
+                    carte = carte.child(attente("Connectez-vous dans la fenêtre threads.com…"));
+                } else if matches!(compte.etat, Etat::Association | Etat::Connexion) {
+                    carte = carte.child(attente("Connexion à la messagerie Threads…"));
+                } else {
+                    carte = carte
+                        .child(texte(t("Jasette lit et envoie vos messages privés Threads (conversations, groupes, demandes de message). Connectez-vous à threads.com dans la fenêtre qui s'ouvre, avec votre compte Instagram : codes et vérifications s'y font comme d'habitude. Le service Instagram de Jasette reste à part.").into()))
+                        .child(Self::bouton_principal("th-fenetre", t("Se connecter à threads.com")).mt(px(6.)).on_click(cx.listener(|this, _, _, cx| {
+                            this.connecter_meta(Service::Threads);
+                            cx.notify();
+                        })));
+                }
+                carte = carte.child(
+                    div()
+                        .text_center()
+                        .text_size(px(12.))
+                        .text_color(th().texte_pale)
+                        .child(t("Threads n'a pas d'API officielle pour les messages : Meta peut limiter ou bloquer le compte, et le compte Instagram lié. Jasette va lentement et n'agit que sur vos actions. À vos risques.")),
+                );
+            }
             Service::TikTok => {
                 if compte.connexion_ouverte {
                     carte = carte.child(attente("Connectez-vous dans la fenêtre tiktok.com…"));
@@ -13943,7 +13990,7 @@ impl Jasette {
                 div()
                     .text_center()
                     .text_color(th().texte)
-                    .child(t("Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok et LinkedIn au même endroit.")),
+                    .child(t("Google Messages, Messenger, Instagram, Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok et LinkedIn au même endroit.")),
             );
 
         if let Some(emoji) = &self.emoji {
@@ -13995,6 +14042,7 @@ impl Jasette {
                 Service::Reddit => t("Connectez-vous dans la fenêtre reddit.com…"),
                 Service::TikTok => t("Connectez-vous dans la fenêtre tiktok.com…"),
                 Service::LinkedIn => t("Connectez-vous dans la fenêtre linkedin.com…"),
+                Service::Threads => t("Connectez-vous dans la fenêtre threads.com…"),
                 Service::Snapchat => ouverts::tr("Connectez-vous dans la fenêtre web.snapchat.com…", "Sign in in the web.snapchat.com window…"),
                 s if s.ouvert() => ouverts::tr("Connectez-vous dans la fenêtre de connexion…", "Sign in in the login window…"),
                 _ => t("Connectez-vous dans la fenêtre Facebook…"),
@@ -14098,6 +14146,7 @@ impl Jasette {
                 // WhatsApp, Signal and X: only if their bridge is there.
                 .children(self.services_presents().into_iter().filter(|s| s.facultatif()).map(|svc| {
                     let id = match svc {
+                        Service::Threads => "accueil-threads",
                         Service::WhatsApp => "accueil-whatsapp",
                         Service::Signal => "accueil-signal",
                         Service::Telegram => "accueil-telegram",
@@ -15523,8 +15572,8 @@ fn t(fr: &'static str) -> &'static str {
         "Jasette s'ouvre toute seule à l'ouverture de session : les messages arrivent dès le départ." => "Jasette opens by itself when you log in, so messages arrive right away.",
         "Icône de l'app" => "App icon",
         "Blanche" => "White",
-        "Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok et LinkedIn au même endroit." => {
-            "Google Messages, Messenger, Instagram, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn in one place."
+        "Google Messages, Messenger, Instagram, Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok et LinkedIn au même endroit." => {
+            "Google Messages, Messenger, Instagram, Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn in one place."
         }
         "Connectez un premier service :" => "Connect a first service:",
         "← Autres services" => "← Other services",
@@ -15830,6 +15879,18 @@ fn t(fr: &'static str) -> &'static str {
         "Se connecter à reddit.com" => "Sign in to reddit.com",
         "Avatar de Reddit" => "Reddit avatar",
         "Nouvelle conversation Reddit" => "New Reddit chat",
+        "Connectez-vous dans la fenêtre threads.com…" => "Sign in in the threads.com window…",
+        "Connexion à la messagerie Threads…" => "Connecting to Threads messaging…",
+        "Se connecter à threads.com" => "Sign in to threads.com",
+        "Avatar de Threads" => "Threads avatar",
+        "Requêtes web de threads.com, dgw (mautrix-meta)" => "threads.com's web requests, dgw (mautrix-meta)",
+        "Nouvelle conversation Threads" => "New Threads conversation",
+        "Jasette lit et envoie vos messages privés Threads (conversations, groupes, demandes de message). Connectez-vous à threads.com dans la fenêtre qui s'ouvre, avec votre compte Instagram : codes et vérifications s'y font comme d'habitude. Le service Instagram de Jasette reste à part." => {
+            "Jasette reads and sends your Threads direct messages (conversations, groups, message requests). Sign in to threads.com in the window that opens, with your Instagram account: codes and verification work as usual. Jasette's Instagram service stays separate."
+        }
+        "Threads n'a pas d'API officielle pour les messages : Meta peut limiter ou bloquer le compte, et le compte Instagram lié. Jasette va lentement et n'agit que sur vos actions. À vos risques." => {
+            "Threads has no official messaging API: Meta may limit or block the account, and the linked Instagram account. Jasette goes slowly and only acts on your actions. At your own risk."
+        }
         "Connectez-vous dans la fenêtre tiktok.com…" => "Sign in in the tiktok.com window…",
         "Connexion à la messagerie TikTok…" => "Connecting to TikTok messaging…",
         "Se connecter à tiktok.com" => "Sign in to tiktok.com",
@@ -16325,7 +16386,7 @@ mod essais_reglages {
         assert_eq!(cles(&ordonner_services(&[])), cles(&defaut));
         let ordre: Vec<String> = ["signal", "inconnu", "google", "signal", "x"].iter().map(|s| s.to_string()).collect();
         let l = ordonner_services(&ordre);
-        assert_eq!(l.len(), 22);
+        assert_eq!(l.len(), 23);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
         assert!(*l.last().unwrap() == Service::Claude);
         // A full order saved before Zulip: Zulip goes to the end.
@@ -16334,9 +16395,9 @@ mod essais_reglages {
         assert!(l[0] == Service::Claude);
         assert!(*l.last().unwrap() == Service::Zulip);
         // Saved before the new bridges: they come after, in the default order.
-        let ancien: Vec<String> = defaut.iter().take(13).map(|s| s.cle().to_string()).collect();
+        let ancien: Vec<String> = defaut.iter().take(14).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&ancien);
-        assert_eq!(cles(&l[13..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
+        assert_eq!(cles(&l[14..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
         // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);
