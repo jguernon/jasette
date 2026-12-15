@@ -1331,6 +1331,9 @@ struct CompteMeta {
     pont: Option<Pont>,
     etat: Etat,
     nom: Option<String>,
+    /// Who is signed in, and on which server (« @moi:matrix.org »), for the
+    /// services that have several; see `adresse_compte`.
+    adresse: Option<String>,
     avatar: Option<PathBuf>,
     connexion: Arc<Mutex<Option<Result<Value, String>>>>,
     connexion_ouverte: bool,
@@ -1343,6 +1346,39 @@ struct CompteMeta {
     code: Option<String>,
 }
 
+/// The signed-in account with its server, from an `account` event: `address`,
+/// otherwise (older server) an `id` that is itself an address: « @moi:matrix.org »,
+/// « @moi@mastodon.social », « moi@jabber.org ». Other ids are only numbers.
+fn adresse_compte(v: &Value) -> Option<String> {
+    let champ = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    champ("address").or_else(|| champ("id").filter(|i| i.contains('@'))).map(str::to_string)
+}
+
+/// « Nom · adresse », or the address alone when it already says the name.
+fn ligne_compte(nom: &str, adresse: Option<&str>) -> String {
+    match adresse {
+        Some(a) if a.to_lowercase().contains(&nom.to_lowercase()) => a.to_string(),
+        Some(a) => format!("{nom} · {a}"),
+        None => nom.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests_compte {
+    use super::*;
+
+    #[test]
+    fn adresse_et_ligne() {
+        let a = |v: Value| adresse_compte(&v);
+        assert_eq!(a(json!({"name": "Zoé", "id": "@zoe:matrix.org", "email": ""})).as_deref(), Some("@zoe:matrix.org"));
+        assert_eq!(a(json!({"name": "Zoé", "id": "8", "address": "zoe@x.ca · x.zulipchat.com"})).as_deref(), Some("zoe@x.ca · x.zulipchat.com"));
+        assert_eq!(a(json!({"name": "Zoé", "id": "123456"})), None);
+        assert_eq!(ligne_compte("Zoé", Some("@zoe:matrix.org")), "Zoé · @zoe:matrix.org");
+        assert_eq!(ligne_compte("zoe", Some("zoe@jabber.org")), "zoe@jabber.org");
+        assert_eq!(ligne_compte("Zoé", None), "Zoé");
+    }
+}
+
 impl CompteMeta {
     fn lancer(s: Service, r: &Reglages) -> Self {
         let pont = lancer_pont(r, s).map_err(|e| eprintln!("jasette : {e}")).ok();
@@ -1351,6 +1387,7 @@ impl CompteMeta {
             pont,
             etat: Etat::Demarrage,
             nom: None,
+            adresse: None,
             avatar: None,
             connexion: Arc::new(Mutex::new(None)),
             connexion_ouverte: false,
@@ -1368,6 +1405,7 @@ impl CompteMeta {
         self.absent = neuf.absent;
         self.etat = Etat::Demarrage;
         self.nom = None;
+        self.adresse = None;
         self.qr = None;
         self.code = None;
     }
@@ -4601,7 +4639,11 @@ impl Jasette {
                     m.qr = None;
                 }
             }
-            "account" => self.meta_mut(svc).nom = v.get("name").and_then(Value::as_str).map(str::to_string),
+            "account" => {
+                let m = self.meta_mut(svc);
+                m.nom = v.get("name").and_then(Value::as_str).map(str::to_string);
+                m.adresse = adresse_compte(&v);
+            }
             // Telegram: the next login step (received code, password).
             "login_step" => {
                 let etape = v.get("step").and_then(Value::as_str).map(str::to_string);
@@ -13357,7 +13399,8 @@ impl Jasette {
         } else if svc.facultatif() && compte.etat == Etat::Association {
             t("Association en cours…").to_string()
         } else if meta_associe {
-            format!("{} · {}", compte.nom.clone().unwrap_or_else(|| svc.court().into()), compte.etat.texte())
+            let nom = compte.nom.clone().unwrap_or_else(|| svc.court().into());
+            format!("{} · {}", ligne_compte(&nom, compte.adresse.as_deref()), compte.etat.texte())
         } else {
             t("Non connecté").to_string()
         };

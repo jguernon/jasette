@@ -184,6 +184,11 @@ object Depot {
 
     /** The account name: Google email, Messenger or Instagram name. */
     val noms = mutableStateMapOf<Service, String>()
+    /** Who is signed in, and on which server (« @moi:matrix.org »), where a service has several. */
+    val adresses = mutableStateMapOf<Service, String>()
+
+    /** The account for the settings: « Nom · adresse »; null when unknown. */
+    fun compte(s: Service): String? = ligneCompte(noms[s], adresses[s])
     /** My photo in each service (`avatar_moi`). */
     val avatarsMoi = mutableStateMapOf<Service, String>()
 
@@ -339,6 +344,7 @@ object Depot {
                 oublier(s)
                 poserEtat(s, Etat.DEMARRAGE)
                 noms.remove(s)
+                adresses.remove(s)
                 avatarsMoi.remove(s)
             }
             if (voulu && !ponts.containsKey(s)) lancer(s)
@@ -545,6 +551,7 @@ object Depot {
         connus.clear()
         services = Service.LOCAUX
         noms.clear()
+        adresses.clear()
         avatarsMoi.clear()
         qr.clear()
         codeAssociation.clear()
@@ -1146,7 +1153,11 @@ object Depot {
                     qr.remove(service)
                 }
             }
-            "account" -> v.chaine("name").let { if (it.isNotEmpty()) noms[service] = it else noms.remove(service) }
+            "account" -> {
+                v.chaine("name").let { if (it.isNotEmpty()) noms[service] = it else noms.remove(service) }
+                val a = adresseCompte(v.chaine("address"), v.chaine("id"))
+                if (a != null) adresses[service] = a else adresses.remove(service)
+            }
             // Telegram: the next login step, and the configured application.
             "login_step" -> {
                 val etape = v.chaine("step")
@@ -2190,4 +2201,19 @@ data class MembreMosaique(val nom: String, val couleur: String, val photo: Strin
             }.take(4)
         }
     }
+}
+
+/**
+ * The signed-in account with its server: the `account` event's `address`,
+ * otherwise (older server) an `id` that is itself an address: « @moi:matrix.org »,
+ * « @moi@mastodon.social », « moi@jabber.org ». Other ids are only numbers.
+ */
+fun adresseCompte(address: String, id: String): String? =
+    address.trim().ifEmpty { id.trim().takeIf { '@' in it } ?: "" }.ifEmpty { null }
+
+/** « Nom · adresse », or the address alone when it already says the name. */
+fun ligneCompte(nom: String?, adresse: String?): String? = when {
+    adresse == null -> nom
+    nom == null || adresse.contains(nom, ignoreCase = true) -> adresse
+    else -> "$nom · $adresse"
 }
