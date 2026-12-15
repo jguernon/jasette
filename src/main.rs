@@ -4746,6 +4746,13 @@ impl Jasette {
         if self.meta(svc).connexion_ouverte {
             return;
         }
+        // TikTok (experimental): the card first, with the risk; its button opens the window.
+        if svc == Service::TikTok && !(self.ajout_service == Some(svc) && self.section == Some(Section::Comptes)) {
+            self.erreur = None;
+            self.ajout_service = Some(svc);
+            self.section = Some(Section::Comptes);
+            return;
+        }
         // Reddit, TikTok and LinkedIn: the site's window; its cookies go to the bridge through `login`.
         if matches!(svc, Service::Reddit | Service::TikTok | Service::LinkedIn) {
             self.ajout_service = Some(svc);
