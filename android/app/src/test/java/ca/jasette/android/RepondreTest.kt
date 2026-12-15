@@ -11,7 +11,7 @@ class RepondreTest {
     @Test
     fun servicesRepondables() {
         val oui = setOf(
-            Service.GOOGLE, Service.MESSENGER, Service.INSTAGRAM, Service.WHATSAPP, Service.SIGNAL, Service.X,
+            Service.GOOGLE, Service.MESSENGER, Service.INSTAGRAM, Service.THREADS, Service.WHATSAPP, Service.SIGNAL, Service.X,
             Service.TELEGRAM, Service.DISCORD, Service.MATRIX, Service.REDDIT, Service.LINKEDIN, Service.SLACK,
             Service.GROUPME, Service.MASTODON, Service.XMPP, Service.ZULIP,
         )

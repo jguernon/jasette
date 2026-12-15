@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * The services. Ids of services other than Google carry a prefix in
  * the UI, as on desktop: "m:" for Messenger, "i:" for
- * Instagram, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
+ * Instagram, "h:" for Threads, "w:" for WhatsApp, "s:" for Signal, "x:" for X, "t:"
  * for Telegram, "b:" for Bluesky, "d:" for Discord, "r:" for Reddit,
  * "l:" for LinkedIn, "p:" for Snapchat, "a:" for iMessage, "k:" for Slack, "g:" for GroupMe,
  * "c:" for IRC, "e:" for Matrix, "f:" for Mastodon, "j:" for XMPP, "z:" for
@@ -14,7 +14,7 @@ import org.json.JSONObject
  * after the prefix is opaque (IRC `libera/#go`, Slack `T01:C02`, Matrix
  * `!abc:matrix.org`, Zulip `t12:topic`): never split it on `:`.
  *
- * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn: their bridges run on the Jasette server, or
+ * Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit and LinkedIn: their bridges run on the Jasette server, or
  * on the phone (« Sur cet appareil » mode) when the APK embeds them
  * (see [serveurSeulement] and Depot.services).
  */
@@ -22,6 +22,8 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     GOOGLE("Google Messages", "Google Messages", "", "google"),
     MESSENGER("Facebook Messenger", "Messenger", "m:", "messenger"),
     INSTAGRAM("Instagram", "Instagram", "i:", "instagram"),
+    /** Meta's Threads: direct messages only (pont-threads), apart from Instagram. */
+    THREADS("Threads", "Threads", "h:", "threads"),
     WHATSAPP("WhatsApp", "WhatsApp", "w:", "whatsapp"),
     SIGNAL("Signal", "Signal", "s:", "signal"),
     X("X", "X", "x:", "x"),
@@ -75,7 +77,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val archiveNatif get() = (this == GOOGLE && !Depot.smsActif) || this == WHATSAPP || this == TELEGRAM
 
     /**
-     * WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit or LinkedIn: served by the Jasette server, or on this device
+     * Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit or LinkedIn: served by the Jasette server, or on this device
      * only if its bridge was compiled into the APK (otherwise, service absent).
      */
     val serveurSeulement get() = this !in LOCAUX
@@ -144,7 +146,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
     val nouvelles get() = accepte("new")
 
     /** Does « Nouveau message » query this bridge (`search` command)? */
-    val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN ||
+    val cherchePersonnes get() = this == MESSENGER || this == INSTAGRAM || this == WHATSAPP || this == SIGNAL || this == TELEGRAM || this == BLUESKY || this == DISCORD || this == REDDIT || this == LINKEDIN || this == THREADS ||
         this == IRC || this == MATRIX || this == MASTODON || this == XMPP || this == ZULIP || this == SNAPCHAT
 
     /** Is a typed number also searched in this bridge? (not at Meta) */
@@ -169,9 +171,10 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
 
     /**
      * Does the service take files? Bluesky refuses attachments in
-     * direct messages; the phone's SMS doesn't send MMS yet.
+     * direct messages; the phone's SMS doesn't send MMS yet; the Threads
+     * bridge doesn't send files.
      */
-    val fichiers get() = this != BLUESKY && this != IRC && this != CLAUDE && !(this == GOOGLE && Depot.smsActif)
+    val fichiers get() = this != BLUESKY && this != THREADS && this != IRC && this != CLAUDE && !(this == GOOGLE && Depot.smsActif)
 
     /** Can the text go with a file (`text` field of `send_media`)? */
     val texteAvecFichier get() = meta
@@ -202,6 +205,7 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
                 SLACK to setOf("new", "create_group", "archive", "delete", "typing"),
                 GROUPME to setOf("new", "create_group", "archive", "delete", "edit", "typing"),
                 IRC to setOf("create_group", "archive", "edit", "send_media", "typing"),
+                THREADS to setOf("create_group", "archive", "delete", "typing"),
                 MATRIX to setOf("create_group", "archive", "delete", "typing"),
                 MASTODON to setOf("archive", "typing"),
                 XMPP to setOf("create_group", "archive", "delete"),
@@ -210,13 +214,13 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
         }
 
         /** Services whose bridge implements `edit` / `retirer` (SALONS.md §7). */
-        private val MODIFIENT by lazy { setOf(SLACK, MATRIX, MASTODON, XMPP, ZULIP) }
-        private val RETIRENT by lazy { setOf(SLACK, GROUPME, IRC, MATRIX, MASTODON, XMPP, ZULIP) }
+        private val MODIFIENT by lazy { setOf(SLACK, MATRIX, MASTODON, XMPP, ZULIP, THREADS) }
+        private val RETIRENT by lazy { setOf(SLACK, GROUPME, IRC, MATRIX, MASTODON, XMPP, ZULIP, THREADS) }
 
         /** The bridges that take `reply_to` on `send` ([repondable]). */
         private val REPONDABLES by lazy {
             setOf(
-                GOOGLE, MESSENGER, INSTAGRAM, WHATSAPP, SIGNAL, X, TELEGRAM, DISCORD, MATRIX, REDDIT,
+                GOOGLE, MESSENGER, INSTAGRAM, THREADS, WHATSAPP, SIGNAL, X, TELEGRAM, DISCORD, MATRIX, REDDIT,
                 LINKEDIN, SLACK, GROUPME, MASTODON, XMPP, ZULIP,
             )
         }

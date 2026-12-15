@@ -638,6 +638,7 @@ object Depot {
         Service.GOOGLE -> executable("libjasette-pont.so")
         Service.MESSENGER -> executable("libjasette-meta.so")
         Service.INSTAGRAM -> executable("libjasette-ig.so").takeIf { it.isFile } ?: executable("libjasette-meta.so")
+        Service.THREADS -> executable("libjasette-threads.so")
         Service.WHATSAPP -> executable("libjasette-wa.so")
         Service.SIGNAL -> executable("libjasette-signal.so")
         Service.X -> executable("libjasette-x.so")

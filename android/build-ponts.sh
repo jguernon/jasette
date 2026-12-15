@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Jasette Android — builds the Go bridges for android/arm64.
 #
-# The bridges (../pont, ../pont-meta, ../pont-wa, ../pont-x, ../pont-telegram, ../pont-bluesky,
+# The bridges (../pont, ../pont-meta, ../pont-threads, ../pont-wa, ../pont-x, ../pont-telegram, ../pont-bluesky,
 # ../pont-discord, ../pont-reddit, ../pont-linkedin, ../pont-slack, ../pont-groupme,
 # ../pont-irc, ../pont-matrix, ../pont-mastodon, ../pont-xmpp, ../pont-zulip
 # and ../pont-signal)
@@ -53,6 +53,7 @@ construire() { # <bridge folder> <.so name> [build tags]
 construire pont libjasette-pont.so
 construire pont-meta libjasette-meta.so
 construire pont-ig libjasette-ig.so  # Instagram: its new protocol (instameow), as on desktop
+construire pont-threads libjasette-threads.so
 construire pont-wa libjasette-wa.so
 construire pont-x libjasette-x.so
 construire pont-telegram libjasette-telegram.so
