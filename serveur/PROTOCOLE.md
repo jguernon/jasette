@@ -804,8 +804,21 @@ bridge makes the unsigned protobuf requests of tiktok.com/messages):
 - Commands: `conversations`, `messages` (20 at most, `before`), `send`
   (6,000 characters, `reply_to`), `send_media` (PNG or JPEG photos, 10 MB;
   the caption goes as its own message), `react` (one at a time), `read`
-  (only on user action), `download`, `new` (opens a known conversation),
-  `search`, `search_messages`.
+  (only on user action), `download`, `new`, `search`, `search_messages`.
+- `search` answers twice, the second event replacing the first one's results:
+  the known conversations at once (id: the conversation's), then also the
+  people I follow, mutual follows (« amis ») first (id: the person's, to pass
+  to `new`; `avatar`: an address). They are read 30 at a time, only during a
+  search of two letters or more, 400 ms after the last one, as far as needed
+  (300 people at most) and kept in memory; the first page again after 5
+  minutes. Searching all of TikTok is not offered: it answers nothing without
+  a signature. If TikTok refuses the list: `error` (`where`: `search`).
+- `new` with a person's id opens `nouveau:<person id>`, and nothing is created
+  at TikTok: the first `send` or `send_media` creates the conversation, then
+  sends. As for Mastodon: `sent`, `deleted` for `nouveau:…`, `conversation`
+  (`open: true`) for the real one. A refusal (for instance a person who only
+  accepts messages from friends) is an `error` (`where`: `send`) and the
+  `nouveau:` conversation stays; unused, it leaves the list after an hour.
 - Live: `message` (text, replies, photos, videos, stickers; a shared TikTok
   is a title and a link), removals, `typing`, « seen », reactions.
 - Clearly refused (`error`): `edit`, `delete`, `archive`, `create_group`,

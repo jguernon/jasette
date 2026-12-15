@@ -59,6 +59,14 @@ type Pont struct {
 	derniere time.Time // last reading of the list
 	sale     bool      // convs.json to rewrite
 
+	// New conversations (nouveau.go).
+	contacts  contacts
+	nouvelles map[string]time.Time // « nouveau:<person> », waiting for a first message
+	recherche int                  // the last people search
+	lecture   sync.Mutex           // one reading of the contacts at a time
+	creation  sync.Mutex           // one creation at a time
+	pause     time.Duration
+
 	lectureSeule bool
 	rest, cdn    throttle
 	dl           chan struct{}
@@ -75,6 +83,7 @@ func newPont(ctx context.Context) *Pont {
 		rest:         throttle{gap: gapREST},
 		cdn:          throttle{gap: gapCDN},
 		dl:           make(chan struct{}, dlSimultanes),
+		pause:        pauseRecherche,
 	}
 	p.vider()
 	p.nouveau = func(sf *sessionFile) *client { return nouveauClient(sf, &p.rest, &p.cdn) }
@@ -89,6 +98,7 @@ func (p *Pont) vider() {
 	p.prev = map[string]uint64{}
 	p.avatars = map[string]string{}
 	p.envois = map[string]envoi{}
+	p.contacts, p.nouvelles = contacts{}, map[string]time.Time{}
 	p.fil, p.filRefus, p.sale = fil{}, false, false
 }
 
@@ -248,6 +258,8 @@ func expliquer(err error) error {
 		return errors.New("TikTok limite les demandes pour l'instant : réessayez plus tard")
 	case errors.As(err, &eh) && eh.code == 403:
 		return errors.New("TikTok refuse la demande (HTTP 403)")
+	case errors.As(err, &es) && raisonRefus(es.statut) != "":
+		return fmt.Errorf("TikTok : %s (code %d)", raisonRefus(es.statut), es.statut)
 	case errors.As(err, &es):
 		return fmt.Errorf("TikTok refuse (code %d) : essayez dans TikTok", es.statut)
 	}
@@ -702,6 +714,7 @@ func (p *Pont) listConversations(archive bool, count int) {
 		ev["folder"] = "archive" // none at TikTok (Jasette's own)
 	} else {
 		p.mu.Lock()
+		items = append(items, p.outNouvelles()...)
 		for _, c := range p.triees() {
 			if len(items) < count {
 				items = append(items, p.out(c))
