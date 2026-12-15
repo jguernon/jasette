@@ -8,12 +8,13 @@ use super::*;
 impl Service {
     /// The bridges that can create a group (`create_group` command, protocol §5.6 bis),
     /// Discord included. X (mautrix-twitter) and Bluesky can't,
-    /// nor can Reddit, LinkedIn and Snapchat (Jasette creates no room
+    /// nor can Threads, Reddit, LinkedIn and Snapchat (Jasette creates no room
     /// or group there).
     pub(super) fn cree_groupes(self) -> bool {
         !matches!(
             self,
-            Service::X
+            Service::Threads
+                | Service::X
                 | Service::Bluesky
                 | Service::Reddit
                 | Service::LinkedIn
@@ -713,6 +714,7 @@ impl Jasette {
                 Service::Bluesky => t("Nouvelle conversation Bluesky").to_string(),
                 Service::Discord => t("Nouvelle conversation Discord").to_string(),
                 Service::Reddit => t("Nouvelle conversation Reddit").to_string(),
+                Service::Threads => t("Nouvelle conversation Threads").to_string(),
                 Service::LinkedIn => t("Nouvelle conversation LinkedIn").to_string(),
                 Service::IMessage => t("Nouvelle conversation iMessage").to_string(),
                 Service::Messenger => t("Nouvelle conversation Messenger").to_string(),
@@ -1116,7 +1118,7 @@ mod essais {
         // Nine services as icons, « Tout » chosen: a single line; all twenty
         // (up to Slack, GroupMe and the open protocols) wrap, without scrolling.
         let tous: Vec<Service> = ordonner_services(&[]);
-        assert_eq!(tous.len(), 21);
+        assert_eq!(tous.len(), 22);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
         assert_eq!(lignes_puces(None, &tous[..12], LARGEUR_PUCES), 2);
         assert!((2..=3).contains(&lignes_puces(None, &tous, LARGEUR_PUCES)));
@@ -1220,6 +1222,6 @@ mod essais {
         assert!(!Service::Slack.cree_groupes() && !Service::Irc.cree_groupes());
         assert!(!Service::X.cree_groupes() && !Service::Bluesky.cree_groupes());
         assert!(Service::Discord.cree_groupes() && Service::Discord.nomme_groupes());
-        assert!(!Service::Instagram.nomme_groupes() && Service::WhatsApp.nomme_groupes());
+        assert!(!Service::Threads.cree_groupes() && !Service::Instagram.nomme_groupes() && Service::WhatsApp.nomme_groupes());
     }
 }

@@ -21,6 +21,7 @@ impl Service {
             Service::GoogleMessages
                 | Service::Messenger
                 | Service::Instagram
+                | Service::Threads
                 | Service::WhatsApp
                 | Service::Signal
                 | Service::X
