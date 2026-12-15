@@ -280,6 +280,10 @@ enter your recovery key; **XMPP** (`j:`): JID and password (no OMEMO);
 **Groupes** tab, « Découvrir » searches and joins IRC, Matrix, XMPP and Zulip
 rooms (`serveur/PROTOCOLE.md`, §5.13 bis).
 
+Matrix, Mastodon, XMPP and Zulip accept several accounts at once (Settings >
+Accounts > « Ajouter un autre compte »): one inbox, each conversation says
+whose it is.
+
 **iMessage** (`a:`): install the same Jasette server on a Mac, with only
 iMessage checked; the other devices add it under Settings > Serveur Jasette >
 « Autres serveurs ». No reactions, edits or group creation from Jasette.

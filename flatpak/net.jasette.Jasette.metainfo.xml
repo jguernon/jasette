@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.10" date="2026-12-15">
+      <description>
+        <p>Several accounts for Matrix, Mastodon, XMPP and Zulip. The inbox stays shared, and each conversation says which account it belongs to. Settings show who is signed in, and on which server.</p>
+        <p xml:lang="fr">Plusieurs comptes pour Matrix, Mastodon, XMPP et Zulip. La boîte de réception reste commune, et chaque conversation indique son compte. Les réglages montrent qui est connecté, et sur quel serveur.</p>
+      </description>
+    </release>
     <release version="1.0.9" date="2026-12-15">
       <description>
         <p>Answer a message or react to it right from the notification. “Reply” opens a small window without leaving your workspace.</p>
