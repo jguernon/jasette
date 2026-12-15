@@ -182,6 +182,12 @@ pub(crate) struct EtatOuverts {
     pub dec_nom: Entity<InputState>,
     pub dec_cle: Entity<InputState>,
     pub seq: u64,
+    /// The known accounts of the services that may have several (src/comptes.rs).
+    pub comptes: HashMap<Service, Vec<crate::comptes::CompteServ>>,
+    /// The open form adds an account (« nouveau ») or signs in again to one (its
+    /// id); None: the service's first login. And: is it waiting for an answer?
+    pub ajout_vers: Option<String>,
+    pub ajout_occupe: bool,
     /// The message being edited: (conversation, message id).
     pub edition: Option<(String, String)>,
     /// A conversation waiting for « Quitter le salon » confirmation.
@@ -234,6 +240,9 @@ impl EtatOuverts {
             dec_nom: champ(tr("Nom exact (#salon, #alias:serveur…)", "Exact name (#channel, #alias:server…)"), false),
             dec_cle: champ(tr("Mot de passe du salon", "Channel password"), true),
             seq: 0,
+            comptes: HashMap::new(),
+            ajout_vers: None,
+            ajout_occupe: false,
             edition: None,
             quitter: None,
         };
@@ -402,6 +411,11 @@ impl Jasette {
                     .unwrap_or_default();
                 true
             }
+            "comptes" => {
+                self.comptes_recus(svc, v);
+                true
+            }
+            "paired" if self.ajout_reussi(svc) => true,
             "chiffrement" if svc == Service::Matrix => {
                 self.ouverts.mx_besoin_cle = v.get("needs_key").and_then(Value::as_bool).unwrap_or(false);
                 true
@@ -424,7 +438,10 @@ impl Jasette {
                     let url = s("url");
                     let neuve = self.ouverts.md_url.as_deref() != Some(url.as_str());
                     self.ouverts.md_url = Some(url.clone());
-                    self.mastodon.etat = Etat::Association;
+                    if v.get("compte").is_none() || self.comptes_de(svc).is_empty() {
+                        self.mastodon.etat = Etat::Association;
+                    }
+                    self.ouverts.ajout_occupe = false;
                     if neuve && self.ajout_service == Some(Service::Mastodon) {
                         self.lancer_fenetre(svc, "jasette-connexion-mastodon.py", vec![url]);
                     }
@@ -556,14 +573,18 @@ impl Jasette {
                         self.ouverts.mx_cle_erreur = Some(texte);
                         true
                     }
-                    "login" | "login_code" if svc == Service::Mastodon => {
-                        self.ouverts.md_url = None;
+                    "login" | "login_code" => {
+                        // The form comes back, with the reason.
+                        self.ouverts.ajout_occupe = false;
+                        if svc == Service::Mastodon {
+                            self.ouverts.md_url = None;
+                        }
                         false
                     }
                     _ => false,
                 }
             }
-            "state" if svc == Service::Mastodon && s("state") == "ready" => {
+            "state" if svc == Service::Mastodon && s("state") == "ready" && self.ouverts.ajout_vers.is_none() => {
                 self.ouverts.md_url = None;
                 false
             }
@@ -577,6 +598,8 @@ impl Jasette {
     /// also open their login window right away.
     pub(crate) fn ouverts_connecter(&mut self, svc: Service) {
         self.erreur = None;
+        self.ouverts.ajout_vers = None;
+        self.ouverts.ajout_occupe = false;
         self.ajout_service = Some(svc);
         self.section = Some(Section::Comptes);
         match svc {
@@ -631,15 +654,13 @@ impl Jasette {
         match svc {
             Service::Mastodon => {
                 if let Some(code) = v.get("code").and_then(Value::as_str) {
-                    self.mastodon.etat = Etat::Association;
-                    self.commande_svc(svc, json!({"cmd": "login_code", "code": code}));
+                    self.envoyer_connexion(svc, json!({"cmd": "login_code", "code": code}));
                 }
             }
             Service::Matrix => {
                 if let Some(jeton) = v.get("login_token").and_then(Value::as_str) {
-                    self.matrix.etat = Etat::Association;
                     let serveur = v.get("server").and_then(Value::as_str).unwrap_or("matrix.org");
-                    self.commande_svc(svc, json!({"cmd": "login", "server": serveur, "login_token": jeton}));
+                    self.envoyer_connexion(svc, json!({"cmd": "login", "server": serveur, "login_token": jeton}));
                 }
             }
             _ => {
@@ -771,8 +792,7 @@ impl Jasette {
         }
         self.erreur = None;
         Self::vider(&self.ouverts.mx_mdp.clone(), window, cx);
-        self.matrix.etat = Etat::Association;
-        self.commande_svc(Service::Matrix, json!({"cmd": "login", "server": serveur, "user": user, "password": mdp}));
+        self.envoyer_connexion(Service::Matrix, json!({"cmd": "login", "server": serveur, "user": user, "password": mdp}));
     }
 
     fn mx_sso(&mut self, cx: &mut Context<Self>) {
@@ -804,8 +824,7 @@ impl Jasette {
         }
         self.erreur = None;
         self.ouverts.md_url = None;
-        self.mastodon.etat = Etat::Association;
-        self.commande_svc(Service::Mastodon, json!({"cmd": "login", "server": serveur}));
+        self.envoyer_connexion(Service::Mastodon, json!({"cmd": "login", "server": serveur}));
     }
 
     fn md_envoyer_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -815,7 +834,7 @@ impl Jasette {
         }
         Self::vider(&self.ouverts.md_code.clone(), window, cx);
         self.erreur = None;
-        self.commande_svc(Service::Mastodon, json!({"cmd": "login_code", "code": code}));
+        self.envoyer_connexion(Service::Mastodon, json!({"cmd": "login_code", "code": code}));
     }
 
     fn xm_connecter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -828,12 +847,11 @@ impl Jasette {
         }
         self.erreur = None;
         Self::vider(&self.ouverts.xm_mdp.clone(), window, cx);
-        self.xmpp.etat = Etat::Association;
         let mut cmd = json!({"cmd": "login", "jid": jid, "password": mdp});
         if !serveur.is_empty() {
             cmd["server"] = json!(serveur);
         }
-        self.commande_svc(Service::Xmpp, cmd);
+        self.envoyer_connexion(Service::Xmpp, cmd);
     }
 
     fn zu_connecter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -849,9 +867,8 @@ impl Jasette {
         }
         self.erreur = None;
         Self::vider(&self.ouverts.zu_cle.clone(), window, cx);
-        self.zulip.etat = Etat::Association;
         let champ = if self.ouverts.zu_par_mdp { "password" } else { "api_key" };
-        self.commande_svc(Service::Zulip, json!({"cmd": "login", "server": serveur, "email": email, champ: cle}));
+        self.envoyer_connexion(Service::Zulip, json!({"cmd": "login", "server": serveur, "email": email, champ: cle}));
     }
 
     // ---- Screens (Comptes) ----
@@ -863,7 +880,7 @@ impl Jasette {
         let note = |s: &str| div().text_center().text_size(px(12.)).text_color(th().texte_pale).child(s.to_string());
         let attente = |s: &str| div().mt(px(10.)).text_color(th().texte).child(s.to_string());
         let champ = |e: &Entity<InputState>| champ_surface().w_full().pl(px(14.)).pr(px(6.)).py(px(1.)).child(Input::new(e).appearance(false));
-        let occupe = matches!(compte.etat, Etat::Association | Etat::Connexion);
+        let occupe = self.connexion_occupee(svc);
         match svc {
             Service::Slack => {
                 if compte.connexion_ouverte {
@@ -1226,6 +1243,11 @@ impl Jasette {
                         "Saisir la clé de récupération : elle débloque vos anciens messages chiffrés et vérifie Jasette (Element : Paramètres → Sécurité).",
                         "Enter the recovery key: it unlocks your older encrypted messages and verifies Jasette (Element: Settings → Security).",
                     )))
+                    .when_some(
+                        // Several accounts: the one the key is for.
+                        self.comptes_de(svc).iter().find(|c| c.besoin_cle && self.plusieurs_comptes(svc)).map(|c| c.etiquette().to_string()),
+                        |d, a| d.child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(a)),
+                    )
                     .child(
                         div()
                             .flex()

@@ -107,7 +107,8 @@ type demande struct {
 // « login_step » is also Mastodon's OAuth step (the authorize URL);
 // « reseaux »: IRC's networks (and their state); « chiffrement »: Matrix's
 // end-to-end encryption state (recovery key needed or not).
-var sortesRejouees = []string{"hello", "state", "account", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin", "reseaux", "chiffrement"}
+// « comptes »: the accounts of Matrix, Mastodon, XMPP and Zulip (comptes.go).
+var sortesRejouees = []string{"hello", "state", "account", "comptes", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin", "reseaux", "chiffrement"}
 
 // All known services, in the order they are presented to clients.
 var ordreServices = []string{"google", "messenger", "instagram", "threads", "whatsapp", "signal", "x", "telegram", "bluesky", "discord", "reddit", "tiktok", "linkedin",
@@ -428,7 +429,7 @@ func (p *Pont) recu(ligne []byte) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	switch tete.Ev {
-	case "hello", "account", "avatar_moi", "qr", "api", "note_moi", "reseaux", "chiffrement":
+	case "hello", "account", "comptes", "avatar_moi", "qr", "api", "note_moi", "reseaux", "chiffrement":
 		p.dernier[tete.Ev] = trame
 	case "login_step":
 		// Telegram: the expected code or password replaces the QR.

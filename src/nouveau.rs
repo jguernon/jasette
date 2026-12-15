@@ -317,6 +317,7 @@ impl Jasette {
     /// the chosen chip (and, in group mode, those that can create a group).
     pub(super) fn chercher_nouveau(&mut self) {
         self.resultats_meta.clear();
+        self.resultats_compte.clear();
         let texte = self.nouveau_texte.clone();
         if !self.nouveau_ouvert || texte.chars().count() < 2 || est_numero(&texte) {
             return;
@@ -739,6 +740,11 @@ impl Jasette {
                 _ => format!("{} · {}", crate::ouverts::tr("Nouvelle conversation", "New conversation"), svc.court()),
             };
             let detail = if groupe { svc.court().to_string() } else { detail };
+            // Several accounts: the one that would write.
+            let detail = match self.resultats_compte.get(id) {
+                Some(a) => format!("{} · {a}", svc.court()),
+                None => detail,
+            };
             // A phone contact: their photo, if they have one.
             let photo = if svc == Service::GoogleMessages { cle_numero(id).and_then(|k| self.photos_numeros.get(&k)) } else { None };
             let peut = groupable(id);

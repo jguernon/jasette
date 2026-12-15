@@ -26,6 +26,7 @@ mod cache;
 mod pont;
 mod prive;
 mod mood;
+mod comptes;
 mod nouveau;
 mod fiche_groupe;
 #[cfg_attr(target_os = "windows", path = "maj_windows.rs")]
@@ -1642,6 +1643,9 @@ struct Conv {
     announce: bool,
     /// The space containing it (Discord server « g<guilde> », WhatsApp
     /// community), without service prefix, and its name.
+    /// Which of my accounts it belongs to, where a service has several.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    account: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     parent: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1881,7 +1885,7 @@ struct Trouve {
 /// The six quick reactions.
 const REACTIONS_RAPIDES: [&str; 6] = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Etat {
     Demarrage,
     NonAssocie,
@@ -2947,6 +2951,8 @@ struct Jasette {
     /// The « nouveau message » field and the people Messenger suggests (prefixed id, name, photo).
     nouveau_texte: String,
     resultats_meta: Vec<(String, String)>,
+    /// Whose result it is (id → account), where a service has several accounts.
+    resultats_compte: HashMap<String, String>,
     /// The gallery: closed (None), all accounts (Some(None)) or one conversation.
     galerie: Option<Option<String>>,
     galerie_onglet: u8,
@@ -4241,6 +4247,7 @@ impl Jasette {
             confirmer_suppression: false,
             nouveau_texte: String::new(),
             resultats_meta: Vec::new(),
+            resultats_compte: HashMap::new(),
             details_heures: reglages.heures_messages,
             galerie: None,
             galerie_onglet: 0,
@@ -4566,7 +4573,8 @@ impl Jasette {
                             self.service_pret(svc);
                         }
                         self.ajout_compte = false;
-                        if self.ajout_service == Some(svc) {
+                        // Not the form of one more account: it closes by itself.
+                        if self.ajout_service == Some(svc) && self.ouverts.ajout_vers.is_none() {
                             self.ajout_service = None;
                         }
                         if svc == Service::X {
@@ -4673,7 +4681,11 @@ impl Jasette {
                 if v.get("query").and_then(Value::as_str) == Some(self.nouveau_texte.as_str()) {
                     // Each service's results add up (prefixed ids).
                     self.resultats_meta.retain(|(id, _)| service_de(id) != svc);
+                    self.resultats_compte.retain(|id, _| service_de(id) != svc);
                     if let Some(a) = v["items"].as_array() {
+                        self.resultats_compte.extend(a.iter().filter_map(|x| {
+                            Some((x.get("id")?.as_str()?.to_string(), x.get("account")?.as_str()?.to_string()))
+                        }));
                         self.resultats_meta.extend(a.iter().filter_map(|x| {
                             Some((x.get("id")?.as_str()?.to_string(), x.get("name")?.as_str()?.to_string()))
                         }));
@@ -8579,6 +8591,17 @@ impl Jasette {
                                                 None,
                                             )),
                                     ))
+                                    .when(!conv.account.is_empty(), |d| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .max_w(px(130.))
+                                                .truncate()
+                                                .text_size(px(11. + self.plus_liste()))
+                                                .text_color(th().texte_pale)
+                                                .child(conv.account.clone()),
+                                        )
+                                    })
                                     .when(conv.unread, |d| {
                                         d.child(div().flex_none().size(px(9.)).rounded(rayon(999.)).bg(degrade_accent()))
                                     }),
@@ -10865,6 +10888,8 @@ impl Jasette {
                                 (None, None) => service.nom().into(),
                             }
                         };
+                        // Several accounts on this service: whose conversation it is.
+                        let detail = if conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
                         let en_ligne = self.en_ligne(&conv);
                         // Touching the name or avatar opens the person's profile
                         // (src/personne.rs), or the group's card (src/fiche_groupe.rs).
@@ -11636,7 +11661,8 @@ impl Jasette {
                     )
                 })
         };
-        let comptes_actifs = usize::from(self.etat.associe());
+        let comptes_actifs = usize::from(self.etat.associe())
+            + SERVICES_META.into_iter().filter(|s| self.meta(*s).connecte()).map(|s| self.comptes_de(s).len().max(1)).sum::<usize>();
         let gauche = panneau(th().liste, th().rayon_liste)
             .w(px(300.))
             .flex_none()
@@ -13398,6 +13424,8 @@ impl Jasette {
             }
         } else if svc.facultatif() && compte.etat == Etat::Association {
             t("Association en cours…").to_string()
+        } else if meta_associe && self.plusieurs_comptes(svc) {
+            format!("{} {} · {}", self.comptes_de(svc).len(), ouverts::tr("comptes", "accounts"), t(compte.etat.texte()))
         } else if meta_associe {
             let nom = compte.nom.clone().unwrap_or_else(|| svc.court().into());
             format!("{} · {}", ligne_compte(&nom, compte.adresse.as_deref()), compte.etat.texte())
@@ -13444,7 +13472,8 @@ impl Jasette {
                                     .child(detail_meta),
                             ),
                     )
-                    .when(compte.pont.is_some(), |d| {
+                    // Several accounts: each has its own button, below.
+                    .when(compte.pont.is_some() && !(meta_associe && self.plusieurs_comptes(svc)), |d| {
                         d.child(if meta_associe {
                             bouton_texte(SharedString::from(format!("deco-{}", svc.cle())), t("Déconnecter"), DANGER)
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -13506,6 +13535,8 @@ impl Jasette {
             .children(api_tg)
             // IRC's networks, Matrix's recovery key (src/ouverts.rs).
             .children(self.ouverts_compte_extra(svc, cx))
+            // Matrix, Mastodon, XMPP, Zulip: several accounts (src/comptes.rs).
+            .children(meta_associe.then(|| self.lignes_comptes(svc, cx)).flatten())
             // Messenger's encrypted history asks for the PIN chosen in the Messenger app.
             .when(svc == Service::Messenger && self.besoin_nip, |d| {
                 d.child(
