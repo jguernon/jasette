@@ -90,10 +90,12 @@ func (p *Pont) appliquerLigne(lg ligne, depart bool) (Message, bool) {
 		if o == nil || o.Kind == "admin" {
 			return Message{}, false
 		}
+		avant := o.Reactions
 		for _, m := range mods {
 			o.Reactions = changerReaction(o.Reactions, m, p.me, p.nomDe)
 		}
-		return *o, len(mods) > 0
+		// The socket then the feed: the same change comes twice.
+		return *o, !memesReactions(avant, o.Reactions)
 	case ligneRetrait, ligneRetiree:
 		o := p.trouver(lg.Conv, id)
 		if o == nil || o.Kind == "admin" {

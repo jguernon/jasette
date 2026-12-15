@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -104,6 +105,7 @@ type ligne struct {
 	ID        string
 	Rang      uint64 // index, µs
 	Court     uint64
+	Type      uint64 // 7: text, 8: a TikTok… (field 6)
 	De        string
 	Contenu   []byte
 	Tags      map[string]string
@@ -140,7 +142,7 @@ func lireLignes(l []champs) []ligne {
 
 func lireLigne(c champs) ligne {
 	l := ligne{
-		Conv: c.s(1), ID: c.id(3), Rang: c.u(4), Court: c.u(5), De: c.id(7), Contenu: c.octets(8),
+		Conv: c.s(1), ID: c.id(3), Rang: c.u(4), Court: c.u(5), Type: c.u(6), De: c.id(7), Contenu: c.octets(8),
 		Tags: lireTags(c.l(9)), Sous: c.s(21), Curseur: c.u(25),
 	}
 	l.Quand = enMillis(l.Rang)
@@ -307,10 +309,20 @@ const (
 	ligneReaction            // changes a message's reactions (cibleID)
 )
 
+// modif: a reaction added or removed. Removed without an emoji: all of that
+// person's.
 type modif struct {
 	qui, emoji string
 	ajout      bool
 }
+
+// Row types (field 6) that aren't messages.
+const (
+	typeAvis        = 1     // a system notice (streaks…)
+	typeSubstitut   = 15    // a placeholder
+	typeCommandes   = 50000 // from here on: read receipts, moderation, streaks…
+	typeEtatMessage = 70002 // a message's current reactions, after a change
+)
 
 // sens: what a row is for, the message it's about, and the reaction changes.
 func (l ligne) sens() (sorteLigne, string, []modif) {
@@ -328,6 +340,18 @@ func (l ligne) sens() (sorteLigne, string, []modif) {
 		}
 		return ligneReaction, cibleID, mods
 	}
+	if l.Type == typeEtatMessage {
+		id := l.Tags["s:server_message_id"]
+		if !formeNumeros.MatchString(id) || l.De == "" {
+			return ligneIgnoree, "", nil
+		}
+		// The person who changed something, and what they have now.
+		mods := []modif{{qui: l.De}}
+		for _, x := range l.Reactions {
+			mods = append(mods, modif{x.qui, x.emoji, true})
+		}
+		return ligneReaction, id, mods
+	}
 	if _, ok := l.Tags["s:recall_uid"]; ok {
 		if id := l.Tags["s:server_message_id"]; formeNumeros.MatchString(id) {
 			return ligneRetrait, id, nil
@@ -344,6 +368,9 @@ func (l ligne) sens() (sorteLigne, string, []modif) {
 		if champTexte(m, "command_type") == "2" {
 			return ligneRetrait, champTexte(m, "message_id"), nil
 		}
+		return ligneIgnoree, "", nil
+	}
+	if l.Type == typeAvis || l.Type == typeSubstitut || l.Type >= typeCommandes {
 		return ligneIgnoree, "", nil
 	}
 	return ligneMessage, l.ID, nil
@@ -399,6 +426,9 @@ func convertir(l ligne, moi string, noms func(string) string) Message {
 	case formeNumeros.MatchString(champTexte(m, "itemId")):
 		// A shared TikTok: its title and its address (« @ » alone: TikTok finds the author).
 		corps = texteSimple(m) + "\nhttps://www.tiktok.com/@/video/" + champTexte(m, "itemId")
+	case corps == "" && champTexte(m, "secUID") != "" && formePseudo.MatchString(champTexte(m, "desc")):
+		// A shared profile.
+		corps = "👤 " + firstOf(strings.TrimSpace(champTexte(m, "name")), champTexte(m, "desc")) + "\nhttps://www.tiktok.com/@" + champTexte(m, "desc")
 	case corps == "" && (strings.Contains(l.Sous, "audio") || strings.Contains(l.Sous, "voice")):
 		corps = "🎤 Message vocal\n" + nonPris
 	case corps == "":
@@ -450,11 +480,24 @@ func piece(l ligne, m media) Attachment {
 	return a
 }
 
+// memesReactions: the same people with the same reactions, in any order.
+func memesReactions(a, b []Reaction) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, x := range a {
+		if !slices.ContainsFunc(b, func(y Reaction) bool { return x.Actor == y.Actor && x.Emoji == y.Emoji }) {
+			return false
+		}
+	}
+	return true
+}
+
 // changerReaction: a person's reaction added or removed.
 func changerReaction(l []Reaction, m modif, moi string, noms func(string) string) []Reaction {
 	var r []Reaction
 	for _, x := range l {
-		if x.Actor != m.qui || x.Emoji != m.emoji {
+		if x.Actor != m.qui || (x.Emoji != m.emoji && m.emoji != "") {
 			r = append(r, x)
 		}
 	}

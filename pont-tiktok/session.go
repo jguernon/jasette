@@ -81,6 +81,7 @@ var (
 	formeLangue  = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$`)
 	formeFuseau  = regexp.MustCompile(`^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$`)
 	formeNumeros = regexp.MustCompile(`^[0-9]{1,20}$`)
+	formePseudo  = regexp.MustCompile(`^[A-Za-z0-9._]{1,32}$`)
 )
 
 func valeurCookie(v string) bool {
