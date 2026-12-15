@@ -695,6 +695,37 @@ func TestDirect(t *testing.T) {
 	if r := o["reactions"].([]any); len(r) != 1 || r[0].(map[string]any)["actor"] != ami {
 		t.Fatal(o)
 	}
+	// The same one again through the feed, as the message's state: nothing new.
+	e42 := func(emoji string) ecrit {
+		return ecrit{}.s(1, "e:"+emoji).m(2, ecrit{}.m(1, ecrit{}.u(1, nombre(ami))))
+	}
+	etatDe := func(id string, rang int64, reactions ...string) ligne {
+		e := ecrit{}.s(1, fil1).u(3, nombre(id)).u(6, typeEtatMessage).u(7, nombre(ami)).u(10, uint64(rang/1000)).
+			kv(9, "s:server_message_id", "7100000000000000020")
+		for _, r := range reactions {
+			e = e.m(15, e42(r))
+		}
+		return lue(e)
+	}
+	applique := func(l ligne) (Message, bool) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.appliquerLigne(l, false)
+	}
+	if m, chg := applique(etatDe("7100000000000000031", depart+12e6, "🔥", "fire")); chg {
+		t.Fatalf("annoncée deux fois : %+v", m)
+	}
+	if m, chg := applique(etatDe("7100000000000000032", depart+13e6, "❤️")); !chg || len(m.Reactions) != 1 || m.Reactions[0].Emoji != "❤️" {
+		t.Fatalf("remplacée : %+v", m)
+	}
+	if m, chg := applique(etatDe("7100000000000000033", depart+14e6)); !chg || len(m.Reactions) != 0 {
+		t.Fatalf("retirée : %+v", m)
+	}
+	p.mu.Lock()
+	if c := p.convs[fil1]; c.Preview != "en direct" || c.LastID != "7100000000000000020" {
+		t.Errorf("une réaction a pris la place du dernier message : %+v", c)
+	}
+	p.mu.Unlock()
 	// Removed for everyone.
 	f.trames <- trameDirecte(500, ecrit{}.s(2, fil1).m(5, rangee("", "7100000000000000022", depart+11e6, ami, "{}", "s:recall_uid", ami, "s:server_message_id", "7100000000000000020")), false)
 	if o = objet(s.attendre(t, "message", nil)); o["system"] != "deleted" || o["id"] != "7100000000000000020" {
@@ -789,6 +820,7 @@ func TestConvertir(t *testing.T) {
 		"texte":        {`{"aweType":0,"text":"a"}`, "a"},
 		"json en json": {`"{\"aweType\":700,\"text\":\"b\"}"`, "b"},
 		"tiktok":       {`{"aweType":800,"itemId":"7512345678901234567","content_title":"Un titre"}`, "🎬 Un titre\nhttps://www.tiktok.com/@/video/7512345678901234567"},
+		"profil":       {`{"name":"Un nom","desc":"un.pseudo_1","secUID":"MS4w","uid":"42"}`, "👤 Un nom\nhttps://www.tiktok.com/@un.pseudo_1"},
 		"inconnu":      {`{"aweType":9999}`, nonPris},
 		"illisible":    {`\x00`, nonPris},
 		"autocollant":  {`{"aweType":500}`, "Autocollant"},
@@ -804,6 +836,44 @@ func TestConvertir(t *testing.T) {
 	}
 	if s, id, _ := lue(rangee(fil1, "5", depart, moi, `{"command_type":2,"message_id":7100000000000000020}`)).sens(); s != ligneRetrait || id != "7100000000000000020" {
 		t.Errorf("supprimé pour moi : %v %s", s, id)
+	}
+}
+
+// Notices, placeholders and commands aren't messages; an unknown type that
+// could be one still shows.
+func TestTypesSansMessage(t *testing.T) {
+	for typ, veut := range map[uint64]sorteLigne{
+		1: ligneIgnoree, 15: ligneIgnoree, 50000: ligneIgnoree, 50020: ligneIgnoree, 100001: ligneIgnoree, 100002: ligneIgnoree,
+		typeEtatMessage: ligneIgnoree, // without the message it's about
+		7:               ligneMessage, 8: ligneMessage, 25: ligneMessage, 1813: ligneMessage, 1999: ligneMessage,
+	} {
+		if s, _, _ := lue(rangee(fil1, "5", depart, ami, `{}`).u(6, typ)).sens(); s != veut {
+			t.Errorf("type %d : %v", typ, s)
+		}
+	}
+}
+
+// An old « unsupported message » preview left by a reaction is forgotten; a
+// voice message's stays.
+func TestApercusOublies(t *testing.T) {
+	t.Setenv("JASETTE_DATA", t.TempDir())
+	if err := os.MkdirAll(ttDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b := jsonTexte(map[string]any{"convs": map[string]any{
+		"a": map[string]any{"id": "a", "time": 5, "rang": 9, "unread": true, "preview": nonPris, "last_id": "7"},
+		"b": map[string]any{"id": "b", "time": 5, "rang": 9, "unread": true, "preview": "🎤 Message vocal\n" + nonPris, "last_id": "8"},
+	}})
+	if err := os.WriteFile(convsPath(), []byte(b), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := newPont(t.Context())
+	p.chargerConvs()
+	if c := p.convs["a"]; c == nil || c.Preview != "" || c.LastID != "" || c.Unread || c.Rang != 0 || c.Time != 5 {
+		t.Errorf("a : %+v", c)
+	}
+	if c := p.convs["b"]; c == nil || c.LastID != "8" || !c.Unread {
+		t.Errorf("b : %+v", c)
 	}
 }
 

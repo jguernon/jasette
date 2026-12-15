@@ -351,6 +351,11 @@ func (p *Pont) chargerConvs() {
 	for id, c := range f.Convs {
 		if c == nil || c.ID != id {
 			delete(f.Convs, id)
+			continue
+		}
+		if strings.Contains(c.Preview, nonPris) && !strings.HasPrefix(c.Preview, "🎤") {
+			// Up to 1.0.7, a reaction or a notice could pass for the last message.
+			c.LastID, c.Preview, c.LastFromMe, c.Rang, c.Unread = "", "", false, 0, false
 		}
 	}
 	p.convs, p.fil = f.Convs, f.Fil
