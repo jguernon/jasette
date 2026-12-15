@@ -14,6 +14,7 @@ if [ "${1:-}" = "--retirer" ]; then
 	rm -rf "$LIB"
 	rm -f "$PREFIXE/bin/jasette" "$PREFIXE/bin/jasette-serveur" \
 		"$PREFIXE/share/applications/jasette.desktop" "$UNITE"
+	rm -rf "$PREFIXE/share/gnome-shell/extensions/reponse@jasette.net"
 	find "$PREFIXE/share/icons/hicolor" -name 'jasette.*' -delete 2>/dev/null || true
 	echo "Jasette est retiré. Tes données (~/.local/share/jasette) sont gardées."
 	exit 0
@@ -41,6 +42,12 @@ sed "s|^Exec=.*|Exec=$LIB/jasette|" "$ICI/jasette.desktop" > "$PREFIXE/share/app
 (cd "$ICI/icons" && find . -type f) | while read -r i; do
 	install -Dm644 "$ICI/icons/$i" "$PREFIXE/share/icons/hicolor/$i"
 done
+# The reply field in GNOME notifications (turned on in the Extensions app).
+if [ -d "$ICI/gnome/reponse@jasette.net" ]; then
+	for i in "$ICI"/gnome/reponse@jasette.net/*; do
+		install -Dm644 "$i" "$PREFIXE/share/gnome-shell/extensions/reponse@jasette.net/$(basename "$i")"
+	done
+fi
 mkdir -p "$(dirname "$UNITE")"
 sed "s|@LIB@|$LIB|g" "$ICI/jasette-serveur.service" > "$UNITE"
 systemctl --user daemon-reload 2>/dev/null || true
