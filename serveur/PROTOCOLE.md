@@ -316,10 +316,29 @@ device, the server log says so, one line per minute at most:
 (`@me:matrix.org`, `@me@mastodon.social`, a JID, Zulip's email and host,
 Slack's workspaces). Without it, a client shows an `id` that contains « @ ».
 
+**Several accounts** (Matrix, Mastodon, XMPP, Zulip). The bridge runs them
+side by side; the server only relays and replays. A client that knows
+nothing of this keeps working: one inbox, `state` = the best of the accounts.
+`{"ev":"comptes","items":[{"id","name","address","state","needs_key","avatar"}]}`
+lists them (an empty list: none signed in, but the bridge supports it; no event
+at all: an older bridge, so don't offer « Add an account »).
+- `login` (and `login_code`) with `"compte":"nouveau"` adds an account; with
+  `"compte":"2"`, signs in again to that one, whose `state` is `unpaired`.
+- `unpair` with `"compte":"2"` removes that one; without `compte`, all of them.
+- `cle_recuperation` takes `compte` too; without it, the account that waits for it.
+- `paired`, `login_step`, `error` and `cle_recuperation` events carry the
+  `compte` they are about when it isn't the only one.
+- Conversations, `search` and `search_messages` results carry `"account"` (short,
+  ready to show: its server, or its user if two are on the same one) once there are two accounts. The second account's ids
+  start with « 2~ »: opaque, like every id, and sent back as received. So `new`
+  writes from the account whose result was picked.
+- Error codes: `compte_inconnu`, `comptes_melanges` (people of two accounts in
+  one group), `deja_connecte`.
+
 **Replay.** Right after `{"auth":"ok"}`, the server first sends the
 marks (`{"marques":{…}}`, §5.5), then, for each service, the last
 known state, in this order and if they exist: `hello`,
-`state`, `account`, `avatar_moi`, `note_moi` (§5.12), `api` (Telegram: application set or
+`state`, `account`, `comptes`, `avatar_moi`, `note_moi` (§5.12), `api` (Telegram: application set or
 not), `qr` (only while linking),
 `pair_code` (WhatsApp, only while linking by code),
 `login_step` (Telegram, only while waiting for the code or the password;

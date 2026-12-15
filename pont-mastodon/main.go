@@ -302,11 +302,14 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// Several accounts (comptes.go): this one's commands and events.
+	entree, sortie := mcDemarrer(serviceName(), dataDir(), mediaDir())
+	out = json.NewEncoder(sortie)
 	p := newPont(ctx)
 	emit("hello", map[string]any{"version": 1, "service": serviceName()})
 	go p.start()
 
-	in := bufio.NewScanner(os.Stdin)
+	in := bufio.NewScanner(entree)
 	in.Buffer(make([]byte, 1<<20), 1<<20)
 	for in.Scan() {
 		var cmd Cmd
