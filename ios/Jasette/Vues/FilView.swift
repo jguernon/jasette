@@ -427,13 +427,13 @@ struct FilView: View {
             champ
         }
         .photosPicker(isPresented: $galeriePhotos, selection: $choixPhotos, maxSelectionCount: 10,
-                      matching: Service.de(convId) == .snapchat ? .images : .any(of: [.images, .videos]))
+                      matching: Service.de(convId).photosSeulement ? .images : .any(of: [.images, .videos]))
         .onChange(of: choixPhotos) { _, l in
             guard !l.isEmpty else { return }
             choixPhotos = []
             lire(l)
         }
-        .fileImporter(isPresented: $fichiers, allowedContentTypes: Service.de(convId) == .snapchat ? [.jpeg, .png] : [.item],
+        .fileImporter(isPresented: $fichiers, allowedContentTypes: Service.de(convId).photosSeulement ? [.jpeg, .png] : [.item],
                       allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r else { return }
             lecture = true
@@ -625,10 +625,10 @@ struct FilView: View {
         }
     }
 
-    /// The microphone (Android's): there while the field is empty; not for Snapchat (photos only).
+    /// The microphone (Android's): there while the field is empty; not for Snapchat or TikTok (photos only).
     private var vocalPermis: Bool {
         let s = Service.de(convId)
-        return s.fichiers && s != .snapchat
+        return s.fichiers && !s.photosSeulement
     }
 
     private var micro: some View {

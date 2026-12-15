@@ -25,7 +25,7 @@ extension Service {
 
     /// « Nouveau message » queries this bridge (`search`).
     var cherchePersonnes: Bool {
-        [.google, .messenger, .instagram, .whatsapp, .signal, .telegram, .bluesky, .discord, .reddit, .linkedin,
+        [.google, .messenger, .instagram, .threads, .whatsapp, .signal, .telegram, .bluesky, .discord, .reddit, .tiktok, .linkedin,
          .irc, .matrix, .mastodon, .xmpp, .zulip, .snapchat].contains(self)
     }
 
