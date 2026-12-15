@@ -155,5 +155,5 @@ func TestFauxQuiRestent(t *testing.T) {
 	}
 	un, deux := fauxTLS(t, dir), fauxTLS(t, dir)
 	_ = os.WriteFile(filepath.Join(dir, "adresses"), []byte(un.srv.URL+"\n"+deux.srv.URL+"\n"), 0o600)
-	time.Sleep(9 * time.Minute)
+	time.Sleep(2 * time.Hour)
 }

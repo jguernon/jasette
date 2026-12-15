@@ -19,4 +19,19 @@ class CompteTest {
         assertEquals("Zoé", ligneCompte("Zoé", null))
         assertNull(ligneCompte(null, null))
     }
+
+    /** The `comptes` event, its ids prefixed by the service or not; and whose a typed address is. */
+    @Test
+    fun plusieursComptes() {
+        val v = org.json.JSONObject(
+            """{"ev":"comptes","items":[{"id":"e:1","name":"Zoé","address":"@zoe:un","state":"ready"},
+               {"id":"2","name":"zed","address":"@zed:deux","state":"unpaired","needs_key":true}]}""",
+        )
+        val l = CompteServ.lire(v, "e:")
+        assertEquals(listOf("1", "2"), l.map { it.id })
+        assertEquals(listOf(Etat.PRET, Etat.NON_ASSOCIE), l.map { it.etat })
+        assertEquals(listOf(false, true), l.map { it.besoinCle })
+        assertEquals("@jo:matrix.org", Ouverts.adressePour(l[0], "@jo:matrix.org"))
+        assertEquals("2~@jo:matrix.org", Ouverts.adressePour(l[1], "@jo:matrix.org"))
+    }
 }

@@ -35,6 +35,13 @@ struct CompteServiceView: View {
     @State private var saslMotDePasse = ""
     @State private var motDePasseServeur = ""
     @State private var aRetirer: ReseauIRC?
+    // Several accounts: the form is for one more (« nouveau ») or for one to sign in to again (its id).
+    @State private var versCompte: String?
+    @State private var aDeconnecter: CompteServ?
+
+    private var comptes: [CompteServ] { depot.comptesServices[service.cle] ?? [] }
+    /// The login form shows: not signed in yet, or one more account.
+    private var formulaire: Bool { !pret || versCompte != nil }
 
     private var etat: String? { depot.etats[service.cle] }
     private var pret: Bool { etat == "ready" }
@@ -61,6 +68,7 @@ struct CompteServiceView: View {
                 }
             }
 
+            if pret && !comptes.isEmpty { comptesDuService }
             switch service {
             case .irc: irc
             case .matrix: matrix
@@ -71,7 +79,8 @@ struct CompteServiceView: View {
             default: EmptyView()
             }
             // The other ways in (QR, codes, login windows), or « Déconnecter » once connected.
-            ConnexionService(service: service)
+            // Several accounts: each has its own « Déconnecter », above.
+            if comptes.count < 2 && versCompte == nil { ConnexionService(service: service) }
 
             Section {
                 EmptyView()
@@ -87,12 +96,68 @@ struct CompteServiceView: View {
             depot.oublierErreurConnexion(service)
             if service == .irc { depot.demanderReseaux() }
         }
+        .onChange(of: depot.liaisonsReussies) { versCompte = nil }
+        .confirmationDialog(t("Déconnecter ce compte ?"), isPresented: Binding(get: { aDeconnecter != nil }, set: { if !$0 { aDeconnecter = nil } }),
+                            titleVisibility: .visible, presenting: aDeconnecter) { c in
+            Button(t("Déconnecter"), role: .destructive) { depot.deconnecterCompte(service, c.id) }
+            Button(t("Annuler"), role: .cancel) {}
+        } message: { c in
+            Text(c.etiquette)
+        }
         .confirmationDialog(t("Retirer ce réseau ?"), isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
                             titleVisibility: .visible, presenting: aRetirer) { r in
             Button(t("Retirer"), role: .destructive) { depot.retirerReseau(r.id) }
             Button(t("Annuler"), role: .cancel) {}
         } message: { r in
             Text("\(r.nom) : \(t("Jasette quittera ce réseau et oubliera ses conversations."))")
+        }
+    }
+
+    // MARK: - Several accounts (PROTOCOLE.md « Several accounts »)
+
+    private func connecter(_ s: Service, _ cmd: [String: Any]) {
+        var cmd = cmd
+        if let v = versCompte { cmd["compte"] = v }
+        depot.connecterService(s, cmd)
+    }
+
+    private func ouvrirFormulaire(_ vers: String?) {
+        depot.oublierErreurConnexion(service)
+        serveur = ""
+        utilisateur = ""
+        motDePasse = ""
+        code = ""
+        versCompte = vers
+    }
+
+    @ViewBuilder private var comptesDuService: some View {
+        Section(t("Comptes")) {
+            ForEach(comptes) { c in
+                HStack(spacing: 10) {
+                    Circle().fill(c.etat == "ready" ? Theme.succes : c.etat == "unpaired" ? Theme.danger : Theme.averti).frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.titre).font(Theme.police(17, .semibold)).lineLimit(1)
+                        Text([c.adresse, texteEtatService(c.etat)].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(Theme.police(12)).foregroundStyle(Theme.textePale).lineLimit(1)
+                    }
+                    Spacer()
+                    if c.etat == "unpaired" {
+                        Button(t("Reconnecter")) { ouvrirFormulaire(c.id) }.buttonStyle(.borderless).font(Theme.police(13))
+                    }
+                    if comptes.count > 1 {
+                        Button(t("Déconnecter"), role: .destructive) { aDeconnecter = c }.buttonStyle(.borderless).font(Theme.police(13))
+                    }
+                }
+            }
+            if versCompte == nil {
+                Button(t("Ajouter un autre compte")) { ouvrirFormulaire("nouveau") }
+            } else {
+                HStack {
+                    Text(versCompte == "nouveau" ? t("Nouveau compte") : t("Se reconnecter à ce compte")).font(Theme.police(17, .semibold))
+                    Spacer()
+                    Button(t("Annuler")) { ouvrirFormulaire(nil) }.buttonStyle(.borderless)
+                }
+            }
         }
     }
 
@@ -221,13 +286,17 @@ struct CompteServiceView: View {
     // MARK: Matrix
 
     @ViewBuilder private var matrix: some View {
-        if pret {
+        if !formulaire {
             if depot.cleManquante {
                 Section {
                     Label(t("Saisir la clé de récupération"), systemImage: "key.fill")
                         .foregroundStyle(Theme.averti)
                     Text(t("Sans elle, les anciens messages chiffrés restent illisibles. Elle se trouve dans Element : Paramètres › Sécurité (« clé de sécurité »)."))
                         .font(Theme.police(13)).foregroundStyle(Theme.texte)
+                    // Several accounts: the one the key is for.
+                    if comptes.count > 1, let c = comptes.first(where: \.besoinCle) {
+                        Text(c.etiquette).font(Theme.police(13, .semibold)).foregroundStyle(Theme.texteFort)
+                    }
                     SecureField(t("Clé de récupération"), text: $code)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -253,7 +322,7 @@ struct CompteServiceView: View {
                 bouton(t("Se connecter"), actif: !vide(utilisateur) && !vide(motDePasse)) {
                     var cmd: [String: Any] = ["cmd": "login", "user": net(utilisateur), "password": motDePasse]
                     cmd["server"] = vide(serveur) ? "matrix.org" : net(serveur)
-                    depot.connecterService(.matrix, cmd)
+                    connecter(.matrix, cmd)
                     motDePasse = ""
                 }
             } footer: {
@@ -265,7 +334,7 @@ struct CompteServiceView: View {
     // MARK: Mastodon
 
     @ViewBuilder private var mastodon: some View {
-        if !pret {
+        if formulaire {
             if let url = depot.urlsOAuth[service.cle] {
                 Section {
                     Text(t("Connecte-toi sur ton instance et autorise Jasette, puis copie le code affiché et colle-le ici."))
@@ -277,7 +346,7 @@ struct CompteServiceView: View {
                     }
                     champ(t("Code d'autorisation"), $code)
                     bouton(t("Valider le code"), actif: !vide(code)) {
-                        depot.connecterService(.mastodon, ["cmd": "login_code", "code": net(code)])
+                        connecter(.mastodon, ["cmd": "login_code", "code": net(code)])
                         code = ""
                     }
                 }
@@ -290,7 +359,7 @@ struct CompteServiceView: View {
                     }
                 }
                 bouton(t("Se connecter"), actif: !vide(serveur)) {
-                    depot.connecterService(.mastodon, ["cmd": "login", "server": net(serveur)])
+                    connecter(.mastodon, ["cmd": "login", "server": net(serveur)])
                 }
             }
         }
@@ -299,7 +368,7 @@ struct CompteServiceView: View {
     // MARK: XMPP
 
     @ViewBuilder private var xmpp: some View {
-        if !pret {
+        if formulaire {
             Section {
                 champ(t("Adresse XMPP (moi@example.org)"), $utilisateur, clavier: .emailAddress)
                 SecureField(t("Mot de passe"), text: $motDePasse)
@@ -307,7 +376,7 @@ struct CompteServiceView: View {
                 bouton(t("Se connecter"), actif: !vide(utilisateur) && !vide(motDePasse)) {
                     var cmd: [String: Any] = ["cmd": "login", "jid": net(utilisateur), "password": motDePasse]
                     if !vide(serveur) { cmd["server"] = net(serveur) }
-                    depot.connecterService(.xmpp, cmd)
+                    connecter(.xmpp, cmd)
                     motDePasse = ""
                 }
             }
@@ -317,7 +386,7 @@ struct CompteServiceView: View {
     // MARK: Zulip
 
     @ViewBuilder private var zulip: some View {
-        if !pret {
+        if formulaire {
             Section {
                 champ(t("Adresse du serveur (https://chat.example.org)"), $serveur, clavier: .URL)
                 champ(t("Courriel"), $utilisateur, clavier: .emailAddress)
@@ -332,7 +401,7 @@ struct CompteServiceView: View {
                     if !s.contains("://") { s = "https://" + s }
                     var cmd: [String: Any] = ["cmd": "login", "server": s, "email": net(utilisateur)]
                     cmd[cleZulipApi ? "api_key" : "password"] = cleZulipApi ? net(motDePasse) : motDePasse
-                    depot.connecterService(.zulip, cmd)
+                    connecter(.zulip, cmd)
                     motDePasse = ""
                 }
             } footer: {

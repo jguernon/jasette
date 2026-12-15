@@ -65,6 +65,10 @@ impl Jasette {
 
     /// « Ajouter un compte » (`vers`: « nouveau ») or « Reconnecter » (its id).
     fn compte_connecter(&mut self, svc: Service, vers: &str) {
+        // Its window keeps the session of the account before.
+        if svc == Service::Mastodon {
+            oublier_fenetre("connexion-mastodon");
+        }
         self.ouverts_connecter(svc);
         self.ouverts.ajout_vers = Some(vers.to_string());
     }

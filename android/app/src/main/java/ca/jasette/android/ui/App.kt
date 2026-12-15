@@ -711,7 +711,11 @@ private fun Liste(
  * The detail of a person found: « Contact · numéro » for a phone
  * contact (Google Messages), otherwise the new conversation in its service.
  */
-private fun detailPersonne(s: Service, id: String): String = when (s) {
+private fun detailPersonne(s: Service, id: String): String =
+    // Several accounts: the one that would write.
+    Depot.comptesTrouves[id]?.let { "${s.court} · $it" } ?: detailNouvelle(s, id)
+
+private fun detailNouvelle(s: Service, id: String): String = when (s) {
     Service.GOOGLE -> "${t("Contact")} · ${Depot.numerosContacts[id] ?: id}"
     Service.INSTAGRAM -> t("Nouvelle conversation Instagram")
     Service.THREADS -> t("Nouvelle conversation Threads")
@@ -1077,10 +1081,12 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // An address typed as is (Matrix, Mastodon, XMPP, Zulip, IRC): `new` resolves it.
                 val adresses = if (groupe) emptyList() else ca.jasette.android.Ouverts.adressesDirectes(texte)
                     .filter { Depot.etat(it).associe && it.nouvelles && choix.montre(it) }
-                items(adresses, key = { "adr-" + it.cle }) { s ->
+                    // Several accounts: one row each, to choose which one writes.
+                    .flatMap { s -> ca.jasette.android.Ouverts.comptesPour(s).map { s to it } }
+                items(adresses, key = { "adr-" + it.first.cle + (it.second?.id ?: "") }) { (s, c) ->
                     val n = texte.trim()
-                    Suggestion(n, detailPersonne(s, n), s, null) {
-                        Depot.nouvelleConversation(s, n)
+                    Suggestion(n, if (c == null) detailNouvelle(s, n) else "${s.court} · ${c.adresse.ifEmpty { c.nom }}", s, null) {
+                        Depot.nouvelleConversation(s, ca.jasette.android.Ouverts.adressePour(c, n))
                         finir()
                     }
                 }

@@ -316,6 +316,8 @@ data class Conv(
     val request: Boolean = false,
     /** The channel's topic (IRC), shown under its name. */
     val topic: String = "",
+    /** Whose it is (its server or its user), where a service has several accounts; otherwise "". */
+    val account: String = "",
 ) {
     val service get() = Service.de(id)
 
@@ -337,6 +339,7 @@ data class Conv(
         if (mentions != 0) o.put("mentions", mentions)
         if (request) o.put("request", true)
         if (topic.isNotEmpty()) o.put("topic", topic)
+        if (account.isNotEmpty()) o.put("account", account)
         return o
     }
 
@@ -367,6 +370,7 @@ data class Conv(
             mentions = o.optInt("mentions").coerceAtLeast(0),
             request = o.optBoolean("request"),
             topic = o.chaine("topic"),
+            account = o.chaine("account"),
         )
     }
 }

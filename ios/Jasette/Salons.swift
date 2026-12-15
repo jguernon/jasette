@@ -52,6 +52,27 @@ struct SalonTrouve: Identifiable, Equatable {
     }
 }
 
+/// One account of a service that can have several (Matrix, Mastodon, XMPP, Zulip): the `comptes` event.
+struct CompteServ: Identifiable, Equatable {
+    /// Without the service prefix: « 1 », « 2 »…, what commands say in `compte`.
+    let id: String
+    let nom: String
+    let adresse: String
+    let etat: String
+    let besoinCle: Bool
+
+    init(_ o: [String: Any], _ s: Service) {
+        id = s.sansPrefixe(o.chaine("id"))
+        nom = o.chaine("name")
+        adresse = o.chaine("address")
+        etat = o.chaine("state")
+        besoinCle = o.booleen("needs_key")
+    }
+
+    var titre: String { nom.isEmpty ? adresse : nom }
+    var etiquette: String { adresse.isEmpty ? nom : adresse }
+}
+
 /// An IRC network of the account (`reseaux`); never a password.
 struct ReseauIRC: Identifiable, Equatable {
     /// Without the service prefix.

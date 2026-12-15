@@ -384,7 +384,7 @@ struct ListeView: View {
                 }
                 ForEach(trouves) { p in
                     let s = Service.de(p.id)
-                    let detail = s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : s.nouvelleConversation
+                    let detail = s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : depot.recherche.comptes[p.id].map { "\(s.titre) · \($0)" } ?? s.nouvelleConversation
                     Suggestion(nom: p.nom, detail: detail, service: s, conv: nil, coche: nil) {
                         recherche = ""
                         depot.nouvelleConversation(s, p.id)
@@ -821,6 +821,11 @@ struct LigneConv: View {
                             .lineLimit(2)
                     }
                     Spacer(minLength: 6)
+                    // Several accounts on this service: whose conversation it is.
+                    if !conv.account.isEmpty {
+                        Text(conv.account).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
+                            .lineLimit(1).frame(maxWidth: 130, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
+                    }
                     if conv.unread || conv.mentions > 0 {
                         Circle().fill(Theme.accent).frame(width: 10, height: 10)
                     }
