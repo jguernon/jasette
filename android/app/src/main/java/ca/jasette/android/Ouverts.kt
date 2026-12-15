@@ -1,6 +1,7 @@
 package ca.jasette.android
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
@@ -87,7 +88,71 @@ data class FormReseau(
     }
 }
 
+/** One account of a service that can have several (Matrix, Mastodon, XMPP, Zulip). */
+data class CompteServ(val id: String, val nom: String, val adresse: String, val etat: Etat, val besoinCle: Boolean) {
+    companion object {
+        /** The items of the `comptes` event, their ids already prefixed or not. */
+        fun lire(v: JSONObject, prefixe: String): List<CompteServ> {
+            val items = v.optJSONArray("items") ?: return emptyList()
+            return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.map {
+                CompteServ(
+                    id = it.chaine("id").removePrefix(prefixe),
+                    nom = it.chaine("name"),
+                    adresse = it.chaine("address"),
+                    etat = Etat.de(it.chaine("state"), Etat.NON_ASSOCIE),
+                    besoinCle = it.optBoolean("needs_key"),
+                )
+            }.filter { it.id.isNotEmpty() }
+        }
+    }
+}
+
 object Ouverts {
+    // ---- Several accounts (PROTOCOLE.md « Several accounts ») ----
+
+    /** The known accounts of each service. Absent: a bridge from before, which has only one. */
+    val comptes = mutableStateMapOf<Service, List<CompteServ>>()
+
+    /** The open form adds an account (« nouveau ») or signs in again to one (its id); null: the first login. */
+    var versCompte: String? = null
+    /** Waiting for the answer to that login. */
+    var ajoutEnCours by mutableStateOf(false)
+        private set
+    /** Goes up when that login succeeded: the form closes. */
+    var ajoutsReussis by mutableStateOf(0)
+        private set
+
+    fun ouvrirFormulaire(compte: String?) {
+        versCompte = compte
+        ajoutEnCours = false
+        if (compte != null) {
+            Depot.erreur = null
+            mastodonAdresse = null
+        }
+    }
+
+    private fun connexion(service: Service, o: JSONObject) {
+        versCompte?.let {
+            o.put("compte", it)
+            ajoutEnCours = true
+        }
+        Depot.commande(service, o)
+    }
+
+    /** The accounts that can write with this service: null alone when there is nothing to choose. */
+    fun comptesPour(service: Service): List<CompteServ?> {
+        val l = comptes[service].orEmpty().filter { it.etat != Etat.NON_ASSOCIE }
+        return if (l.size > 1) l else listOf(null)
+    }
+
+    /** [adresse] as seen by that account (« 2~@jo:matrix.org »; the first has no mark). */
+    fun adressePour(c: CompteServ?, adresse: String): String =
+        if (c == null || c.id == "1") adresse else "${c.id}~$adresse"
+
+    fun deconnecterCompte(service: Service, id: String) {
+        Depot.commande(service, JSONObject().put("cmd", "unpair").put("compte", id))
+    }
+
     // ---- IRC ----
 
     /** The IRC networks (`reseaux` event). */
@@ -127,13 +192,13 @@ object Ouverts {
         Depot.erreur = null
         val o = JSONObject().put("cmd", "login").put("user", utilisateur.trim()).put("password", motDePasse)
         if (serveur.isNotBlank()) o.put("server", serveur.trim())
-        Depot.commande(Service.MATRIX, o)
+        connexion(Service.MATRIX, o)
     }
 
     /** Single sign-on: the one-time token caught by the SSO page (ui/Ouverts.kt). */
     fun matrixSso(serveur: String, jeton: String) {
         Depot.erreur = null
-        Depot.commande(Service.MATRIX, JSONObject().put("cmd", "login").put("server", serveur).put("login_token", jeton))
+        connexion(Service.MATRIX, JSONObject().put("cmd", "login").put("server", serveur).put("login_token", jeton))
     }
 
     fun cleRecuperation(cle: String) {
@@ -153,7 +218,7 @@ object Ouverts {
     fun mastodonConnexion(instance: String) {
         Depot.erreur = null
         mastodonAdresse = null
-        Depot.commande(Service.MASTODON, JSONObject().put("cmd", "login").put("server", instanceDe(instance)))
+        connexion(Service.MASTODON, JSONObject().put("cmd", "login").put("server", instanceDe(instance)))
     }
 
     fun mastodonCode(code: String) {
@@ -161,7 +226,7 @@ object Ouverts {
         if (c.isEmpty()) return
         Depot.erreur = null
         mastodonAdresse = null
-        Depot.commande(Service.MASTODON, JSONObject().put("cmd", "login_code").put("code", c))
+        connexion(Service.MASTODON, JSONObject().put("cmd", "login_code").put("code", c))
     }
 
     /** « https://mastodon.social/ » or « @jo@mastodon.social » → « mastodon.social ». */
@@ -212,7 +277,7 @@ object Ouverts {
         Depot.erreur = null
         val o = JSONObject().put("cmd", "login").put("jid", jid.trim()).put("password", motDePasse)
         if (serveur.isNotBlank()) o.put("server", serveur.trim())
-        Depot.commande(Service.XMPP, o)
+        connexion(Service.XMPP, o)
     }
 
     /** Zulip: the API key, or the password (exchanged once by the bridge for a key, never kept). */
@@ -222,7 +287,7 @@ object Ouverts {
         if (!s.startsWith("https://")) s = "https://" + s.removePrefix("http://")
         val o = JSONObject().put("cmd", "login").put("server", s).put("email", email.trim())
         o.put(if (parCle) "api_key" else "password", if (parCle) secret.trim() else secret)
-        Depot.commande(Service.ZULIP, o)
+        connexion(Service.ZULIP, o)
     }
 
     /** GroupMe: the token pasted from dev.groupme.com (« Access Token »). */
@@ -279,6 +344,17 @@ object Ouverts {
                 if (v.chaine("state") == "unpaired") oublier(service)
                 return false
             }
+            "comptes" -> {
+                comptes[service] = CompteServ.lire(v, service.prefixe)
+                return true
+            }
+            "paired" -> if (ajoutEnCours && versCompte != null) {
+                ajoutEnCours = false
+                versCompte = null
+                mastodonAdresse = null
+                ajoutsReussis++
+                return true
+            }
             "reseaux" -> if (service == Service.IRC) {
                 val items = v.optJSONArray("items") ?: JSONArray()
                 reseaux = (0 until items.length()).mapNotNull { items.optJSONObject(it) }.map { ReseauIrc.de(it, service.prefixe) }
@@ -301,6 +377,7 @@ object Ouverts {
                 return true
             }
             "login_step" -> if (service == Service.MASTODON) {
+                ajoutEnCours = false
                 if (v.chaine("step") == "oauth") mastodonAdresse = v.chaine("url").takeIf { it.startsWith("https://") }
                 return true
             }
@@ -312,7 +389,10 @@ object Ouverts {
                     cleErreur = v.chaine("text").ifEmpty { "Clé refusée" }
                     return true
                 }
-                if (service == Service.MASTODON && v.chaine("where").startsWith("login")) mastodonAdresse = null
+                if (v.chaine("where").startsWith("login")) {
+                    ajoutEnCours = false
+                    if (service == Service.MASTODON) mastodonAdresse = null
+                }
             }
         }
         return false

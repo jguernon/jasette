@@ -63,6 +63,17 @@ struct FilView: View {
     private var entete: Conv? { conv ?? (depot.absence(convId) != nil ? depot.convMarquee(convId) : nil) }
     private var messages: [Msg] { depot.messages[convId] ?? [] }
 
+    /// Under the name: the activity, the service, the topic, the account (if several), the absence.
+    private func sousTitre(_ c: Conv, _ activite: String?) -> String {
+        var l: [String] = []
+        if let activite { l.append(activite) }
+        l.append(c.service.titre)
+        if !c.topic.isEmpty { l.append(c.topic) }
+        if !c.account.isEmpty { l.append(c.account) }
+        if let a = depot.absence(convId)?.indication { l.append(a) }
+        return l.joined(separator: " · ")
+    }
+
     var body: some View {
         avecFenetres
         .onAppear {
@@ -328,8 +339,7 @@ struct FilView: View {
                             if let c = entete {
                                 // « Écrit… » or « Actif il y a 12 min » first (Presence.swift); « déconnecté » for an absent one.
                                 let activite = depot.ecritDe(convId) != nil ? t("Écrit…") : depot.presenceDe(c).flatMap { texteActivite($0) }
-                                Text((activite.map { "\($0) · " } ?? "") + (c.topic.isEmpty ? c.service.titre : "\(c.service.titre) · \(c.topic)")
-                                     + (depot.absence(convId)?.indication.map { " · \($0)" } ?? ""))
+                                Text(sousTitre(c, activite))
                                     .font(Theme.police(11)).foregroundStyle(Theme.textePale).lineLimit(1)
                             }
                         }

@@ -888,6 +888,11 @@ func (m *mcMulti) recu(c *mcCompte, ligne []byte) {
 		m.connaitre(c)
 		o["compte"] = c.id
 		m.emettre(o)
+		if m.dernier["state"] == "ready" {
+			// The service stays as it was: an app takes « paired » for the
+			// beginning of a connection, and no new state would follow.
+			m.emettre(map[string]any{"ev": "state", "state": "ready"})
+		}
 	case "error", "login_step", "cle_recuperation":
 		if !lire() {
 			return

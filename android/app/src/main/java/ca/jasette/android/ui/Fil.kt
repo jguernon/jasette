@@ -333,6 +333,8 @@ fun Fil(
                             Text(
                                 (activite?.let { "$it · " } ?: "") +
                                 Service.de(id).court + (if (conv?.rcs == true) " · RCS" else "") +
+                                    // Several accounts: whose conversation it is.
+                                    (conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
                                     (absente.indication()?.let { " · $it" } ?: ""),
                                 fontSize = 12.sp, lineHeight = 15.sp, color = P.sousTitreBarre, style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
                             )

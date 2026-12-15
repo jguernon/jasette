@@ -349,6 +349,7 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
         if (Depot.besoinNip) Nip()
         // Matrix and IRC on the server: the recovery key and the networks go through it.
         if (Service.MATRIX in Depot.services && Depot.etat(Service.MATRIX).associe && ca.jasette.android.Ouverts.matrixBesoinCle) CleMatrix()
+        for (s in Depot.services) if (Depot.etat(s).associe) ComptesService(s, connecter)
         if (Service.IRC in Depot.services && ca.jasette.android.Ouverts.reseaux.isNotEmpty()) {
             ReseauxIrc(ajouter = { connecter(Service.IRC, "reseau") }, modifier = { connecter(Service.IRC, "reseau:$it") })
         }
@@ -435,6 +436,7 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                     }
                 }
             }
+            if (Depot.etat(s).associe) ComptesService(s, connecter)
             if (s == Service.GOOGLE) Depot.emoji?.let { e -> BandeauEmoji(e) }
             if (s == Service.MESSENGER && Depot.besoinNip) Nip()
             // Telegram not connected yet: its application (api_id, api_hash).

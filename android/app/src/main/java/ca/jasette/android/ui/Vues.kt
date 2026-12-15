@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -617,6 +618,14 @@ fun Rangee(
                         color = if (blanc) P.surSelection else if (c.unread) P.texteFort else P.apercu, fontSize = Taille.liste(14f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
+                    // Several accounts on this service: whose conversation it is.
+                    if (c.account.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
+                        )
+                    }
                     if (c.unread) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.size(10.dp).clip(formeRonde).background(if (blanc) P.surSelection else P.accent))

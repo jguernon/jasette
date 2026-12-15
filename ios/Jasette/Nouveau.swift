@@ -183,6 +183,8 @@ final class RechercheContacts {
     private(set) var resultats: [Trouve] = []
     /// Google: the number of a contact found (« Contact · numéro »).
     private(set) var numeros: [String: String] = [:]
+    /// Whose result it is (id → account), where a service has several accounts.
+    private(set) var comptes: [String: String] = [:]
     @ObservationIgnored private(set) var requete = ""
     @ObservationIgnored private var services: Set<Service>?
     /// A `new` or `create_group` sent from here: the `conversation` with `open` that answers it opens.
@@ -205,6 +207,7 @@ final class RechercheContacts {
         services = montre
         resultats = []
         numeros = [:]
+        comptes = [:]
         return true
     }
 
@@ -216,6 +219,7 @@ final class RechercheContacts {
             let id = o.chaine("id"), nom = o.chaine("name")
             guard !id.isEmpty, !nom.isEmpty, vus.insert(id).inserted else { continue }
             if service == .google { numeros[id] = o.chaine("number").isEmpty ? id : o.chaine("number") }
+            comptes[id] = o.chaine("account").isEmpty ? nil : o.chaine("account")
             trouves.append(Trouve(id: id, nom: nom))
         }
         resultats = resultats.filter { Service.de($0.id) != service } + trouves

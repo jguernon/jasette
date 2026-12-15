@@ -280,7 +280,7 @@ struct NouveauView: View {
             ForEach(Array(trouves)) { p in
                 let s = Service.de(p.id)
                 let detail = groupe ? s.titre
-                    : (s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : s.nouvelleConversation)
+                    : (s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : depot.recherche.comptes[p.id].map { "\(s.titre) · \($0)" } ?? s.nouvelleConversation)
                 Suggestion(nom: p.nom, detail: detail, service: s, conv: nil, coche: coche(p.id)) {
                     if groupe {
                         basculer(p.id, p.nom)
@@ -302,10 +302,13 @@ struct NouveauView: View {
                 } appuiLong: { commencer(n, n) }
             }
             ForEach(adresses) { s in
-                Suggestion(nom: n, detail: s.nouvelleConversation, service: s, conv: nil, coche: nil) {
-                    depot.nouvelleConversation(s, n)
-                    finir()
-                } appuiLong: {}
+                // Several accounts: one row each, to choose which one writes (« 2~… »; the first has no mark).
+                ForEach(depot.comptesPour(s), id: \.?.id) { c in
+                    Suggestion(nom: n, detail: c.map { "\(s.titre) · \($0.etiquette)" } ?? s.nouvelleConversation, service: s, conv: nil, coche: nil) {
+                        depot.nouvelleConversation(s, c.map { $0.id == "1" ? n : "\($0.id)~\(n)" } ?? n)
+                        finir()
+                    } appuiLong: {}
+                }
             }
             if existantes.isEmpty && tel.isEmpty && trouves.isEmpty && !sms && adresses.isEmpty {
                 let cherche = q.count >= 2 && depot.servicesMontres.contains { choix.montre($0) && depot.pret($0) && $0.cherchePersonnes }

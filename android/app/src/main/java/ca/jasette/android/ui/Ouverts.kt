@@ -72,7 +72,8 @@ import kotlinx.coroutines.withContext
  * those of each bridge's `login` (its main.go header). Nothing is kept here:
  * the bridge keeps what it needs (0600).
  *
- * [plateforme]: "" (the first login), "jeton" (GroupMe), "reseau" (IRC, one
+ * [plateforme]: "" (the first login), "compte:nouveau" (one more account),
+ * "compte:<id>" (signs in again to one), "jeton" (GroupMe), "reseau" (IRC, one
  * more network) or "reseau:<id>" (IRC, « Modifier »).
  */
 
@@ -88,6 +89,14 @@ fun ConnexionOuverte(service: Service, plateforme: String, fini: () -> Unit) {
     // Adding or editing an IRC network: the service is already connected.
     val ajoutReseau = service == Service.IRC && plateforme.startsWith("reseau")
     val dejaConnecte = remember { etat.associe }
+    // One more account, or one to sign in to again: the form closes on its `paired`.
+    val compte = plateforme.substringAfter("compte:", "").ifEmpty { null }
+    val reussisAvant = remember { Ouverts.ajoutsReussis }
+    DisposableEffect(plateforme) {
+        Ouverts.ouvrirFormulaire(compte)
+        onDispose { Ouverts.ouvrirFormulaire(null) }
+    }
+    LaunchedEffect(Ouverts.ajoutsReussis) { if (Ouverts.ajoutsReussis > reussisAvant) fini() }
     LaunchedEffect(etat) { if (etat.associe && !ajoutReseau && !dejaConnecte) fini() }
     // Mastodon and Matrix SSO: the web page takes the whole screen.
     var pageSso by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -97,6 +106,7 @@ fun ConnexionOuverte(service: Service, plateforme: String, fini: () -> Unit) {
     val titre = when {
         ajoutReseau && plateforme.contains(':') -> t("Modifier le réseau")
         ajoutReseau -> t("Ajouter un réseau")
+        compte == "nouveau" -> t("Ajouter un compte %s").replace("%s", service.court)
         else -> t("Connecter %s").replace("%s", service.court)
     }
     Scaffold(
@@ -113,7 +123,7 @@ fun ConnexionOuverte(service: Service, plateforme: String, fini: () -> Unit) {
         if (sso != null) {
             // Matrix: the homeserver's SSO page; its redirect gives a one-time token.
             Column(Modifier.fillMaxSize().padding(marges)) {
-                PageWeb(sso.second) { url ->
+                PageWeb(sso.second, neuve = compte != null) { url ->
                     val jeton = Ouverts.jetonSso(url) ?: return@PageWeb false
                     pageSso = null
                     Ouverts.matrixSso(sso.first, jeton)
@@ -128,7 +138,7 @@ fun ConnexionOuverte(service: Service, plateforme: String, fini: () -> Unit) {
                 TextButton(onClick = { codeAMain = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(t("Coller le code à la place"), color = P.accent)
                 }
-                PageWeb(autorisation) { url ->
+                PageWeb(autorisation, neuve = compte != null) { url ->
                     val code = Ouverts.codeMastodon(url, autorisation) ?: return@PageWeb false
                     Ouverts.mastodonCode(code)
                     true
@@ -150,7 +160,7 @@ fun ConnexionOuverte(service: Service, plateforme: String, fini: () -> Unit) {
                     Service.ZULIP -> FormZulip()
                     else -> FormJetonGroupme()
                 }
-                if (etat == Etat.ASSOCIATION || etat == Etat.CONNEXION) {
+                if (if (compte != null) Ouverts.ajoutEnCours else etat == Etat.ASSOCIATION || etat == Etat.CONNEXION) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = P.accent) }
                 }
                 Depot.erreur?.let { Text(it, color = P.danger, fontSize = 14.sp) }
@@ -449,10 +459,11 @@ private fun FormJetonGroupme() {
 /**
  * A WebView on [adresse]; [surAdresse] sees each address the page goes to
  * and returns true when it caught what it waited for (the page then stops).
+ * [neuve]: one more account, so the site must not find the first one's session.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun PageWeb(adresse: String, surAdresse: (String) -> Boolean) {
+private fun PageWeb(adresse: String, neuve: Boolean = false, surAdresse: (String) -> Boolean) {
     val etat = remember { object { var vue: WebView? = null; var fini = false } }
     fun voir(url: String?): Boolean {
         if (etat.fini || url == null) return etat.fini
@@ -476,6 +487,7 @@ private fun PageWeb(adresse: String, surAdresse: (String) -> Boolean) {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 CookieManager.getInstance().setAcceptCookie(true)
+                if (neuve) oublierCookies(adresse)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
                         voir(request?.url?.toString())
@@ -492,7 +504,69 @@ private fun PageWeb(adresse: String, surAdresse: (String) -> Boolean) {
     )
 }
 
-// ---- Settings → Accounts: IRC networks, Matrix recovery key ----
+/** Expires the cookies [adresse]'s site would get. */
+private fun oublierCookies(adresse: String) {
+    val m = CookieManager.getInstance()
+    val hote = Uri.parse(adresse).host ?: return
+    for (c in m.getCookie(adresse).orEmpty().split(';')) {
+        val nom = c.substringBefore('=').trim()
+        if (nom.isEmpty()) continue
+        m.setCookie(adresse, "$nom=; Max-Age=0; Path=/; Secure")
+        m.setCookie(adresse, "$nom=; Max-Age=0; Path=/; Secure; Domain=$hote")
+    }
+    m.flush()
+}
+
+// ---- Settings → Accounts: several accounts, IRC networks, Matrix recovery key ----
+
+/**
+ * The accounts of a service that can have several: one row each when there are
+ * two or more, and « Ajouter un autre compte ». Nothing with an older bridge.
+ */
+@Composable
+fun ComptesService(service: Service, connecter: (Service, String) -> Unit) {
+    val l = Ouverts.comptes[service].orEmpty()
+    if (l.isEmpty()) return
+    var aRetirer by remember { mutableStateOf<ca.jasette.android.CompteServ?>(null) }
+    Column(
+        Modifier.fillMaxWidth().carte(16.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(t("Comptes %s").replace("%s", service.court), color = P.texteFort, fontWeight = FontWeight.SemiBold)
+        for (c in l) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PastilleEtat(c.etat)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.nom.ifEmpty { c.adresse }, color = P.texteFort, fontSize = 15.sp)
+                    Text(listOf(c.adresse, c.etat.texte).filter { it.isNotEmpty() }.joinToString(" · "), color = P.textePale, fontSize = 13.sp)
+                }
+                if (c.etat == Etat.NON_ASSOCIE) {
+                    TextButton(onClick = { connecter(service, "compte:${c.id}") }) { Text(t("Reconnecter"), color = P.accent) }
+                }
+                // A single one: « Déconnecter » is on the service's own card (or on the server).
+                if (l.size > 1) TextButton(onClick = { aRetirer = c }) { Text(t("Déconnecter"), color = P.danger) }
+            }
+        }
+        OutlinedButton(shape = formeBouton, onClick = { connecter(service, "compte:nouveau") }) { Text(t("Ajouter un autre compte")) }
+    }
+    aRetirer?.let { c ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { aRetirer = null },
+            containerColor = P.menu,
+            title = { Text(t("Déconnecter ce compte ?"), color = P.texteFort) },
+            text = { Text(c.adresse.ifEmpty { c.nom }, color = P.texte) },
+            confirmButton = {
+                TextButton(shape = formeBouton, onClick = {
+                    aRetirer = null
+                    Ouverts.deconnecterCompte(service, c.id)
+                }) { Text(t("Déconnecter"), color = P.danger) }
+            },
+            dismissButton = { TextButton(shape = formeBouton, onClick = { aRetirer = null }) { Text(t("Annuler"), color = P.texte) } },
+        )
+    }
+}
+
 
 /** The IRC networks (`reseaux`): state dot, current nick, error; « Modifier » and « Retirer ». */
 @Composable
@@ -560,6 +634,10 @@ fun CleMatrix() {
             t("Pour lire tes anciens messages chiffrés, entre la clé de récupération de ton compte (Element : Paramètres > Sécurité)."),
             color = P.texte, fontSize = 14.sp,
         )
+        // Several accounts: the one the key is for.
+        Ouverts.comptes[Service.MATRIX]?.takeIf { it.size > 1 }?.firstOrNull { it.besoinCle }?.let {
+            Text(it.adresse.ifEmpty { it.nom }, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
         if (!ouvert) {
             BoutonAccent(t("Saisir la clé de récupération")) { ouvert = true }
         } else {

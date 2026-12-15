@@ -188,7 +188,10 @@ object Depot {
     val adresses = mutableStateMapOf<Service, String>()
 
     /** The account for the settings: « Nom · adresse »; null when unknown. */
-    fun compte(s: Service): String? = ligneCompte(noms[s], adresses[s])
+    fun compte(s: Service): String? {
+        val n = Ouverts.comptes[s]?.size ?: 0
+        return if (n > 1) t("%d comptes").format(n) else ligneCompte(noms[s], adresses[s])
+    }
     /** My photo in each service (`avatar_moi`). */
     val avatarsMoi = mutableStateMapOf<Service, String>()
 
@@ -1731,6 +1734,8 @@ object Depot {
      * Google's are numbers (unprefixed, so `Service.de` gives GOOGLE).
      */
     val resultatsMeta = mutableStateListOf<Pair<String, String>>()
+    /** Whose result it is (id → account), where a service has several accounts. */
+    val comptesTrouves = HashMap<String, String>()
     /** The displayed number of a contact found by Google, by id. */
     val numerosContacts = mutableStateMapOf<String, String>()
     private var requeteContacts = ""
@@ -1781,6 +1786,7 @@ object Depot {
             val nom = o.chaine("name")
             if (id.isEmpty() || nom.isEmpty()) return@mapNotNull null
             if (service == Service.GOOGLE) numerosContacts[id] = o.chaine("number").ifEmpty { id }
+            o.chaine("account").let { if (it.isNotEmpty()) comptesTrouves[id] = it else comptesTrouves.remove(id) }
             id to nom
         }
         val autres = resultatsMeta.filter { Service.de(it.first) != service }

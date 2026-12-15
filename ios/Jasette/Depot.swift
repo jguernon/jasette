@@ -32,10 +32,23 @@ final class Depot {
     private(set) var comptes: [String: String] = [:]
     /// Who is signed in, and on which server (« @moi:matrix.org »), where a service has several.
     private(set) var adressesComptes: [String: String] = [:]
+    /// The known accounts of the services that may have several. Absent: a server from before.
+    private(set) var comptesServices: [String: [CompteServ]] = [:]
+    /// Goes up at each `paired`: the form that adds an account closes.
+    private(set) var liaisonsReussies = 0
+
+    /// The accounts that can write: nil alone when there is nothing to choose.
+    func comptesPour(_ s: Service) -> [CompteServ?] {
+        let l = (comptesServices[s.cle] ?? []).filter { $0.etat != "unpaired" }
+        return l.count > 1 ? l : [nil]
+    }
+
+    func deconnecterCompte(_ s: Service, _ id: String) { commande(s, ["cmd": "unpair", "compte": id]) }
 
     /// The account for the settings: « Nom · adresse », or the address alone
     /// when it already says the name; nil when unknown.
     func compteAffiche(_ svc: String) -> String? {
+        if let l = comptesServices[svc], l.count > 1 { return "\(l.count) \(t("comptes"))" }
         guard let a = adressesComptes[svc] else { return comptes[svc] }
         guard let nom = comptes[svc], a.range(of: nom, options: .caseInsensitive) == nil else { return a }
         return "\(nom) · \(a)"
@@ -233,6 +246,7 @@ final class Depot {
         etats = [:]
         comptes = [:]
         adressesComptes = [:]
+        comptesServices = [:]
         convs = [:]
         avatars = [:]
         mosaiques = [:]
@@ -655,7 +669,10 @@ final class Depot {
                 urlsOAuth[svc] = nil
                 finLiaison(service)
             }
+        case "comptes":
+            comptesServices[svc] = v.objets("items").map { CompteServ($0, service) }.filter { !$0.id.isEmpty }
         case "paired":
+            liaisonsReussies += 1
             connexionsEnCours.remove(svc)
             erreursConnexion[svc] = nil
             urlsOAuth[svc] = nil

@@ -66,7 +66,7 @@ extension Conv {
     var dict: [String: Any] {
         ["id": id, "name": name, "preview": preview, "from_me": fromMe, "time": NSNumber(value: time), "group": group,
          "color": color, "read_only": readOnly, "archived": archived, "large": large, "kind": kind, "parent": parent,
-         "parent_name": parentName, "section": section, "topic": topic, "number": number, "members": members]
+         "parent_name": parentName, "section": section, "topic": topic, "account": account, "number": number, "members": members]
     }
 }
 

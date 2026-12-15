@@ -281,6 +281,8 @@ struct Conv: Identifiable, Equatable {
     var section: String
     /// IRC: the channel's topic.
     var topic: String
+    /// Whose it is (its server or its user), where a service has several accounts; otherwise "".
+    var account: String
     /// A one-to-one conversation's number, when the bridge gives it (Google, Signal, Telegram).
     var number: String
     /// A group's members' names (the group card); Google: a one-to-one's number.
@@ -306,6 +308,7 @@ struct Conv: Identifiable, Equatable {
         parentName = o.chaine("parent_name")
         section = o.chaine("section")
         topic = o.chaine("topic")
+        account = o.chaine("account")
         number = o.chaine("number")
         members = o.chaines("members")
     }
