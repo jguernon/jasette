@@ -1,0 +1,7 @@
+{
+  "uuid": "reponse@jasette.net",
+  "name": "Réponse Jasette",
+  "description": "A text field in notifications to answer a message without opening the app (the « inline-reply » action KDE already offers).",
+  "shell-version": ["50"],
+  "url": "https://jasette.net"
+}

@@ -1,0 +1,14 @@
+.jasette-reponse-zone { spacing: 8px; }
+.jasette-reponse-rangee { spacing: 8px; }
+.jasette-reponse-champ { border-radius: 99px; padding: 0 16px; height: 40px; }
+/* A round as tall as the field, as in the app. */
+.jasette-reponse-envoyer {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 99px;
+    color: #ffffff;
+    background-color: rgba(0, 0, 0, 0.32);
+}
+.jasette-reponse-envoyer:hover { background-color: rgba(0, 0, 0, 0.45); }
+.jasette-reponse-envoyer:active { background-color: rgba(0, 0, 0, 0.6); }
