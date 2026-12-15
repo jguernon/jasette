@@ -23,12 +23,15 @@ bridge keeps everything in <data>/tiktok/session.json (0600).
 Exit code: 0 if the cookies were written, 1 if the window was
 closed before (nothing is written on standard output).
 
-The browsing data stays in ~/.local/share/jasette/connexion-tiktok
-(TikTok remembers you next time). Nothing else is read.
+The browsing data goes in ~/.local/share/jasette/connexion-tiktok, erased
+each time the window opens: Jasette only opens it to sign in, and an earlier
+session (TikTok's, or Google's) would close it at once on the same account,
+with no way to choose another one. Nothing else is read.
 """
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -101,6 +104,7 @@ class Connexion(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Connexion à TikTok — Jasette")
         self.set_default_size(520, 760)
+        shutil.rmtree(DONNEES, ignore_errors=True)  # always a new login
         DONNEES.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(DONNEES, 0o700)
         session = WebKit.NetworkSession.new(str(DONNEES / "donnees"), str(DONNEES / "cache"))
