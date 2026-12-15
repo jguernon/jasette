@@ -3247,7 +3247,7 @@ fn deprefixer_meta(v: &mut Value) -> Option<Service> {
 /// wayland-0 socket by default and open the window on the physical screen:
 /// so we force it onto X11, the same screen as Jasette.
 /// Forgets a login window's browser data (`dossier`: « connexion-meta » for
-/// jasette-connexion-meta.py, « connexion-threads » for Threads', in
+/// jasette-connexion-meta.py, « connexion-threads » and « connexion-tiktok » for theirs, in
 /// <XDG_DATA_HOME>/jasette), so another account can sign in.
 fn oublier_fenetre(dossier: &str) {
     let base = std::env::var_os("XDG_DATA_HOME")
@@ -13379,6 +13379,9 @@ impl Jasette {
                                     // Threads: its own window data, never Instagram's.
                                     if svc == Service::Threads {
                                         oublier_fenetre("connexion-threads");
+                                    }
+                                    if svc == Service::TikTok {
+                                        oublier_fenetre("connexion-tiktok");
                                     }
                                     cx.notify();
                                 }))
