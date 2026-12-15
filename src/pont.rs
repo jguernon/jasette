@@ -90,10 +90,11 @@ impl Pont {
 
     /// The bridge of a service other than Google: “messenger” or “instagram”
     /// (the Meta bridge, one copy per service, each with its own data
-    /// folder), or “whatsapp”, “signal”, “x”, “telegram”, “bluesky”, “discord”, “reddit”, “linkedin”, “slack”, “groupme”, “irc”, “matrix”, “mastodon”, “xmpp”, “zulip” (one bridge each, speaking
+    /// folder), or “threads”, “whatsapp”, “signal”, “x”, “telegram”, “bluesky”, “discord”, “reddit”, “linkedin”, “slack”, “groupme”, “irc”, “matrix”, “mastodon”, “xmpp”, “zulip” (one bridge each, speaking
     /// the same protocol; error if its binary is missing).
     pub fn lancer_meta(service: &str) -> Result<Self, String> {
         match service {
+            "threads" => return Self::lancer_nomme("jasette-threads", "JASETTE_THREADS", None),
             "whatsapp" => return Self::lancer_nomme("jasette-wa", "JASETTE_WA", None),
             "signal" => return Self::lancer_nomme("jasette-signal", "JASETTE_SIGNAL", None),
             "x" => return Self::lancer_nomme("jasette-x", "JASETTE_X", None),
