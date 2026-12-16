@@ -93,13 +93,15 @@ type Cmd struct {
 	Msg     string            `json:"msg"`
 	TmpID   string            `json:"tmp_id"`
 	Cookies map[string]string `json:"cookies"`
-	MediaID string            `json:"media_id"`
-	Path    string            `json:"path"`
-	Number  string            `json:"number"`
-	Folder  string            `json:"folder"`
-	Key     []byte            `json:"key"`
-	Mime    string            `json:"mime"`
-	Archive bool              `json:"archived"`
+	// google: the login window's BotGuard token (botguard.go), if it made one.
+	BotGuard string `json:"botguard"`
+	MediaID  string `json:"media_id"`
+	Path     string `json:"path"`
+	Number   string `json:"number"`
+	Folder   string `json:"folder"`
+	Key      []byte `json:"key"`
+	Mime     string `json:"mime"`
+	Archive  bool   `json:"archived"`
 	// create_group: the members' numbers and the name (optional, RCS only).
 	Members []string `json:"members"`
 	Name    string   `json:"name"`
@@ -593,7 +595,7 @@ func (p *Pont) pair() {
 
 // Pairing via Google account: with the login window's cookies,
 // the phone shows emojis; you tap the one Jasette displays.
-func (p *Pont) pairGoogle(cookies map[string]string) {
+func (p *Pont) pairGoogle(cookies map[string]string, botguard string) {
 	p.mu.Lock()
 	if p.pairing {
 		p.mu.Unlock()
@@ -624,9 +626,7 @@ func (p *Pont) pairGoogle(cookies map[string]string) {
 	if email := cli.Config.GetDeviceInfo().GetEmail(); email != "" {
 		emit("account", map[string]any{"email": email})
 	}
-	err := cli.DoGaiaPairing(p.ctx, func(emoji string) {
-		emit("emoji", map[string]any{"emoji": emoji, "svg": libgm.GetEmojiSVG(emoji)})
-	})
+	err := p.associerGoogle(cli, botguard)
 	if err != nil {
 		msg := err.Error()
 		switch {
@@ -636,6 +636,17 @@ func (p *Pont) pairGoogle(cookies map[string]string) {
 			msg = "le téléphone ne répond pas : ouvre Google Messages et réessaie"
 		case errors.Is(err, libgm.ErrPairingInitTimeout):
 			msg = "le téléphone n'a pas répondu à temps"
+		case errors.Is(err, libgm.ErrPairingTimeout):
+			msg = "l'association a pris trop de temps : réessaie"
+		case errors.Is(err, libgm.ErrIncorrectEmoji):
+			msg = "ce n'était pas le bon emoji sur le téléphone : réessaie"
+		case errors.Is(err, libgm.ErrPairingCancelled):
+			msg = "association annulée sur le téléphone"
+		case errors.Is(err, libgm.ErrPairingSuperseded):
+			msg = "une autre demande d'association a remplacé celle-ci : réessaie"
+		case errors.Is(err, events.ErrAttestationRequired):
+			// Before ErrCallerNoPermission: the same message from Google, code 49.
+			msg = "Google demande une vérification de sécurité de plus : mets Jasette à jour sur cet appareil, ouvre Google Messages sur le téléphone, puis réessaie"
 		case errors.Is(err, events.ErrCallerNoPermission):
 			msg = "Google refuse l'association pour ce compte"
 		}
@@ -1162,7 +1173,7 @@ func main() {
 		case "pair":
 			go p.pair()
 		case "google":
-			go p.pairGoogle(cmd.Cookies)
+			go p.pairGoogle(cmd.Cookies, cmd.BotGuard)
 		case "conversations":
 			n := cmd.Count
 			if n <= 0 {

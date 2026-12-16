@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.11" date="2026-12-16">
+      <description>
+        <p>Messaging fixes: pairing with a Google account supports Google's new security check, WhatsApp and encrypted Messenger no longer lose some messages, X keeps its session, Signal groups load again. TikTok links show their image.</p>
+        <p xml:lang="fr">Correctifs des messageries : l'association par compte Google prend en charge la nouvelle vérification de Google, WhatsApp et Messenger chiffré ne perdent plus certains messages, X garde sa session, les groupes Signal se chargent mieux. Les liens TikTok montrent leur image.</p>
+      </description>
+    </release>
     <release version="1.0.10" date="2026-12-15">
       <description>
         <p>Several accounts for Matrix, Mastodon, XMPP and Zulip. The inbox stays shared, and each conversation says which account it belongs to. Settings show who is signed in, and on which server.</p>

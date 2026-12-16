@@ -428,6 +428,18 @@ The binaries are looked up like the others: environment variable,
 `--bin`, next to `jasette-serveur`, then the `PATH`. The server creates the
 data folder as 0700 before launching the bridge.
 
+**Google Messages** (pairing with the Google account):
+
+```json
+{"svc":"google","cmd":{"cmd":"google","cookies":{"SID":"…","OSID":"…"},"botguard":"{\"token\":\"…\",\"salt\":\"…\"}"}}
+```
+
+- `cookies`: those of the login window, once on messages.google.com.
+- `botguard` (optional): the result of `connexion/botguard.js`, run by that
+  page. Google may refuse a pairing without it (error 49); the bridge uses it
+  only then. Absent or empty: the pairing goes on without it.
+- Then `emoji`, to tap on the phone, `paired`, `state: ready`.
+
 **WhatsApp** (linked device, like WhatsApp Web):
 
 ```json

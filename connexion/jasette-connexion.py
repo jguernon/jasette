@@ -5,7 +5,9 @@ Opens Google's login page (the same path as messages.google.com).
 Once logged in, when the page reaches messages.google.com, it writes
 Google's session cookies as JSON on its standard output and closes.
 Jasette passes them to the bridge, which then asks the phone to confirm with
-an emoji.
+an emoji. Just before, the page makes the BotGuard token Google may ask for
+at pairing (connexion/botguard.js, given in JASETTE_BOTGUARD_JS): « botguard »
+in the same JSON, empty when it could not.
 
 The browsing data stays in ~/.local/share/jasette/connexion
 (Google remembers you next time). Nothing else is read.
@@ -51,6 +53,10 @@ REQUIS = {"SID", "HSID", "SSID", "APISID", "SAPISID", "OSID"}
 # Google sometimes refuses « embedded » browsers: we present ourselves as Firefox.
 AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
+# The script that makes the token, and how long we wait for it (seconds).
+BOTGUARD_JS = os.environ.get("JASETTE_BOTGUARD_JS", "")
+PATIENCE = 15
+
 DONNEES = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "jasette" / "connexion"
 
 
@@ -65,6 +71,7 @@ class Connexion(Gtk.ApplicationWindow):
         cookies.set_accept_policy(WebKit.CookieAcceptPolicy.ALWAYS)
         self.cookies = cookies
         self.fini = False
+        self.jeton_demande = False
 
         self.vue = WebKit.WebView(network_session=session)
 
@@ -110,8 +117,36 @@ class Connexion(Gtk.ApplicationWindow):
             manque = ", ".join(sorted(REQUIS - set(trouves)))
             print(f"jasette-connexion : cookies manquants ({manque}), on attend", file=sys.stderr)
             return
+        if self.jeton_demande:
+            return
+        self.jeton_demande = True
+        if not BOTGUARD_JS:
+            self.envoyer(trouves, "")
+            return
+        fin = GLib.get_monotonic_time() + PATIENCE * 1_000_000
+
+        def lu(vue, res):
+            jeton = ""
+            try:
+                jeton = vue.evaluate_javascript_finish(res).to_string()
+            except GLib.Error as e:
+                print(f"jasette-connexion : jeton : {e.message}", file=sys.stderr)
+            if jeton.startswith("{") or GLib.get_monotonic_time() >= fin:
+                self.envoyer(trouves, jeton if jeton.startswith("{") else "")
+            else:
+                GLib.timeout_add(300, demander)
+
+        def demander():
+            self.vue.evaluate_javascript(BOTGUARD_JS + "\nwindow.__jasetteBotguard", -1, None, None, None, lu)
+            return False
+
+        demander()
+
+    def envoyer(self, trouves, jeton):
+        if self.fini:
+            return
         self.fini = True
-        print(json.dumps({"cookies": trouves}), flush=True)
+        print(json.dumps({"cookies": trouves, "botguard": jeton}), flush=True)
         self.get_application().quit()
 
 

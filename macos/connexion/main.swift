@@ -197,6 +197,7 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
     var chatPret = false
     var versionReddit: String?
     // LinkedIn and Threads
+    var jeton = ""
     var agentLu: String?
     // TikTok
     var portrait: [String: String] = [:]
@@ -368,6 +369,15 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         case .linkedin, .threads:
             guard let a = agentLu else { lireAgent(); return }
             trouves["jasette_user_agent"] = a
+        case .google:
+            // The token Google may ask for at pairing (pont/botguard.go): made by
+            // the page; the timer checks again, 8 times at most.
+            let script = ProcessInfo.processInfo.environment["JASETTE_BOTGUARD_JS"] ?? ""
+            if !script.isEmpty && jeton.isEmpty && essais < 8 {
+                essais += 1
+                lireJeton(script)
+                return
+            }
         default:
             break
         }
@@ -379,6 +389,7 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
         minuterie?.invalidate()
         var sortie: [String: Any] = ["cookies": trouves]
         if let pl = p.plateforme { sortie["platform"] = pl }
+        if p.genre == .google { sortie["botguard"] = jeton }
         if let data = try? JSONSerialization.data(withJSONObject: sortie, options: []),
            let ligne = String(data: data, encoding: .utf8) {
             print(ligne)
@@ -409,6 +420,14 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
             for (cle, v) in lu {
                 if let v = v as? String, !v.isEmpty { self.portrait[cle] = String(v.prefix(400)) }
             }
+        }
+    }
+
+    func lireJeton(_ script: String) {
+        vue.evaluateJavaScript(script + "\nwindow.__jasetteBotguard") { [weak self] res, _ in
+            guard let self, let j = res as? String, !j.isEmpty else { return }
+            self.jeton = j
+            self.verifier()
         }
     }
 

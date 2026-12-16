@@ -4113,7 +4113,7 @@ impl Jasette {
                             match r {
                                 Ok(v) => {
                                     this.etat = Etat::Association;
-                                    this.commande(json!({"cmd": "google", "cookies": v["cookies"]}));
+                                    this.commande(json!({"cmd": "google", "cookies": v["cookies"], "botguard": v["botguard"].as_str().unwrap_or_default()}));
                                 }
                                 Err(e) => this.erreur = Some(e),
                             }
@@ -5485,6 +5485,8 @@ impl Jasette {
         std::thread::spawn(move || {
             let res = commande_fenetre_connexion()
                 .arg(&script)
+                // Run in the page once signed in: the token Google may ask for (pont/botguard.go).
+                .env("JASETTE_BOTGUARD_JS", include_str!("../connexion/botguard.js"))
                 .stdin(std::process::Stdio::null())
                 .stderr(std::process::Stdio::inherit())
                 .output();

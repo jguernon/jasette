@@ -336,6 +336,8 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         return
     }
     val principal = remember { Handler(Looper.getMainLooper()) }
+    val contexteJs = androidx.compose.ui.platform.LocalContext.current
+    val botguardJs = remember { contexteJs.assets.open("botguard.js").bufferedReader().use { it.readText() } }
     val etat = remember { object { var fini = false; var vue: WebView? = null; var chatOuvert = false; var chatCharge = false
         // TikTok: what the page says about this browser, and since when the session exists (ms).
         var portrait = emptyMap<String, String>(); var depuis = 0L
@@ -458,9 +460,22 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         } else if (service == Service.GOOGLE) {
             if (!url.startsWith("https://messages.google.com/")) return
             val c = lireCookies(Pages.GOOGLE_DOMAINES, Pages.GOOGLE_VOULUS)
-            if (c.keys.containsAll(Pages.GOOGLE_REQUIS)) {
+            if (!c.keys.containsAll(Pages.GOOGLE_REQUIS)) return
+            // The token Google may ask for at pairing: made by the page (assets/botguard.js),
+            // awaited 15 seconds at most; the timer checks again.
+            val maintenant = android.os.SystemClock.elapsedRealtime()
+            if (etat.depuis == 0L) etat.depuis = maintenant
+            etat.vue?.evaluateJavascript("$botguardJs\nwindow.__jasetteBotguard") { r ->
+                if (etat.fini) return@evaluateJavascript
+                val jeton = chaineJs(r)
+                if (jeton.isEmpty()) {
+                    if (maintenant - etat.depuis < 15_000) {
+                        principal.postDelayed({ verifier() }, 400)
+                        return@evaluateJavascript
+                    }
+                }
                 etat.fini = true
-                Depot.connecterGoogle(c)
+                Depot.connecterGoogle(c, jeton)
                 fini()
             }
         } else {

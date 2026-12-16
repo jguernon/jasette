@@ -20,10 +20,10 @@
     },
     {
         "dest": "pont-x/vendor/go.mau.fi/mautrix-twitter",
-        "sha256": "fae53fc443c9302e6f906889d5c4aded22c5498ff090706397c9f77dc325f672",
+        "sha256": "03b3503a79d7f4ee678ad1a315528e2b02c6301181b030c1a5d0e48580ca3e3b",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/mautrix-twitter/@v/v0.2609.1-0.20261204210313-2199a2ed51e9.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/mautrix-twitter/@v/v0.2609.1-0.20261214134624-0faa98626fcc.zip"
     },
     {
         "dest": "pont-x/vendor/golang.org/x/image",

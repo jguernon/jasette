@@ -276,6 +276,8 @@ enum Signal {
     Agent(String),
     /// TikTok: PORTRAIT_JS's answer.
     Portrait(String),
+    /// Google: the BotGuard token, "" while the page is making it.
+    Jeton(String),
 }
 
 /// Reddit: the displayed page's HTML (truncated).
@@ -300,6 +302,16 @@ struct Etat {
     /// TikTok: what the page said about this browser, and the checks since the login.
     portrait: RefCell<BTreeMap<String, String>>,
     essais: Cell<u32>,
+    /// Google: the token made by the page (JASETTE_BOTGUARD_JS, pont/botguard.go).
+    jeton: RefCell<String>,
+}
+
+/// Google: runs the token script (once per page) and reads its result.
+fn lire_jeton(vue: &WebView, proxy: &EventLoopProxy<Signal>, script: &str) {
+    let p = proxy.clone();
+    let _ = vue.evaluate_script_with_callback(&format!("{script}\nwindow.__jasetteBotguard"), move |r| {
+        let _ = p.send_event(Signal::Jeton(serde_json::from_str::<String>(&r).unwrap_or_default()));
+    });
 }
 
 /// TikTok: asks the page what it says about this browser.
@@ -367,6 +379,15 @@ impl Etat {
                 };
                 trouves.insert("jasette_user_agent".into(), a);
             }
+            Genre::Google => {
+                // The timer (2 s) checks again: 8 tries at most.
+                let script = std::env::var("JASETTE_BOTGUARD_JS").unwrap_or_default();
+                if !script.is_empty() && self.jeton.borrow().is_empty() && self.essais.get() < 8 {
+                    self.essais.set(self.essais.get() + 1);
+                    lire_jeton(vue, proxy, &script);
+                    return None;
+                }
+            }
             Genre::TikTok => {
                 let portrait = self.portrait.borrow();
                 if self.essais.get() < PATIENCE && (!tiktok_fini(&url) || !portrait.contains_key("wid")) {
@@ -385,7 +406,9 @@ impl Etat {
             _ => {}
         }
         let mut sortie = json!({ "cookies": trouves });
-        if self.genre != Genre::Google {
+        if self.genre == Genre::Google {
+            sortie["botguard"] = Value::String(self.jeton.borrow().clone());
+        } else {
             sortie["platform"] = Value::String(plateforme.to_string());
         }
         Some(sortie.to_string())
@@ -463,6 +486,7 @@ fn main() {
         agent: RefCell::new(None),
         portrait: RefCell::new(BTreeMap::new()),
         essais: Cell::new(0),
+        jeton: RefCell::new(String::new()),
     };
     let motif_version =
         regex_lite::Regex::new(r#""?(?:client[-_]?version|clientVersion)"?\s*[:=]\s*"(\d{4}-\d{2}-\d{2}T[^"]{1,40})""#)
@@ -498,6 +522,13 @@ fn main() {
             Event::UserEvent(Signal::Agent(a)) => {
                 if a.starts_with("Mozilla/") {
                     *etat.agent.borrow_mut() = Some(a.chars().take(400).collect());
+                    verifier();
+                }
+            }
+            // Empty: not ready yet, the timer checks again.
+            Event::UserEvent(Signal::Jeton(j)) => {
+                if !j.is_empty() {
+                    *etat.jeton.borrow_mut() = j;
                     verifier();
                 }
             }

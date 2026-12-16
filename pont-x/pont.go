@@ -33,9 +33,10 @@ import (
 )
 
 type Pont struct {
-	ctx context.Context
-	db  *sql.DB
-	ks  *keyStore
+	curseurRemis atomic.Bool // the REST cursor was renewed since the last good poll (onPolling)
+	ctx          context.Context
+	db           *sql.DB
+	ks           *keyStore
 
 	mu         sync.Mutex
 	sess       *Session
@@ -146,6 +147,7 @@ func (p *Pont) connect(s *Session) {
 	p.ks.mu.Unlock()
 	cli := twittermeow.NewClient(xcookies.NewCookiesFromString(s.Cookies), p.ks, log.With().Str("c", "twittermeow").Logger())
 	cli.SetCurrentUserID(s.UserID)
+	cli.SetXChatRuntimeGen(generationX)
 
 	// x.com's messages page: it validates the cookies and prepares the tokens.
 	delay := 2 * time.Second
@@ -194,6 +196,14 @@ func (p *Pont) connect(s *Session) {
 	})
 	cli.SetEventHandler(p.onPolling, nil, func(context.Context) {
 		p.saveKV("polling_cursor", cli.GetSession().PollingCursor)
+	})
+
+	// Cookies refused for good (code 32) by the XChat socket: twittermeow then
+	// stops the polling too, nothing else would say it.
+	cli.SetXChatStateHandler(func(_ uint64, etat twittermeow.XChatSocketState, err error) {
+		if etat == twittermeow.XChatSocketBadCredentials && sessionRefusee(err) {
+			p.sessionMorte(cli, err)
+		}
 	})
 
 	proc := cli.GetXChatProcessor()
@@ -276,8 +286,37 @@ func (p *Pont) connect(s *Session) {
 			log.Warn().Err(err).Msg("demandes de messages")
 		}
 		if ctx.Err() == nil {
-			cli.StartPolling(ctx)
+			cli.StartPolling(ctx, generationX)
 		}
+	}()
+}
+
+// generationX: twittermeow numbers its connections; each of ours has its own
+// client, so always the same number. Never 0: it means « polling stopped ».
+const generationX = 1
+
+// sessionRefusee: X no longer accepts these cookies at all (code 32). The
+// other « auth » errors do not end the session: 141 only says that the old
+// messages API is closed for this account (X Chat goes on), 326, 63 and 64
+// that the account is restricted for now.
+func sessionRefusee(err error) bool {
+	return errors.Is(err, twittermeow.ErrCouldNotAuthenticate)
+}
+
+// sessionMorte: says it, and forgets the cookies, unless another connection
+// has replaced this one.
+func (p *Pont) sessionMorte(cli *twittermeow.Client, err error) {
+	p.mu.Lock()
+	actuel := p.cli == cli
+	p.mu.Unlock()
+	if !actuel {
+		return
+	}
+	log.Warn().Err(err).Msg("X a refusé la session")
+	emitErr("login", explain(err))
+	go func() {
+		p.dropCookies()
+		emitState("unpaired")
 	}()
 }
 
@@ -760,16 +799,25 @@ func (p *Pont) onPolling(evt types.TwitterEvent, inbox *response.TwitterInboxDat
 		return true
 	}
 	if pe, ok := evt.(*types.PollingError); ok {
-		if pe.IsAuth {
-			log.Warn().Err(pe.Error).Msg("X a refusé la session")
-			emitErr("login", explain(pe.Error))
-			go func() {
-				p.dropCookies()
-				emitState("unpaired")
-			}()
+		p.mu.Lock()
+		cli := p.cli
+		p.mu.Unlock()
+		switch {
+		case pe.Error == nil:
+			p.curseurRemis.Store(false)
+		case sessionRefusee(pe.Error):
+			p.sessionMorte(cli, pe.Error)
 			return false
-		}
-		if pe.Error != nil {
+		case errors.Is(pe.Error, twittermeow.ErrOverCapacity) && cli != nil && p.curseurRemis.CompareAndSwap(false, true):
+			// « Over capacity » (130) on every poll: X no longer knows this
+			// cursor. A fresh one, once until a poll succeeds.
+			log.Warn().Err(pe.Error).Msg("interrogation REST : nouveau curseur")
+			p.saveKV("polling_cursor", "")
+			if err := p.syncRequests(p.ctx, cli); err != nil {
+				log.Warn().Err(err).Msg("demandes de messages")
+				p.curseurRemis.Store(false)
+			}
+		default:
 			log.Debug().Err(pe.Error).Msg("interrogation REST")
 		}
 		return true
