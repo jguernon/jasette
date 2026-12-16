@@ -2,8 +2,8 @@
 //! same bridge (`y:`), each in its own conversation (`y:claude`, `y:grok`,
 //! `y:chatgpt`, `y:gemini`; the server names it from the MCP client). Each
 //! conversation wears its assistant's mark. The bridge's tile (service bar,
-//! Accounts, Settings) wears the mark of the assistant in use: the one chosen
-//! for continuity, otherwise the last one that wrote, otherwise Claude.
+//! Accounts, Settings) wears the mark of the last assistant that wrote,
+//! otherwise the one chosen for continuity, otherwise Claude.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -130,10 +130,10 @@ pub(crate) fn en_usage() -> Ia {
     Ia::TOUTES[EN_USAGE.load(Ordering::Relaxed) as usize % Ia::TOUTES.len()]
 }
 
-/// The continuity choice first, otherwise the last assistant that wrote.
+/// The last assistant that wrote first, otherwise the continuity choice.
 /// True when it changed.
 pub(crate) fn regler(continuite: Option<Ia>, dernier: Option<Ia>) -> bool {
-    let ia = continuite.or(dernier).unwrap_or(Ia::Claude);
+    let ia = dernier.or(continuite).unwrap_or(Ia::Claude);
     let i = Ia::TOUTES.iter().position(|x| *x == ia).unwrap_or(0) as u8;
     EN_USAGE.swap(i, Ordering::Relaxed) != i
 }
@@ -152,7 +152,8 @@ mod tests {
         assert!(Ia::ChatGpt.accepte("sk-proj-abc") && !Ia::ChatGpt.accepte("sk-ant-abc"));
         assert!(Ia::Gemini.accepte("AIzaSyabc") && Ia::Claude.accepte("sk-ant-abc"));
         assert!(regler(None, Some(Ia::Gemini)) && en_usage() == Ia::Gemini);
-        assert!(regler(Some(Ia::ChatGpt), Some(Ia::Gemini)) && en_usage() == Ia::ChatGpt);
+        assert!(regler(Some(Ia::ChatGpt), None) && en_usage() == Ia::ChatGpt);
+        assert!(regler(Some(Ia::Grok), Some(Ia::Claude)) && en_usage() == Ia::Claude);
         regler(None, None);
         assert_eq!(en_usage(), Ia::Claude);
     }

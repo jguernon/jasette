@@ -4149,7 +4149,7 @@ impl Jasette {
                             change = true;
                         }
                         change |= this.prive_tic();
-                        // The assistants' tile: the one chosen for continuity, otherwise the last that wrote.
+                        // The assistants' tile: the last that wrote, otherwise the one chosen for continuity.
                         let choisie = this.contexte.service.as_deref().and_then(ia::Ia::de_cle).or_else(|| {
                             this.contexte.cle.as_deref().filter(|_| this.contexte.actif == Some(true)).and_then(ia::Ia::de_prefixe)
                         });

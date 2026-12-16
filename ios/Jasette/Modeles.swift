@@ -302,14 +302,14 @@ func iaAutre(_ id: String) -> Ia? {
     return i
 }
 
-/// The assistant whose mark the bridge's tile wears: the one chosen for
-/// continuity, otherwise the last one that wrote, otherwise Claude.
+/// The assistant whose mark the bridge's tile wears: the last one that wrote,
+/// otherwise the one chosen for continuity, otherwise Claude.
 @MainActor @Observable
 final class IaEnUsage {
     static let partagee = IaEnUsage()
     var continuite: Ia?
     var derniere: Ia?
-    var ia: Ia { continuite ?? derniere ?? .claude }
+    var ia: Ia { derniere ?? continuite ?? .claude }
 }
 
 struct Conv: Identifiable, Equatable {
