@@ -164,12 +164,13 @@ private fun IconeNav(choisi: Boolean, contenu: @Composable () -> Unit) {
 /** The rail's colors: Material's indicator, except in EGA (see [IconeNav]). */
 private fun indicateur() = if (P.ega) androidx.compose.ui.graphics.Color.Transparent else P.selection
 
-/** A conversation's service mark: Grok's own on `y:grok`. */
+/** A conversation's service mark: its assistant's own on `y:…`. */
 @Composable
 fun LogoConv(id: String, s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    if (estGrok(id)) {
+    val ia = iaAutre(id)
+    if (ia != null) {
         Image(
-            painterResource(iconeConv(id, s)), "Grok",
+            painterResource(ia.icone), ia.nom,
             modifier.size(taille).clip(formeLogo(taille)),
         )
     } else {
@@ -177,12 +178,13 @@ fun LogoConv(id: String, s: Service, taille: androidx.compose.ui.unit.Dp, modifi
     }
 }
 
-/** The service bar's tile. The bridge that carries Grok shows Grok's mark. */
+/** The service bar's tile. The assistants' bridge shows the one in use. */
 @Composable
 fun LogoTuile(s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, gris: Boolean = false) {
-    if (s == Service.CLAUDE) {
+    val ia = if (s == Service.CLAUDE) iaEnUsage() else null
+    if (ia != null && ia != Ia.CLAUDE) {
         Image(
-            painterResource(iconeConv("y:grok", s)), "Grok",
+            painterResource(ia.icone), ia.nom,
             modifier.size(taille).clip(formeLogo(taille)).let { if (gris && !P.ega) it.alpha(0.4f) else it },
         )
     } else {
@@ -648,7 +650,7 @@ fun Rangee(
                     if (c.account.isNotEmpty()) {
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (estGrok(c.id)) "Grok" else c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
+                            iaAutre(c.id)?.nom ?: c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
                         )
                     }

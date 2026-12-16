@@ -1,5 +1,10 @@
 package ca.jasette.android.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.animation.core.Animatable
@@ -120,7 +125,7 @@ object Continuite {
         private set
     var cle by mutableStateOf<String?>(null)
         private set
-    /** "claude" or "grok", when a key is stored. */
+    /** "claude", "grok", "chatgpt" or "gemini", when a key is stored. */
     var service by mutableStateOf<String?>(null)
         private set
     var occupe by mutableStateOf(false)
@@ -816,34 +821,32 @@ fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
             )
             when (Continuite.actif) {
                 true -> {
-                    val grok = Continuite.service == "grok" || (Continuite.service == null && Continuite.cle?.startsWith("xai-") == true)
-                    val nom = if (grok) "Grok" else "Claude"
-                    Text("${t("Activée")}. $nom. ${t("Clé :")} ${Continuite.cle ?: ""}", color = P.texteFort, fontSize = 13.sp)
-                    Text(
-                        t(if (grok) "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)." else "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."),
-                        color = P.textePale, fontSize = 12.sp,
-                    )
+                    val ia = Ia.deCle(Continuite.service) ?: Ia.dePrefixe(Continuite.cle) ?: Ia.CLAUDE
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Image(painterResource(ia.icone), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
+                        Text("${t("Activée")}. ${ia.nom}. ${t("Clé :")} ${Continuite.cle ?: ""}", color = P.texteFort, fontSize = 13.sp)
+                    }
+                    Text(t(texteIa(ia)), color = P.textePale, fontSize = 12.sp)
                     OutlinedButton(onClick = { Continuite.action("retirer") }, enabled = !occupe, shape = formeBouton) {
                         Text(t("Retirer la clé"), color = P.danger)
                     }
                 }
                 false -> {
-                    val grok = choix == "grok"
+                    val ia = Ia.deCle(choix) ?: Ia.CLAUDE
                     Text(
-                        t("Désactivée. Choisissez Claude ou Grok, puis collez la clé : le serveur la vérifie, puis la garde pour lui seul."),
+                        t("Désactivée. Choisissez l'assistant, puis collez sa clé : le serveur la vérifie, puis la garde pour lui seul."),
                         color = P.textePale, fontSize = 12.sp,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoixIa("Claude", !grok) { choix = "claude" }
-                        ChoixIa("Grok", grok) { choix = "grok" }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (i in Ia.entries) ChoixIa(i, i == ia) { choix = i.cle }
                     }
                     Text(
-                        t(if (grok) "La clé Grok commence par xai- (console.x.ai)." else "La clé Claude commence par sk-ant- (console.anthropic.com)."),
+                        t("La clé %1\$s commence par %2\$s (%3\$s).").format(ia.nom, ia.prefixe, ia.console),
                         color = P.textePale, fontSize = 12.sp,
                     )
                     OutlinedTextField(
                         saisie, { saisie = it.trim().take(300) },
-                        label = { Text(t(if (grok) "Clé de l'API Grok" else "Clé de l'API Claude")) },
+                        label = { Text(t("Clé de l'API %s").format(ia.nom)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -851,13 +854,12 @@ fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
                         colors = couleursChamp(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    val prefixeOk = if (grok) saisie.startsWith("xai-") else saisie.startsWith("sk-ant-")
                     Button(
                         onClick = {
-                            Continuite.action("cle", saisie, choix)
+                            Continuite.action("cle", saisie, ia.cle)
                             saisie = ""
                         },
-                        enabled = !occupe && prefixeOk, shape = formeBouton,
+                        enabled = !occupe && ia.accepte(saisie), shape = formeBouton,
                     ) { Text(if (occupe) t("Vérification…") else t("Activer")) }
                 }
                 null -> Text(t("Un instant…"), color = P.textePale, fontSize = 12.sp)
@@ -867,11 +869,24 @@ fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
     }
 }
 
+/** Where the messages go, with which models (French; [t] translates). */
+private fun texteIa(ia: Ia) = when (ia) {
+    Ia.CLAUDE -> "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."
+    Ia.GROK -> "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."
+    Ia.CHATGPT -> "Les messages utiles à l'analyse partent chez OpenAI (API ChatGPT, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent GPT-6.2 Sol, les brouillons GPT-6.3 Astra. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."
+    Ia.GEMINI -> "Les messages utiles à l'analyse partent chez Google (API Gemini), avec votre clé et à vos frais. Les analyses et les résumés utilisent Gemini 4 Hydrogen, les brouillons Gemini 4 Carbon. Prenez la clé d'un projet facturé : sur le palier gratuit, Google peut se servir des messages pour améliorer ses produits. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."
+}
+
 @Composable
-private fun ChoixIa(nom: String, choisi: Boolean, onClick: () -> Unit) {
+private fun ChoixIa(ia: Ia, choisi: Boolean, onClick: () -> Unit) {
+    val contenu: @Composable () -> Unit = {
+        Image(painterResource(ia.icone), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
+        Spacer(Modifier.width(6.dp))
+        Text(ia.nom, color = if (choisi) androidx.compose.ui.graphics.Color.Unspecified else P.texte)
+    }
     if (choisi) {
-        Button(onClick, shape = formeBouton) { Text("● $nom") }
+        Button(onClick, shape = formeBouton, contentPadding = PaddingValues(start = 10.dp, end = 14.dp)) { contenu() }
     } else {
-        OutlinedButton(onClick, shape = formeBouton) { Text(nom, color = P.texte) }
+        OutlinedButton(onClick, shape = formeBouton, contentPadding = PaddingValues(start = 10.dp, end = 14.dp)) { contenu() }
     }
 }

@@ -1,6 +1,6 @@
 package main
 
-// The cost of each call to Claude or Grok, kept to follow what the AI features cost.
+// The cost of each call to Claude, Grok, ChatGPT or Gemini, kept to follow what the AI features cost.
 // One JSON line per call in <data>/serveur/ia-couts.jsonl (tokens and an
 // estimate in US dollars, never any message content); `jasette-serveur
 // -couts` sums it by day.
@@ -17,7 +17,8 @@ import (
 	"time"
 )
 
-// Prices in US dollars per million tokens (xAI list prices, Dec. 2026).
+// Prices in US dollars per million tokens (list prices of Anthropic, xAI,
+// OpenAI and Google, Dec. 2026; Gemini 3.8 and 4 prices change in January).
 // A cached input token is billed as a normal input token: the models page
 // gives one input price. Older Claude lines stay so a log from before the
 // switch still adds up.
@@ -25,6 +26,10 @@ type prixModele struct{ entree, sortie, cacheLu float64 }
 
 var prixModeles = map[string]prixModele{
 	"grok-4.7":          {2, 6, 2},
+	"gpt-6.2-sol":       {2, 10, 0.10},
+	"gpt-6.3-astra":     {8, 40, 0.40},
+	"gemini-4-hydrogen": {1.50, 7.50, 0.075},
+	"gemini-4-carbon":   {4, 20, 0.20},
 	"claude-opus-5-5":   {4, 20, 0.20},
 	"claude-sonnet-5-5": {2, 10, 0.10},
 	"claude-opus-5":     {5, 25, 0.50},
@@ -50,10 +55,21 @@ func coutsPath() string { return filepath.Join(serveurDir(), "ia-couts.jsonl") }
 
 func estimerCout(modele string, entree, cacheEcrit, cacheLu, sortie int64) float64 {
 	p, ok := prixModeles[modele]
+	for nom, prix := range prixModeles {
+		// A dated version (gemini-4-hydrogen-001) costs what its model costs.
+		if !ok && strings.HasPrefix(modele, nom+"-") {
+			p, ok = prix, true
+		}
+	}
 	if !ok {
-		if strings.HasPrefix(modele, "claude-") {
+		switch {
+		case strings.HasPrefix(modele, "claude-"):
 			p = prixModeles["claude-opus-5-5"]
-		} else {
+		case strings.HasPrefix(modele, "gpt-"):
+			p = prixModeles["gpt-6.3-astra"]
+		case strings.HasPrefix(modele, "gemini-"):
+			p = prixModeles["gemini-4-carbon"]
+		default:
 			p = prixModeles[modeleGrok]
 		}
 	}

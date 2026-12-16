@@ -209,10 +209,10 @@ enum Service: String, CaseIterable, Identifiable {
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }
 
-    /// The service bar's tile. The bridge that carries Grok shows Grok's mark.
-    var logoTuile: String { self == .claude ? "service-grok" : logo }
+    /// The service bar's tile. The assistants' bridge shows the one in use.
+    @MainActor var logoTuile: String { self == .claude ? IaEnUsage.partagee.ia.logo : logo }
     /// The name of that tile.
-    var titreTuile: String { self == .claude ? "Grok" : titre }
+    @MainActor var titreTuile: String { self == .claude ? IaEnUsage.partagee.ia.nom : titre }
 
     private static let prefixes = allCases.filter { !$0.prefixe.isEmpty }
 
@@ -264,8 +264,53 @@ enum Service: String, CaseIterable, Identifiable {
 }
 
 /// A conversation (same fields as the bridges' `Conversation`).
-/// Grok writes through the Claude bridge, in the conversation `y:grok`.
-func estGrok(_ id: String) -> Bool { id == "y:grok" }
+/// The assistants. They all write through the Claude bridge (`y:`), each in
+/// its own conversation (`y:claude`, `y:grok`, `y:chatgpt`, `y:gemini`), which
+/// wears its mark.
+enum Ia: String, CaseIterable {
+    case claude, grok, chatgpt, gemini
+
+    var nom: String {
+        switch self {
+        case .claude: return "Claude"
+        case .grok: return "Grok"
+        case .chatgpt: return "ChatGPT"
+        case .gemini: return "Gemini"
+        }
+    }
+
+    /// Its mark (Claude: its service logo).
+    var logo: String { self == .claude ? Service.claude.logo : "service-\(rawValue)" }
+
+    static func deConv(_ id: String) -> Ia? {
+        guard id.hasPrefix("y:") else { return nil }
+        return Ia(rawValue: String(id.dropFirst(2))) ?? .claude
+    }
+
+    static func dePrefixe(_ k: String) -> Ia? {
+        if k.hasPrefix("sk-ant-") { return .claude }
+        if k.hasPrefix("xai-") { return .grok }
+        if k.hasPrefix("AIza") { return .gemini }
+        if k.hasPrefix("sk-") { return .chatgpt }
+        return nil
+    }
+}
+
+/// Another assistant than Claude, on its own conversation.
+func iaAutre(_ id: String) -> Ia? {
+    guard let i = Ia.deConv(id), i != .claude else { return nil }
+    return i
+}
+
+/// The assistant whose mark the bridge's tile wears: the one chosen for
+/// continuity, otherwise the last one that wrote, otherwise Claude.
+@MainActor @Observable
+final class IaEnUsage {
+    static let partagee = IaEnUsage()
+    var continuite: Ia?
+    var derniere: Ia?
+    var ia: Ia { continuite ?? derniere ?? .claude }
+}
 
 struct Conv: Identifiable, Equatable {
     let id: String
@@ -550,8 +595,8 @@ func texteSysteme(_ code: String) -> String? {
 }
 
 extension Conv {
-    /// The corner mark: Grok's own on `y:grok`.
-    var logoMarque: String { estGrok(id) ? "service-grok" : service.logo }
+    /// The corner mark: its assistant's own on `y:…`.
+    var logoMarque: String { iaAutre(id)?.logo ?? service.logo }
     /// The service name shown for this conversation.
-    var titreService: String { estGrok(id) ? "Grok" : service.titre }
+    var titreService: String { iaAutre(id)?.nom ?? service.titre }
 }

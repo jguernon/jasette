@@ -538,7 +538,7 @@ fun ComptesService(service: Service, connecter: (Service, String) -> Unit) {
                 PastilleEtat(c.etat)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    val nom = if (service == Service.CLAUDE && c.nom == service.titre) "Grok" else c.nom.ifEmpty { c.adresse }
+                    val nom = if (service == Service.CLAUDE && c.nom == service.titre) iaEnUsage().nom else c.nom.ifEmpty { c.adresse }
                     Text(nom, color = P.texteFort, fontSize = 15.sp)
                     Text(listOf(c.adresse, c.etat.texte).filter { it.isNotEmpty() }.joinToString(" · "), color = P.textePale, fontSize = 13.sp)
                 }

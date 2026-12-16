@@ -3140,10 +3140,10 @@ contain a token, a code or a cookie.
 | S→C | `{"apercu":{"id","url","title","description","site","image"|"erreur"}}` | response, to this client alone |
 | C→S | `{"apns":{"jeton","env","langue"}}` | iOS: register the APNs device token (§11) |
 | S→C | `{"apns":{"ok","actif"|"erreur"}}` | answer, to this device alone |
-| C→S | `{"mcp":{"id","action"[,"envoi"]}}` | MCP connection for Claude and Grok (§9) |
+| C→S | `{"mcp":{"id","action"[,"envoi"]}}` | MCP connection for Claude, Grok, ChatGPT and Gemini (§9) |
 | S→C | `{"mcp":{"id","ouvert","jeton","port","adresses",…}}` | MCP connection state |
 
-## 9. MCP connection (Claude and Grok)
+## 9. MCP connection (Claude, Grok, ChatGPT, Gemini)
 
 The server can offer an **MCP server** (Model Context Protocol) so that
 Claude (claude.ai, Claude Code) and Grok (grok.com, the Grok command line)
@@ -3264,30 +3264,56 @@ for Cursor. grok.com (Connectors > New connector > Custom) reaches the server
 from the Internet and uses the same public HTTPS secret URL as claude.ai,
 `https://<public name>/mcp/<jeton>`.
 
-A client that names itself Grok gets its own Jasette conversation (`y:grok`)
-when it writes to the user. Claude stays on `y:claude` (§9.2, `ecrire_dans_jasette`).
+ChatGPT: chatgpt.com > Plugins > + > Add custom MCP server, with the same
+public secret URL and no authentication. Codex (`~/.codex/config.toml`):
 
-## 10. Conversation continuity (Claude or Grok)
+```toml
+[mcp_servers.jasette]
+url = "http://<hôte>:47810/mcp"
+http_headers = { Authorization = "Bearer <jeton>" }
+```
+
+Gemini CLI:
+
+```sh
+gemini mcp add --scope user --transport http --header "Authorization: Bearer <jeton>" jasette http://<hôte>:47810/mcp
+```
+
+Each assistant gets its own Jasette conversation when it writes to the user,
+from the name its MCP client gives (`serveur/claude.go`, `idClaude`): a name
+with « grok » or « xai » → `y:grok`; « chatgpt », « openai » or « codex » →
+`y:chatgpt`; « gemini » or « antigravity » → `y:gemini`; Claude and an
+unnamed client → `y:claude`; any other client → `y:<its name>` (§9.2,
+`ecrire_dans_jasette`). Clients show each one with its assistant's mark, and
+the bridge's tile with the mark of the assistant in use (the continuity
+choice, otherwise the last one that wrote).
+
+## 10. Conversation continuity (Claude, Grok, ChatGPT or Gemini)
 
 When someone writes, the server asks the chosen model what was already said
 elsewhere that helps answer: the same person on another network, a promise,
 an open question, someone else's answer on the same subject. The user picks
 the service in Settings, then pastes that service's key. Claude
 (`claude-sonnet-5-5` for analyses, summaries and provenance,
-`claude-opus-5-5` for drafts) or Grok (`grok-4.7` for all of them). Clients
+`claude-opus-5-5` for drafts), Grok (`grok-4.7` for all of them), ChatGPT
+(`gpt-6.2-sol`, drafts `gpt-6.3-astra`; OpenAI's Responses API, like Grok:
+`serveur/ia_responses.go`) or Gemini (`gemini-4-hydrogen`, drafts
+`gemini-4-carbon`; generateContent, the whole exchange sent again at each tool
+round: `serveur/ia_gemini.go`). Clients
 show it in a band at the top of the conversation, for the user only. Off
 until a key is given (`<data>/serveur/contexte.json`, 0600, field `service`:
-`claude` or `grok`). A file from before the choice, with only a key, stays
-Claude when the key starts with `sk-ant-` and is Grok when it starts with `xai-`.
+`claude`, `grok`, `chatgpt` or `gemini`). A file from before the choice, with
+only a key, follows the key's prefix: `sk-ant-` Claude, `xai-` Grok, `AIza`
+Gemini, another `sk-` ChatGPT.
 Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 `android/…/ui/Continuite.kt`.
 
 `contexte` frame, client → server, reply with the same `id`:
 
-| `action` | Fields | Reply (besides `id`, `action`, `actif`, `service` (`claude` or `grok`, when a key is stored), `cle` masked, `erreur`) |
+| `action` | Fields | Reply (besides `id`, `action`, `actif`, `service` (`claude`, `grok`, `chatgpt` or `gemini`, when a key is stored), `cle` masked, `erreur`) |
 |---|---|---|
 | `etat` | | |
-| `cle` | `service` (`claude` or `grok`; absent: guessed from the key's prefix), `cle` | the key is checked with that provider before being kept; the prefix must match (`sk-ant-` or `xai-`) |
+| `cle` | `service` (`claude`, `grok`, `chatgpt` or `gemini`; absent: guessed from the key's prefix), `cle` | the key is checked with that provider before being kept; the prefix must match (`sk-ant-`, `xai-`, `sk-`, `AIza`) |
 | `retirer` | | |
 | `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`, `provenance`), `texte`, `conversation`, `heure`, `echeance` (optional: when it is due, see §10 bis), `contact_nom` and `contact_photo` (optional, `provenance` only)}] |
 | `echeances` | | `echeances` (§10 bis) |
@@ -3551,7 +3577,7 @@ frames and events; only the content is made up.
 - **Continuity** (§10, §10 bis): `actif` is true without a key; `analyser`,
   `repondre`, `resumer` and `echeances` answer with points written in advance
   for a few conversations (one dated point gives a ✨); `cle` and `retirer`
-  answer an `erreur`. Never a call to Claude or Grok.
+  answer an `erreur`. Never a call to an AI provider.
 - **No outgoing network**: link previews (§5.9) are written in advance for the
   demo's own link, an `erreur` otherwise; no MCP (§9), no Funnel, no APNs key.
 

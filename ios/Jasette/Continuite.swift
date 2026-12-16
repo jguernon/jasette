@@ -132,6 +132,8 @@ final class Continuite {
             do {
                 let v = try await depot.commandeContexte(["action": "etat", "langue": langue], secondes: 30)
                 if v["actif"] != nil { actif = v.booleen("actif") }
+                // The assistant chosen for continuity: the bridge's tile wears its mark.
+                IaEnUsage.partagee.continuite = actif == true ? (Ia(rawValue: v["service"] as? String ?? "") ?? Ia.dePrefixe(v["cle"] as? String ?? "")) : nil
                 etatDemande = false
             } catch {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)

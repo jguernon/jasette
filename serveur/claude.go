@@ -70,8 +70,26 @@ func dossierClaude() string { return filepath.Join(dataDir(), "claude") }
 // another client gets its own, from its name.
 func idClaude(client string) (id, nom string) {
 	client = strings.TrimSpace(client)
-	if client == "" || strings.Contains(strings.ToLower(client), "claude") || strings.Contains(strings.ToLower(client), "anthropic") {
+	bas := strings.ToLower(client)
+	if client == "" || strings.Contains(bas, "claude") || strings.Contains(bas, "anthropic") {
 		return "claude", "Claude"
+	}
+	// The other assistants, whatever their app calls itself (« grok-cli »,
+	// « openai-mcp », « codex-mcp-client », « gemini-cli-mcp-client »):
+	// one conversation each, which the apps show with that assistant's mark.
+	for _, a := range []struct {
+		mots    []string
+		id, nom string
+	}{
+		{[]string{"grok", "xai"}, "grok", "Grok"},
+		{[]string{"chatgpt", "openai", "codex"}, "chatgpt", "ChatGPT"},
+		{[]string{"gemini", "antigravity"}, "gemini", "Gemini"},
+	} {
+		for _, m := range a.mots {
+			if strings.Contains(bas, m) {
+				return a.id, a.nom
+			}
+		}
 	}
 	var b strings.Builder
 	for _, r := range norm.NFD.String(strings.ToLower(client)) {

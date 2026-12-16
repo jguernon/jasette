@@ -50,7 +50,7 @@ const (
 )
 
 type ConfigContexte struct {
-	Service string `json:"service,omitempty"` // "claude" or "grok"
+	Service string `json:"service,omitempty"` // "claude", "grok", "chatgpt" or "gemini"
 	Cle     string `json:"cle,omitempty"`
 	Depuis  int64  `json:"depuis,omitempty"`
 }
@@ -239,26 +239,22 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 // enregistrerCleContexte: a key is kept only once the chosen provider accepts it.
 // An empty service follows the key's prefix (an older client).
 func enregistrerCleContexte(ctx context.Context, service, cle string) error {
-	switch service {
-	case "":
-		switch {
-		case strings.HasPrefix(cle, "sk-ant-"):
-			service = "claude"
-		case strings.HasPrefix(cle, "xai-"):
-			service = "grok"
-		default:
-			return errors.New("choisissez Claude ou Grok")
-		}
-	case "claude", "grok":
-	default:
-		return errors.New("choisissez Claude ou Grok")
+	if service == "" {
+		service = serviceDeCle(cle)
+	}
+	if _, ok := servicesIA[service]; !ok {
+		return errors.New("choisissez Claude, Grok, ChatGPT ou Gemini")
 	}
 	var err error
 	switch service {
 	case "claude":
 		err = verifierCleClaude(ctx, cle)
-	default:
-		err = verifierCleGrok(ctx, cle)
+	case "grok":
+		err = verifierCleOAI(ctx, iaGrok, cle)
+	case "chatgpt":
+		err = verifierCleOAI(ctx, iaChatGPT, cle)
+	case "gemini":
+		err = verifierCleGemini(ctx, cle)
 	}
 	if err != nil {
 		return err

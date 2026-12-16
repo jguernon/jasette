@@ -150,6 +150,17 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "La clé Grok commence par xai- (console.x.ai)." to "A Grok key starts with xai- (console.x.ai).",
     "Clé de l'API Claude" to "Claude API key",
     "Clé de l'API Grok" to "Grok API key",
+    "Désactivée. Choisissez l'assistant, puis collez sa clé : le serveur la vérifie, puis la garde pour lui seul." to "Off. Choose the assistant, then paste its key: the server checks it, then keeps it to itself.",
+    "La clé %1${'$'}s commence par %2${'$'}s (%3${'$'}s)." to "A %1${'$'}s key starts with %2${'$'}s (%3${'$'}s).",
+    "Clé de l'API %s" to "%s API key",
+    "Les messages utiles à l'analyse partent chez OpenAI (API ChatGPT, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent GPT-6.2 Sol, les brouillons GPT-6.3 Astra. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)." to
+        "The messages needed for the analysis go to OpenAI (ChatGPT API, no training), with your key and at your cost. Analyses and summaries use GPT-6.2 Sol, drafts GPT-6.3 Astra. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+    "Les messages utiles à l'analyse partent chez Google (API Gemini), avec votre clé et à vos frais. Les analyses et les résumés utilisent Gemini 4 Hydrogen, les brouillons Gemini 4 Carbon. Prenez la clé d'un projet facturé : sur le palier gratuit, Google peut se servir des messages pour améliorer ses produits. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)." to
+        "The messages needed for the analysis go to Google (Gemini API), with your key and at your cost. Analyses and summaries use Gemini 4 Hydrogen, drafts Gemini 4 Carbon. Use a key from a billed project: on the free tier, Google may use the messages to improve its products. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+    "Codex (ChatGPT en ligne de commande)" to "Codex (ChatGPT on the command line)",
+    "Sur une machine qui joint le serveur, dans ~/.codex/config.toml :" to "On a machine that can reach the server, in ~/.codex/config.toml:",
+    "chatgpt.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Plugins > + > Add custom MCP server, puis l'URL secrète ci-dessous, en remplaçant le nom public, sans authentification. Elle contient le jeton : gardez-la pour vous." to
+        "chatgpt.com reaches the server from the Internet, like claude.ai: the same public HTTPS address. Plugins > + > Add custom MCP server, then the secret URL below, replacing the public name, with no authentication. It contains the token: keep it to yourself.",
     "Vérification…" to "Checking…",
     "Activer" to "Turn on",
     "À retenir (vous seul le voyez)" to "Worth remembering (only you see this)",
@@ -218,8 +229,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Nouveaux messages depuis ce résumé." to "New messages since this summary.",
     "Rien à résumer pour l'instant." to "Nothing to summarize yet.",
     "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour." to "The Jasette server isn't answering. If its version has no conversation continuity, update it.",
-    "Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." to
-        "Connect Claude (claude.ai, Claude Code) or Grok (grok.com, the Grok command line) to this server's messaging: they can list your conversations, read them and search them. Reading marks nothing as read.",
+    "Branchez Claude (claude.ai, Claude Code), Grok (grok.com, Grok en ligne de commande), ChatGPT (chatgpt.com, Codex) ou Gemini (Gemini CLI) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." to
+        "Connect Claude (claude.ai, Claude Code), Grok (grok.com, the Grok command line), ChatGPT (chatgpt.com, Codex) or Gemini (Gemini CLI) to this server's messaging: they can list your conversations, read them and search them. Reading marks nothing as read.",
     "Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque." to "Closed by default. A secret token protects access; Close revokes it.",
     "Ouvrir ma connexion MCP" to "Open my MCP connection",
     "Adresse du point MCP :" to "MCP endpoint address:",

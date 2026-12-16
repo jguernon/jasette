@@ -9,6 +9,7 @@
 //! Jasette server (Server or Client mode).
 
 use super::*;
+use crate::ia::Ia;
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use gpui::{Animation, AnimationExt, Transformation, radians};
 use std::time::Duration;
@@ -51,9 +52,9 @@ pub(super) struct Analyse {
 pub(super) struct Contexte {
     /// The server's answer to `etat`: None until known.
     pub actif: Option<bool>,
-    /// The key, masked (sk-ant-…abcd or xai-…abcd).
+    /// The key, masked (sk-ant-…abcd, xai-…abcd…).
     pub cle: Option<String>,
-    /// "claude" or "grok", when a key is stored.
+    /// "claude", "grok", "chatgpt" or "gemini", when a key is stored.
     pub service: Option<String>,
     pub occupe: bool,
     pub erreur: Option<String>,
@@ -312,8 +313,18 @@ impl Jasette {
             if cle.is_empty() {
                 return;
             }
+            let ia = Ia::de_cle(&self.contexte_ia).unwrap_or(Ia::Claude);
+            if !ia.accepte(&cle) {
+                self.contexte.erreur = Some(if anglais() {
+                    format!("This isn't a {} key: it starts with {}.", ia.nom(), ia.prefixe())
+                } else {
+                    format!("Ce n'est pas une clé {} : elle commence par {}.", ia.nom(), ia.prefixe())
+                });
+                cx.notify();
+                return;
+            }
             m["cle"] = json!(cle);
-            m["service"] = json!(if self.contexte_ia == "grok" { "grok" } else { "claude" });
+            m["service"] = json!(Ia::de_cle(&self.contexte_ia).unwrap_or(Ia::Claude).cle());
             self.contexte_cle.update(cx, |s, cx| s.set_value("", window, cx));
         }
         self.contexte.occupe = true;
@@ -1095,9 +1106,9 @@ impl Jasette {
         )));
         match (self.contexte.actif, &self.contexte.cle) {
             (Some(true), cle) => {
-                let grok = self.contexte.service.as_deref() == Some("grok")
-                    || (self.contexte.service.is_none() && cle.as_deref().unwrap_or("").starts_with("xai-"));
-                let nom = if grok { "Grok" } else { "Claude" };
+                let choisie = self.contexte.service.as_deref().and_then(Ia::de_cle)
+                    .or_else(|| cle.as_deref().and_then(Ia::de_prefixe))
+                    .unwrap_or(Ia::Claude);
                 boite = boite
                     .child(
                         div()
@@ -1106,9 +1117,11 @@ impl Jasette {
                             .items_center()
                             .gap(px(8.))
                             .child(icone("check", 14., c(SUCCES)))
+                            .child(logo_image(choisie.image(16.), 16., false))
                             .child(div().flex_1().text_size(px(13.)).text_color(th().texte_fort).child(format!(
-                                "{}. {nom}. {} {}",
+                                "{}. {}. {} {}",
                                 tr("Activée", "On"),
+                                choisie.nom(),
                                 tr("Clé :", "Key:"),
                                 cle.clone().unwrap_or_default()
                             )))
@@ -1117,57 +1130,56 @@ impl Jasette {
                                     .when(!occupe, |d| d.on_click(cx.listener(|this, _, window, cx| this.action_contexte("retirer", window, cx)))),
                             ),
                     )
-                    .child(pale(if grok {
-                        tr(
-                            "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
-                            "The messages needed for the analysis go to xAI (Grok API), with your key and at your cost. Analyses, summaries and drafts use Grok 4.7. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
-                        )
-                    } else {
-                        tr(
-                            "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
-                            "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost. Analyses and summaries use Claude Sonnet 5.5, drafts Claude Opus 5.5: about 2¢ per conversation analyzed. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
-                        )
-                    }));
+                    .child(pale(texte_ia(choisie)));
             }
             (Some(false), _) => {
-                let grok = self.contexte_ia == "grok";
-                boite = boite
-                    .child(pale(tr(
-                        "Désactivée. Choisissez Claude ou Grok, puis collez la clé : le serveur la vérifie, puis la garde pour lui seul.",
-                        "Off. Choose Claude or Grok, then paste the key: the server checks it, then keeps it to itself.",
-                    )))
-                    .child(
+                let choisie = Ia::de_cle(&self.contexte_ia).unwrap_or(Ia::Claude);
+                let mut rangee = div().flex().flex_row().flex_wrap().items_center().gap(px(8.));
+                for i in Ia::TOUTES {
+                    let actif = i == choisie;
+                    rangee = rangee.child(
                         div()
+                            .id(SharedString::from(format!("contexte-choix-{}", i.cle())))
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(8.))
+                            .gap(px(6.))
+                            .pl(px(6.))
+                            .pr(px(12.))
+                            .py(px(4.))
+                            .rounded(rayon(999.))
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(if actif { c(ACCENT) } else { th().trait_fin })
+                            .when(actif, |d| d.bg(ca(ACCENT, 0.1)))
+                            .child(logo_image(i.image(18.), 18., false))
                             .child(
-                                bouton_texte("contexte-choix-claude", if grok { "Claude" } else { "● Claude" }, if grok { 0x64748b } else { ACCENT })
-                                    .when(!occupe, |d| d.on_click(cx.listener(|this, _, _, cx| {
-                                        this.contexte_ia = "claude".into();
-                                        cx.notify();
-                                    }))),
+                                div()
+                                    .text_size(px(13.))
+                                    .when(actif, |d| d.font_weight(FontWeight::SEMIBOLD))
+                                    .text_color(if actif { c(ACCENT) } else { th().texte })
+                                    .child(i.nom()),
                             )
-                            .child(
-                                bouton_texte("contexte-choix-grok", if grok { "● Grok" } else { "Grok" }, if grok { ACCENT } else { 0x64748b })
-                                    .when(!occupe, |d| d.on_click(cx.listener(|this, _, _, cx| {
-                                        this.contexte_ia = "grok".into();
-                                        cx.notify();
-                                    }))),
-                            ),
-                    )
-                    .child(pale(if grok {
-                        tr(
-                            "La clé Grok commence par xai- (console.x.ai).",
-                            "A Grok key starts with xai- (console.x.ai).",
-                        )
-                    } else {
-                        tr(
-                            "La clé Claude commence par sk-ant- (console.anthropic.com).",
-                            "A Claude key starts with sk-ant- (console.anthropic.com).",
-                        )
-                    }))
+                            .when(!occupe, |d| {
+                                d.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.contexte_ia = i.cle().into();
+                                    cx.notify();
+                                }))
+                            }),
+                    );
+                }
+                boite = boite
+                    .child(pale(tr(
+                        "Désactivée. Choisissez l'assistant, puis collez sa clé : le serveur la vérifie, puis la garde pour lui seul.",
+                        "Off. Choose the assistant, then paste its key: the server checks it, then keeps it to itself.",
+                    )))
+                    .child(rangee)
+                    .child(div().text_size(px(12.)).text_color(th().texte_pale).child(format!(
+                        "{} {} ({}).",
+                        if anglais() { format!("A {} key starts with", choisie.nom()) } else { format!("La clé {} commence par", choisie.nom()) },
+                        choisie.prefixe(),
+                        choisie.console()
+                    )))
                     .child(
                         div().w_full().flex().flex_row().items_center().gap(px(8.)).child(champ_surface().flex_1().pl(px(14.)).pr(px(6.)).py(px(1.)).child(Input::new(&self.contexte_cle).appearance(false))).child(
                             bouton_texte("contexte-activer", if occupe { tr("Vérification…", "Checking…") } else { tr("Activer", "Turn on") }, ACCENT)
@@ -1266,4 +1278,26 @@ fn lire_points(v: &Value) -> Vec<Point> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Where the messages go, with which models, for the chosen assistant.
+fn texte_ia(i: Ia) -> &'static str {
+    match i {
+        Ia::Claude => tr(
+            "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+            "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost. Analyses and summaries use Claude Sonnet 5.5, drafts Claude Opus 5.5: about 2¢ per conversation analyzed. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+        ),
+        Ia::Grok => tr(
+            "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+            "The messages needed for the analysis go to xAI (Grok API), with your key and at your cost. Analyses, summaries and drafts use Grok 4.7. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+        ),
+        Ia::ChatGpt => tr(
+            "Les messages utiles à l'analyse partent chez OpenAI (API ChatGPT, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent GPT-6.2 Sol, les brouillons GPT-6.3 Astra. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+            "The messages needed for the analysis go to OpenAI (ChatGPT API, no training), with your key and at your cost. Analyses and summaries use GPT-6.2 Sol, drafts GPT-6.3 Astra. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+        ),
+        Ia::Gemini => tr(
+            "Les messages utiles à l'analyse partent chez Google (API Gemini), avec votre clé et à vos frais. Les analyses et les résumés utilisent Gemini 4 Hydrogen, les brouillons Gemini 4 Carbon. Prenez la clé d'un projet facturé : sur le palier gratuit, Google peut se servir des messages pour améliorer ses produits. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+            "The messages needed for the analysis go to Google (Gemini API), with your key and at your cost. Analyses and summaries use Gemini 4 Hydrogen, drafts Gemini 4 Carbon. Use a key from a billed project: on the free tier, Google may use the messages to improve its products. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+        ),
+    }
 }

@@ -78,6 +78,11 @@ extension Depot {
      * The loaded marked conversations' cards are kept (a few seconds after a
      * change, once): what is not loaded keeps its earlier card.
      */
+    /// The last assistant that wrote (the bridge's tile, `IaEnUsage`).
+    func noterIa() {
+        IaEnUsage.partagee.derniere = convs[.claude]?.max { $0.time < $1.time }.flatMap { Ia.deConv($0.id) }
+    }
+
     func noterCartes() {
         guard !cartesPrevues else { return }
         cartesPrevues = true

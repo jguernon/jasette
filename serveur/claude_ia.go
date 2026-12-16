@@ -1,6 +1,7 @@
 package main
 
-// Claude, the other continuity provider (contexte.go). The user's own key,
+// Claude, one of the continuity providers (contexte.go; Grok and ChatGPT in
+// ia_responses.go, Gemini in ia_gemini.go). The user's own key,
 // checked then kept in contexte.json next to service "claude".
 // Models (December 2026): analyses, summaries and provenance use
 // claude-sonnet-5-5; drafts use claude-opus-5-5.
@@ -37,24 +38,40 @@ func verifierCleClaude(ctx context.Context, cle string) error {
 	return nil
 }
 
+// servicesIA: the continuity providers, by the key the clients send.
+var servicesIA = map[string]string{"claude": "Claude", "grok": "Grok", "chatgpt": "ChatGPT", "gemini": "Gemini"}
+
+// serviceDeCle: the provider a key belongs to, from its prefix ("" if unknown).
+func serviceDeCle(cle string) string {
+	switch {
+	case strings.HasPrefix(cle, "sk-ant-"):
+		return "claude"
+	case strings.HasPrefix(cle, "xai-"):
+		return "grok"
+	case strings.HasPrefix(cle, "AIza"):
+		return "gemini"
+	case strings.HasPrefix(cle, "sk-"):
+		return "chatgpt"
+	}
+	return ""
+}
+
 func (c ConfigContexte) fournisseur() string {
-	switch c.Service {
-	case "grok", "claude":
+	if _, ok := servicesIA[c.Service]; ok {
 		return c.Service
 	}
-	switch {
-	case strings.HasPrefix(c.Cle, "xai-"):
-		return "grok"
-	case c.Cle != "":
-		return "claude"
-	default:
+	if c.Cle == "" {
 		return ""
 	}
+	if s := serviceDeCle(c.Cle); s != "" {
+		return s
+	}
+	return "claude"
 }
 
 func (c ConfigContexte) nomIA() string {
-	if c.fournisseur() == "grok" {
-		return "Grok"
+	if n, ok := servicesIA[c.fournisseur()]; ok {
+		return n
 	}
 	return "Claude"
 }
@@ -63,7 +80,11 @@ func (c ConfigContexte) nomIA() string {
 func appelerIA(ctx context.Context, cfg ConfigContexte, d demandeGrok) (*reponseGrok, error) {
 	switch cfg.fournisseur() {
 	case "grok":
-		return appelerGrok(ctx, cfg.Cle, d)
+		return appelerOAI(ctx, iaGrok, cfg.Cle, d)
+	case "chatgpt":
+		return appelerOAI(ctx, iaChatGPT, cfg.Cle, d)
+	case "gemini":
+		return appelerGemini(ctx, cfg.Cle, d, nil)
 	case "claude":
 		return appelerClaude(ctx, cfg.Cle, d, nil)
 	default:
@@ -75,7 +96,11 @@ func appelerIA(ctx context.Context, cfg ConfigContexte, d demandeGrok) (*reponse
 func ecrireIA(ctx context.Context, cfg ConfigContexte, d demandeGrok, partiel func(string)) (*reponseGrok, error) {
 	switch cfg.fournisseur() {
 	case "grok":
-		return ecrireGrok(ctx, cfg.Cle, d, partiel)
+		return ecrireOAI(ctx, iaGrok, cfg.Cle, d, partiel)
+	case "chatgpt":
+		return ecrireOAI(ctx, iaChatGPT, cfg.Cle, d, partiel)
+	case "gemini":
+		return appelerGemini(ctx, cfg.Cle, d, partiel)
 	case "claude":
 		return appelerClaude(ctx, cfg.Cle, d, partiel)
 	default:
