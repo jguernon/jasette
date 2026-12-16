@@ -2,7 +2,7 @@ package main
 
 // The demo's AI (demo mode, demo.go): the continuity (§10), the deadlines'
 // ✨ (§10 bis) and the summaries answer with points written in advance, for a
-// few conversations of demo_donnees.go. Never a call to the Claude API, no
+// few conversations of demo_donnees.go. Never a call to Claude or Grok, no
 // key needed. Link previews (§5.9) are written in advance too: nothing is
 // fetched.
 
@@ -131,7 +131,7 @@ func (c *Client) trameContexteDemo(brut json.RawMessage) {
 	}
 	// The written points follow the demo's language (its conversations').
 	fr := langueDemo == "fr"
-	r := map[string]any{"id": t.ID, "action": t.Action, "actif": true, "cle": "sk-ant-…demo"}
+	r := map[string]any{"id": t.ID, "action": t.Action, "actif": true, "cle": "xai-…demo"}
 	var err error
 	ia, connu := iaDemoDe(t.Conv, fr, time.Now())
 	points := func() []PointContexte {

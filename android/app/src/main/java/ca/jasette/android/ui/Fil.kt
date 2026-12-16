@@ -332,9 +332,9 @@ fun Fil(
                                 else conv?.let { Depot.presenceDe(it) }?.let { texteActivite(it, System.currentTimeMillis()) }
                             Text(
                                 (activite?.let { "$it · " } ?: "") +
-                                Service.de(id).court + (if (conv?.rcs == true) " · RCS" else "") +
-                                    // Several accounts: whose conversation it is.
-                                    (conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
+                                nomServiceConv(id, Service.de(id)) + (if (conv?.rcs == true) " · RCS" else "") +
+                                    // Several accounts: whose conversation it is. Grok's name is already the service.
+                                    (if (estGrok(id)) "" else conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
                                     (absente.indication()?.let { " · $it" } ?: ""),
                                 fontSize = 12.sp, lineHeight = 15.sp, color = P.sousTitreBarre, style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
                             )
@@ -1645,12 +1645,12 @@ private fun Saisie(
                         color = P.texteFort, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 } else {
-                LogoService(service, 20.dp)
+                LogoConv(conv, service, 20.dp)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (texte.isEmpty()) {
                         Text(
-                            if (actif) t("Message à %s sur %s").format(nomConv, service.court) else t("Envoi impossible pour l'instant"),
+                            if (actif) t("Message à %s sur %s").format(nomConv, nomServiceConv(conv, service)) else t("Envoi impossible pour l'instant"),
                             color = P.textePale, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

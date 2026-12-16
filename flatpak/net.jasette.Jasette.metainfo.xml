@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.12" date="2026-12-16">
+      <description>
+        <p>Continuity can use Claude or Grok. The MCP connector explains the Grok connection. The service that carries those conversations shows the Grok mark, in the bar and in Accounts.</p>
+        <p xml:lang="fr">La continuité peut utiliser Claude ou Grok. Le connecteur MCP explique le branchement Grok. Le service qui porte ces conversations s'affiche avec la marque Grok, dans la barre et dans Comptes.</p>
+      </description>
+    </release>
     <release version="1.0.11" date="2026-12-16">
       <description>
         <p>Messaging fixes: pairing with a Google account supports Google's new security check, WhatsApp and encrypted Messenger no longer lose some messages, X keeps its session, Signal groups load again. TikTok links show their image.</p>

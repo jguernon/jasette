@@ -209,6 +209,11 @@ enum Service: String, CaseIterable, Identifiable {
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }
 
+    /// The service bar's tile. The bridge that carries Grok shows Grok's mark.
+    var logoTuile: String { self == .claude ? "service-grok" : logo }
+    /// The name of that tile.
+    var titreTuile: String { self == .claude ? "Grok" : titre }
+
     private static let prefixes = allCases.filter { !$0.prefixe.isEmpty }
 
     /// The service of a UI id (Google if it has no known prefix).
@@ -259,6 +264,9 @@ enum Service: String, CaseIterable, Identifiable {
 }
 
 /// A conversation (same fields as the bridges' `Conversation`).
+/// Grok writes through the Claude bridge, in the conversation `y:grok`.
+func estGrok(_ id: String) -> Bool { id == "y:grok" }
+
 struct Conv: Identifiable, Equatable {
     let id: String
     var name: String
@@ -539,4 +547,11 @@ func texteSysteme(_ code: String) -> String? {
     case "omemo_unsupported": return t("🔒 message chiffré (OMEMO non pris en charge)")
     default: return nil
     }
+}
+
+extension Conv {
+    /// The corner mark: Grok's own on `y:grok`.
+    var logoMarque: String { estGrok(id) ? "service-grok" : service.logo }
+    /// The service name shown for this conversation.
+    var titreService: String { estGrok(id) ? "Grok" : service.titre }
 }

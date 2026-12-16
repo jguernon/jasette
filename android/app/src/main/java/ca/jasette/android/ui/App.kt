@@ -399,7 +399,7 @@ private fun Liste(
         Vue.Favoris -> t("Favoris")
         Vue.Archives -> t("Archives")
         Vue.Groupes -> t("Canaux")
-        is Vue.DuService -> vue.service.titre
+        is Vue.DuService -> ca.jasette.android.ui.nomTuile(vue.service)
         Vue.Privees -> t("Privées")
     }
     Scaffold(

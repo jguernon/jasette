@@ -164,6 +164,32 @@ private fun IconeNav(choisi: Boolean, contenu: @Composable () -> Unit) {
 /** The rail's colors: Material's indicator, except in EGA (see [IconeNav]). */
 private fun indicateur() = if (P.ega) androidx.compose.ui.graphics.Color.Transparent else P.selection
 
+/** A conversation's service mark: Grok's own on `y:grok`. */
+@Composable
+fun LogoConv(id: String, s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    if (estGrok(id)) {
+        Image(
+            painterResource(iconeConv(id, s)), "Grok",
+            modifier.size(taille).clip(formeLogo(taille)),
+        )
+    } else {
+        LogoService(s, taille, modifier)
+    }
+}
+
+/** The service bar's tile. The bridge that carries Grok shows Grok's mark. */
+@Composable
+fun LogoTuile(s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, gris: Boolean = false) {
+    if (s == Service.CLAUDE) {
+        Image(
+            painterResource(iconeConv("y:grok", s)), "Grok",
+            modifier.size(taille).clip(formeLogo(taille)).let { if (gris && !P.ega) it.alpha(0.4f) else it },
+        )
+    } else {
+        LogoService(s, taille, modifier, gris)
+    }
+}
+
 /**
  * A service's logo. [gris]: a service hidden from the inbox,
  * desaturated at 40% opacity; in EGA, gray and opaque (no transparency).
@@ -232,7 +258,7 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
                         onClick = { choisir(v) },
                         icon = {
                             IconeNav(!enReglages && vue == v) {
-                                AvecPastille(nonLus(v)) { LogoService(s, 30.dp, gris = ServicesCaches.cache(s)) }
+                                AvecPastille(nonLus(v)) { LogoTuile(s, 30.dp, gris = ServicesCaches.cache(s)) }
                             }
                         },
                         colors = couleurs,
@@ -316,10 +342,10 @@ private fun FeuilleServices(vue: Vue?, choisir: (Vue) -> Unit, fermer: () -> Uni
                         .clickable { choisir(v) }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LogoService(s, 40.dp, gris = ServicesCaches.cache(s))
+                    LogoTuile(s, 40.dp, gris = ServicesCaches.cache(s))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(s.titre, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(nomTuile(s), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         Depot.noms[s]?.let { Text(it, color = P.texte, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PastilleEtat(etat)
@@ -410,8 +436,8 @@ fun PucesInbox(vue: Vue, choisir: (Vue) -> Unit) {
             val v = Vue.DuService(s)
             val actif = vue == v
             Puce(actif, true, { choisir(if (actif) Vue.Tout else v) }) { c ->
-                LogoService(s, 18.dp, gris = ServicesCaches.cache(s))
-                Text(s.court, color = c, fontSize = 14.sp, fontWeight = if (actif) FontWeight.SemiBold else null, maxLines = 1)
+                LogoTuile(s, 18.dp, gris = ServicesCaches.cache(s))
+                Text(nomTuile(s), color = c, fontSize = 14.sp, fontWeight = if (actif) FontWeight.SemiBold else null, maxLines = 1)
                 val n = nonLus(v)
                 if (n > 0) Pastille(if (n > 99) "99+" else "$n")
             }
@@ -622,7 +648,7 @@ fun Rangee(
                     if (c.account.isNotEmpty()) {
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
+                            if (estGrok(c.id)) "Grok" else c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
                         )
                     }

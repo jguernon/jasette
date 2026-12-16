@@ -8,7 +8,7 @@
 // (`resumer`). « Se rappeler » on a message asks the AI to make a point of it.
 //
 // The work is on the server (serveur/contexte.go, serveur/resume.go;
-// PROTOCOLE.md §10 and §10 bis), with the Claude API key given there.
+// PROTOCOLE.md §10 and §10 bis), with the Claude or Grok API key given there.
 
 import SwiftUI
 import UIKit

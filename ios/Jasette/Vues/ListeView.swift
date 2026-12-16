@@ -201,7 +201,7 @@ struct ListeView: View {
         case .favoris: return t("Favoris")
         case .groupes: return t("Canaux")
         case .archives: return t("Archives")
-        case .service(let s): return s.titre
+        case .service(let s): return s.titreTuile
         }
     }
 
@@ -234,7 +234,7 @@ struct ListeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     puce(t("Tout"), image: nil, .tout, nonLus: 0)
-                    ForEach(services) { s in puce(s.titre, image: s.logo, .service(s), nonLus: depot.nonLus(.service(s))) }
+                    ForEach(services) { s in puce(s.titreTuile, image: s.logoTuile, .service(s), nonLus: depot.nonLus(.service(s))) }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -823,7 +823,7 @@ struct LigneConv: View {
                     Spacer(minLength: 6)
                     // Several accounts on this service: whose conversation it is.
                     if !conv.account.isEmpty {
-                        Text(conv.account).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
+                        Text(estGrok(conv.id) ? "Grok" : conv.account).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
                             .lineLimit(1).frame(maxWidth: 130, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
                     }
                     if conv.unread || conv.mentions > 0 {

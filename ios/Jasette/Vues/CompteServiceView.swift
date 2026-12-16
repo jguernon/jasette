@@ -51,10 +51,10 @@ struct CompteServiceView: View {
         Form {
             Section {
                 HStack(spacing: 10) {
-                    Image(service.logo).resizable().frame(width: 32, height: 32)
+                    Image(service.logoTuile).resizable().frame(width: 32, height: 32)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(service.titre).font(Theme.police(17, .semibold))
+                        Text(service.titreTuile).font(Theme.police(17, .semibold))
                         if let c = depot.compteAffiche(service.cle) {
                             Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                         }
@@ -90,7 +90,7 @@ struct CompteServiceView: View {
         }
         .scrollContentBackground(.hidden)
         .background(FondTheme().ignoresSafeArea())
-        .navigationTitle(service.titre)
+        .navigationTitle(service.titreTuile)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             depot.oublierErreurConnexion(service)

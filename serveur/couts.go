@@ -1,6 +1,6 @@
 package main
 
-// The cost of each call to Claude, kept to follow what the AI features cost.
+// The cost of each call to Claude or Grok, kept to follow what the AI features cost.
 // One JSON line per call in <data>/serveur/ia-couts.jsonl (tokens and an
 // estimate in US dollars, never any message content); `jasette-serveur
 // -couts` sums it by day.
@@ -15,23 +15,22 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/anthropics/anthropic-sdk-go/v2"
 )
 
-// Prices in US dollars per million tokens (Anthropic list prices, Dec. 2026).
-// Cache writes (5-minute) cost 1.25 × input; a web search costs $0.01.
+// Prices in US dollars per million tokens (xAI list prices, Dec. 2026).
+// A cached input token is billed as a normal input token: the models page
+// gives one input price. Older Claude lines stay so a log from before the
+// switch still adds up.
 type prixModele struct{ entree, sortie, cacheLu float64 }
 
 var prixModeles = map[string]prixModele{
+	"grok-4.7":          {2, 6, 2},
 	"claude-opus-5-5":   {4, 20, 0.20},
 	"claude-sonnet-5-5": {2, 10, 0.10},
 	"claude-opus-5":     {5, 25, 0.50},
 	"claude-sonnet-5":   {2, 10, 0.20},
 	"claude-opus-4-8":   {5, 25, 0.50},
 }
-
-const prixRechercheWeb = 0.01
 
 type LigneCout struct {
 	Quand      string  `json:"quand"`
@@ -49,34 +48,42 @@ var coutsMu sync.Mutex
 
 func coutsPath() string { return filepath.Join(serveurDir(), "ia-couts.jsonl") }
 
-func estimerCout(modele string, u anthropic.BetaUsage) float64 {
+func estimerCout(modele string, entree, cacheEcrit, cacheLu, sortie int64) float64 {
 	p, ok := prixModeles[modele]
 	if !ok {
-		// An unknown model (a fallback, a new name): counted at Opus 5.5's price.
-		p = prixModeles["claude-opus-5-5"]
+		if strings.HasPrefix(modele, "claude-") {
+			p = prixModeles["claude-opus-5-5"]
+		} else {
+			p = prixModeles[modeleGrok]
+		}
 	}
-	d := float64(u.InputTokens)*p.entree + float64(u.CacheCreationInputTokens)*p.entree*1.25 +
-		float64(u.CacheReadInputTokens)*p.cacheLu + float64(u.OutputTokens)*p.sortie
-	return d/1e6 + float64(u.ServerToolUse.WebSearchRequests)*prixRechercheWeb
+	frais := entree - cacheLu
+	if frais < 0 {
+		frais = 0
+	}
+	d := float64(frais)*p.entree + float64(cacheEcrit)*p.entree*1.25 + float64(cacheLu)*p.cacheLu + float64(sortie)*p.sortie
+	return d / 1e6
 }
 
 // noterCout: one line for one response (each round of a tool loop counts).
-func noterCout(genre string, resp *anthropic.BetaMessage) {
+func noterCout(genre string, resp *reponseGrok) {
 	if resp == nil {
 		return
 	}
-	u := resp.Usage
 	l := LigneCout{
 		Quand:      time.Now().Format(time.RFC3339),
 		Genre:      genre,
-		Modele:     string(resp.Model),
-		Entree:     u.InputTokens,
-		CacheEcrit: u.CacheCreationInputTokens,
-		CacheLu:    u.CacheReadInputTokens,
-		Sortie:     u.OutputTokens,
-		Recherches: u.ServerToolUse.WebSearchRequests,
+		Modele:     resp.Modele,
+		Entree:     resp.Entree,
+		CacheEcrit: resp.CacheEcrit,
+		CacheLu:    resp.Cache,
+		Sortie:     resp.Sortie,
+		Recherches: resp.Recherches,
 	}
-	l.Dollars = estimerCout(l.Modele, u)
+	l.Dollars = estimerCout(l.Modele, l.Entree, l.CacheEcrit, l.CacheLu, l.Sortie)
+	if strings.HasPrefix(l.Modele, "claude-") {
+		l.Dollars += float64(l.Recherches) * 0.01
+	}
 	b, _ := json.Marshal(l)
 	coutsMu.Lock()
 	defer coutsMu.Unlock()

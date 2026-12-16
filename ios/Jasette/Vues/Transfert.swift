@@ -82,9 +82,9 @@ struct ChoixTransfert: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(nom).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.texteFort).lineLimit(1)
                                 HStack(spacing: 6) {
-                                    Image(c.service.logo).resizable().frame(width: 14, height: 14)
+                                    Image(c.logoMarque).resizable().frame(width: 14, height: 14)
                                         .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 4))
-                                    Text(c.service.titre).font(.system(size: 13)).foregroundStyle(Theme.textePale).lineLimit(1)
+                                    Text(c.titreService).font(.system(size: 13)).foregroundStyle(Theme.textePale).lineLimit(1)
                                 }
                             }
                         }

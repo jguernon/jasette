@@ -505,10 +505,10 @@ private fun ServicesDansLaBoite() {
                     .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LogoService(s, 30.dp, gris = !montre)
+                LogoTuile(s, 30.dp, gris = !montre)
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    s.titre, color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold,
+                    nomCompte(s), color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 // Move up or down one step (like favorites in Reorder
@@ -674,16 +674,16 @@ private fun CarteServeur(adresse: String) {
                 Row(verticalAlignment = if (etroit) Alignment.Top else Alignment.CenterVertically) {
                     PastilleEtat(etat, Modifier.padding(top = if (etroit) (6.dp - (taillePastilleEtat - 8.dp) / 2).coerceAtLeast(1.dp) else 0.dp))
                     Spacer(Modifier.width(8.dp))
-                    val nom = Depot.compte(s)?.takeIf { etat.associe }
+                    val nom = compteVisible(s, Depot.compte(s)?.takeIf { etat.associe })
                     if (etroit) {
                         Column {
-                            Text(s.court, color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(nomCompte(s), color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text(listOfNotNull(etat.texte, nom).joinToString(" · "), color = P.texte, fontSize = 13.sp)
                             if (aConnecter) Text(t("Connecte-le depuis Jasette sur ton ordinateur"), color = P.textePale, fontSize = 12.sp)
                         }
                     } else {
                         Column {
-                            Text("${s.court}${t(" : ")}${etat.texte}${nom?.let { " · $it" } ?: ""}", color = P.texte, fontSize = 13.sp)
+                            Text("${nomCompte(s)}${t(" : ")}${etat.texte}${nom?.let { " · $it" } ?: ""}", color = P.texte, fontSize = 13.sp)
                             if (aConnecter) Text(t("Connecte-le depuis Jasette sur ton ordinateur"), color = P.textePale, fontSize = 12.sp)
                         }
                     }
@@ -1087,7 +1087,7 @@ fun ServeurJasette(retour: () -> Unit) {
                     }
                     ConnexionMcp(cfg.adresse)
                     SectionRepliable(
-                        t("Continuité de conversation (Claude)"),
+                        t("Continuité de conversation"),
                         when (Continuite.actif) { true -> t("Activée"); false -> t("Désactivée"); else -> "" },
                     ) { ReglageContinuite(cfg.adresse, avecTitre = false) }
                 }
@@ -1101,7 +1101,7 @@ fun ServeurJasette(retour: () -> Unit) {
     }
 }
 
-/** « Connexion MCP (Claude) »: the server's MCP connection, to plug in Claude. */
+/** « Connexion MCP »: the server's MCP connection. One address and one token, for Claude and Grok. */
 @Composable
 private fun ConnexionMcp(adresse: String) {
     LaunchedEffect(adresse) { Depot.actionMcp("etat") }
@@ -1122,10 +1122,10 @@ private fun ConnexionMcp(adresse: String) {
             TextButton(onClick = { copier(v) }) { Text(if (copie == v) t("Copié") else t("Copier"), color = P.accent) }
         }
     }
-    SectionRepliable(t("Connexion MCP (Claude)"), if (e?.ouvert == true) t("Ouverte") else t("Fermée")) {
+    SectionRepliable(t("Connexion MCP"), if (e?.ouvert == true) t("Ouverte") else t("Fermée")) {
             if (e == null || !e.ouvert) {
                 Text(
-                    t("Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu."),
+                    t("Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu."),
                     color = P.texte, fontSize = 13.sp,
                 )
                 Text(t("Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque."), color = P.textePale, fontSize = 12.sp)
@@ -1165,6 +1165,15 @@ private fun ConnexionMcp(adresse: String) {
                     color = P.textePale, fontSize = 12.sp,
                 )
                 Copiable("https://${t("VOTRE-NOM-PUBLIC")}/mcp/${e.jeton}")
+                Text(t("Grok"), color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("Sur une machine qui joint le serveur, dans un terminal :"), color = P.textePale, fontSize = 12.sp)
+                Copiable("grok mcp add --transport http jasette ${urls.firstOrNull() ?: ""} --header \"Authorization: Bearer ${e.jeton}\"")
+                Text(t("grok.com"), color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    t("grok.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Connecteurs > Nouveau connecteur > Personnalisé, puis l'URL secrète ci-dessous, en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous."),
+                    color = P.textePale, fontSize = 12.sp,
+                )
+                Copiable("https://${t("VOTRE-NOM-PUBLIC")}/mcp/${e.jeton}")
             }
             Depot.mcpErreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
         if (e != null && e.ouvert) {
@@ -1174,7 +1183,7 @@ private fun ConnexionMcp(adresse: String) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(t("Permettre à Claude d'envoyer des messages"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(t("Permettre d'envoyer des messages"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text(
                         t("Désactivé par défaut. Seulement dans une conversation existante, au plus 5 envois par minute et 30 par heure."),
                         color = P.textePale, fontSize = 13.sp,
@@ -1330,9 +1339,9 @@ private fun CarteAutreServeur(a: ca.jasette.android.AutreServeur) {
                             checkedColor = P.accent, uncheckedColor = P.textePale, checkmarkColor = P.surAccent,
                         ),
                     )
-                    LogoService(s, 24.dp)
+                    LogoTuile(s, 24.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text(s.court, color = P.texteFort, fontSize = 14.sp)
+                    Text(nomCompte(s), color = P.texteFort, fontSize = 14.sp)
                 }
             }
         }
@@ -1452,14 +1461,14 @@ private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> U
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(iconeService(s)), null, Modifier.size(40.dp).clip(formeLogo(40.dp)))
+            LogoTuile(s, 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(s.titre, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(nomCompte(s), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     if (s.experimental) BadgeExperimental()
                 }
-                Depot.compte(s)?.let { if (etat.associe) Text(it, color = P.texte, fontSize = 13.sp) }
+                compteVisible(s, Depot.compte(s))?.let { if (etat.associe) Text(it, color = P.texte, fontSize = 13.sp) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PastilleEtat(etat)
                     Spacer(Modifier.width(6.dp))

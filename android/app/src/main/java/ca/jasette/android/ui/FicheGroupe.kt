@@ -125,9 +125,9 @@ fun FicheGroupe(id: String, fermer: () -> Unit) {
                 fontSize = 22.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(iconeService(conv.service)), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
+                Image(painterResource(iconeConv(conv.id, conv.service)), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
                 Spacer(Modifier.width(6.dp))
-                Text(conv.service.titre, color = P.textePale, fontSize = 14.sp)
+                Text(nomServiceConv(conv.id, conv.service), color = P.textePale, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
             // The members: me first, then the others.

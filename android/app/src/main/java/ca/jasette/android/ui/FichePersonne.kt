@@ -210,7 +210,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                 if (c.name.isEmpty() || m in vus) continue
                 vus.add(m)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(iconeService(c.service)), null, Modifier.size(14.dp).clip(formeLogo(14.dp)))
+                    Image(painterResource(iconeConv(c.id, c.service)), null, Modifier.size(14.dp).clip(formeLogo(14.dp)))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         if (Langue.anglais) "“${c.name}” on ${c.service.titre}" else "« ${c.name} » sur ${c.service.titre}",

@@ -1,7 +1,7 @@
 package main
 
 // « Provenance »: an SMS from a number that isn't a contact. Before the
-// continuity's points (contexte.go), Claude looks the number and what the
+// continuity's points (contexte.go), Grok looks the number and what the
 // message is about up on the web (its own web search tool), and says in a
 // sentence or two where it seems to come from and what it is about, with a
 // warning when it looks like a scam. Plain text: web search answers carry
@@ -16,8 +16,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	anthropic "github.com/anthropics/anthropic-sdk-go/v2"
 )
 
 const systemeProvenance = `L'utilisateur de Jasette reçoit un SMS d'un numéro qui n'est pas dans ses contacts. Dis-lui d'où ce message semble venir et de quoi il parle.
@@ -67,7 +65,7 @@ func provenanceAPropos(fil MessagesMCP) bool {
 	return false
 }
 
-// Provenance: the sentence shown, and the organisation Claude identified
+// Provenance: the sentence shown, and the organisation Grok identified
 // (its public name and official domain), if it did.
 type Provenance struct {
 	Texte string
@@ -76,7 +74,7 @@ type Provenance struct {
 }
 
 // provenance: where the SMS seems to come from (empty Texte when nothing useful).
-func (s *Serveur) provenance(ctx context.Context, cl anthropic.Client, fil MessagesMCP, langue string) (Provenance, error) {
+func (s *Serveur) provenance(ctx context.Context, cfg ConfigContexte, fil MessagesMCP, langue string) (Provenance, error) {
 	// Only what they sent (the last ones), never the user's own messages.
 	var recus []string
 	for i := len(fil.Messages) - 1; i >= 0 && len(recus) < 6; i-- {
@@ -94,28 +92,21 @@ func (s *Serveur) provenance(ctx context.Context, cl anthropic.Client, fil Messa
 	}
 	demande := fmt.Sprintf("Numéro : %s\nSes messages (les derniers) :\n%s\n\nRéponds en %s.", cmpOr(strings.TrimSpace(fil.Nom), fil.Conversation), recusJSON, langueTexte)
 
-	p := paramsContexte(modeleAnalyse, systemeProvenance, anthropic.BetaOutputConfigEffortLow)
-	p.MaxTokens = 4000
-	p.Tools = []anthropic.BetaToolUnionParam{{OfWebSearchTool20260209: &anthropic.BetaWebSearchTool20260209Param{MaxUses: anthropic.Int(3)}}}
-	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
-	var resp *anthropic.BetaMessage
-	var err error
-	// pause_turn: the server's search loop stopped mid-way; sent back as is, it resumes.
-	for tour := 0; tour < 3; tour++ {
-		resp, err = cl.Beta.Messages.New(ctx, p)
-		if err != nil {
-			return Provenance{}, erreurClaude(err)
-		}
-		noterCout("provenance", resp)
-		if resp.StopReason != anthropic.BetaStopReasonPauseTurn {
-			break
-		}
-		p.Messages = append(p.Messages, resp.ToParam())
+	resp, err := appelerIA(ctx, cfg, demandeGrok{
+		Systeme:     systemeProvenance,
+		Utilisateur: demande,
+		Web:         true,
+		Max:         4000,
+		Genre:       "provenance",
+	})
+	if err != nil {
+		return Provenance{}, err
 	}
-	if resp.StopReason == anthropic.BetaStopReasonRefusal || resp.StopReason == anthropic.BetaStopReasonPauseTurn {
+	noterCout("provenance", resp)
+	if resp.Refus {
 		return Provenance{}, nil
 	}
-	return lireProvenance(texteDe(resp)), nil
+	return lireProvenance(resp.Texte), nil
 }
 
 // lireProvenance: the machine lines (« NOM : … », « SITE : … ») taken out of

@@ -89,8 +89,8 @@ import org.json.JSONObject
  * conversation shows it, for the user only. « Répondre avec le contexte »
  * puts a draft in the send field; nothing is sent by itself.
  *
- * The work is on the server (serveur/contexte.go), with the Claude API key
- * given in Settings > Jasette Server. Only with a Jasette server.
+ * The work is on the server (serveur/contexte.go). Settings choose Claude or
+ * Grok, then the API key. Only with a Jasette server.
  */
 object Continuite {
     /**
@@ -119,6 +119,9 @@ object Continuite {
     var actif by mutableStateOf<Boolean?>(null)
         private set
     var cle by mutableStateOf<String?>(null)
+        private set
+    /** "claude" or "grok", when a key is stored. */
+    var service by mutableStateOf<String?>(null)
         private set
     var occupe by mutableStateOf(false)
         private set
@@ -209,10 +212,11 @@ object Continuite {
     private fun lireEtat(v: JSONObject) {
         actif = v.optBoolean("actif", false)
         cle = v.optString("cle").ifEmpty { null }
+        service = v.optString("service").ifEmpty { null }
     }
 
-    /** Settings: `etat`, `cle` (with [valeur]), `retirer`. */
-    fun action(action: String, valeur: String? = null) {
+    /** Settings: `etat`, `cle` (with [valeur] and [serviceCle]), `retirer`. */
+    fun action(action: String, valeur: String? = null, serviceCle: String? = null) {
         val cx = Depot.connexionServeur() ?: return
         if (occupe) return
         occupe = true
@@ -221,6 +225,7 @@ object Continuite {
             try {
                 val m = JSONObject().put("action", action).put("langue", langue())
                 if (valeur != null) m.put("cle", valeur.trim())
+                if (serviceCle != null) m.put("service", serviceCle)
                 val v = cx.commandeContexte(m, 30)
                 principal.post {
                     lireEtat(v)
@@ -768,7 +773,7 @@ private fun PointGlissable(id: String, p: Continuite.Point, ouvrir: (String) -> 
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            LogoService(Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
+            LogoConv(p.conv.ifEmpty { id }, Service.de(p.conv.ifEmpty { id }), 18.dp, Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TexteNoms("${genreLibelle(p.genre)} ${p.texte}", P.texteFort, 16.sp, 22.sp)
                 libelleEcheance(p.echeance)?.let { PuceEcheance(it, echeancePassee(p.echeance)) }
@@ -793,26 +798,29 @@ private fun ContactPropose(id: String, p: Continuite.Point) {
     }
 }
 
-/** « Continuité de conversation (Claude) », in Settings > Jasette Server, after the MCP connection. */
+/** « Continuité de conversation », in Settings > Jasette Server, after the MCP connection. */
 @Composable
 fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
     LaunchedEffect(adresse) { Continuite.action("etat") }
     val occupe = Continuite.occupe
     var saisie by remember { mutableStateOf("") }
-    if (avecTitre) Text(t("Continuité de conversation (Claude)"), color = P.texte, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    var choix by remember { mutableStateOf("claude") }
+    if (avecTitre) Text(t("Continuité de conversation"), color = P.texte, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     // In a folded section (avecTitre = false): no card of its own.
     val cadre: @Composable (@Composable () -> Unit) -> Unit = { c -> if (avecTitre) Groupe { c() } else c() }
     cadre {
         Column(if (avecTitre) Modifier.padding(16.dp) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                t("Quand quelqu'un vous écrit, Claude retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous."),
+                t("Quand quelqu'un vous écrit, l'assistant retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous."),
                 color = P.texte, fontSize = 13.sp,
             )
             when (Continuite.actif) {
                 true -> {
-                    Text("${t("Activée. Clé :")} ${Continuite.cle ?: ""}", color = P.texteFort, fontSize = 13.sp)
+                    val grok = Continuite.service == "grok" || (Continuite.service == null && Continuite.cle?.startsWith("xai-") == true)
+                    val nom = if (grok) "Grok" else "Claude"
+                    Text("${t("Activée")}. $nom. ${t("Clé :")} ${Continuite.cle ?: ""}", color = P.texteFort, fontSize = 13.sp)
                     Text(
-                        t("Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."),
+                        t(if (grok) "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)." else "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)."),
                         color = P.textePale, fontSize = 12.sp,
                     )
                     OutlinedButton(onClick = { Continuite.action("retirer") }, enabled = !occupe, shape = formeBouton) {
@@ -820,13 +828,22 @@ fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
                     }
                 }
                 false -> {
+                    val grok = choix == "grok"
                     Text(
-                        t("Désactivée. Collez une clé de l'API Claude (console.anthropic.com > API Keys) : le serveur la vérifie, puis la garde pour lui seul."),
+                        t("Désactivée. Choisissez Claude ou Grok, puis collez la clé : le serveur la vérifie, puis la garde pour lui seul."),
+                        color = P.textePale, fontSize = 12.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoixIa("Claude", !grok) { choix = "claude" }
+                        ChoixIa("Grok", grok) { choix = "grok" }
+                    }
+                    Text(
+                        t(if (grok) "La clé Grok commence par xai- (console.x.ai)." else "La clé Claude commence par sk-ant- (console.anthropic.com)."),
                         color = P.textePale, fontSize = 12.sp,
                     )
                     OutlinedTextField(
                         saisie, { saisie = it.trim().take(300) },
-                        label = { Text(t("Clé de l'API Claude")) },
+                        label = { Text(t(if (grok) "Clé de l'API Grok" else "Clé de l'API Claude")) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -834,17 +851,27 @@ fun ReglageContinuite(adresse: String, avecTitre: Boolean = true) {
                         colors = couleursChamp(),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    val prefixeOk = if (grok) saisie.startsWith("xai-") else saisie.startsWith("sk-ant-")
                     Button(
                         onClick = {
-                            Continuite.action("cle", saisie)
+                            Continuite.action("cle", saisie, choix)
                             saisie = ""
                         },
-                        enabled = !occupe && saisie.startsWith("sk-ant-"), shape = formeBouton,
+                        enabled = !occupe && prefixeOk, shape = formeBouton,
                     ) { Text(if (occupe) t("Vérification…") else t("Activer")) }
                 }
                 null -> Text(t("Un instant…"), color = P.textePale, fontSize = 12.sp)
             }
             Continuite.erreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
         }
+    }
+}
+
+@Composable
+private fun ChoixIa(nom: String, choisi: Boolean, onClick: () -> Unit) {
+    if (choisi) {
+        Button(onClick, shape = formeBouton) { Text("● $nom") }
+    } else {
+        OutlinedButton(onClick, shape = formeBouton) { Text(nom, color = P.texte) }
     }
 }

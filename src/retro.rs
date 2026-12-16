@@ -606,7 +606,7 @@ impl Jasette {
                                 .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(11. + plus, c(0x4d6c92))))
                                 .child(heure(conv.time, true)),
                         )
-                        .when(badge, |d| d.child(logo(svc, 14.))),
+                        .when(badge, |d| d.child(logo_de(&conv.id, 14.))),
                 );
         }
         // Sirène: one line, navy blue and white text when selected.
@@ -643,7 +643,7 @@ impl Jasette {
                 // The yellow envelope of a new message.
                 d.child(div().flex_none().w(px(14.)).h(px(11.)).bg(c(0xffe26a)).border_1().border_color(c(0x8a6d00)))
             })
-            .when(badge, |d| d.child(logo(svc, 14.)))
+            .when(badge, |d| d.child(logo_de(&conv.id, 14.)))
             .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(11. + plus, pale)))
             .child(div().flex_none().text_size(px(11. + plus)).text_color(pale).child(heure(conv.time, true)))
     }
@@ -1004,7 +1004,7 @@ impl Jasette {
                 )
             })
             .child(div().flex_1())
-            .child(logo(conv.map(|c| service_de(&c.id)).unwrap_or(Service::GoogleMessages), 18.));
+            .child(logo_de(conv.map(|c| c.id.as_str()).unwrap_or(""), 18.));
         let centre: AnyElement = match &self.vocal {
             Some(v) => {
                 let s = v.debut.elapsed().as_secs();

@@ -137,15 +137,19 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "« 🎵 Écoute Daft Punk »" to "“🎵 Listening to Daft Punk”",
     "Le genre est trouvé sur MusicBrainz à partir du nom de l'artiste." to "The genre is looked up on MusicBrainz from the artist's name.",
     "« 🎵 Titre — Artiste »" to "“🎵 Title — Artist”",
-    // Settings → Jasette server → MCP connection (Claude).
-    "Connexion MCP (Claude)" to "MCP connection (Claude)",
-    "Continuité de conversation (Claude)" to "Conversation continuity (Claude)",
-    "Quand quelqu'un vous écrit, Claude retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous." to "When someone writes to you, Claude finds what was already said elsewhere (the same person on another network, the same subject with someone else) and shows it at the top of the conversation, for you only. « Reply with context » prepares a draft; nothing is sent without you.",
-    "Activée. Clé :" to "On. Key:",
+    // Settings → Jasette server → MCP connection (Claude and Grok, one token).
+    "Connexion MCP" to "MCP connection",
+    "Continuité de conversation" to "Conversation continuity",
+    "Quand quelqu'un vous écrit, l'assistant retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous." to "When someone writes to you, the assistant finds what was already said elsewhere (the same person on another network, the same subject with someone else) and shows it at the top of the conversation, for you only. « Reply with context » prepares a draft; nothing is sent without you.",
+    "Clé :" to "Key:",
     "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)." to "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost. Analyses and summaries use Claude Sonnet 5.5, drafts Claude Opus 5.5: about 2¢ per conversation analyzed. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+    "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour)." to "The messages needed for the analysis go to xAI (Grok API), with your key and at your cost. Analyses, summaries and drafts use Grok 4.7. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
     "Retirer la clé" to "Remove the key",
-    "Désactivée. Collez une clé de l'API Claude (console.anthropic.com > API Keys) : le serveur la vérifie, puis la garde pour lui seul." to "Off. Paste a Claude API key (console.anthropic.com > API Keys): the server checks it, then keeps it to itself.",
+    "Désactivée. Choisissez Claude ou Grok, puis collez la clé : le serveur la vérifie, puis la garde pour lui seul." to "Off. Choose Claude or Grok, then paste the key: the server checks it, then keeps it to itself.",
+    "La clé Claude commence par sk-ant- (console.anthropic.com)." to "A Claude key starts with sk-ant- (console.anthropic.com).",
+    "La clé Grok commence par xai- (console.x.ai)." to "A Grok key starts with xai- (console.x.ai).",
     "Clé de l'API Claude" to "Claude API key",
+    "Clé de l'API Grok" to "Grok API key",
     "Vérification…" to "Checking…",
     "Activer" to "Turn on",
     "À retenir (vous seul le voyez)" to "Worth remembering (only you see this)",
@@ -214,8 +218,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Nouveaux messages depuis ce résumé." to "New messages since this summary.",
     "Rien à résumer pour l'instant." to "Nothing to summarize yet.",
     "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour." to "The Jasette server isn't answering. If its version has no conversation continuity, update it.",
-    "Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." to
-        "Connect Claude (claude.ai or Claude Code) to this server's messaging: it can list your conversations, read them and search them. Reading marks nothing as read.",
+    "Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." to
+        "Connect Claude (claude.ai, Claude Code) or Grok (grok.com, the Grok command line) to this server's messaging: they can list your conversations, read them and search them. Reading marks nothing as read.",
     "Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque." to "Closed by default. A secret token protects access; Close revokes it.",
     "Ouvrir ma connexion MCP" to "Open my MCP connection",
     "Adresse du point MCP :" to "MCP endpoint address:",
@@ -231,7 +235,9 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "claude.ai n'envoie pas d'en-tête choisi : donnez-lui l'URL secrète ci-dessous (Réglages > Connecteurs > Ajouter un connecteur personnalisé), en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous." to
         "claude.ai doesn't send custom headers: give it the secret URL below (Settings > Connectors > Add custom connector), replacing the public name. It contains the token: keep it to yourself.",
     "VOTRE-NOM-PUBLIC" to "YOUR-PUBLIC-NAME",
-    "Permettre à Claude d'envoyer des messages" to "Allow Claude to send messages",
+    "grok.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Connecteurs > Nouveau connecteur > Personnalisé, puis l'URL secrète ci-dessous, en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous." to
+        "grok.com reaches the server from the Internet, like claude.ai: the same public HTTPS address. Connectors > New connector > Custom, then the secret URL below, replacing the public name. It contains the token: keep it to yourself.",
+    "Permettre d'envoyer des messages" to "Allow sending messages",
     "Désactivé par défaut. Seulement dans une conversation existante, au plus 5 envois par minute et 30 par heure." to
         "Off by default. Only in an existing conversation, at most 5 sends per minute and 30 per hour.",
     "Pas de connexion au serveur Jasette." to "No connection to the Jasette server.",

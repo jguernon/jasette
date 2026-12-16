@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -29,8 +30,12 @@ func TestFenetreStable(t *testing.T) {
 	if f[0].ID != "46" || len(f) != 30 {
 		t.Fatalf("nouvelle ancre : %d depuis %s", len(f), f[0].ID)
 	}
-	b := blocsConversation(MessagesMCP{Conversation: "c"}, f)
-	if len(b) != 4 || b[3].OfText.CacheControl.Type != "ephemeral" || b[2].OfText.CacheControl.Type != "" {
-		t.Fatalf("blocs : %d", len(b))
+	texte := blocsConversation(MessagesMCP{Conversation: "c"}, f)
+	if !strings.Contains(texte, `"id":"46"`) || !strings.Contains(texte, `"id":"75"`) {
+		t.Fatalf("conversation illisible : %s", texte)
+	}
+	suite := append(append([]MsgMCP{}, f...), MsgMCP{ID: "76"})
+	if !strings.HasPrefix(blocsConversation(MessagesMCP{Conversation: "c"}, suite), texte) {
+		t.Fatal("un message de plus a changé le début")
 	}
 }

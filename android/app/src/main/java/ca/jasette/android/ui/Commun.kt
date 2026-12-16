@@ -73,6 +73,28 @@ fun iconeService(s: Service) = when (s) {
 /** The shape of service logos: a rounded square (30% of the size, like the desktop's `logo()`). */
 fun formeLogo(taille: Dp) = forme(taille * 0.3f)
 
+/** Grok writes through the Claude bridge, in the conversation `y:grok`. */
+fun estGrok(id: String) = id == "y:grok"
+
+/** The mark of a conversation: Grok's own on `y:grok`, otherwise its service. */
+fun iconeConv(id: String, s: Service) = if (estGrok(id)) R.drawable.service_grok else iconeService(s)
+
+/** The service name shown for a conversation. */
+fun nomServiceConv(id: String, s: Service) = if (estGrok(id)) "Grok" else s.court
+
+/** The service bar's name. The bridge that carries Grok is shown as Grok. */
+fun nomTuile(s: Service) = if (s == Service.CLAUDE) "Grok" else s.court
+
+/** The name in Settings → Accounts. Same bridge, shown as Grok; other services keep their full title. */
+fun nomCompte(s: Service) = if (s == Service.CLAUDE) "Grok" else s.titre
+
+/**
+ * The account line under a service. The Claude bridge reports its own name
+ * as the account; that name is the service, already shown as Grok.
+ */
+fun compteVisible(s: Service, nom: String?) =
+    nom?.takeIf { it.isNotEmpty() && !(s == Service.CLAUDE && it == s.titre) }
+
 fun couleurEtat(e: Etat) = when (e) {
     Etat.PRET -> P.succes
     Etat.TELEPHONE_HORS_LIGNE, Etat.NON_ASSOCIE, Etat.ARRETE -> P.danger
@@ -164,6 +186,12 @@ fun Avatar(
                 filtre = if (grise) filtreGris else null,
                 pixels = if (P.retro) PIXELS_RETRO else 0,
             )
+        } else if (estGrok(conv.id)) {
+            Image(
+                painterResource(R.drawable.service_grok), null,
+                rond.align(Alignment.Center),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            )
         } else {
             val base = if (grise) GRIS_ABSENT else couleurHex(conv.color) ?: P.avatarDefaut
             Box(rond.align(Alignment.Center).background(fondAvatar(base)), contentAlignment = Alignment.Center) {
@@ -193,7 +221,7 @@ fun Avatar(
                 )
             }
             Image(
-                painterResource(iconeService(conv.service)), null,
+                painterResource(iconeConv(conv.id, conv.service)), null,
                 Modifier.align(Alignment.BottomEnd).size(b).border(2.dp, P.fond, formeLogo(b))
                     .padding(1.dp).clip(formeLogo(b)),
             )

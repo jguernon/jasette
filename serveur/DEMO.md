@@ -108,7 +108,7 @@ indisponible ». Every bridge starts again from scratch after 24 h, so
 « today » stays today on a server left running (or restart it).
 
 **AI (continuity)**: shown as on, without any key and without ever calling
-the Claude API. Written points for Maya (Telegram), Léa (Bluesky), Famille
+Claude or Grok. Written points for Maya (Telegram), Léa (Bluesky), Famille
 (Matrix) and Sam (Zulip, dated tonight: the ✨ on his avatar); summaries for
 the hike group, Famille and `#cafe-linux`; drafts for « Répondre avec le
 contexte ». Marking a point done or later works (kept in the demo folder).
