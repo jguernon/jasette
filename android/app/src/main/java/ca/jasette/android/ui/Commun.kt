@@ -116,11 +116,11 @@ enum class Ia(val cle: String, val nom: String, val prefixe: String, val console
 /** Another assistant than Claude, on its own conversation. */
 fun iaAutre(id: String) = Ia.deConv(id)?.takeIf { it != Ia.CLAUDE }
 
-/** The assistant in use: the one chosen for continuity, otherwise the last that wrote, otherwise Claude. */
+/** The assistant in use: the last that wrote, otherwise the one chosen for continuity, otherwise Claude. */
 fun iaEnUsage(): Ia =
-    Ia.deCle(Continuite.service)
+    ca.jasette.android.Depot.convs.filter { it.id.startsWith("y:") }.maxByOrNull { it.time }?.let { Ia.deConv(it.id) }
+        ?: Ia.deCle(Continuite.service)
         ?: Continuite.cle?.takeIf { Continuite.actif == true }?.let { Ia.dePrefixe(it) }
-        ?: ca.jasette.android.Depot.convs.filter { it.id.startsWith("y:") }.maxByOrNull { it.time }?.let { Ia.deConv(it.id) }
         ?: Ia.CLAUDE
 
 /** The mark of a conversation: its assistant's on `y:…`, otherwise its service. */

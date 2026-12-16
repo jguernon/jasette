@@ -1,4 +1,4 @@
 {
-  "fr": "ChatGPT et Gemini rejoignent Claude et Grok : on choisit l'un des quatre pour la continuité, puis on colle sa clé. Le connecteur MCP explique aussi le branchement avec ChatGPT, Codex et Gemini CLI. Chaque assistant a sa vraie icône partout : sa conversation, la barre des services, Comptes et Réglages.",
-  "en": "ChatGPT and Gemini join Claude and Grok: choose one of the four for continuity, then paste its key. The MCP connector also explains how to connect ChatGPT, Codex and Gemini CLI. Each assistant has its real icon everywhere: its conversation, the service bar, Accounts and Settings."
+  "fr": "La tuile des assistants, à gauche, prend l'icône du dernier qui t'a écrit (Claude, Grok, ChatGPT ou Gemini). Arrivés avec la 1.0.13 : ChatGPT et Gemini pour la continuité et la connexion MCP, chacun avec sa vraie icône.",
+  "en": "The assistants' tile, on the left, takes the icon of the last one that wrote to you (Claude, Grok, ChatGPT or Gemini). Since 1.0.13: ChatGPT and Gemini for continuity and the MCP connection, each with its real icon."
 }

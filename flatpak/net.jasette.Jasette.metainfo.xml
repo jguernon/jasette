@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.14" date="2026-12-16">
+      <description>
+        <p>The assistants' tile takes the icon of the last one that wrote.</p>
+        <p xml:lang="fr">La tuile des assistants prend l'icône du dernier qui a écrit.</p>
+      </description>
+    </release>
     <release version="1.0.13" date="2026-12-16">
       <description>
         <p>ChatGPT and Gemini join Claude and Grok for conversation continuity and the MCP connection. Each assistant has its real icon everywhere.</p>

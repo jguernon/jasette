@@ -3285,8 +3285,8 @@ with « grok » or « xai » → `y:grok`; « chatgpt », « openai » or « cod
 `y:chatgpt`; « gemini » or « antigravity » → `y:gemini`; Claude and an
 unnamed client → `y:claude`; any other client → `y:<its name>` (§9.2,
 `ecrire_dans_jasette`). Clients show each one with its assistant's mark, and
-the bridge's tile with the mark of the assistant in use (the continuity
-choice, otherwise the last one that wrote).
+the bridge's tile with the mark of the last assistant that wrote (otherwise
+the continuity choice, otherwise Claude).
 
 ## 10. Conversation continuity (Claude, Grok, ChatGPT or Gemini)
 
