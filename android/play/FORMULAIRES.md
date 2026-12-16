@@ -129,26 +129,21 @@ Choose **« All or some functionality in my app is restricted »**
 and give the following instructions (in English, reviewers read
 English):
 
-> Jasette has no account of its own and no developer server. It is a client
-> for messaging services the user already has. Without signing in to at least
-> one of them, the app shows only its welcome screen and settings.
->
-> **To test, pair with our demo server** (made-up conversations on open
-> services only: Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP, Zulip):
-> 1. On the welcome screen, choose **Connect to a Jasette server**.
-> 2. Address: `thinkcentretc.tail14026a.ts.net`, port `10000`.
-> 3. Pairing code: `246810`.
-> 4. The app shows a verification code: it should read `043 689`. Confirm.
-> The conversations, Head, favorites and AI points then appear. You can send
-> messages: the demo contacts answer automatically after a few seconds.
-> Nothing leaves the demo server.
->
-> **Contacts permission:** requested only when you tap **New message** or turn
-> on **Settings › Contact photos**. Denying it keeps the app fully usable.
->
-> **Foreground service:** a permanent notification ("Jasette – Connected to
-> your messaging services", with a **Quit** button) appears. It keeps the connections open
-> so new messages arrive while the app is closed.
+> IMPORTANT: type the address WITH ITS PORT (":10000"). Without it, the code is refused.  
+> 1. Welcome screen: tap Client.  
+> 2. Server address, exactly: thinkcentretc.tail14026a.ts.net:10000  
+> 3. 6-digit code: 246810 (never expires). Tap Continue.  
+> 4. The app must show 043 689: tap Yes, pair. Any other number means the port is missing.  
+> No account needed. Made-up chats; demo contacts auto-reply. Contacts permission is optional. A permanent notification (Quit button) keeps messages arriving.  
+
+(500 characters at most.) « Username » field: the same address with its port,
+`thinkcentretc.tail14026a.ts.net:10000`.
+
+**Always write the port attached to the address.** On 2026-12-15 Play
+rejected 10628 (« Login Credentials »): the instructions said « Address: …,
+port 10000 », the reviewer typed the address alone, and the app, trying
+Funnel's ports in order, reached the real server on 8443, which refused the
+demo code. Their screenshot showed another verification code than 043 689.
 
 Demo server: hosted on ThinkCentreTC since 2026-12-03 (`serveur/DEMO.md`,
 « Hosted for the reviewers »). No real account is needed.
