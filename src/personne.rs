@@ -1238,7 +1238,7 @@ impl Jasette {
                         None => avatar(&nom, &conv.color, false, self.photo_propre(conv), 40.),
                     })
                     .when(self.en_ligne(conv), |d| d.child(presence::point_presence(40., fond)))
-                    .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo(svc, 16.))),
+                    .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo_de(&conv.id, 16.))),
             )
             .child(
                 div()

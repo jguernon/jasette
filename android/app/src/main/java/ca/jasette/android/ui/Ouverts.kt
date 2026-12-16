@@ -532,13 +532,14 @@ fun ComptesService(service: Service, connecter: (Service, String) -> Unit) {
         Modifier.fillMaxWidth().carte(16.dp).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(t("Comptes %s").replace("%s", service.court), color = P.texteFort, fontWeight = FontWeight.SemiBold)
+        Text(t("Comptes %s").replace("%s", nomCompte(service)), color = P.texteFort, fontWeight = FontWeight.SemiBold)
         for (c in l) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PastilleEtat(c.etat)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.nom.ifEmpty { c.adresse }, color = P.texteFort, fontSize = 15.sp)
+                    val nom = if (service == Service.CLAUDE && c.nom == service.titre) "Grok" else c.nom.ifEmpty { c.adresse }
+                    Text(nom, color = P.texteFort, fontSize = 15.sp)
                     Text(listOf(c.adresse, c.etat.texte).filter { it.isNotEmpty() }.joinToString(" · "), color = P.textePale, fontSize = 13.sp)
                 }
                 if (c.etat == Etat.NON_ASSOCIE) {

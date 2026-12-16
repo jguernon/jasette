@@ -227,7 +227,7 @@ Push notifications need the server owner's own APNs key and are not active on th
   it must stay up during review (ThinkCentreTC, `systemctl --user status
   jasette-demo`, Funnel on TCP 10000).
 - **5.1.2 (AI)**: the ✨ points are made by the user's server with the user's
-  own Claude API key; the app sends nothing to an AI. If asked, explain that
+  own Claude or Grok API key; the app sends nothing to an AI. If asked, explain that
   it is off by default and configured on the server by its owner.
 - **Trademarks**: the service badges in the app are the real logos
   (nominative use); never look-alike logos.

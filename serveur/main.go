@@ -70,7 +70,7 @@ func main() {
 	apnsEquipe := flag.String("apns-equipe", "", "Team ID du compte développeur Apple (10 caractères)")
 	apnsSujet := flag.String("apns-sujet", apnsSujetDefaut, "bundle id de l'app iOS (sujet APNs)")
 	funnelAction := flag.String("funnel", "", "sans Tailscale sur les autres appareils (Tailscale Funnel, moins sécuritaire) : etat, ouvrir, fermer")
-	couts := flag.Bool("couts", false, "coûts de l'IA (Claude) par jour, en dollars US (ia-couts.jsonl)")
+	couts := flag.Bool("couts", false, "coûts de l'IA (Claude ou Grok) par jour, en dollars US (ia-couts.jsonl)")
 	demo := flag.Bool("demo", false, "mode démo : ponts simulés, conversations inventées, aucun accès réseau sortant (DEMO.md)")
 	donnees := flag.String("donnees", "", "mode démo : dossier de données (défaut : <XDG data>/jasette-demo ; jamais celui de Jasette)")
 	demoCodeFlag := flag.String("demo-code", codeDemoDefaut, "mode démo : code de jumelage permanent (6 chiffres)")

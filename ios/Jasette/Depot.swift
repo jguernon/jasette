@@ -49,7 +49,11 @@ final class Depot {
     /// when it already says the name; nil when unknown.
     func compteAffiche(_ svc: String) -> String? {
         if let l = comptesServices[svc], l.count > 1 { return "\(l.count) \(t("comptes"))" }
-        guard let a = adressesComptes[svc] else { return comptes[svc] }
+        guard let a = adressesComptes[svc] else {
+            let nom = comptes[svc]
+            if svc == Service.claude.cle && nom == "Claude" { return nil }
+            return nom
+        }
         guard let nom = comptes[svc], a.range(of: nom, options: .caseInsensitive) == nil else { return a }
         return "\(nom) · \(a)"
     }

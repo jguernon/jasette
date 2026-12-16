@@ -309,7 +309,7 @@ class WidgetHead : AppWidgetProvider() {
             // The service's logo, bottom right, as on the app's avatars (ui/Commun.kt: 0.36 of
             // the avatar, a rounded square with a white rim), pulled in a little from the edge.
             try {
-                val logo = androidx.core.content.ContextCompat.getDrawable(ctx, ca.jasette.android.ui.iconeService(Service.de(c.id)))
+                val logo = androidx.core.content.ContextCompat.getDrawable(ctx, ca.jasette.android.ui.iconeConv(c.id, Service.de(c.id)))
                 if (logo != null) {
                     val b = cote * 0.36f
                     val g = cote - b - cote * 0.035f

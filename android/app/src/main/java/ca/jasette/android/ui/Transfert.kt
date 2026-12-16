@@ -143,9 +143,9 @@ internal fun ChoixTransfert(m: Msg, fermer: () -> Unit, choisir: (String, String
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            LogoService(c.service, 14.dp)
+                            LogoConv(c.id, c.service, 14.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(c.service.court, color = P.textePale, fontSize = 13.sp, maxLines = 1)
+                            Text(nomServiceConv(c.id, c.service), color = P.textePale, fontSize = 13.sp, maxLines = 1)
                         }
                     }
                 }

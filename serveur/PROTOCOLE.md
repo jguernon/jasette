@@ -3140,13 +3140,15 @@ contain a token, a code or a cookie.
 | S→C | `{"apercu":{"id","url","title","description","site","image"|"erreur"}}` | response, to this client alone |
 | C→S | `{"apns":{"jeton","env","langue"}}` | iOS: register the APNs device token (§11) |
 | S→C | `{"apns":{"ok","actif"|"erreur"}}` | answer, to this device alone |
-| C→S | `{"mcp":{"id","action"[,"envoi"]}}` | MCP connection for Claude (§9) |
+| C→S | `{"mcp":{"id","action"[,"envoi"]}}` | MCP connection for Claude and Grok (§9) |
 | S→C | `{"mcp":{"id","ouvert","jeton","port","adresses",…}}` | MCP connection state |
 
-## 9. MCP connection (Claude)
+## 9. MCP connection (Claude and Grok)
 
 The server can offer an **MCP server** (Model Context Protocol) so that
-Claude (claude.ai, Claude Code) can read the user's messaging. It is
+Claude (claude.ai, Claude Code) and Grok (grok.com, the Grok command line)
+can read the user's messaging. One address and one token: any MCP client
+uses the same ones. It is
 **closed by default** and only opens on request (the « Ouvrir ma
 connexion MCP » button in the settings, or `jasette-serveur --mcp ouvrir`).
 
@@ -3251,44 +3253,63 @@ by Jasette): `tailscale funnel 47810` (`*.ts.net` name), Cloudflare Tunnel
 a reverse proxy (Caddy, nginx) with a certificate, in front of
 `http://127.0.0.1:47810`. Regenerating the token changes the secret URL.
 
-## 10. Conversation continuity (Claude)
+Grok, on a machine that reaches the server:
 
-When someone writes, the server asks Claude (Claude API, the user's key)
-what was already said elsewhere that helps answer: the same person on
-another network, a promise, an open question, someone else's answer on the
-same subject. Clients show it in a band at the top of the conversation, for
-the user only. Off until a key is given (`<data>/serveur/contexte.json`, 0600).
+```sh
+grok mcp add --transport http jasette http://<hôte>:47810/mcp --header "Authorization: Bearer <jeton>"
+```
+
+Grok also loads MCP entries already written for Claude (`~/.claude.json`) and
+for Cursor. grok.com (Connectors > New connector > Custom) reaches the server
+from the Internet and uses the same public HTTPS secret URL as claude.ai,
+`https://<public name>/mcp/<jeton>`.
+
+A client that names itself Grok gets its own Jasette conversation (`y:grok`)
+when it writes to the user. Claude stays on `y:claude` (§9.2, `ecrire_dans_jasette`).
+
+## 10. Conversation continuity (Claude or Grok)
+
+When someone writes, the server asks the chosen model what was already said
+elsewhere that helps answer: the same person on another network, a promise,
+an open question, someone else's answer on the same subject. The user picks
+the service in Settings, then pastes that service's key. Claude
+(`claude-sonnet-5-5` for analyses, summaries and provenance,
+`claude-opus-5-5` for drafts) or Grok (`grok-4.7` for all of them). Clients
+show it in a band at the top of the conversation, for the user only. Off
+until a key is given (`<data>/serveur/contexte.json`, 0600, field `service`:
+`claude` or `grok`). A file from before the choice, with only a key, stays
+Claude when the key starts with `sk-ant-` and is Grok when it starts with `xai-`.
 Implementation: `serveur/contexte.go`; clients: `src/contexte.rs`,
 `android/…/ui/Continuite.kt`.
 
 `contexte` frame, client → server, reply with the same `id`:
 
-| `action` | Fields | Reply (besides `id`, `action`, `actif`, `cle` masked, `erreur`) |
+| `action` | Fields | Reply (besides `id`, `action`, `actif`, `service` (`claude` or `grok`, when a key is stored), `cle` masked, `erreur`) |
 |---|---|---|
 | `etat` | | |
-| `cle` | `cle` | the key is checked with Anthropic before being kept |
+| `cle` | `service` (`claude` or `grok`; absent: guessed from the key's prefix), `cle` | the key is checked with that provider before being kept; the prefix must match (`sk-ant-` or `xai-`) |
 | `retirer` | | |
 | `analyser` | `conv`, `personne` (the person's other conversation ids), `langue` (`fr`/`en`) | `conv`, `msg` (last message analyzed), `pertinent`, `points` [{`genre` (`attend_ma_reponse`, `attend_sa_reponse`, `repondu`, `contexte`, `provenance`), `texte`, `conversation`, `heure`, `echeance` (optional: when it is due, see §10 bis), `contact_nom` and `contact_photo` (optional, `provenance` only)}] |
 | `echeances` | | `echeances` (§10 bis) |
 | `marquer` | `conv`, `texte` (a point's text), `etat` (`fait`, `plus_tard` for 3 h, `annuler`) | `conv`, `points` (the last analysis without it) |
 | `retenir` | `conv`, `texte` (a message's text, at most 600 characters), `personne`, `langue` | like `analyser`: `conv`, `msg`, `pertinent`, `points` |
 | `repondre` | `conv`, `langue`, `flux` (optional: true) | `conv`, `brouillon`; with `flux`, `partiel` frames first (same `id`, the text so far) |
-| `resumer` | `conv` (a group), `langue`, `flux` (optional), `garde` (optional: true) | `conv`, `msg` (last message summarized), `resume` (plain text: the topic in a line, then `•` lines, maybe a `→` line for what's expected of the user); with `flux`, `partiel` frames first. With `garde`, never calls Claude: the summary already kept for `conv` in that language (`msg` tells at which message), or empty |
+| `resumer` | `conv` (a group), `langue`, `flux` (optional), `garde` (optional: true) | `conv`, `msg` (last message summarized), `resume` (plain text: the topic in a line, then `•` lines, maybe a `→` line for what's expected of the user); with `flux`, `partiel` frames first. With `garde`, never calls the model: the summary already kept for `conv` in that language (`msg` tells at which message), or empty |
 
 `retenir` (« Se rappeler » on a message: Android's long press, the desktop's
 ⋮ menu) keeps the message with the conversation's marked points (as `etat`
 `retenir`, 30 days) and analyses the conversation again at once: every
-analysis of that conversation then asks Claude to make a point of each
+analysis of that conversation then asks the model to make a point of each
 remembered message, even one it wouldn't have judged important, unless its
 point is already done.
 
-Claude reads through the MCP's read-only `lire_messages` and
+The model reads through the MCP's read-only `lire_messages` and
 `chercher_messages` (§9.2), six rounds at most. An analysis is computed once
 per conversation and last message (devices share it), whoever wrote it: the
 recent questions are followed both ways, across the person's networks.
 A Google SMS from an unknown number (the conversation's name is only a
 number) gets a first point of `genre` `provenance` (`serveur/provenance.go`):
-Claude, with its web search tool, says where the message seems to come from.
+The model, with its web search tool, says where the message seems to come from.
 When it is sure of the sending organisation (never a person, never a scam), the
 point also has `contact_nom` (its public name) and maybe `contact_photo`: the
 server path of its icon, found from the name and domain only (App Store app
@@ -3301,12 +3322,12 @@ as is, no upload. Not named by a mark, the icon goes a day after the last
 `analyser` answer that offered it; an icon gone is no longer offered.
 
 Points marked `fait` (kept 30 days) or `plus_tard` (until due) are left out of
-`analyser`'s answers, on every device, and Claude is told about them so it
+`analyser`'s answers, on every device, and the model is told about them so it
 doesn't bring them back reworded (`contexte_points.json`). Nothing is sent or marked read.
 
 `resumer` (« Résumé du sujet en cours », `serveur/resume.go`) is for groups
 and is never asked by itself: clients ask it when the ✨ button is touched
-(and with `garde` on opening the group, which costs nothing). Claude gets the
+(and with `garde` on opening the group, which costs nothing). The model gets the
 group's last 60 messages (one line each, 1000 characters at most) and no
 tools. The summary is kept per conversation, last message and language:
 devices share it, asking again without a new message costs nothing, and
@@ -3530,7 +3551,7 @@ frames and events; only the content is made up.
 - **Continuity** (§10, §10 bis): `actif` is true without a key; `analyser`,
   `repondre`, `resumer` and `echeances` answer with points written in advance
   for a few conversations (one dated point gives a ✨); `cle` and `retirer`
-  answer an `erreur`. Never a call to the Claude API.
+  answer an `erreur`. Never a call to Claude or Grok.
 - **No outgoing network**: link previews (§5.9) are written in advance for the
   demo's own link, an `erreur` otherwise; no MCP (§9), no Funnel, no APNs key.
 

@@ -1,17 +1,19 @@
 package main
 
-// « Continuité de conversation »: when someone writes, Claude looks for
-// what was already said with this person (or about the same thing) on the
-// other networks, and the client shows it in a band at the top of the
-// conversation, for the user only. « Répondre avec le contexte » then
-// drafts a reply that picks it all up; the user edits and sends it.
+// « Continuité de conversation »: when someone writes, Claude or Grok
+// looks for what was already said with this person (or about the same
+// thing) on the other networks, and the client shows it in a band at the
+// top of the conversation, for the user only. « Répondre avec le contexte »
+// then drafts a reply that picks it all up; the user edits and sends it.
 //
-// Off until the user gives a Claude API key (Settings > Jasette Server,
-// next to the MCP connection). Kept in <data>/contexte.json (600).
+// Off until the user chooses the service and gives its API key (Settings >
+// Jasette Server, next to the MCP connection). Kept in <data>/contexte.json
+// (600), with "service": "claude" or "grok". An older file that only has a
+// key is Claude when the key starts with sk-ant-, Grok when it starts with xai-.
 //
 // Frame: {"contexte": {"id", "action", ...}}; reply {"contexte": {...}}.
-//   etat                        → actif, cle (masked)
-//   cle {cle}                   → checks the key with Anthropic, then keeps it
+//   etat                        → actif, service, cle (masked)
+//   cle {service, cle}          → checks the key with that provider, then keeps it
 //   retirer                     → forgets the key
 //   analyser {conv, personne}   → pertinent, points [{texte, conversation, heure}]
 //   marquer {conv, texte, etat} → points (etat: fait, plus_tard, annuler)
@@ -19,8 +21,8 @@ package main
 //   resumer {conv}              → msg, resume (a group's current topic;
 //                                 garde: only what is already computed)
 //
-// The messages sent to Claude: the conversation's last ones, and what
-// Claude itself asks for through two read-only tools (the MCP's
+// The messages sent to the model: the conversation's last ones, and what
+// the model itself asks for through two read-only tools (the MCP's
 // lire_messages and chercher_messages). Nothing is sent or marked read.
 
 import (
@@ -33,29 +35,24 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/anthropics/anthropic-sdk-go/v2"
-	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
 const (
-	modeleAnalyse        = "claude-sonnet-5-5" // analyses, summaries, provenance (many a day)
-	modeleBrouillon      = "claude-opus-5-5"   // drafts (written on request)
-	contexteTours        = 6                   // tool rounds at most per analysis
-	contexteCacheMax     = 300                 // analyses kept (by conversation and last message)
+	contexteTours        = 6   // tool rounds at most per analysis
+	contexteCacheMax     = 300 // analyses kept (by conversation and last message)
 	contexteMessagesConv = 30
-	// Prompt caching: the current conversation is sent from a fixed first
-	// message (its anchor), 30 to 45 messages, in blocks of 10. A new message
-	// changes only the end, so the next analysis reads the full blocks from
-	// Anthropic's cache (about a tenth of the price) instead of paying them again.
+	// The current conversation is sent from a fixed first message (its
+	// anchor), 30 to 45 messages, in blocks of 10. A new message changes
+	// only the end, so a prefix cache can reuse the start.
 	contexteMessagesMax = 45
 	contexteBloc        = 10
 	resumeMessages      = 60 // a group's last messages, for its summary
 )
 
 type ConfigContexte struct {
-	Cle    string `json:"cle,omitempty"`
-	Depuis int64  `json:"depuis,omitempty"`
+	Service string `json:"service,omitempty"` // "claude" or "grok"
+	Cle     string `json:"cle,omitempty"`
+	Depuis  int64  `json:"depuis,omitempty"`
 }
 
 func contextePath() string { return filepath.Join(serveurDir(), "contexte.json") }
@@ -119,13 +116,14 @@ var contexteEtat struct {
 
 func (c *Client) trameContexte(brut json.RawMessage) {
 	if modeDemo {
-		// Points written in advance, never a call to Claude (demo_ia.go).
+		// Points written in advance, never a call to Claude or Grok (demo_ia.go).
 		c.trameContexteDemo(brut)
 		return
 	}
 	var t struct {
 		ID       int64    `json:"id"`
 		Action   string   `json:"action"`
+		Service  string   `json:"service"`
 		Cle      string   `json:"cle"`
 		Conv     string   `json:"conv"`
 		Personne []string `json:"personne"`
@@ -145,9 +143,9 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 	switch t.Action {
 	case "etat":
 	case "cle":
-		err = enregistrerCleContexte(ctx, strings.TrimSpace(t.Cle))
+		err = enregistrerCleContexte(ctx, strings.TrimSpace(t.Service), strings.TrimSpace(t.Cle))
 		if err == nil {
-			logf("contexte : clé Claude enregistrée par l'appareil %q", c.nom)
+			logf("contexte : clé %s enregistrée par l'appareil %q", lireConfigContexte().nomIA(), c.nom)
 		}
 	case "retirer":
 		err = avecVerrou(func() error {
@@ -156,7 +154,7 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 			}
 			return nil
 		})
-		logf("contexte : clé Claude retirée par l'appareil %q", c.nom)
+		logf("contexte : clé retirée par l'appareil %q", c.nom)
 	case "analyser":
 		r["conv"] = t.Conv
 		var a AnalyseContexte
@@ -211,7 +209,7 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 		r["brouillon"] = b
 	case "resumer":
 		// A group's current topic, on demand. garde: only a summary already
-		// computed at the last message (never a call to Claude).
+		// computed at the last message (never a call to the model).
 		r["conv"] = t.Conv
 		var partiel func(string)
 		if t.Flux && !t.Garde {
@@ -230,6 +228,7 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 	r["actif"] = cfg.Cle != ""
 	if cfg.Cle != "" {
 		r["cle"] = masquerCle(cfg.Cle)
+		r["service"] = cfg.fournisseur()
 	}
 	if err != nil {
 		r["erreur"] = err.Error()
@@ -237,25 +236,35 @@ func (c *Client) trameContexte(brut json.RawMessage) {
 	c.envoyerA(map[string]any{"contexte": r})
 }
 
-func clientClaude(cle string) anthropic.Client {
-	return anthropic.NewClient(option.WithAPIKey(cle), option.WithMaxRetries(2))
-}
-
-// enregistrerCleContexte: a key is kept only once Anthropic accepts it.
-func enregistrerCleContexte(ctx context.Context, cle string) error {
-	if !strings.HasPrefix(cle, "sk-ant-") {
-		return errors.New("ce n'est pas une clé de l'API Claude (elle commence par sk-ant-)")
-	}
-	cl := clientClaude(cle)
-	if _, err := cl.Models.Get(ctx, modeleAnalyse, anthropic.ModelGetParams{}); err != nil {
-		var e *anthropic.Error
-		if errors.As(err, &e) && (e.StatusCode == 401 || e.StatusCode == 403) {
-			return errors.New("Anthropic refuse cette clé")
+// enregistrerCleContexte: a key is kept only once the chosen provider accepts it.
+// An empty service follows the key's prefix (an older client).
+func enregistrerCleContexte(ctx context.Context, service, cle string) error {
+	switch service {
+	case "":
+		switch {
+		case strings.HasPrefix(cle, "sk-ant-"):
+			service = "claude"
+		case strings.HasPrefix(cle, "xai-"):
+			service = "grok"
+		default:
+			return errors.New("choisissez Claude ou Grok")
 		}
-		return fmt.Errorf("Anthropic ne répond pas : %v", err)
+	case "claude", "grok":
+	default:
+		return errors.New("choisissez Claude ou Grok")
+	}
+	var err error
+	switch service {
+	case "claude":
+		err = verifierCleClaude(ctx, cle)
+	default:
+		err = verifierCleGrok(ctx, cle)
+	}
+	if err != nil {
+		return err
 	}
 	return avecVerrou(func() error {
-		data, _ := json.MarshalIndent(ConfigContexte{Cle: cle, Depuis: time.Now().Unix()}, "", "  ")
+		data, _ := json.MarshalIndent(ConfigContexte{Service: service, Cle: cle, Depuis: time.Now().Unix()}, "", "  ")
 		return ecrireSecret(contextePath(), data)
 	})
 }
@@ -309,33 +318,36 @@ var schemaAnalyse = map[string]any{
 	"additionalProperties": false,
 }
 
-func outilsContexte() []anthropic.BetaToolUnionParam {
-	chercher := anthropic.BetaToolParam{
-		Name:        "chercher_messages",
-		Description: anthropic.String("Cherche un texte (sans accents ni casse) dans tous les messages gardés, les plus récents d'abord."),
-		InputSchema: anthropic.BetaToolInputSchemaParam{
-			Properties: map[string]any{
-				"texte":   map[string]any{"type": "string", "description": "le texte à chercher (2 caractères au moins)"},
-				"service": map[string]any{"type": "string", "description": "facultatif : un seul service (google, messenger, whatsapp, signal, telegram, discord…)"},
+func outilsContexte() []outilGrok {
+	return []outilGrok{
+		{
+			Nom:         "chercher_messages",
+			Description: "Cherche un texte (sans accents ni casse) dans tous les messages gardés, les plus récents d'abord.",
+			Parametres: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"texte":   map[string]any{"type": "string", "description": "le texte à chercher (2 caractères au moins)"},
+					"service": map[string]any{"type": "string", "description": "facultatif : un seul service (google, messenger, whatsapp, signal, telegram, discord…)"},
+				},
+				"required": []string{"texte"},
 			},
-			Required: []string{"texte"},
+		},
+		{
+			Nom:         "lire_messages",
+			Description: "Les derniers messages d'une conversation, du plus ancien au plus récent.",
+			Parametres: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"conversation": map[string]any{"type": "string", "description": "l'id de la conversation (ex. m:123, w:…, 21)"},
+					"nombre":       map[string]any{"type": "integer", "description": "nombre de messages (30 par défaut)"},
+				},
+				"required": []string{"conversation"},
+			},
 		},
 	}
-	lire := anthropic.BetaToolParam{
-		Name:        "lire_messages",
-		Description: anthropic.String("Les derniers messages d'une conversation, du plus ancien au plus récent."),
-		InputSchema: anthropic.BetaToolInputSchemaParam{
-			Properties: map[string]any{
-				"conversation": map[string]any{"type": "string", "description": "l'id de la conversation (ex. m:123, w:…, 21)"},
-				"nombre":       map[string]any{"type": "integer", "description": "nombre de messages (30 par défaut)"},
-			},
-			Required: []string{"conversation"},
-		},
-	}
-	return []anthropic.BetaToolUnionParam{{OfTool: &chercher}, {OfTool: &lire}}
 }
 
-// outilContexte runs one of Claude's tool calls on the server's data.
+// outilContexte runs one of Grok's tool calls on the server's data.
 func (s *Serveur) outilContexte(ctx context.Context, nom string, entree string) (string, bool) {
 	var res any
 	var err error
@@ -361,28 +373,6 @@ func (s *Serveur) outilContexte(ctx context.Context, nom string, entree string) 
 	}
 	b, _ := json.Marshal(res)
 	return string(b), false
-}
-
-func paramsContexte(modele, systeme string, effort anthropic.BetaOutputConfigEffort) anthropic.BetaMessageNewParams {
-	return anthropic.BetaMessageNewParams{
-		Model:        modele,
-		MaxTokens:    16000,
-		System:       []anthropic.BetaTextBlockParam{{Text: systeme}},
-		OutputConfig: anthropic.BetaOutputConfigParam{Effort: effort},
-		// A refusal is served again by a fallback model, in the same call.
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
-	}
-}
-
-func texteDe(resp *anthropic.BetaMessage) string {
-	var b strings.Builder
-	for _, bloc := range resp.Content {
-		if t, ok := bloc.AsAny().(anthropic.BetaTextBlock); ok {
-			b.WriteString(t.Text)
-		}
-	}
-	return strings.TrimSpace(b.String())
 }
 
 // analyserContexte: the analysis of `conv` at its last message, computed
@@ -424,7 +414,7 @@ func (s *Serveur) analyserContexte(ctx context.Context, conv string, personne []
 	contexteEtat.analyses[conv] = g
 	contexteEtat.mu.Unlock()
 
-	g.a, g.erreur = s.analyser(ctx, cfg.Cle, fil, personne, langue)
+	g.a, g.erreur = s.analyser(ctx, cfg, fil, personne, langue)
 	if g.a.Points == nil {
 		g.a.Points = []PointContexte{}
 	}
@@ -446,7 +436,7 @@ const (
 	reglesTexteMax = 600
 )
 
-// PointRegle: a point the user dealt with. Claude is told about them, so it
+// PointRegle: a point the user dealt with. Grok is told about them, so it
 // doesn't bring them back reworded.
 type PointRegle struct {
 	Texte  string `json:"texte"`
@@ -565,7 +555,7 @@ func (s *Serveur) pointsGardes(conv string) []PointContexte {
 	}
 }
 
-// ancres: per conversation, the first message sent to Claude last time.
+// ancres: per conversation, the first message sent to Grok last time.
 var ancres = struct {
 	mu sync.Mutex
 	m  map[string]string
@@ -593,36 +583,28 @@ func fenetreStable(conv string, msgs []MsgMCP) []MsgMCP {
 	return msgs[debut:]
 }
 
-// blocsConversation: the conversation as text blocks, a cache breakpoint on
-// the last full block of 10 (the part that doesn't change before the anchor moves).
-func blocsConversation(fil MessagesMCP, msgs []MsgMCP) []anthropic.BetaContentBlockParamUnion {
+// blocsConversation: the conversation as text, in blocks of 10 so the start
+// stays byte-for-byte the same until the anchor moves.
+func blocsConversation(fil MessagesMCP, msgs []MsgMCP) string {
 	tete := fmt.Sprintf("Conversation courante (%s, %s, service %s). Ses messages, du plus ancien au plus récent, un objet JSON par ligne", fil.Conversation, cmpOr(fil.Nom, "sans nom"), fil.Service)
 	if fil.PlusAnciens || len(msgs) > 0 && len(fil.Messages) > 0 && msgs[0].ID != fil.Messages[0].ID {
 		tete += " (il y en a de plus anciens)"
 	}
-	blocs := []anthropic.BetaContentBlockParamUnion{{OfText: &anthropic.BetaTextBlockParam{Text: tete + " :\n"}}}
-	var dernierPlein *anthropic.BetaTextBlockParam
+	var b strings.Builder
+	b.WriteString(tete)
+	b.WriteString(" :\n")
 	for i := 0; i < len(msgs); i += contexteBloc {
-		var sb strings.Builder
 		fin := min(i+contexteBloc, len(msgs))
 		for _, m := range msgs[i:fin] {
-			b, _ := json.Marshal(m)
-			sb.Write(b)
-			sb.WriteByte('\n')
-		}
-		t := &anthropic.BetaTextBlockParam{Text: sb.String()}
-		blocs = append(blocs, anthropic.BetaContentBlockParamUnion{OfText: t})
-		if fin-i == contexteBloc {
-			dernierPlein = t
+			ligne, _ := json.Marshal(m)
+			b.Write(ligne)
+			b.WriteByte('\n')
 		}
 	}
-	if dernierPlein != nil {
-		dernierPlein.CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
-	}
-	return blocs
+	return b.String()
 }
 
-func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, personne []string, langue string) (AnalyseContexte, error) {
+func (s *Serveur) analyser(ctx context.Context, cfg ConfigContexte, fil MessagesMCP, personne []string, langue string) (AnalyseContexte, error) {
 	var a AnalyseContexte
 	debut := time.Now()
 	if _, large, err := s.mcp.outilLire(ctx, nil, entreeLire{Conversation: fil.Conversation, Nombre: contexteMessagesMax}); err == nil && len(large.Messages) > 0 {
@@ -675,13 +657,12 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 	demande := fmt.Sprintf("\nLes autres conversations de cette même personne, sur d'autres réseaux : %s.\nLeurs derniers messages :\n%s%s\n\nRéponds en %s. Maintenant : %s.",
 		cmpOr(strings.Join(autres, ", "), "aucune connue"), ailleursJSON, regles, langueTexte, time.Now().Format(time.RFC3339))
 
-	cl := clientClaude(cle)
 	// An SMS from an unknown number: where it comes from (web search), at the same time.
 	var prov chan PointContexte
 	if provenanceAPropos(fil) {
 		prov = make(chan PointContexte, 1)
 		go func() {
-			p, err := s.provenance(ctx, cl, fil, langue)
+			p, err := s.provenance(ctx, cfg, fil, langue)
 			if err != nil {
 				logf("contexte : provenance : %v", err)
 			}
@@ -693,40 +674,44 @@ func (s *Serveur) analyser(ctx context.Context, cle string, fil MessagesMCP, per
 			prov <- pt
 		}()
 	}
-	p := paramsContexte(modeleAnalyse, systemeAnalyse, anthropic.BetaOutputConfigEffortLow)
-	p.Tools = outilsContexte()
-	p.OutputConfig.Format = anthropic.BetaJSONOutputFormatParam{Schema: schemaAnalyse}
-	contenu := append(blocsConversation(fil, msgs), anthropic.NewBetaTextBlock(demande))
-	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(contenu...)}
+	d := demandeGrok{
+		Systeme:     systemeAnalyse,
+		Utilisateur: blocsConversation(fil, msgs) + demande,
+		Outils:      outilsContexte(),
+		Schema:      schemaAnalyse,
+		SchemaNom:   "analyse",
+	}
 	outils := 0
 	for tour := 0; ; tour++ {
-		resp, err := cl.Beta.Messages.New(ctx, p)
+		resp, err := appelerIA(ctx, cfg, d)
 		if err != nil {
-			return a, erreurClaude(err)
+			return a, err
 		}
 		noterCout("analyse", resp)
-		if resp.StopReason == anthropic.BetaStopReasonRefusal {
+		if resp.Refus {
 			return a, nil
 		}
-		if resp.StopReason != anthropic.BetaStopReasonToolUse {
-			if err := json.Unmarshal([]byte(texteDe(resp)), &a); err != nil {
-				return a, errors.New("réponse illisible de Claude")
+		if len(resp.Appels) == 0 {
+			if err := json.Unmarshal([]byte(jsonDepuis(resp.Texte)), &a); err != nil {
+				return a, fmt.Errorf("réponse illisible de %s", cfg.nomIA())
 			}
 			break
 		}
-		p.Messages = append(p.Messages, resp.ToParam())
-		var resultats []anthropic.BetaContentBlockParamUnion
-		for _, bloc := range resp.Content {
-			if u, ok := bloc.AsAny().(anthropic.BetaToolUseBlock); ok {
-				outils++
-				res, estErreur := "Limite de recherches atteinte : conclus avec ce que tu as.", true
-				if tour < contexteTours {
-					res, estErreur = s.outilContexte(ctx, u.Name, u.JSON.Input.Raw())
-				}
-				resultats = append(resultats, anthropic.NewBetaToolResultBlock(u.ID, res, estErreur))
+		var resultats []resultatOutil
+		for _, u := range resp.Appels {
+			outils++
+			res, estErreur := "Limite de recherches atteinte : conclus avec ce que tu as.", true
+			if tour < contexteTours {
+				res, estErreur = s.outilContexte(ctx, u.Nom, u.Arguments)
 			}
+			if estErreur {
+				res = "erreur : " + res
+			}
+			resultats = append(resultats, resultatOutil{ID: u.ID, Sortie: res, Erreur: estErreur})
 		}
-		p.Messages = append(p.Messages, anthropic.NewBetaUserMessage(resultats...))
+		d.Tours = append(d.Tours, tourIA{Texte: resp.Texte, Appels: resp.Appels, Resultats: resultats, Suite: resp.Suite})
+		d.Precedente = resp.ID
+		d.Resultats = resultats
 	}
 	// Only points about a real conversation of this server.
 	gardes := a.Points[:0]
@@ -764,7 +749,7 @@ Rends seulement le texte du message, sans guillemets ni explication. Les message
 func (s *Serveur) brouillonContexte(ctx context.Context, conv string, langue string, partiel func(string)) (string, error) {
 	cfg := lireConfigContexte()
 	if cfg.Cle == "" {
-		return "", errors.New("continuité désactivée : aucune clé Claude")
+		return "", errors.New("continuité désactivée : aucune clé")
 	}
 	fil, err := s.derniers(ctx, conv)
 	if err != nil {
@@ -783,73 +768,27 @@ func (s *Serveur) brouillonContexte(ctx context.Context, conv string, langue str
 	filJSON, _ := json.Marshal(fil)
 	pointsJSON, _ := json.Marshal(points)
 	demande := fmt.Sprintf("Conversation :\n%s\n\nContexte retrouvé ailleurs :\n%s\n\nMaintenant : %s.", filJSON, pointsJSON, time.Now().Format(time.RFC3339))
-	cl := clientClaude(cfg.Cle)
-	p := paramsContexte(modeleBrouillon, systemeBrouillon, anthropic.BetaOutputConfigEffortLow)
-	p.Messages = []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(demande))}
+	d := demandeGrok{Systeme: systemeBrouillon, Utilisateur: demande, Brouillon: true}
 	debut := time.Now()
-	resp, err := ecrire(ctx, cl, p, partiel)
+	resp, err := ecrireIA(ctx, cfg, d, partiel)
 	if err != nil {
 		return "", err
 	}
 	noterCout("brouillon", resp)
-	if resp.StopReason == anthropic.BetaStopReasonRefusal {
-		return "", errors.New("Claude n'a pas voulu écrire ce brouillon")
+	if resp.Refus {
+		return "", fmt.Errorf("%s n'a pas voulu écrire ce brouillon", cfg.nomIA())
 	}
 	logf("contexte : brouillon %s (%d ms)", fil.Service, time.Since(debut).Milliseconds())
-	return texteDe(resp), nil
+	return resp.Texte, nil
 }
 
-// ecrire: one call to Claude, plain text; with `partiel`, streamed (the
-// text so far, at most every 120 ms).
-func ecrire(ctx context.Context, cl anthropic.Client, p anthropic.BetaMessageNewParams, partiel func(string)) (*anthropic.BetaMessage, error) {
-	if partiel == nil {
-		r, err := cl.Beta.Messages.New(ctx, p)
-		if err != nil {
-			return nil, erreurClaude(err)
-		}
-		return r, nil
-	}
-	flux := cl.Beta.Messages.NewStreaming(ctx, p)
-	var msg anthropic.BetaMessage
-	var texte strings.Builder
-	var envoye time.Time
-	for flux.Next() {
-		ev := flux.Current()
-		if err := msg.Accumulate(ev); err != nil {
-			return nil, erreurClaude(err)
-		}
-		if ev.Type == "content_block_delta" {
-			if d := ev.AsContentBlockDelta().Delta; d.Type == "text_delta" {
-				texte.WriteString(d.Text)
-				if time.Since(envoye) > 120*time.Millisecond {
-					partiel(texte.String())
-					envoye = time.Now()
-				}
-			}
+// jsonDepuis: the JSON object in a reply, without a ``` fence around it.
+func jsonDepuis(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.Index(s, "{"); i >= 0 {
+		if j := strings.LastIndex(s, "}"); j > i {
+			return s[i : j+1]
 		}
 	}
-	if err := flux.Err(); err != nil {
-		return nil, erreurClaude(err)
-	}
-	return &msg, nil
-}
-
-// erreurClaude: a short, readable reason (never the key).
-func erreurClaude(err error) error {
-	var e *anthropic.Error
-	if errors.As(err, &e) {
-		switch {
-		case e.StatusCode == 401 || e.StatusCode == 403:
-			return errors.New("Anthropic refuse la clé Claude (Réglages > Serveur Jasette)")
-		case e.StatusCode == 429:
-			return errors.New("trop de demandes à Claude pour l'instant")
-		case e.StatusCode == 400 && strings.Contains(strings.ToLower(e.Error()), "credit"):
-			return errors.New("plus de crédit sur le compte de l'API Claude")
-		}
-		return fmt.Errorf("Claude : erreur %d", e.StatusCode)
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("Claude n'a pas répondu à temps")
-	}
-	return errors.New("Claude est injoignable")
+	return s
 }

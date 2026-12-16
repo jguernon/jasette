@@ -122,7 +122,7 @@ struct AvatarConv: View {
                         .overlay(RoundedRectangle(cornerRadius: coin).stroke(Theme.liste, lineWidth: 2))
                         .offset(x: 3 - (b * 0.22).rounded() * CGFloat(i), y: 3)
                 }
-                Image(conv.service.logo)
+                Image(conv.logoMarque)
                     .resizable()
                     .frame(width: taille * 0.38, height: taille * 0.38)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : taille * 0.11))
@@ -150,8 +150,13 @@ struct AvatarConv: View {
         let photo = depot.photoAffichee(conv, propre: propre)
         let nom = propre ? conv.name : depot.nomAffiche(conv)
         let forme = FormeAvatar(taille: cote)
-        // A group without its own image: the mosaic of its members (`avatars_groupe`).
-        if photo == nil, conv.group, let m = depot.mosaiques[conv.id], !m.isEmpty {
+        // Grok has no photo: the mark is the profile.
+        if estGrok(conv.id), photo == nil {
+            Image("service-grok").resizable().scaledToFit()
+                .frame(width: cote, height: cote)
+                .clipShape(forme)
+                .cadreAvatar(cote)
+        } else if photo == nil, conv.group, let m = depot.mosaiques[conv.id], !m.isEmpty {
             Mosaique(membres: m, taille: cote)
         } else if !propre, let d = ContactsTel.partage.photoPour(conv), let ui = UIImage(data: d) {
             // Réglages > Apparence: « Utiliser les photos de mes contacts ».

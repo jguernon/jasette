@@ -1565,12 +1565,76 @@ fn logos_empiles(principal: Service, autres: &[Service], taille: f32) -> AnyElem
 }
 
 fn logo(s: Service, taille: f32) -> Div {
-    logo_gris(s, taille, false)
+    logo_image(image_service(s, taille), taille, false)
 }
 
 /// The logo of a service hidden from the inbox (`gris`): desaturated, at
 /// 40 % opacity; in EGA, gray and opaque, on the dark gray fill.
 fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
+    logo_image(image_service(s, taille), taille, gris)
+}
+
+/// Grok writes through the Claude bridge (`y:`), in its own conversation.
+/// That row wears the Grok mark; the Claude conversation stays Claude.
+fn est_grok(id: &str) -> bool {
+    id == "y:grok"
+}
+
+/// The name shown for a conversation's service.
+fn nom_service_id(id: &str) -> &'static str {
+    if est_grok(id) { "Grok" } else { service_de(id).nom() }
+}
+
+/// The service badge of a conversation: Grok's mark on `y:grok`.
+fn logo_de(id: &str, taille: f32) -> Div {
+    if est_grok(id) { logo_grok(taille) } else { logo(service_de(id), taille) }
+}
+
+/// The official Grok mark (black disc, white ring, white slash).
+fn image_grok(taille: f32) -> Arc<gpui::Image> {
+    let liste = [
+        (40., include_bytes!("../assets/services/grok-40.png").as_slice()),
+        (64., include_bytes!("../assets/services/grok-64.png").as_slice()),
+        (96., include_bytes!("../assets/services/grok-96.png").as_slice()),
+        (128., include_bytes!("../assets/services/grok-128.png").as_slice()),
+    ];
+    static CACHE: std::sync::OnceLock<Mutex<HashMap<usize, Arc<gpui::Image>>>> = std::sync::OnceLock::new();
+    let voulu = taille * 2.;
+    let i = liste.iter().position(|(t, _)| *t >= voulu).unwrap_or(liste.len() - 1);
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    cache
+        .entry(i)
+        .or_insert_with(|| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, liste[i].1.to_vec())))
+        .clone()
+}
+
+fn logo_grok(taille: f32) -> Div {
+    logo_image(image_grok(taille), taille, false)
+}
+
+/// The service bar's tile. The bridge that carries Grok shows Grok's mark.
+fn logo_tuile(svc: Service, taille: f32, gris: bool) -> Div {
+    if svc == Service::Claude { logo_image(image_grok(taille), taille, gris) } else { logo_gris(svc, taille, gris) }
+}
+
+/// The name of that tile. Same bridge, shown as Grok.
+fn nom_tuile(svc: Service) -> &'static str {
+    if svc == Service::Claude { "Grok" } else { svc.nom() }
+}
+
+/// Grok's mark as the conversation's profile (the disc already is the avatar).
+fn avatar_grok(taille: f32) -> AnyElement {
+    let r = if retro::retro() { taille * 0.11 } else { taille };
+    div()
+        .flex_none()
+        .size(px(taille))
+        .rounded(rayon(r))
+        .overflow_hidden()
+        .child(img(image_grok(taille)).size_full().rounded(rayon(r)).object_fit(ObjectFit::Contain))
+        .into_any_element()
+}
+
+fn logo_image(image: Arc<gpui::Image>, taille: f32, gris: bool) -> Div {
     let rayon = px(taille * 0.3);
     // EGA: no transparency; an EGA gray square, the desaturated logo inset in the center.
     if gris && th().ega {
@@ -1583,7 +1647,7 @@ fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
             .flex()
             .items_center()
             .justify_center()
-            .child(img(image_service(s, taille)).size(px((taille * 0.6).round())).object_fit(ObjectFit::Contain).grayscale(true));
+            .child(img(image).size(px((taille * 0.6).round())).object_fit(ObjectFit::Contain).grayscale(true));
     }
     div()
         .flex_none()
@@ -1596,7 +1660,7 @@ fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
             d.bg(blanc(1.)).border_1().border_color(ton(rgba(0x0000001a).into(), hsla(0., 0., 0., 0.)))
         })
         .when(gris, |d| d.opacity(0.4))
-        .child(img(image_service(s, taille)).size_full().rounded(rayon).object_fit(ObjectFit::Contain).grayscale(gris))
+        .child(img(image).size_full().rounded(rayon).object_fit(ObjectFit::Contain).grayscale(gris))
 }
 
 // ---- The data ----
@@ -2867,6 +2931,8 @@ struct Jasette {
     /// « Continuité de conversation » (src/contexte.rs): its state, the key field,
     /// and a draft to put in the send field (at the next render).
     contexte: contexte::Contexte,
+    /// "claude" or "grok": which key the field is for, before it is saved.
+    contexte_ia: String,
     contexte_cle: Entity<InputState>,
     /// A finished draft (conversation, text), put in the send field when that conversation is open.
     brouillon_contexte: Option<(String, String)>,
@@ -3890,7 +3956,7 @@ impl Jasette {
             }
         })
         .detach();
-        let contexte_cle = cx.new(|cx| InputState::new(window, cx).placeholder("sk-ant-…").masked(true));
+        let contexte_cle = cx.new(|cx| InputState::new(window, cx).placeholder("sk-ant-… ou xai-…").masked(true));
         cx.subscribe_in(&contexte_cle, window, |this, _state, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 this.action_contexte("cle", window, cx);
@@ -4307,6 +4373,7 @@ impl Jasette {
             mcp_occupe: false,
             mcp_erreur: None,
             contexte: Default::default(),
+            contexte_ia: "claude".into(),
             contexte_cle,
             brouillon_contexte: None,
             accueil_google: false,
@@ -6641,7 +6708,7 @@ impl Jasette {
                                 .child(icone(if video { "play" } else { "image" }, 28., th().texte_pale))
                                 .into_any_element(),
                         })
-                        .child(div().absolute().right(px(6.)).bottom(px(6.)).child(logo(service_de(&m.conv), 18.))),
+                        .child(div().absolute().right(px(6.)).bottom(px(6.)).child(logo_de(&m.conv, 18.))),
                 );
             }
             contenu = contenu.child(grille);
@@ -6655,7 +6722,7 @@ impl Jasette {
                     .p(px(10.))
                     .rounded(rayon(14.))
                     .bg(th().surface)
-                    .child(logo(service_de(&m.conv), 22.))
+                    .child(logo_de(&m.conv, 22.))
                     .child(
                         div()
                             .flex()
@@ -6781,6 +6848,10 @@ impl Jasette {
     /// A conversation's avatar: its photo, otherwise (group) the mosaic of
     /// its members, otherwise the initials.
     fn avatar_conv(&self, conv: &Conv, nom: &str, taille: f32) -> AnyElement {
+        // Grok has no photo: the mark is the profile. The badge stays beside it.
+        if est_grok(&conv.id) {
+            return avatar_grok(taille);
+        }
         // A channel without its own image takes its parent's icon (server…).
         let photo = self.photo_conv(conv).or_else(|| self.icone_parent(conv));
         if conv.group
@@ -7627,7 +7698,7 @@ impl Jasette {
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .child(logo_gris(svc, 32., cache))
+            .child(logo_tuile(svc, 32., cache))
             .when(charge, |d| d.child(pastille_chargement(svc.id_chargement())))
             .when(alerte, |d| d.child(pastille_alerte()))
             .when(non_lus > 0, |d| d.child(pastille_nombre(non_lus, ton(c(DANGER), th().accent))))
@@ -7670,14 +7741,14 @@ impl Jasette {
                         this.vue = Vue::Service(svc);
                         cx.notify();
                     }))
-                    .child(logo_gris(svc, 36., self.reglages.service_cache(svc)))
+                    .child(logo_tuile(svc, 36., self.reglages.service_cache(svc)))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.))
-                            .child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(svc.nom()))
+                            .child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(nom_tuile(svc)))
                             .children(compte.map(|c| div().truncate().text_size(px(12.5)).text_color(th().texte).child(c)))
                             .child(
                                 div()
@@ -7860,7 +7931,7 @@ impl Jasette {
             Vue::Archives => "Archives",
             Vue::Privees => "Privées",
             Vue::Spam => "Spam",
-            Vue::Service(s) => s.nom(),
+            Vue::Service(s) => nom_tuile(s),
         });
         // The floating header's height: title row, fields, banner.
         let mut haut = 58.;
@@ -8241,7 +8312,7 @@ impl Jasette {
                                     .absolute()
                                     .right(px(0.))
                                     .bottom(px(0.))
-                                    .child(logo(service_de(&conv.id), (mesures.avatar * 0.36).round().max(12.))),
+                                    .child(logo_de(&conv.id, (mesures.avatar * 0.36).round().max(12.))),
                             )
                             // A near or past deadline (§10 bis): ✨ top right, as in the list
                             // (the unread dot then moves top left).
@@ -8499,7 +8570,12 @@ impl Jasette {
                             // right, both 36 % of the avatar (18 px), flush with its edges.
                             .when(badge, |d| {
                                 let autres = piles.get(&conv.id).map(Vec::as_slice).unwrap_or(&[]);
-                                d.child(div().absolute().right(px(0.)).bottom(px(10.)).child(logos_empiles(service_de(&conv.id), autres, 18.)))
+                                let marque: AnyElement = if est_grok(&conv.id) {
+                                    logo_grok(18.).into_any_element()
+                                } else {
+                                    logos_empiles(service_de(&conv.id), autres, 18.)
+                                };
+                                d.child(div().absolute().right(px(0.)).bottom(px(10.)).child(marque))
                             })
                             // A near or past deadline (§10 bis): ✨ top right.
                             .children(
@@ -8593,7 +8669,8 @@ impl Jasette {
                                                 None,
                                             )),
                                     ))
-                                    .when(!conv.account.is_empty(), |d| {
+                                    .when(est_grok(&conv.id) || !conv.account.is_empty(), |d| {
+                                        let compte = if est_grok(&conv.id) { "Grok".to_string() } else { conv.account.clone() };
                                         d.child(
                                             div()
                                                 .flex_none()
@@ -8601,7 +8678,7 @@ impl Jasette {
                                                 .truncate()
                                                 .text_size(px(11. + self.plus_liste()))
                                                 .text_color(th().texte_pale)
-                                                .child(conv.account.clone()),
+                                                .child(compte),
                                         )
                                     })
                                     .when(conv.unread, |d| {
@@ -8720,7 +8797,7 @@ impl Jasette {
                             .relative()
                             .flex_none()
                             .child(photo)
-                            .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo(service_de(&r.conv), 16.))),
+                            .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo_de(&r.conv, 16.))),
                     )
                     .child(
                         div()
@@ -10507,7 +10584,7 @@ impl Jasette {
                     .gap(px(8.))
                     .pl(px(12.))
                     .pr(px(10.))
-                    .child(logo(self.choisie.as_deref().map(service_de).unwrap_or(Service::GoogleMessages), 20.))
+                    .child(logo_de(self.choisie.as_deref().unwrap_or(""), 20.))
                     .child(centre)
                     .child(
                         div()
@@ -10779,8 +10856,6 @@ impl Jasette {
                 cx.notify();
             }))
             .child(icone("images", 17., th().texte_pale));
-        let badge_service = |d: Div| d.child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo(service, 16.)));
-
         // The header floats over the thread: a gradient veil fades out the messages passing under it.
         // Inset by one pixel and rounded like the panel: GPUI does not clip
         // children to rounded corners, the veil would keep square corners.
@@ -10883,15 +10958,17 @@ impl Jasette {
                         } else {
                             let qui = conv.members.first().filter(|m| **m != nom).cloned();
                             let ecrit = self.ecrit(&conv.id).map(|_| t("Écrit…").to_string());
+                            let nom_svc = nom_service_id(&conv.id);
                             match (ecrit.or_else(|| self.activite(&conv)), qui) {
                                 // « Actif il y a 12 min » (active 12 min ago) first (src/presence.rs).
-                                (Some(a), _) => format!("{a} · {}", service.nom()),
-                                (None, Some(q)) => format!("{q} · {}", service.nom()),
-                                (None, None) => service.nom().into(),
+                                (Some(a), _) => format!("{a} · {nom_svc}"),
+                                (None, Some(q)) => format!("{q} · {nom_svc}"),
+                                (None, None) => nom_svc.into(),
                             }
                         };
                         // Several accounts on this service: whose conversation it is.
-                        let detail = if conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
+                        // Grok's name is already the service; the bridge's account is « Claude ».
+                        let detail = if est_grok(&conv.id) || conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
                         let en_ligne = self.en_ligne(&conv);
                         // Touching the name or avatar opens the person's profile
                         // (src/personne.rs), or the group's card (src/fiche_groupe.rs).
@@ -10917,12 +10994,13 @@ impl Jasette {
                                         cx.notify();
                                     }))
                                 })
-                                .child(badge_service(
+                                .child(
                                     div()
                                         .relative()
                                         .child(self.avatar_affiche(&conv, 38.))
-                                        .when(en_ligne, |d| d.child(presence::point_presence(38., givre_haut))),
-                                ))
+                                        .when(en_ligne, |d| d.child(presence::point_presence(38., givre_haut)))
+                                        .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo_de(&conv.id, 16.))),
+                                )
                                 .child(
                                     div()
                                         .flex()
@@ -12652,12 +12730,12 @@ impl Jasette {
                         this.reglages.garder();
                         cx.notify();
                     }))
-                    .child(logo_gris(svc, 28., !montre))
+                    .child(logo_tuile(svc, 28., !montre))
                     .child(
                         div()
                             .flex_1()
                             .text_color(if montre { th().texte_fort } else { th().texte_pale })
-                            .child(svc.court()),
+                            .child(if svc == Service::Claude { "Grok" } else { svc.court() }),
                     )
                     .child(
                         Self::bouton_icone(SharedString::from(format!("boite-monte-{}", svc.cle())), "chevron-up", false).on_click(cx.listener(
@@ -12933,10 +13011,11 @@ impl Jasette {
         .detach();
     }
 
-    /// « Connexion MCP (Claude) », in the Jasette Server section.
+    /// « Connexion MCP », in the Jasette Server section. One address and one
+    /// token: Claude and Grok (and any other MCP client) use the same one.
     fn mcp_vue(&self, cx: &mut Context<Self>) -> Div {
         let titre = div().pt(px(22.)).pb(px(12.)).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte);
-        let mut bloc = div().flex().flex_col().child(titre.child(t("Connexion MCP (Claude)")));
+        let mut bloc = div().flex().flex_col().child(titre.child(t("Connexion MCP")));
         let texte = |s: String| div().text_size(px(13.)).text_color(th().texte).child(s);
         let pale = |s: String| div().text_size(px(12.)).text_color(th().texte_pale).child(s);
         let copie = self.copie.clone();
@@ -12977,7 +13056,7 @@ impl Jasette {
         match self.mcp.as_ref().filter(|e| e.ouvert) {
             None => {
                 boite = boite
-                    .child(texte(t("Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu.").into()))
+                    .child(texte(t("Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu.").into()))
                     .child(pale(t("Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque.").into()));
                 if self.mcp.is_some() || self.mcp_erreur.is_some() {
                     boite = boite.child(div().flex().flex_row().child(
@@ -13028,7 +13107,16 @@ impl Jasette {
                     .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("claude.ai")))
                     .child(pale(t("claude.ai joint le serveur depuis Internet : il lui faut une adresse HTTPS publique qui mène au port MCP. Au choix (à installer vous-même) : Tailscale Funnel (tailscale funnel PORT), Cloudflare Tunnel (cloudflared), ou un mandataire inverse (Caddy, nginx) avec un certificat.").replace("PORT", &e.port.to_string())))
                     .child(pale(t("claude.ai n'envoie pas d'en-tête choisi : donnez-lui l'URL secrète ci-dessous (Réglages > Connecteurs > Ajouter un connecteur personnalisé), en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous.").into()))
-                    .child(copiable("mcp-url-claude".into(), format!("https://{}/mcp/{}", t("VOTRE-NOM-PUBLIC"), e.jeton)));
+                    .child(copiable("mcp-url-claude".into(), format!("https://{}/mcp/{}", t("VOTRE-NOM-PUBLIC"), e.jeton)))
+                    .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("Grok")))
+                    .child(pale(t("Sur une machine qui joint le serveur, dans un terminal :").into()))
+                    .child(copiable(
+                        "mcp-cmd-grok".into(),
+                        format!("grok mcp add --transport http jasette {premiere} --header \"Authorization: Bearer {}\"", e.jeton),
+                    ))
+                    .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("grok.com")))
+                    .child(pale(t("grok.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Connecteurs > Nouveau connecteur > Personnalisé, puis l'URL secrète ci-dessous, en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous.").into()))
+                    .child(copiable("mcp-url-grok".into(), format!("https://{}/mcp/{}", t("VOTRE-NOM-PUBLIC"), e.jeton)));
             }
         }
         if let Some(err) = &self.mcp_erreur {
@@ -13039,7 +13127,7 @@ impl Jasette {
             let envoi = self.mcp.as_ref().is_some_and(|e| e.envoi);
             bloc = bloc.child(div().h(px(12.))).child(groupe().child(ligne_interrupteur(
                 "mcp-envoi",
-                t("Permettre à Claude d'envoyer des messages"),
+                t("Permettre d'envoyer des messages"),
                 t("Désactivé par défaut. Seulement dans une conversation existante, au plus 5 envois par minute et 30 par heure."),
                 envoi,
                 cx.listener(move |this, _, _, cx| {
@@ -13430,7 +13518,12 @@ impl Jasette {
             format!("{} {} · {}", self.comptes_de(svc).len(), ouverts::tr("comptes", "accounts"), t(compte.etat.texte()))
         } else if meta_associe {
             let nom = compte.nom.clone().unwrap_or_else(|| svc.court().into());
-            format!("{} · {}", ligne_compte(&nom, compte.adresse.as_deref()), compte.etat.texte())
+            // The bridge reports its own name as the account. The row title already says Grok.
+            if svc == Service::Claude && nom == "Claude" {
+                t(compte.etat.texte()).to_string()
+            } else {
+                format!("{} · {}", ligne_compte(&nom, compte.adresse.as_deref()), compte.etat.texte())
+            }
         } else {
             t("Non connecté").to_string()
         };
@@ -13445,7 +13538,7 @@ impl Jasette {
                     .gap(px(14.))
                     .px(px(16.))
                     .py(px(13.))
-                    .child(logo(svc, 40.))
+                    .child(logo_tuile(svc, 40., false))
                     .child(
                         div()
                             .flex_1()
@@ -13464,7 +13557,7 @@ impl Jasette {
                                     .when(meta_associe, |d| {
                                         d.child(div().size(px(8.)).rounded(px(8.)).bg(c(compte.etat.couleur())))
                                     })
-                                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(svc.nom()))
+                                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(nom_tuile(svc)))
                                     .when(matches!(svc, Service::Snapchat | Service::TikTok), |d| d.child(snapchat::badge_experimental())),
                             )
                             .child(
@@ -14435,11 +14528,11 @@ impl Jasette {
     fn rendu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         // The field's placeholder names the open conversation.
         let nom = self.choisie.as_ref().and_then(|id| self.conv(id)).map(|c| self.nom_affiche(c));
-        let service = self.choisie.as_deref().map(service_de).unwrap_or(Service::GoogleMessages);
+        let nom_svc = nom_service_id(self.choisie.as_deref().unwrap_or(""));
         let indication = if anglais() {
-            format!("Message {} on {}", nom.unwrap_or_else(|| "this contact".into()), service.nom())
+            format!("Message {} on {}", nom.unwrap_or_else(|| "this contact".into()), nom_svc)
         } else {
-            format!("Message à {} sur {}", nom.unwrap_or_else(|| "ce contact".into()), service.nom())
+            format!("Message à {} sur {}", nom.unwrap_or_else(|| "ce contact".into()), nom_svc)
         };
         if self.indication != indication {
             self.indication = indication.clone();
@@ -15754,9 +15847,9 @@ fn t(fr: &'static str) -> &'static str {
         "Copié" => "Copied",
         "Copier le texte" => "Copy text",
         "Copier le code" => "Copy code",
-        "Connexion MCP (Claude)" => "MCP connection (Claude)",
-        "Branchez Claude (claude.ai ou Claude Code) sur les messageries de ce serveur : il pourra lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." => {
-            "Connect Claude (claude.ai or Claude Code) to this server's messaging: it can list your conversations, read them and search them. Reading marks nothing as read."
+        "Connexion MCP" => "MCP connection",
+        "Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." => {
+            "Connect Claude (claude.ai, Claude Code) or Grok (grok.com, the Grok command line) to this server's messaging: they can list your conversations, read them and search them. Reading marks nothing as read."
         }
         "Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque." => "Closed by default. A secret token protects access; Close revokes it.",
         "Ouvrir ma connexion MCP" => "Open my MCP connection",
@@ -15775,7 +15868,12 @@ fn t(fr: &'static str) -> &'static str {
             "claude.ai doesn't send custom headers: give it the secret URL below (Settings > Connectors > Add custom connector), replacing the public name. It contains the token: keep it to yourself."
         }
         "VOTRE-NOM-PUBLIC" => "YOUR-PUBLIC-NAME",
-        "Permettre à Claude d'envoyer des messages" => "Allow Claude to send messages",
+        "Grok" => "Grok",
+        "grok.com" => "grok.com",
+        "grok.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Connecteurs > Nouveau connecteur > Personnalisé, puis l'URL secrète ci-dessous, en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous." => {
+            "grok.com reaches the server from the Internet, like claude.ai: the same public HTTPS address. Connectors > New connector > Custom, then the secret URL below, replacing the public name. It contains the token: keep it to yourself."
+        }
+        "Permettre d'envoyer des messages" => "Allow sending messages",
         "Désactivé par défaut. Seulement dans une conversation existante, au plus 5 envois par minute et 30 par heure." => {
             "Off by default. Only in an existing conversation, at most 5 sends per minute and 30 per hour."
         }

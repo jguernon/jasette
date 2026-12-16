@@ -67,9 +67,9 @@ struct FilView: View {
     private func sousTitre(_ c: Conv, _ activite: String?) -> String {
         var l: [String] = []
         if let activite { l.append(activite) }
-        l.append(c.service.titre)
+        l.append(c.titreService)
         if !c.topic.isEmpty { l.append(c.topic) }
-        if !c.account.isEmpty { l.append(c.account) }
+        if !estGrok(c.id), !c.account.isEmpty { l.append(c.account) }
         if let a = depot.absence(convId)?.indication { l.append(a) }
         return l.joined(separator: " · ")
     }

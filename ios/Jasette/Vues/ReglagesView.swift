@@ -250,9 +250,9 @@ private struct PageComptes: View {
                 ForEach(Array(liste.enumerated()), id: \.element) { i, s in
                     let montre = !depot.servicesCaches.contains(s.cle)
                     HStack(spacing: 12) {
-                        Image(s.logo).resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
+                        Image(s.logoTuile).resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                             .saturation(montre ? 1 : 0).opacity(montre ? 1 : 0.6)
-                        Text(s.titre).font(Theme.police(17, .semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
+                        Text(s.titreTuile).font(Theme.police(17, .semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
                         Spacer()
                         Button { deplacer(liste, i, -1) } label: { Image(systemName: "chevron.up") }
                             .buttonStyle(.borderless).disabled(i == 0 || !depot.marquesRecues)
@@ -368,11 +368,11 @@ private struct LigneService: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(s.logo).resizable().frame(width: 26, height: 26)
+            Image(s.logoTuile).resizable().frame(width: 26, height: 26)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 7))
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(s.titre)
+                    Text(s.titreTuile)
                     if s.experimental { BadgeExperimental() }
                 }
                 if s == .snapchat {
@@ -1080,9 +1080,9 @@ private struct PageServeur: View {
                     Toggle(isOn: Binding(get: { m.routes.contains(s.cle) },
                                          set: { depot.router(s, vers: m.id, $0) })) {
                         HStack(spacing: 8) {
-                            Image(s.logo).resizable().frame(width: 22, height: 22)
+                            Image(s.logoTuile).resizable().frame(width: 22, height: 22)
                                 .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
-                            Text(s.titre)
+                            Text(s.titreTuile)
                         }
                     }
                 }

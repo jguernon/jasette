@@ -1,12 +1,12 @@
 //! « Continuité de conversation »: when someone writes, the Jasette server
-//! asks Claude what was already said elsewhere (the same person on other
-//! networks, the same subject with someone else), and a band at the top of
-//! the conversation shows it, for the user only. « Répondre avec le
+//! asks Claude or Grok what was already said elsewhere (the same person on
+//! other networks, the same subject with someone else), and a band at the
+//! top of the conversation shows it, for the user only. « Répondre avec le
 //! contexte » puts a draft in the send field; nothing is sent by itself.
 //!
-//! The work is on the server (serveur/contexte.go), with the Claude API key
-//! given here, in Settings > Jasette Server (next to the MCP connection).
-//! Only with a Jasette server (Server or Client mode).
+//! The work is on the server (serveur/contexte.go). Settings choose the
+//! service, then the API key (next to the MCP connection). Only with a
+//! Jasette server (Server or Client mode).
 
 use super::*;
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
@@ -51,8 +51,10 @@ pub(super) struct Analyse {
 pub(super) struct Contexte {
     /// The server's answer to `etat`: None until known.
     pub actif: Option<bool>,
-    /// The key, masked (sk-ant-…abcd).
+    /// The key, masked (sk-ant-…abcd or xai-…abcd).
     pub cle: Option<String>,
+    /// "claude" or "grok", when a key is stored.
+    pub service: Option<String>,
     pub occupe: bool,
     pub erreur: Option<String>,
     /// By conversation: the last analysis received (pertinent or not).
@@ -105,10 +107,11 @@ pub(super) fn roue(taille: f32) -> impl IntoElement {
     })
 }
 
-fn lire_etat(v: &Value) -> (bool, Option<String>, Option<String>) {
+fn lire_etat(v: &Value) -> (bool, Option<String>, Option<String>, Option<String>) {
     (
         v.get("actif").and_then(Value::as_bool).unwrap_or(false),
         v.get("cle").and_then(Value::as_str).map(str::to_string),
+        v.get("service").and_then(Value::as_str).map(str::to_string),
         v.get("erreur").and_then(Value::as_str).map(str::to_string),
     )
 }
@@ -310,6 +313,7 @@ impl Jasette {
                 return;
             }
             m["cle"] = json!(cle);
+            m["service"] = json!(if self.contexte_ia == "grok" { "grok" } else { "claude" });
             self.contexte_cle.update(cx, |s, cx| s.set_value("", window, cx));
         }
         self.contexte.occupe = true;
@@ -320,9 +324,10 @@ impl Jasette {
                 this.contexte.occupe = false;
                 match r {
                     Ok(v) => {
-                        let (actif, cle, erreur) = lire_etat(&v);
+                        let (actif, cle, service, erreur) = lire_etat(&v);
                         this.contexte.actif = Some(actif);
                         this.contexte.cle = cle;
+                        this.contexte.service = service;
                         this.contexte.erreur = erreur;
                         if !actif {
                             this.contexte.echeances.clear();
@@ -363,9 +368,10 @@ impl Jasette {
             }
             let _ = this.update(cx, |this, cx| {
                 this.contexte.occupe = false;
-                let (actif, cle, _) = r.as_ref().map(lire_etat).unwrap_or((false, None, None));
+                let (actif, cle, service, _) = r.as_ref().map(lire_etat).unwrap_or((false, None, None, None));
                 this.contexte.actif = Some(actif);
                 this.contexte.cle = cle;
+                this.contexte.service = service;
                 if actif {
                     cx.notify();
                 }
@@ -932,7 +938,7 @@ impl Jasette {
                 .px(px(6.))
                 .py(px(3.))
                 .rounded(rayon(8.))
-                .child(div().pt(px(2.)).child(logo(service_de(if cible.is_empty() { &id } else { &cible }), 14.)))
+                .child(div().pt(px(2.)).child(logo_de(if cible.is_empty() { &id } else { &cible }, 14.)))
                 .child(
                     div()
                         .flex_1()
@@ -1076,18 +1082,22 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// « Continuité de conversation (Claude) », in the Jasette Server section.
+    /// « Continuité de conversation », in the Jasette Server section.
+    /// The service is chosen first, then its key.
     pub(super) fn contexte_vue(&self, cx: &mut Context<Self>) -> Div {
         let titre = div().pt(px(22.)).pb(px(12.)).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte);
         let texte = |s: &'static str| div().text_size(px(13.)).text_color(th().texte).child(s);
         let pale = |s: &'static str| div().text_size(px(12.)).text_color(th().texte_pale).child(s);
         let occupe = self.contexte.occupe;
         let mut boite = div().flex().flex_col().gap(px(10.)).p(px(16.)).child(texte(tr(
-            "Quand quelqu'un vous écrit, Claude retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous.",
-            "When someone writes to you, Claude finds what was already said elsewhere (the same person on another network, the same subject with someone else) and shows it at the top of the conversation, for you only. « Reply with context » prepares a draft; nothing is sent without you.",
+            "Quand quelqu'un vous écrit, l'assistant retrouve ce qui s'est déjà dit ailleurs (la même personne sur un autre réseau, le même sujet avec quelqu'un d'autre) et l'affiche en haut de la conversation, pour vous seul. « Répondre avec le contexte » prépare un brouillon ; rien n'est envoyé sans vous.",
+            "When someone writes to you, the assistant finds what was already said elsewhere (the same person on another network, the same subject with someone else) and shows it at the top of the conversation, for you only. « Reply with context » prepares a draft; nothing is sent without you.",
         )));
         match (self.contexte.actif, &self.contexte.cle) {
             (Some(true), cle) => {
+                let grok = self.contexte.service.as_deref() == Some("grok")
+                    || (self.contexte.service.is_none() && cle.as_deref().unwrap_or("").starts_with("xai-"));
+                let nom = if grok { "Grok" } else { "Claude" };
                 boite = boite
                     .child(
                         div()
@@ -1097,8 +1107,9 @@ impl Jasette {
                             .gap(px(8.))
                             .child(icone("check", 14., c(SUCCES)))
                             .child(div().flex_1().text_size(px(13.)).text_color(th().texte_fort).child(format!(
-                                "{} {}",
-                                tr("Activée. Clé :", "On. Key:"),
+                                "{}. {nom}. {} {}",
+                                tr("Activée", "On"),
+                                tr("Clé :", "Key:"),
                                 cle.clone().unwrap_or_default()
                             )))
                             .child(
@@ -1106,17 +1117,57 @@ impl Jasette {
                                     .when(!occupe, |d| d.on_click(cx.listener(|this, _, window, cx| this.action_contexte("retirer", window, cx)))),
                             ),
                     )
-                    .child(pale(tr(
-                        "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
-                        "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost. Analyses and summaries use Claude Sonnet 5.5, drafts Claude Opus 5.5: about 2¢ per conversation analyzed. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
-                    )));
+                    .child(pale(if grok {
+                        tr(
+                            "Les messages utiles à l'analyse partent chez xAI (API Grok), avec votre clé et à vos frais. Les analyses, les résumés et les brouillons utilisent Grok 4.7. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+                            "The messages needed for the analysis go to xAI (Grok API), with your key and at your cost. Analyses, summaries and drafts use Grok 4.7. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+                        )
+                    } else {
+                        tr(
+                            "Les messages utiles à l'analyse partent chez Anthropic (API Claude, sans entraînement), avec votre clé et à vos frais. Les analyses et les résumés utilisent Claude Sonnet 5.5, les brouillons Claude Opus 5.5 : environ 2 ¢ par conversation analysée. Chaque appel est noté, sans contenu, dans le fichier journal ia-couts.jsonl du serveur (jasette-serveur -couts donne le total par jour).",
+                            "The messages needed for the analysis go to Anthropic (Claude API, no training), with your key and at your cost. Analyses and summaries use Claude Sonnet 5.5, drafts Claude Opus 5.5: about 2¢ per conversation analyzed. Each call is recorded, without content, in the server's log file ia-couts.jsonl (jasette-serveur -couts gives the total per day).",
+                        )
+                    }));
             }
             (Some(false), _) => {
+                let grok = self.contexte_ia == "grok";
                 boite = boite
                     .child(pale(tr(
-                        "Désactivée. Collez une clé de l'API Claude (console.anthropic.com > API Keys) : le serveur la vérifie, puis la garde pour lui seul.",
-                        "Off. Paste a Claude API key (console.anthropic.com > API Keys): the server checks it, then keeps it to itself.",
+                        "Désactivée. Choisissez Claude ou Grok, puis collez la clé : le serveur la vérifie, puis la garde pour lui seul.",
+                        "Off. Choose Claude or Grok, then paste the key: the server checks it, then keeps it to itself.",
                     )))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                bouton_texte("contexte-choix-claude", if grok { "Claude" } else { "● Claude" }, if grok { 0x64748b } else { ACCENT })
+                                    .when(!occupe, |d| d.on_click(cx.listener(|this, _, _, cx| {
+                                        this.contexte_ia = "claude".into();
+                                        cx.notify();
+                                    }))),
+                            )
+                            .child(
+                                bouton_texte("contexte-choix-grok", if grok { "● Grok" } else { "Grok" }, if grok { ACCENT } else { 0x64748b })
+                                    .when(!occupe, |d| d.on_click(cx.listener(|this, _, _, cx| {
+                                        this.contexte_ia = "grok".into();
+                                        cx.notify();
+                                    }))),
+                            ),
+                    )
+                    .child(pale(if grok {
+                        tr(
+                            "La clé Grok commence par xai- (console.x.ai).",
+                            "A Grok key starts with xai- (console.x.ai).",
+                        )
+                    } else {
+                        tr(
+                            "La clé Claude commence par sk-ant- (console.anthropic.com).",
+                            "A Claude key starts with sk-ant- (console.anthropic.com).",
+                        )
+                    }))
                     .child(
                         div().w_full().flex().flex_row().items_center().gap(px(8.)).child(champ_surface().flex_1().pl(px(14.)).pr(px(6.)).py(px(1.)).child(Input::new(&self.contexte_cle).appearance(false))).child(
                             bouton_texte("contexte-activer", if occupe { tr("Vérification…", "Checking…") } else { tr("Activer", "Turn on") }, ACCENT)
@@ -1129,7 +1180,7 @@ impl Jasette {
         if let Some(e) = &self.contexte.erreur {
             boite = boite.child(div().text_size(px(13.)).text_color(c(DANGER)).child(e.clone()));
         }
-        div().flex().flex_col().child(titre.child(tr("Continuité de conversation (Claude)", "Conversation continuity (Claude)"))).child(groupe().child(boite))
+        div().flex().flex_col().child(titre.child(tr("Continuité de conversation", "Conversation continuity"))).child(groupe().child(boite))
     }
 }
 
