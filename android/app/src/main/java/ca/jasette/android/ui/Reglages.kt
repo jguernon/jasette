@@ -1125,7 +1125,7 @@ private fun ConnexionMcp(adresse: String) {
     SectionRepliable(t("Connexion MCP"), if (e?.ouvert == true) t("Ouverte") else t("Fermée")) {
             if (e == null || !e.ouvert) {
                 Text(
-                    t("Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu."),
+                    t("Branchez Claude (claude.ai, Claude Code), Grok (grok.com, Grok en ligne de commande), ChatGPT (chatgpt.com, Codex) ou Gemini (Gemini CLI) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu."),
                     color = P.texte, fontSize = 13.sp,
                 )
                 Text(t("Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque."), color = P.textePale, fontSize = 12.sp)
@@ -1174,6 +1174,18 @@ private fun ConnexionMcp(adresse: String) {
                     color = P.textePale, fontSize = 12.sp,
                 )
                 Copiable("https://${t("VOTRE-NOM-PUBLIC")}/mcp/${e.jeton}")
+                Text(t("ChatGPT"), color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    t("chatgpt.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Plugins > + > Add custom MCP server, puis l'URL secrète ci-dessous, en remplaçant le nom public, sans authentification. Elle contient le jeton : gardez-la pour vous."),
+                    color = P.textePale, fontSize = 12.sp,
+                )
+                Copiable("https://${t("VOTRE-NOM-PUBLIC")}/mcp/${e.jeton}")
+                Text(t("Codex (ChatGPT en ligne de commande)"), color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("Sur une machine qui joint le serveur, dans ~/.codex/config.toml :"), color = P.textePale, fontSize = 12.sp)
+                Copiable("[mcp_servers.jasette]\nurl = \"${urls.firstOrNull() ?: ""}\"\nhttp_headers = { Authorization = \"Bearer ${e.jeton}\" }")
+                Text(t("Gemini CLI"), color = P.texteFort, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("Sur une machine qui joint le serveur, dans un terminal :"), color = P.textePale, fontSize = 12.sp)
+                Copiable("gemini mcp add --scope user --transport http --header \"Authorization: Bearer ${e.jeton}\" jasette ${urls.firstOrNull() ?: ""}")
             }
             Depot.mcpErreur?.let { Text(it, color = P.danger, fontSize = 13.sp) }
         if (e != null && e.ouvert) {

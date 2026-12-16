@@ -16,6 +16,12 @@ func TestIdClaude(t *testing.T) {
 		{"Anthropic/ClaudeAI", "claude", "Claude"},
 		{"Mon Agent Été", "mon-agent-ete", "Mon Agent Été"},
 		{"!!!", "claude", "Claude"},
+		{"grok-cli", "grok", "Grok"},
+		{"Grok", "grok", "Grok"},
+		{"openai-mcp", "chatgpt", "ChatGPT"},
+		{"codex-mcp-client", "chatgpt", "ChatGPT"},
+		{"ChatGPT", "chatgpt", "ChatGPT"},
+		{"gemini-cli-mcp-client", "gemini", "Gemini"},
 	} {
 		id, nom := idClaude(c.client)
 		if id != c.id || nom != c.nom {

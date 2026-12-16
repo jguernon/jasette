@@ -6,7 +6,7 @@ import (
 )
 
 func TestLireReponseGrok(t *testing.T) {
-	rep, err := lireReponseGrok([]byte(`{
+	rep, err := lireReponseOAI(iaGrok, []byte(`{
 		"id": "resp_1",
 		"model": "grok-4.7",
 		"status": "completed",
@@ -38,7 +38,7 @@ func TestLireFluxGrok(t *testing.T) {
 		"data: {\"type\":\"response.output_text.delta\",\"delta\":\"jour\"}\n\n" +
 		"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_2\",\"model\":\"grok-4.7\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Bonjour\"}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\n")
 	var vus []string
-	rep, err := lireFluxGrok(flux, func(s string) { vus = append(vus, s) })
+	rep, err := lireFluxOAI(iaGrok, flux, func(s string) { vus = append(vus, s) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,5 +79,30 @@ func TestFournisseur(t *testing.T) {
 func TestJsonDepuis(t *testing.T) {
 	if jsonDepuis("```json\n{\"a\":1}\n```") != `{"a":1}` {
 		t.Fatal(jsonDepuis("```json\n{\"a\":1}\n```"))
+	}
+}
+
+func TestCorpsChatGPT(t *testing.T) {
+	b, err := demandeGrok{Utilisateur: "a"}.corps(iaChatGPT)
+	if err != nil || !strings.Contains(string(b), `"model":"gpt-6.2-sol"`) {
+		t.Fatalf("%s %v", b, err)
+	}
+	b, _ = demandeGrok{Utilisateur: "a", Brouillon: true}.corps(iaChatGPT)
+	if !strings.Contains(string(b), `"model":"gpt-6.3-astra"`) {
+		t.Fatalf("%s", b)
+	}
+	if e := erreurOAI(iaChatGPT, 401, nil).Error(); e != "OpenAI refuse la clé ChatGPT (Réglages > Serveur Jasette)" {
+		t.Fatal(e)
+	}
+}
+
+func TestServiceDeCle(t *testing.T) {
+	for cle, s := range map[string]string{"sk-ant-abc": "claude", "xai-abc": "grok", "sk-proj-abc": "chatgpt", "AIzaSyabc": "gemini", "bof": ""} {
+		if got := serviceDeCle(cle); got != s {
+			t.Errorf("%s : %q", cle, got)
+		}
+	}
+	if (ConfigContexte{Cle: "AIzaSyabc"}).fournisseur() != "gemini" || (ConfigContexte{Service: "chatgpt", Cle: "x"}).nomIA() != "ChatGPT" {
+		t.Error("fournisseur")
 	}
 }

@@ -1,4 +1,4 @@
 {
-  "fr": "Continuité : on choisit Claude ou Grok, puis on colle la clé. Le connecteur MCP explique aussi le branchement avec Grok. Le service qui porte ces conversations s'affiche avec la marque Grok, dans la barre et dans Comptes. Les correctifs des messageries de la 1.0.11 restent.",
-  "en": "Continuity: choose Claude or Grok, then paste the key. The MCP connector also explains how to connect Grok. The service that carries those conversations shows the Grok mark, in the bar and in Accounts. The 1.0.11 messaging fixes remain."
+  "fr": "ChatGPT et Gemini rejoignent Claude et Grok : on choisit l'un des quatre pour la continuité, puis on colle sa clé. Le connecteur MCP explique aussi le branchement avec ChatGPT, Codex et Gemini CLI. Chaque assistant a sa vraie icône partout : sa conversation, la barre des services, Comptes et Réglages.",
+  "en": "ChatGPT and Gemini join Claude and Grok: choose one of the four for continuity, then paste its key. The MCP connector also explains how to connect ChatGPT, Codex and Gemini CLI. Each assistant has its real icon everywhere: its conversation, the service bar, Accounts and Settings."
 }

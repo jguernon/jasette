@@ -61,14 +61,17 @@ Overview page and downloads: https://jasette.net/
   (`serveur/funnel.go`; on macOS, the standalone Tailscale.app and an admin
   account).
   It can also open an **MCP connection** for Claude (claude.ai, Claude
-  Code) and Grok (grok.com, the Grok command line): Settings > Serveur
-  Jasette > « Ouvrir ma connexion MCP ». Same address and token. Closed by
+  Code), Grok (grok.com, the Grok command line), ChatGPT (chatgpt.com,
+  Codex) and Gemini (Gemini CLI): Settings > Serveur Jasette > « Ouvrir ma
+  connexion MCP ». Same address and token. Closed by
   default, protected by a token, read-only (sending messages is a separate
   checkbox). See `serveur/PROTOCOLE.md`, §9.
-  With your own Claude or Grok API key (Settings > Serveur Jasette: choose
-  the service, then paste the key), it adds **continuity**: analyses and
-  summaries use Claude Sonnet 5.5 or Grok 4.7, drafts use Claude Opus 5.5
-  or Grok 4.7. Each call is
+  With your own Claude, Grok, ChatGPT or Gemini API key (Settings >
+  Serveur Jasette: choose the assistant, then paste its key), it adds
+  **continuity**: analyses and summaries use Claude Sonnet 5.5, Grok 4.7,
+  GPT-6.2 Sol or Gemini 4 Hydrogen; drafts use Claude Opus 5.5, Grok 4.7,
+  GPT-6.3 Astra or Gemini 4 Carbon. Each assistant's conversation and the
+  assistants' tile wear its own mark (`src/ia.rs`). Each call is
   recorded, without message content, in the log file
   `<data>/serveur/ia-couts.jsonl` (tokens and an estimate in US dollars);
   `jasette-serveur -couts` prints the totals per day (`serveur/couts.go`).
@@ -114,7 +117,7 @@ Four ways to use it: **Standalone** (everything on the device), **Server**
   (Sombre, Verre, EGA, RETRO), French or English.
 - « Quoi de neuf ? » posts a note or status on several services at once.
 - An optional **MCP connector** for Claude or any MCP client (read-only by
-  default), and an optional Claude or Grok API key for summaries and drafts.
+  default), and an optional Claude, Grok, ChatGPT or Gemini API key for summaries and drafts.
 - Updates from inside the app on every platform (checksum verified), plus
   Snap, Flatpak, Google Play and the App Store.
 

@@ -73,20 +73,67 @@ fun iconeService(s: Service) = when (s) {
 /** The shape of service logos: a rounded square (30% of the size, like the desktop's `logo()`). */
 fun formeLogo(taille: Dp) = forme(taille * 0.3f)
 
-/** Grok writes through the Claude bridge, in the conversation `y:grok`. */
-fun estGrok(id: String) = id == "y:grok"
+/**
+ * The assistants. They all write through the Claude bridge (`y:`), each in
+ * its own conversation (`y:claude`, `y:grok`, `y:chatgpt`, `y:gemini`), which
+ * wears its mark. The bridge's tile (bar, Accounts, Settings) wears the mark
+ * of the assistant in use ([iaEnUsage]).
+ */
+enum class Ia(val cle: String, val nom: String, val prefixe: String, val console: String) {
+    CLAUDE("claude", "Claude", "sk-ant-", "console.anthropic.com"),
+    GROK("grok", "Grok", "xai-", "console.x.ai"),
+    CHATGPT("chatgpt", "ChatGPT", "sk-", "platform.openai.com"),
+    GEMINI("gemini", "Gemini", "AIza", "aistudio.google.com");
 
-/** The mark of a conversation: Grok's own on `y:grok`, otherwise its service. */
-fun iconeConv(id: String, s: Service) = if (estGrok(id)) R.drawable.service_grok else iconeService(s)
+    /** Its mark (Claude: its service logo). */
+    val icone: Int get() = when (this) {
+        CLAUDE -> iconeService(Service.CLAUDE)
+        GROK -> R.drawable.service_grok
+        CHATGPT -> R.drawable.service_chatgpt
+        GEMINI -> R.drawable.service_gemini
+    }
+
+    /** Does this key look like one of this assistant's? */
+    fun accepte(k: String) = dePrefixe(k) == this
+
+    companion object {
+        fun deConv(id: String): Ia? {
+            if (!id.startsWith("y:")) return null
+            return entries.firstOrNull { it != CLAUDE && id == "y:${it.cle}" } ?: CLAUDE
+        }
+        fun deCle(s: String?) = entries.firstOrNull { it.cle == s }
+        fun dePrefixe(k: String?): Ia? = when {
+            k == null -> null
+            k.startsWith("sk-ant-") -> CLAUDE
+            k.startsWith("xai-") -> GROK
+            k.startsWith("AIza") -> GEMINI
+            k.startsWith("sk-") -> CHATGPT
+            else -> null
+        }
+    }
+}
+
+/** Another assistant than Claude, on its own conversation. */
+fun iaAutre(id: String) = Ia.deConv(id)?.takeIf { it != Ia.CLAUDE }
+
+/** The assistant in use: the one chosen for continuity, otherwise the last that wrote, otherwise Claude. */
+fun iaEnUsage(): Ia =
+    Ia.deCle(Continuite.service)
+        ?: Continuite.cle?.takeIf { Continuite.actif == true }?.let { Ia.dePrefixe(it) }
+        ?: ca.jasette.android.Depot.convs.filter { it.id.startsWith("y:") }.maxByOrNull { it.time }?.let { Ia.deConv(it.id) }
+        ?: Ia.CLAUDE
+
+/** The mark of a conversation: its assistant's on `y:…`, otherwise its service. */
+fun iconeConv(id: String, s: Service) = iaAutre(id)?.icone ?: iconeService(s)
 
 /** The service name shown for a conversation. */
-fun nomServiceConv(id: String, s: Service) = if (estGrok(id)) "Grok" else s.court
+fun nomServiceConv(id: String, s: Service) = iaAutre(id)?.nom ?: s.court
 
-/** The service bar's name. The bridge that carries Grok is shown as Grok. */
-fun nomTuile(s: Service) = if (s == Service.CLAUDE) "Grok" else s.court
+/** The service bar's name. The assistants' bridge shows the one in use. */
+fun nomTuile(s: Service) = if (s == Service.CLAUDE) iaEnUsage().nom else s.court
 
-/** The name in Settings → Accounts. Same bridge, shown as Grok; other services keep their full title. */
-fun nomCompte(s: Service) = if (s == Service.CLAUDE) "Grok" else s.titre
+/** The name in Settings → Accounts. Same bridge, the assistant in use; other services keep their full title. */
+fun nomCompte(s: Service) = if (s == Service.CLAUDE) iaEnUsage().nom else s.titre
 
 /**
  * The account line under a service. The Claude bridge reports its own name
@@ -186,9 +233,9 @@ fun Avatar(
                 filtre = if (grise) filtreGris else null,
                 pixels = if (P.retro) PIXELS_RETRO else 0,
             )
-        } else if (estGrok(conv.id)) {
+        } else if (iaAutre(conv.id) != null) {
             Image(
-                painterResource(R.drawable.service_grok), null,
+                painterResource(iaAutre(conv.id)!!.icone), null,
                 rond.align(Alignment.Center),
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             )

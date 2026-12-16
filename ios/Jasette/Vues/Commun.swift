@@ -150,9 +150,9 @@ struct AvatarConv: View {
         let photo = depot.photoAffichee(conv, propre: propre)
         let nom = propre ? conv.name : depot.nomAffiche(conv)
         let forme = FormeAvatar(taille: cote)
-        // Grok has no photo: the mark is the profile.
-        if estGrok(conv.id), photo == nil {
-            Image("service-grok").resizable().scaledToFit()
+        // Another assistant has no photo: its mark is the profile.
+        if let ia = iaAutre(conv.id), photo == nil {
+            Image(ia.logo).resizable().scaledToFit()
                 .frame(width: cote, height: cote)
                 .clipShape(forme)
                 .cadreAvatar(cote)

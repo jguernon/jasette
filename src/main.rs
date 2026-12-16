@@ -52,6 +52,7 @@ mod spam;
 mod poubelle;
 mod annexes;
 mod contexte;
+mod ia;
 mod noms;
 mod sujet;
 mod ouverts;
@@ -1574,63 +1575,48 @@ fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
     logo_image(image_service(s, taille), taille, gris)
 }
 
-/// Grok writes through the Claude bridge (`y:`), in its own conversation.
-/// That row wears the Grok mark; the Claude conversation stays Claude.
-fn est_grok(id: &str) -> bool {
-    id == "y:grok"
+/// Another assistant than Claude writing through the Claude bridge (`y:`),
+/// in its own conversation (src/ia.rs): that row wears its mark. The Claude
+/// conversation stays Claude (its service logo, EGA included).
+fn ia_autre(id: &str) -> Option<ia::Ia> {
+    ia::Ia::de_conv(id).filter(|i| *i != ia::Ia::Claude)
 }
 
 /// The name shown for a conversation's service.
 fn nom_service_id(id: &str) -> &'static str {
-    if est_grok(id) { "Grok" } else { service_de(id).nom() }
+    match ia_autre(id) {
+        Some(i) => i.nom(),
+        None => service_de(id).nom(),
+    }
 }
 
-/// The service badge of a conversation: Grok's mark on `y:grok`.
+/// The service badge of a conversation: its assistant's mark on `y:…`.
 fn logo_de(id: &str, taille: f32) -> Div {
-    if est_grok(id) { logo_grok(taille) } else { logo(service_de(id), taille) }
+    match ia_autre(id) {
+        Some(i) => logo_image(i.image(taille), taille, false),
+        None => logo(service_de(id), taille),
+    }
 }
 
-/// The official Grok mark (black disc, white ring, white slash).
-fn image_grok(taille: f32) -> Arc<gpui::Image> {
-    let liste = [
-        (40., include_bytes!("../assets/services/grok-40.png").as_slice()),
-        (64., include_bytes!("../assets/services/grok-64.png").as_slice()),
-        (96., include_bytes!("../assets/services/grok-96.png").as_slice()),
-        (128., include_bytes!("../assets/services/grok-128.png").as_slice()),
-    ];
-    static CACHE: std::sync::OnceLock<Mutex<HashMap<usize, Arc<gpui::Image>>>> = std::sync::OnceLock::new();
-    let voulu = taille * 2.;
-    let i = liste.iter().position(|(t, _)| *t >= voulu).unwrap_or(liste.len() - 1);
-    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    cache
-        .entry(i)
-        .or_insert_with(|| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, liste[i].1.to_vec())))
-        .clone()
-}
-
-fn logo_grok(taille: f32) -> Div {
-    logo_image(image_grok(taille), taille, false)
-}
-
-/// The service bar's tile. The bridge that carries Grok shows Grok's mark.
+/// The service bar's tile. The bridge of the assistants shows the one in use.
 fn logo_tuile(svc: Service, taille: f32, gris: bool) -> Div {
-    if svc == Service::Claude { logo_image(image_grok(taille), taille, gris) } else { logo_gris(svc, taille, gris) }
+    if svc == Service::Claude { logo_image(ia::en_usage().image(taille), taille, gris) } else { logo_gris(svc, taille, gris) }
 }
 
-/// The name of that tile. Same bridge, shown as Grok.
+/// The name of that tile.
 fn nom_tuile(svc: Service) -> &'static str {
-    if svc == Service::Claude { "Grok" } else { svc.nom() }
+    if svc == Service::Claude { ia::en_usage().nom() } else { svc.nom() }
 }
 
-/// Grok's mark as the conversation's profile (the disc already is the avatar).
-fn avatar_grok(taille: f32) -> AnyElement {
+/// An assistant's mark as its conversation's profile.
+fn avatar_ia(i: ia::Ia, taille: f32) -> AnyElement {
     let r = if retro::retro() { taille * 0.11 } else { taille };
     div()
         .flex_none()
         .size(px(taille))
         .rounded(rayon(r))
         .overflow_hidden()
-        .child(img(image_grok(taille)).size_full().rounded(rayon(r)).object_fit(ObjectFit::Contain))
+        .child(img(i.image(taille)).size_full().rounded(rayon(r)).object_fit(ObjectFit::Contain))
         .into_any_element()
 }
 
@@ -4163,6 +4149,12 @@ impl Jasette {
                             change = true;
                         }
                         change |= this.prive_tic();
+                        // The assistants' tile: the one chosen for continuity, otherwise the last that wrote.
+                        let choisie = this.contexte.service.as_deref().and_then(ia::Ia::de_cle).or_else(|| {
+                            this.contexte.cle.as_deref().filter(|_| this.contexte.actif == Some(true)).and_then(ia::Ia::de_prefixe)
+                        });
+                        let derniere = this.convs.iter().filter(|c| c.id.starts_with("y:")).max_by_key(|c| c.time).and_then(|c| ia::Ia::de_conv(&c.id));
+                        change |= ia::regler(choisie, derniere);
                         // The local cache: at most every 5 seconds, off the UI thread.
                         if this.cache_sale && this.cache_ecrit.elapsed() >= Duration::from_secs(5) {
                             this.garder_cache();
@@ -6848,9 +6840,9 @@ impl Jasette {
     /// A conversation's avatar: its photo, otherwise (group) the mosaic of
     /// its members, otherwise the initials.
     fn avatar_conv(&self, conv: &Conv, nom: &str, taille: f32) -> AnyElement {
-        // Grok has no photo: the mark is the profile. The badge stays beside it.
-        if est_grok(&conv.id) {
-            return avatar_grok(taille);
+        // Another assistant has no photo: its mark is the profile. The badge stays beside it.
+        if let Some(i) = ia_autre(&conv.id) {
+            return avatar_ia(i, taille);
         }
         // A channel without its own image takes its parent's icon (server…).
         let photo = self.photo_conv(conv).or_else(|| self.icone_parent(conv));
@@ -8570,8 +8562,8 @@ impl Jasette {
                             // right, both 36 % of the avatar (18 px), flush with its edges.
                             .when(badge, |d| {
                                 let autres = piles.get(&conv.id).map(Vec::as_slice).unwrap_or(&[]);
-                                let marque: AnyElement = if est_grok(&conv.id) {
-                                    logo_grok(18.).into_any_element()
+                                let marque: AnyElement = if ia_autre(&conv.id).is_some() {
+                                    logo_de(&conv.id, 18.).into_any_element()
                                 } else {
                                     logos_empiles(service_de(&conv.id), autres, 18.)
                                 };
@@ -8669,8 +8661,11 @@ impl Jasette {
                                                 None,
                                             )),
                                     ))
-                                    .when(est_grok(&conv.id) || !conv.account.is_empty(), |d| {
-                                        let compte = if est_grok(&conv.id) { "Grok".to_string() } else { conv.account.clone() };
+                                    .when(ia_autre(&conv.id).is_some() || !conv.account.is_empty(), |d| {
+                                        let compte = match ia_autre(&conv.id) {
+                                            Some(i) => i.nom().to_string(),
+                                            None => conv.account.clone(),
+                                        };
                                         d.child(
                                             div()
                                                 .flex_none()
@@ -10968,7 +10963,7 @@ impl Jasette {
                         };
                         // Several accounts on this service: whose conversation it is.
                         // Grok's name is already the service; the bridge's account is « Claude ».
-                        let detail = if est_grok(&conv.id) || conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
+                        let detail = if ia_autre(&conv.id).is_some() || conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
                         let en_ligne = self.en_ligne(&conv);
                         // Touching the name or avatar opens the person's profile
                         // (src/personne.rs), or the group's card (src/fiche_groupe.rs).
@@ -12735,7 +12730,7 @@ impl Jasette {
                         div()
                             .flex_1()
                             .text_color(if montre { th().texte_fort } else { th().texte_pale })
-                            .child(if svc == Service::Claude { "Grok" } else { svc.court() }),
+                            .child(if svc == Service::Claude { ia::en_usage().nom() } else { svc.court() }),
                     )
                     .child(
                         Self::bouton_icone(SharedString::from(format!("boite-monte-{}", svc.cle())), "chevron-up", false).on_click(cx.listener(
@@ -13056,7 +13051,7 @@ impl Jasette {
         match self.mcp.as_ref().filter(|e| e.ouvert) {
             None => {
                 boite = boite
-                    .child(texte(t("Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu.").into()))
+                    .child(texte(t("Branchez Claude (claude.ai, Claude Code), Grok (grok.com, Grok en ligne de commande), ChatGPT (chatgpt.com, Codex) ou Gemini (Gemini CLI) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu.").into()))
                     .child(pale(t("Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque.").into()));
                 if self.mcp.is_some() || self.mcp_erreur.is_some() {
                     boite = boite.child(div().flex().flex_row().child(
@@ -13116,7 +13111,22 @@ impl Jasette {
                     ))
                     .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("grok.com")))
                     .child(pale(t("grok.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Connecteurs > Nouveau connecteur > Personnalisé, puis l'URL secrète ci-dessous, en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous.").into()))
-                    .child(copiable("mcp-url-grok".into(), format!("https://{}/mcp/{}", t("VOTRE-NOM-PUBLIC"), e.jeton)));
+                    .child(copiable("mcp-url-grok".into(), format!("https://{}/mcp/{}", t("VOTRE-NOM-PUBLIC"), e.jeton)))
+                    .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("ChatGPT")))
+                    .child(pale(t("chatgpt.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Plugins > + > Add custom MCP server, puis l'URL secrète ci-dessous, en remplaçant le nom public, sans authentification. Elle contient le jeton : gardez-la pour vous.").into()))
+                    .child(copiable("mcp-url-chatgpt".into(), format!("https://{}/mcp/{}", t("VOTRE-NOM-PUBLIC"), e.jeton)))
+                    .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("Codex (ChatGPT en ligne de commande)")))
+                    .child(pale(t("Sur une machine qui joint le serveur, dans ~/.codex/config.toml :").into()))
+                    .child(copiable(
+                        "mcp-cmd-codex".into(),
+                        format!("[mcp_servers.jasette]\nurl = \"{premiere}\"\nhttp_headers = {{ Authorization = \"Bearer {}\" }}", e.jeton),
+                    ))
+                    .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("Gemini CLI")))
+                    .child(pale(t("Sur une machine qui joint le serveur, dans un terminal :").into()))
+                    .child(copiable(
+                        "mcp-cmd-gemini".into(),
+                        format!("gemini mcp add --scope user --transport http --header \"Authorization: Bearer {}\" jasette {premiere}", e.jeton),
+                    ));
             }
         }
         if let Some(err) = &self.mcp_erreur {
@@ -15848,8 +15858,8 @@ fn t(fr: &'static str) -> &'static str {
         "Copier le texte" => "Copy text",
         "Copier le code" => "Copy code",
         "Connexion MCP" => "MCP connection",
-        "Branchez Claude (claude.ai, Claude Code) ou Grok (grok.com, Grok en ligne de commande) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." => {
-            "Connect Claude (claude.ai, Claude Code) or Grok (grok.com, the Grok command line) to this server's messaging: they can list your conversations, read them and search them. Reading marks nothing as read."
+        "Branchez Claude (claude.ai, Claude Code), Grok (grok.com, Grok en ligne de commande), ChatGPT (chatgpt.com, Codex) ou Gemini (Gemini CLI) sur les messageries de ce serveur : ils pourront lister vos conversations, les lire et y chercher. Lire ne marque rien comme lu." => {
+            "Connect Claude (claude.ai, Claude Code), Grok (grok.com, the Grok command line), ChatGPT (chatgpt.com, Codex) or Gemini (Gemini CLI) to this server's messaging: they can list your conversations, read them and search them. Reading marks nothing as read."
         }
         "Fermée par défaut. Un jeton secret protège l'accès ; Fermer le révoque." => "Closed by default. A secret token protects access; Close revokes it.",
         "Ouvrir ma connexion MCP" => "Open my MCP connection",
@@ -15869,6 +15879,13 @@ fn t(fr: &'static str) -> &'static str {
         }
         "VOTRE-NOM-PUBLIC" => "YOUR-PUBLIC-NAME",
         "Grok" => "Grok",
+        "ChatGPT" => "ChatGPT",
+        "Gemini CLI" => "Gemini CLI",
+        "Sur une machine qui joint le serveur, dans ~/.codex/config.toml :" => "On a machine that can reach the server, in ~/.codex/config.toml:",
+        "Codex (ChatGPT en ligne de commande)" => "Codex (ChatGPT on the command line)",
+        "chatgpt.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Plugins > + > Add custom MCP server, puis l'URL secrète ci-dessous, en remplaçant le nom public, sans authentification. Elle contient le jeton : gardez-la pour vous." => {
+            "chatgpt.com reaches the server from the Internet, like claude.ai: the same public HTTPS address. Plugins > + > Add custom MCP server, then the secret URL below, replacing the public name, with no authentication. It contains the token: keep it to yourself."
+        }
         "grok.com" => "grok.com",
         "grok.com joint le serveur depuis Internet, comme claude.ai : la même adresse HTTPS publique. Connecteurs > Nouveau connecteur > Personnalisé, puis l'URL secrète ci-dessous, en remplaçant le nom public. Elle contient le jeton : gardez-la pour vous." => {
             "grok.com reaches the server from the Internet, like claude.ai: the same public HTTPS address. Connectors > New connector > Custom, then the secret URL below, replacing the public name. It contains the token: keep it to yourself."

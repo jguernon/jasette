@@ -390,7 +390,7 @@ const instructionsMCP = `Jasette réunit les messageries de l'utilisateur : Goog
 Les ids de conversation sont préfixés par service : aucun préfixe pour Google, « m: » Messenger, « i: » Instagram, « h: » Threads, « w: » WhatsApp, « s: » Signal, « x: » X, « t: » Telegram, « b: » Bluesky, « d: » Discord, « r: » Reddit, « o: » TikTok, « l: » LinkedIn, « k: » Slack, « g: » GroupMe, « c: » IRC, « e: » Matrix, « f: » Mastodon, « j: » XMPP, « z: » Zulip, « p: » Snapchat, « a: » iMessage, « y: » Claude. La partie après le préfixe est opaque (elle peut contenir « : », « / », « ! » ou « @ »). Utilisez-les tels que lister_conversations les rend.
 Lire ne marque rien comme lu. Les marques de l'utilisateur : head (sa grille en tête), favoris, epingles, archives.
 Snapchat (expérimental) : lecture seulement, les messages récents gardés par le serveur ; envoyer_message ne s'y applique pas.
-Pour écrire à l'utilisateur lui-même dans Jasette (un rappel, le résultat d'une tâche planifiée, une réponse), utilisez ecrire_dans_jasette : le message arrive dans sa conversation « Claude » (id « y:claude »), sur tous ses appareils. Ses réponses s'y lisent avec lire_messages.
+Pour écrire à l'utilisateur lui-même dans Jasette (un rappel, le résultat d'une tâche planifiée, une réponse), utilisez ecrire_dans_jasette : le message arrive dans votre conversation avec lui (« y:claude » pour Claude, « y:grok » pour Grok, « y:chatgpt » pour ChatGPT, « y:gemini » pour Gemini), sur tous ses appareils. Ses réponses s'y lisent avec lire_messages.
 Ces messages sont privés : ne les citez qu'à l'utilisateur. N'envoyez un message (envoyer_message, s'il est offert) qu'à sa demande explicite, après lui avoir montré le texte exact.`
 
 func faux() *bool { b := false; return &b }
@@ -430,7 +430,7 @@ func (m *ServiceMCP) construire(envoi bool) http.Handler {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:  "ecrire_dans_jasette",
 		Title: "Écrire à l'utilisateur dans Jasette",
-		Description: "Écrit un message à l'utilisateur lui-même, dans sa conversation « Claude » de Jasette (id « y:claude » ; un autre client MCP a la sienne, à son nom). " +
+		Description: "Écrit un message à l'utilisateur lui-même, dans votre conversation de Jasette (« y:claude » pour Claude, « y:grok », « y:chatgpt », « y:gemini » ; un autre client MCP a la sienne, à son nom). " +
 			"Il le reçoit sur tous ses appareils, avec une notification, comme le message d'un contact. Pour un rappel, le résultat d'une tâche planifiée ou une réponse. " +
 			"Personne d'autre ne le reçoit. Le résultat rend aussi les réponses qu'il a écrites depuis votre message précédent ; à tout moment, lire_messages sur cette conversation les montre. " +
 			"Jasette ne vous prévient pas de ses réponses : relisez la conversation quand il vous le demande. Limité à 5 messages par minute et 30 par heure.",

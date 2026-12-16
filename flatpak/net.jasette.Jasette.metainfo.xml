@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.13" date="2026-12-16">
+      <description>
+        <p>ChatGPT and Gemini join Claude and Grok for conversation continuity and the MCP connection. Each assistant has its real icon everywhere.</p>
+        <p xml:lang="fr">ChatGPT et Gemini rejoignent Claude et Grok pour la continuité des conversations et la connexion MCP. Chaque assistant a sa vraie icône partout.</p>
+      </description>
+    </release>
     <release version="1.0.12" date="2026-12-16">
       <description>
         <p>Continuity can use Claude or Grok. The MCP connector explains the Grok connection. The service that carries those conversations shows the Grok mark, in the bar and in Accounts.</p>

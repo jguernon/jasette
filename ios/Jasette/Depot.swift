@@ -745,6 +745,7 @@ final class Depot {
                 convs[service] = items
             }
             noterCartes()
+            noterIa()
         case "conversation":
             guard let item = v.objet("item") else { return }
             let c = Conv(item)
@@ -755,6 +756,7 @@ final class Depot {
             if c.archived { a.append(c) } else { l.append(c) }
             convs[service] = l
             if archivesServices[service] != nil || c.archived { archivesServices[service] = a }
+            noterIa()
             if v.booleen("open") { conversationOuverte(c, service) }
             noterCartes()
         case "avatar":
@@ -943,6 +945,7 @@ final class Depot {
                 Notifs.partage.annoncer(m, conv: l[i], nom: nomAffiche(l[i]), depot: self, ouverteIci: ouverteIci)
             }
             convs[s] = l
+            noterIa()
             // Not a gesture: Snapchat must not show « Opened » for it.
             if !m.fromMe && ouverteIci { marquerLu(m.conv, auto: s == .snapchat) }
         } else if var l = archivesServices[s], let i = l.firstIndex(where: { $0.id == m.conv }), m.time >= l[i].time {

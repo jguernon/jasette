@@ -1,9 +1,11 @@
 package main
 
-// Calls to Grok for conversation continuity (contexte.go, resume.go,
-// provenance.go). The user's own key, checked then kept in contexte.json.
-// HTTP to the Responses API: https://api.x.ai/v1/responses
-// Model: grok-4.7 (docs.x.ai, December 2026).
+// Calls to Grok and ChatGPT for conversation continuity (contexte.go,
+// resume.go, provenance.go). The user's own key, checked then kept in
+// contexte.json. Both speak the same Responses API over HTTP:
+//   Grok     https://api.x.ai/v1/responses        grok-4.7 (docs.x.ai, Dec. 2026)
+//   ChatGPT  https://api.openai.com/v1/responses  gpt-6.2-sol for analyses,
+//            gpt-6.3-astra for drafts (developers.openai.com, Dec. 2026)
 
 import (
 	"bufio"
@@ -18,11 +20,32 @@ import (
 	"time"
 )
 
-const (
-	grokURL     = "https://api.x.ai/v1/responses"
-	grokModeles = "https://api.x.ai/v1/models"
-	modeleGrok  = "grok-4.7"
+const modeleGrok = "grok-4.7"
+
+// fournisseurOAI: one provider of the Responses API.
+type fournisseurOAI struct {
+	Nom             string // shown in errors: « Grok », « ChatGPT »
+	Societe         string // « xAI », « OpenAI »
+	URL             string
+	URLModeles      string
+	Modele          string
+	ModeleBrouillon string
+	Prefixe         string // the start of a key
+}
+
+var (
+	iaGrok = &fournisseurOAI{Nom: "Grok", Societe: "xAI", URL: "https://api.x.ai/v1/responses",
+		URLModeles: "https://api.x.ai/v1/models", Modele: modeleGrok, ModeleBrouillon: modeleGrok, Prefixe: "xai-"}
+	iaChatGPT = &fournisseurOAI{Nom: "ChatGPT", Societe: "OpenAI", URL: "https://api.openai.com/v1/responses",
+		URLModeles: "https://api.openai.com/v1/models", Modele: "gpt-6.2-sol", ModeleBrouillon: "gpt-6.3-astra", Prefixe: "sk-"}
 )
+
+func (f *fournisseurOAI) modelePour(d demandeGrok) string {
+	if d.Brouillon {
+		return f.ModeleBrouillon
+	}
+	return f.Modele
+}
 
 // outilGrok: a function the model may call; Jasette runs it and sends the result back.
 type outilGrok struct {
@@ -93,13 +116,13 @@ type reponseGrok struct {
 	Suite any
 }
 
-func (d demandeGrok) corps() ([]byte, error) {
+func (d demandeGrok) corps(f *fournisseurOAI) ([]byte, error) {
 	max := d.Max
 	if max <= 0 {
 		max = 16000
 	}
 	corps := map[string]any{
-		"model":             modeleGrok,
+		"model":             f.modelePour(d),
 		"max_output_tokens": max,
 	}
 	if d.Precedente != "" {
@@ -155,12 +178,12 @@ func (d demandeGrok) corps() ([]byte, error) {
 	return json.Marshal(corps)
 }
 
-// verifierCleGrok: a key is kept only once xAI accepts it.
-func verifierCleGrok(ctx context.Context, cle string) error {
-	if !strings.HasPrefix(cle, "xai-") || len(cle) < 16 {
-		return errors.New("ce n'est pas une clé de l'API Grok (elle commence par xai-)")
+// verifierCleOAI: a key is kept only once the provider accepts it.
+func verifierCleOAI(ctx context.Context, f *fournisseurOAI, cle string) error {
+	if !strings.HasPrefix(cle, f.Prefixe) || len(cle) < 16 || (f == iaChatGPT && strings.HasPrefix(cle, "sk-ant-")) {
+		return fmt.Errorf("ce n'est pas une clé de l'API %s (elle commence par %s)", f.Nom, f.Prefixe)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, grokModeles, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URLModeles, nil)
 	if err != nil {
 		return err
 	}
@@ -168,35 +191,35 @@ func verifierCleGrok(ctx context.Context, cle string) error {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return errors.New("xAI n'a pas répondu à temps")
+			return fmt.Errorf("%s n'a pas répondu à temps", f.Societe)
 		}
-		return errors.New("xAI est injoignable")
+		return fmt.Errorf("%s est injoignable", f.Societe)
 	}
 	defer resp.Body.Close()
 	corps, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode != http.StatusOK {
-		return erreurGrok(resp.StatusCode, corps)
+		return erreurOAI(f, resp.StatusCode, corps)
 	}
 	return nil
 }
 
-// appelerGrok: one call, the whole answer at once.
-func appelerGrok(ctx context.Context, cle string, d demandeGrok) (*reponseGrok, error) {
+// appelerOAI: one call, the whole answer at once.
+func appelerOAI(ctx context.Context, f *fournisseurOAI, cle string, d demandeGrok) (*reponseGrok, error) {
 	d.Flux = false
-	return appelerGrokFlux(ctx, cle, d, nil)
+	return appelerOAIFlux(ctx, f, cle, d, nil)
 }
 
-// ecrireGrok: one call. With partiel, the text so far, at most every 120 ms.
-func ecrireGrok(ctx context.Context, cle string, d demandeGrok, partiel func(string)) (*reponseGrok, error) {
+// ecrireOAI: one call. With partiel, the text so far, at most every 120 ms.
+func ecrireOAI(ctx context.Context, f *fournisseurOAI, cle string, d demandeGrok, partiel func(string)) (*reponseGrok, error) {
 	if partiel == nil {
-		return appelerGrok(ctx, cle, d)
+		return appelerOAI(ctx, f, cle, d)
 	}
 	d.Flux = true
-	return appelerGrokFlux(ctx, cle, d, partiel)
+	return appelerOAIFlux(ctx, f, cle, d, partiel)
 }
 
-func appelerGrokFlux(ctx context.Context, cle string, d demandeGrok, partiel func(string)) (*reponseGrok, error) {
-	corps, err := d.corps()
+func appelerOAIFlux(ctx context.Context, f *fournisseurOAI, cle string, d demandeGrok, partiel func(string)) (*reponseGrok, error) {
+	corps, err := d.corps(f)
 	if err != nil {
 		return nil, err
 	}
@@ -205,11 +228,11 @@ func appelerGrokFlux(ctx context.Context, cle string, d demandeGrok, partiel fun
 		if essai > 0 {
 			select {
 			case <-ctx.Done():
-				return nil, erreurGrok(0, nil)
+				return nil, erreurOAI(f, 0, nil)
 			case <-time.After(time.Duration(essai) * time.Second):
 			}
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, grokURL, bytes.NewReader(corps))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.URL, bytes.NewReader(corps))
 		if err != nil {
 			return nil, err
 		}
@@ -217,47 +240,47 @@ func appelerGrokFlux(ctx context.Context, cle string, d demandeGrok, partiel fun
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			dernier = errors.New("Grok est injoignable")
+			dernier = fmt.Errorf("%s est injoignable", f.Nom)
 			if ctx.Err() != nil {
-				return nil, errors.New("Grok n'a pas répondu à temps")
+				return nil, fmt.Errorf("%s n'a pas répondu à temps", f.Nom)
 			}
 			continue
 		}
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			resp.Body.Close()
-			dernier = erreurGrok(resp.StatusCode, b)
+			dernier = erreurOAI(f, resp.StatusCode, b)
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			resp.Body.Close()
-			return nil, erreurGrok(resp.StatusCode, b)
+			return nil, erreurOAI(f, resp.StatusCode, b)
 		}
 		if d.Flux {
-			rep, err := lireFluxGrok(resp.Body, partiel)
+			rep, err := lireFluxOAI(f, resp.Body, partiel)
 			resp.Body.Close()
 			return rep, err
 		}
 		b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		resp.Body.Close()
 		if err != nil {
-			return nil, errors.New("Grok est injoignable")
+			return nil, fmt.Errorf("%s est injoignable", f.Nom)
 		}
-		return lireReponseGrok(b)
+		return lireReponseOAI(f, b)
 	}
 	if ctx.Err() != nil {
-		return nil, errors.New("Grok n'a pas répondu à temps")
+		return nil, fmt.Errorf("%s n'a pas répondu à temps", f.Nom)
 	}
 	if dernier == nil {
-		dernier = errors.New("Grok est injoignable")
+		dernier = fmt.Errorf("%s est injoignable", f.Nom)
 	}
 	return nil, dernier
 }
 
-// lireReponseGrok: a Responses API body (a completed response, or the
+// lireReponseOAI: a Responses API body (a completed response, or the
 // `response` object of a response.completed event).
-func lireReponseGrok(data []byte) (*reponseGrok, error) {
+func lireReponseOAI(f *fournisseurOAI, data []byte) (*reponseGrok, error) {
 	var brut struct {
 		ID     string            `json:"id"`
 		Model  string            `json:"model"`
@@ -275,10 +298,10 @@ func lireReponseGrok(data []byte) (*reponseGrok, error) {
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(data, &brut); err != nil {
-		return nil, errors.New("réponse illisible de Grok")
+		return nil, fmt.Errorf("réponse illisible de %s", f.Nom)
 	}
 	if brut.Error != nil && brut.Error.Message != "" && brut.ID == "" {
-		return nil, errors.New("Grok est injoignable")
+		return nil, fmt.Errorf("%s est injoignable", f.Nom)
 	}
 	r := &reponseGrok{
 		ID:     brut.ID,
@@ -288,7 +311,7 @@ func lireReponseGrok(data []byte) (*reponseGrok, error) {
 		Sortie: brut.Usage.OutputTokens,
 	}
 	if r.Modele == "" {
-		r.Modele = modeleGrok
+		r.Modele = f.Modele
 	}
 	var texte strings.Builder
 	for _, raw := range brut.Output {
@@ -332,7 +355,7 @@ func lireReponseGrok(data []byte) (*reponseGrok, error) {
 		return r, nil
 	}
 	if brut.Status == "failed" || (brut.Status == "incomplete" && r.Texte == "" && len(r.Appels) == 0) {
-		return nil, errors.New("Grok n'a pas terminé sa réponse")
+		return nil, fmt.Errorf("%s n'a pas terminé sa réponse", f.Nom)
 	}
 	return r, nil
 }
@@ -351,9 +374,9 @@ func argumentsTexte(raw json.RawMessage) string {
 	return string(raw)
 }
 
-// lireFluxGrok: server-sent events. Text deltas feed partiel; the completed
+// lireFluxOAI: server-sent events. Text deltas feed partiel; the completed
 // event carries the usage and any function calls.
-func lireFluxGrok(r io.Reader, partiel func(string)) (*reponseGrok, error) {
+func lireFluxOAI(f *fournisseurOAI, r io.Reader, partiel func(string)) (*reponseGrok, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 8<<20)
 	var texte strings.Builder
@@ -388,7 +411,7 @@ func lireFluxGrok(r io.Reader, partiel func(string)) (*reponseGrok, error) {
 			}
 		}
 		if (ev.Type == "response.completed" || ev.Type == "response.incomplete") && len(ev.Response) > 0 {
-			if rep, err := lireReponseGrok(ev.Response); err == nil {
+			if rep, err := lireReponseOAI(f, ev.Response); err == nil {
 				finale = rep
 			}
 		}
@@ -397,7 +420,7 @@ func lireFluxGrok(r io.Reader, partiel func(string)) (*reponseGrok, error) {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return nil, errors.New("Grok est injoignable")
+		return nil, fmt.Errorf("%s est injoignable", f.Nom)
 	}
 	if partiel != nil && texte.Len() > 0 {
 		partiel(texte.String())
@@ -409,29 +432,32 @@ func lireFluxGrok(r io.Reader, partiel func(string)) (*reponseGrok, error) {
 		return finale, nil
 	}
 	if echec != "" {
-		return nil, errors.New("Grok est injoignable")
+		return nil, fmt.Errorf("%s est injoignable", f.Nom)
 	}
 	if texte.Len() > 0 {
-		return &reponseGrok{Modele: modeleGrok, Texte: strings.TrimSpace(texte.String())}, nil
+		return &reponseGrok{Modele: f.Modele, Texte: strings.TrimSpace(texte.String())}, nil
 	}
-	return nil, errors.New("Grok n'a rien répondu")
+	return nil, fmt.Errorf("%s n'a rien répondu", f.Nom)
 }
 
-// erreurGrok: a short reason, in French, never the key and never the raw body.
-func erreurGrok(statut int, corps []byte) error {
+// erreurOAI: a short reason, in French, never the key and never the raw body.
+func erreurOAI(f *fournisseurOAI, statut int, corps []byte) error {
 	switch statut {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return errors.New("xAI refuse la clé Grok (Réglages > Serveur Jasette)")
+		return fmt.Errorf("%s refuse la clé %s (Réglages > Serveur Jasette)", f.Societe, f.Nom)
 	case http.StatusTooManyRequests:
-		return errors.New("trop de demandes à Grok pour l'instant")
+		if bytes.Contains(bytes.ToLower(corps), []byte("quota")) {
+			return fmt.Errorf("plus de crédit sur le compte de l'API %s", f.Nom)
+		}
+		return fmt.Errorf("trop de demandes à %s pour l'instant", f.Nom)
 	case http.StatusPaymentRequired:
-		return errors.New("plus de crédit sur le compte de l'API Grok")
+		return fmt.Errorf("plus de crédit sur le compte de l'API %s", f.Nom)
 	}
 	if statut == http.StatusBadRequest && bytes.Contains(bytes.ToLower(corps), []byte("credit")) {
-		return errors.New("plus de crédit sur le compte de l'API Grok")
+		return fmt.Errorf("plus de crédit sur le compte de l'API %s", f.Nom)
 	}
 	if statut >= 400 {
-		return fmt.Errorf("Grok : erreur %d", statut)
+		return fmt.Errorf("%s : erreur %d", f.Nom, statut)
 	}
-	return errors.New("Grok est injoignable")
+	return fmt.Errorf("%s est injoignable", f.Nom)
 }
