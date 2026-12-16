@@ -52,7 +52,9 @@ extension Depot {
     /// The cookies of a login window (`login` with `platform`; Google: `google`).
     func connecterCookies(_ s: Service, _ cookies: [String: String], plateforme: String) {
         if s == .google {
-            connecterService(s, ["cmd": "google", "cookies": cookies])
+            var c = cookies
+            let jeton = c.removeValue(forKey: ModeleFenetre.JETON) ?? ""
+            connecterService(s, ["cmd": "google", "cookies": c, "botguard": jeton])
         } else {
             connecterService(s, ["cmd": "login", "cookies": cookies, "platform": plateforme])
         }
@@ -795,6 +797,7 @@ final class ModeleFenetre {
     @ObservationIgnored private var portrait: [String: String] = [:]
     @ObservationIgnored private var ancienneTiktok: String?
     @ObservationIgnored private var arriveeTiktok: Date?
+    @ObservationIgnored private var arriveeGoogle: Date?
     @ObservationIgnored private var tic: Timer?
     var manquants: [String] = []
     var equipes: [[String: Any]] = []
@@ -823,6 +826,26 @@ final class ModeleFenetre {
         fini = true
         arreter()
         envoyer(c)
+    }
+
+    /// The token Google may ask for at pairing (pont/botguard.go), among the cookies until `connecterCookies`.
+    static let JETON = "jasette_botguard"
+    private static let botguardJs: String = {
+        guard let u = Bundle.main.url(forResource: "botguard", withExtension: "js") else { return "" }
+        return (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+    }()
+
+    /// Made by the page (botguard.js), awaited 15 seconds at most; the timer checks again.
+    private func terminerGoogle(_ c: [String: String]) {
+        if arriveeGoogle == nil { arriveeGoogle = Date() }
+        let trop = Date().timeIntervalSince(arriveeGoogle!) >= 15
+        guard let vue, !Self.botguardJs.isEmpty, !trop else { terminer(c); return }
+        vue.evaluateJavaScript(Self.botguardJs + "\nwindow.__jasetteBotguard") { [weak self] r, _ in
+            guard let self, let jeton = r as? String, !jeton.isEmpty else { return }
+            var x = c
+            x[Self.JETON] = jeton
+            self.terminer(x)
+        }
     }
 
     func terminerSlack() {
@@ -945,7 +968,8 @@ final class ModeleFenetre {
             guard url.hasPrefix("https://messages.google.com/") else { return }
             cookies { [self] l in
                 let c = choisirCookies(l, Pages.GOOGLE_DOMAINES, Pages.GOOGLE_VOULUS)
-                if Pages.GOOGLE_REQUIS.isSubset(of: Set(c.keys)) { terminer(c) }
+                guard Pages.GOOGLE_REQUIS.isSubset(of: Set(c.keys)) else { return }
+                terminerGoogle(c)
             }
         case .snapchat:
             cookies { [self] l in

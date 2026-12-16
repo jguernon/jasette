@@ -7,7 +7,7 @@ replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-2026080809215
 require (
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-twitter v0.2609.1-0.20261204210313-2199a2ed51e9
+	go.mau.fi/mautrix-twitter v0.2609.1-0.20261214134624-0faa98626fcc
 	golang.org/x/image v0.48.0
 	modernc.org/sqlite v1.63.0
 )

@@ -24,17 +24,23 @@ const DUREE_ECHEC: i64 = 6 * 3600 * 1000;
 const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// Facebook and Instagram refuse their pages to a logged-out browser,
 /// but give their tags to Facebook's preview bot: for their
-/// pages only, we present ourselves as that bot.
+/// pages only, we present ourselves as that bot. TikTok gives a browser an
+/// empty page (« TikTok - Make Your Day », no image): the same for it.
 const UA_ROBOT_FB: &str = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
 
-fn ua_pour(url: &str) -> &'static str {
+fn hote_de(url: &str) -> String {
     let apres = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let hote = apres.split(['/', '?', '#']).next().unwrap_or("");
-    let hote = hote.rsplit('@').next().unwrap_or(hote).split(':').next().unwrap_or("").to_ascii_lowercase();
-    let meta = ["facebook.com", "fb.com", "fb.watch", "instagram.com"]
-        .iter()
-        .any(|d| hote == *d || hote.ends_with(&format!(".{d}")));
-    if meta { UA_ROBOT_FB } else { UA }
+    hote.rsplit('@').next().unwrap_or(hote).split(':').next().unwrap_or("").to_ascii_lowercase()
+}
+
+fn sous_domaine(url: &str, domaines: &[&str]) -> bool {
+    let hote = hote_de(url);
+    domaines.iter().any(|d| hote == *d || hote.ends_with(&format!(".{d}")))
+}
+
+fn ua_pour(url: &str) -> &'static str {
+    if sous_domaine(url, &["facebook.com", "fb.com", "fb.watch", "instagram.com", "tiktok.com"]) { UA_ROBOT_FB } else { UA }
 }
 
 /// A link preview, as the bridge sends it (`link_preview`) or as
@@ -308,7 +314,9 @@ pub fn chercher(url: &str, dossier: &Path) -> Option<Apercu> {
     let k = cle(url);
     let fichier = dossier.join(format!("{k}.json"));
     if let Some(c) = std::fs::read(&fichier).ok().and_then(|b| serde_json::from_slice::<EnCache>(&b).ok()) {
-        let duree = if c.apercu.is_some() { DUREE_OK } else { DUREE_ECHEC };
+        // TikTok without an image: its empty page, no better than a failure.
+        let bon = c.apercu.as_ref().is_some_and(|a| !a.image.is_empty() || !sous_domaine(url, &["tiktok.com"]));
+        let duree = if bon { DUREE_OK } else { DUREE_ECHEC };
         let image_ok = c.apercu.as_ref().is_none_or(|a| a.image.is_empty() || Path::new(&a.image).is_file());
         if maintenant() - c.quand < duree && image_ok {
             return c.apercu;

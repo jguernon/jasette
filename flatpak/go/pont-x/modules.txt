@@ -140,7 +140,7 @@ github.com/tidwall/pretty
 # github.com/x448/float16 v0.8.4
 ## explicit; go 1.11
 github.com/x448/float16
-# go.mau.fi/mautrix-twitter v0.2609.1-0.20261204210313-2199a2ed51e9
+# go.mau.fi/mautrix-twitter v0.2609.1-0.20261214134624-0faa98626fcc
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-twitter/pkg/juiceboxgo
 go.mau.fi/mautrix-twitter/pkg/juiceboxgo/crypto

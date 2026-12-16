@@ -931,9 +931,10 @@ object Depot {
     // ---- The accounts ----
 
     /** The cookies from the Google login window: the phone will show emojis. */
-    fun connecterGoogle(cookies: Map<String, String>) {
+    fun connecterGoogle(cookies: Map<String, String>, botguard: String) {
         erreur = null
-        commande(Service.GOOGLE, JSONObject().put("cmd", "google").put("cookies", JSONObject(cookies)))
+        // botguard: the token made by the page, if Google asks for it (pont/botguard.go).
+        commande(Service.GOOGLE, JSONObject().put("cmd", "google").put("cookies", JSONObject(cookies)).put("botguard", botguard))
     }
 
     /** The cookies of messenger.com, facebook.com or instagram.com. */

@@ -98,13 +98,14 @@ object Liens {
     /**
      * Facebook and Instagram refuse their pages to a logged-out browser,
      * but give their tags to Facebook's preview crawler: for their
-     * pages only, we present ourselves as it.
+     * pages only, we present ourselves as it. TikTok gives a browser an
+     * empty page (« TikTok - Make Your Day », no image): the same for it.
      */
     private const val UA_ROBOT_FB = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 
-    private fun uaPour(hote: String): String {
+    internal fun uaPour(hote: String): String {
         val h = hote.lowercase().trimEnd('.')
-        val meta = listOf("facebook.com", "fb.com", "fb.watch", "instagram.com").any { h == it || h.endsWith(".$it") }
+        val meta = listOf("facebook.com", "fb.com", "fb.watch", "instagram.com", "tiktok.com").any { h == it || h.endsWith(".$it") }
         return if (meta) UA_ROBOT_FB else UA
     }
 

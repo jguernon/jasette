@@ -283,7 +283,7 @@ go.mau.fi/util/requestlog
 go.mau.fi/util/retryafter
 go.mau.fi/util/shape
 go.mau.fi/util/variationselector
-# go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
+# go.mau.fi/whatsmeow v0.0.0-20261216124602-c5dbcc1403fe
 ## explicit; go 1.26.0
 go.mau.fi/whatsmeow/proto/armadilloutil
 go.mau.fi/whatsmeow/proto/waAICommon

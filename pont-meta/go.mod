@@ -8,7 +8,7 @@ require (
 	github.com/rs/zerolog v1.35.1
 	go.mau.fi/mautrix-meta v0.2611.0
 	go.mau.fi/util v0.11.2-0.20261124193158-ca7820d78067
-	go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
+	go.mau.fi/whatsmeow v0.0.0-20261216124602-c5dbcc1403fe
 	golang.org/x/image v0.48.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.63.0

@@ -59,12 +59,17 @@ const (
 
 // Facebook and Instagram refuse their pages (HTTP 400, login page) to a
 // logged-out browser, but give their OpenGraph tags to Facebook's preview
-// crawler: we pose as it, for their pages only.
+// crawler: we pose as it, for their pages only. TikTok gives a browser an
+// empty page (« TikTok - Make Your Day », no image): the same for it.
 const apercuUARobotFB = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 
-func domaineMeta(hote string) bool {
+func domaineRobot(hote string) bool {
+	return sousDomaine(hote, "facebook.com", "fb.com", "fb.watch", "instagram.com", "tiktok.com")
+}
+
+func sousDomaine(hote string, domaines ...string) bool {
 	h := strings.ToLower(strings.TrimSuffix(hote, "."))
-	for _, d := range []string{"facebook.com", "fb.com", "fb.watch", "instagram.com"} {
+	for _, d := range domaines {
 		if h == d || strings.HasSuffix(h, "."+d) {
 			return true
 		}
@@ -73,7 +78,7 @@ func domaineMeta(hote string) bool {
 }
 
 func uaPour(hote string) string {
-	if domaineMeta(hote) {
+	if domaineRobot(hote) {
 		return apercuUARobotFB
 	}
 	return apercuUA
@@ -211,8 +216,9 @@ func cleApercu(u string) string {
 	return hex.EncodeToString(h[:16])
 }
 
-// apercuEnCache: the stored preview, if it is still fresh.
-func apercuEnCache(cle string) *Apercu {
+// apercuEnCache: the stored preview, if it is still fresh. A TikTok preview
+// without an image (TikTok's empty page) lasts no longer than a failure.
+func apercuEnCache(cle string, hote string) *Apercu {
 	b, err := os.ReadFile(filepath.Join(apercusDir(), cle+".json"))
 	if err != nil {
 		return nil
@@ -222,6 +228,9 @@ func apercuEnCache(cle string) *Apercu {
 		return nil
 	}
 	duree := apercuDureeOK
+	if a.Image == "" && sousDomaine(hote, "tiktok.com") {
+		duree = apercuDureeEchec
+	}
 	if a.Erreur != "" {
 		duree = apercuDureeEchec
 		if a.Passager {
@@ -259,7 +268,7 @@ func apercuDe(brute string) *Apercu {
 	}
 	cle := cleApercu(u.String())
 	for {
-		if a := apercuEnCache(cle); a != nil {
+		if a := apercuEnCache(cle, u.Hostname()); a != nil {
 			a.URL = brute
 			return a
 		}
