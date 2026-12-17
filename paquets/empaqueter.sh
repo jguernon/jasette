@@ -244,7 +244,11 @@ Code source (AGPL-3.0) : https://github.com/jguernon/jasette
 EOF
 TGZ="$SORTIE/$NOM.tar.gz"
 find "$TRAVAIL/tar" -type d -exec chmod 755 {} +
-tar --owner=0 --group=0 --numeric-owner -C "$TRAVAIL/tar" -czf "$TGZ" "$NOM"
+# maj::extraire_tgz reads USTAR prefixes but rejects GNU LongLink records.
+tar --format=ustar --owner=0 --group=0 --numeric-owner -C "$TRAVAIL/tar" -czf "$TGZ" "$NOM"
+# Check the actual package with the desktop updater before publishing its hash.
+JASETTE_ARCHIVE_TEST="$TGZ" PATH="$HOME/.cargo/bin:$PATH" \
+    cargo test --locked --bin jasette maj::essais::archive_publication -- --ignored --exact
 
 # ---- 4b. version-linux.json: the in-app update for the desktop app ----
 # The number comes from the binary itself (build.rs: 10,000 + the number of
