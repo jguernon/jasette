@@ -990,6 +990,23 @@ mod essais {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Run by paquets/empaqueter.sh on the actual Linux release archive.
+    #[test]
+    #[ignore = "requires the packaged Linux archive"]
+    fn archive_publication() {
+        let archive = PathBuf::from(std::env::var_os("JASETTE_ARCHIVE_TEST").unwrap());
+        let d = dossier("archive-publication");
+        let source = d.join("source");
+        let install = d.join("install");
+        std::fs::create_dir(&install).unwrap();
+        extraire_tgz(&archive, &source).expect("archive incompatible avec la mise à jour");
+        let noms = remplacer(&source, &install).unwrap();
+        for attendu in ["jasette", "jasette-serveur", "snapchat-helper/"] {
+            assert!(noms.iter().any(|n| n == attendu), "{attendu} absent");
+        }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn remplacement_atomique() {
         let d = dossier("remplacement");
