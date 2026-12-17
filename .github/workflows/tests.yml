@@ -89,7 +89,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"'
       - working-directory: android
         run: ./gradlew --no-daemon -x :app:ponts :app:testPlayDebugUnitTest :app:testCompletDebugUnitTest
 
