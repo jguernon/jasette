@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.15" date="2026-12-17">
+      <description>
+        <p>When you send two identical messages, confirming the first no longer makes the second disappear. On desktop, Jasette now encodes and writes the cache file in the background.</p>
+        <p xml:lang="fr">Quand tu envoies deux messages identiques, la confirmation du premier ne fait plus disparaître le second. Sur ordinateur, Jasette prépare et écrit le fichier de cache en arrière-plan.</p>
+      </description>
+    </release>
     <release version="1.0.14" date="2026-12-16">
       <description>
         <p>The assistants' tile takes the icon of the last one that wrote.</p>

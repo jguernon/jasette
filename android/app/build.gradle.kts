@@ -118,6 +118,8 @@ android {
         }
     }
 
+    sourceSets["test"].resources.srcDir(rootProject.file("../essais"))
+
     // The compiled Go bridges (build-ponts.sh): ../.cache/android-jni/arm64-v8a,
     // in « complet » only (the « play » variant embeds no bridge).
     sourceSets["complet"].jniLibs.directories.add(rootProject.file("../.cache/android-jni").path)

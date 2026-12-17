@@ -2,6 +2,9 @@
 // as the bridges, like Android's Modeles.kt).
 
 import Foundation
+#if canImport(Darwin)
+import Observation
+#endif
 
 /**
  * The services. The ids of services other than Google carry a prefix in
@@ -304,7 +307,10 @@ func iaAutre(_ id: String) -> Ia? {
 
 /// The assistant whose mark the bridge's tile wears: the last one that wrote,
 /// otherwise the one chosen for continuity, otherwise Claude.
-@MainActor @Observable
+#if canImport(Darwin)
+@Observable
+#endif
+@MainActor
 final class IaEnUsage {
     static let partagee = IaEnUsage()
     var continuite: Ia?
@@ -492,6 +498,7 @@ struct ApercuLien: Equatable {
     }
 }
 
+#if canImport(Darwin) // NSDataDetector is provided by Apple Foundation.
 /// The text's first address (http(s) or www.), to open (`www.…` becomes `https://www.…`).
 func premierLien(_ texte: String) -> String? {
     guard texte.contains("://") || texte.lowercased().contains("www.") else { return nil }
@@ -505,6 +512,7 @@ func premierLien(_ texte: String) -> String? {
     }
     return nil
 }
+#endif
 
 struct Msg: Identifiable, Equatable {
     let id: String
@@ -526,7 +534,7 @@ struct Msg: Identifiable, Equatable {
     var apercu: ApercuLien?
 
     /// A local send not yet confirmed by the bridge.
-    var local: Bool { id == tmpId }
+    var local: Bool { !tmpId.isEmpty && id == tmpId }
 
     init(id: String, conv: String, text: String, fromMe: Bool, time: Int64, status: String, tmpId: String) {
         self.id = id
@@ -574,9 +582,11 @@ struct Msg: Identifiable, Equatable {
      */
     func localPour(_ m: Msg) -> Bool {
         if !local || m.local { return false }
-        if !m.tmpId.isEmpty && tmpId == m.tmpId { return true }
+        if !m.tmpId.isEmpty { return tmpId == m.tmpId }
         // The echo of a reply starts with its quote line (§5.1 bis).
-        return m.fromMe && text == sansCitation(m.text) && attachments.count == m.attachments.count && abs(m.time - time) < 600_000
+        let delta = max(m.time, time).subtractingReportingOverflow(min(m.time, time))
+        return m.fromMe && attachments.count == m.attachments.count && !delta.overflow &&
+            delta.partialValue < 600_000 && (text == m.text || text == sansCitation(m.text))
     }
 }
 
@@ -599,4 +609,35 @@ extension Conv {
     var logoMarque: String { iaAutre(id)?.logo ?? service.logo }
     /// The service name shown for this conversation.
     var titreService: String { iaAutre(id)?.nom ?? service.titre }
+}
+
+/// Merging a page (like Android's `fusionner` and the desktop's `fusionner_page`).
+func fusionner(_ liste: [Msg], _ items: [Msg], autorite: Bool) -> [Msg] {
+    var vus = Set<String>()
+    let recus = items.filter { !$0.local && vus.insert($0.id).inserted }
+    let ids = Set(recus.map(\.id))
+    let tmps = Set(recus.compactMap { $0.tmpId.isEmpty ? nil : $0.tmpId })
+    // Reserve exact matches. A previously seen echo cannot confirm another send.
+    let connus = Set(liste.map(\.id))
+    var echos = recus.filter { $0.fromMe && $0.tmpId.isEmpty && !connus.contains($0.id) }
+    let debut = recus.map(\.time).min() ?? Int64.max
+    let fin = recus.map(\.time).max() ?? Int64.min
+    var locaux: [Msg] = []
+    var autres: [Msg] = []
+    for m in liste {
+        if ids.contains(m.id) { continue }
+        if !m.tmpId.isEmpty && tmps.contains(m.tmpId) { continue }
+        if m.local {
+            if let i = echos.firstIndex(where: { m.localPour($0) }) {
+                echos.remove(at: i)
+            } else {
+                locaux.append(m)
+            }
+        } else if autorite && m.time >= debut && m.time <= fin {
+            continue
+        } else {
+            autres.append(m)
+        }
+    }
+    return (recus + autres).sorted { $0.time < $1.time } + locaux
 }

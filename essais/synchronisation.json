@@ -1,0 +1,113 @@
+[
+  {
+    "nom": "une confirmation explicite pour deux envois identiques",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}, {"id": "t2", "conv": "c", "time": 3000, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "page": ["x", "t2"],
+    "copie": ["x", "t2"]
+  },
+  {
+    "nom": "le second envoi est confirmé en premier",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}, {"id": "t2", "conv": "c", "time": 3000, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "recus": [{"id": "x", "conv": "c", "time": 3500, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "page": ["t1", "x"],
+    "copie": ["t1", "x"],
+    "mobile": {"page": ["x", "t1"], "copie": ["x", "t1"]}
+  },
+  {
+    "nom": "autre identifiant temporaire",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true, "tmp_id": "autre"}],
+    "page": ["t1", "x"],
+    "copie": ["t1", "x"],
+    "mobile": {"page": ["x", "t1"], "copie": ["x", "t1"]}
+  },
+  {
+    "nom": "identifiant exact malgré un texte modifié",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "ok", "from_me": true, "tmp_id": "t1"}],
+    "page": ["x"],
+    "copie": ["x"]
+  },
+  {
+    "nom": "un seul écho sans identifiant temporaire",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}, {"id": "t2", "conv": "c", "time": 3000, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true}],
+    "page": ["x", "t2"],
+    "copie": ["x", "t2"]
+  },
+  {
+    "nom": "un écho reçu deux fois",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}, {"id": "t2", "conv": "c", "time": 3000, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true}, {"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true}],
+    "page": ["x", "t2"],
+    "copie": ["x", "t2"]
+  },
+  {
+    "nom": "un écho déjà connu",
+    "avant": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true}, {"id": "t2", "conv": "c", "time": 3000, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true}],
+    "page": ["x", "t2"],
+    "copie": ["x", "t2"]
+  },
+  {
+    "nom": "réserver les correspondances exactes avant les déductions",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}, {"id": "t2", "conv": "c", "time": 3000, "text": "OK", "from_me": true, "tmp_id": "t2"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true}, {"id": "y", "conv": "c", "time": 3500, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "page": ["x", "y"],
+    "copie": ["x", "y"]
+  },
+  {
+    "nom": "réponse avec citation",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "↪ Alice : Ça va ?\nOK", "from_me": true}],
+    "page": ["x"],
+    "copie": ["x"]
+  },
+  {
+    "nom": "message reçu d’un tiers",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": false}],
+    "page": ["t1", "x"],
+    "copie": ["t1", "x"],
+    "mobile": {"page": ["x", "t1"], "copie": ["x", "t1"]}
+  },
+  {
+    "nom": "pièce jointe supplémentaire",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 1500, "text": "OK", "from_me": true, "attachments": [{"media_id": "photo"}]}],
+    "page": ["t1", "x"],
+    "copie": ["t1", "x"],
+    "mobile": {"page": ["x", "t1"], "copie": ["x", "t1"]}
+  },
+  {
+    "nom": "dix minutes moins une milliseconde",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 600999, "text": "OK", "from_me": true}],
+    "page": ["x"],
+    "copie": ["x"]
+  },
+  {
+    "nom": "dix minutes exactement",
+    "avant": [{"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "x", "conv": "c", "time": 601000, "text": "OK", "from_me": true}],
+    "page": ["t1", "x"],
+    "copie": ["t1", "x"],
+    "mobile": {"page": ["x", "t1"], "copie": ["x", "t1"]}
+  },
+  {
+    "nom": "suppression sur la page et nouveaux messages arrivés entretemps",
+    "avant": [{"id": "u", "conv": "c", "time": 10, "text": "OK", "from_me": true}, {"id": "v", "conv": "c", "time": 20, "text": "OK", "from_me": true}, {"id": "w", "conv": "c", "time": 30, "text": "OK", "from_me": true}, {"id": "z", "conv": "c", "time": 50, "text": "OK", "from_me": true}],
+    "recus": [{"id": "y", "conv": "c", "time": 40, "text": "OK", "from_me": true}, {"id": "v", "conv": "c", "time": 20, "text": "OK", "from_me": true}],
+    "page": ["u", "v", "y", "z"],
+    "copie": ["u", "v", "w", "y", "z"]
+  },
+  {
+    "nom": "page sans recouvrement et envoi local",
+    "avant": [{"id": "u", "conv": "c", "time": 10, "text": "OK", "from_me": true}, {"id": "t1", "conv": "c", "time": 1000, "text": "OK", "from_me": true, "tmp_id": "t1"}],
+    "recus": [{"id": "v", "conv": "c", "time": 20, "text": "OK", "from_me": false}],
+    "page": ["v", "t1"],
+    "copie": ["u", "v", "t1"],
+    "mobile": {"page": ["u", "v", "t1"], "copie": ["u", "v", "t1"]}
+  }
+]

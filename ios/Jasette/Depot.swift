@@ -890,31 +890,6 @@ final class Depot {
         if !duCache && premierPlan && ouverte == conv { marquerLu(conv) }
     }
 
-    /// Merging a page (like Android's `fusionner` and the desktop's `fusionner_page`).
-    private func fusionner(_ liste: [Msg], _ items: [Msg], autorite: Bool) -> [Msg] {
-        var vus = Set<String>()
-        let recus = items.filter { !$0.local && vus.insert($0.id).inserted }
-        let ids = Set(recus.map(\.id))
-        let tmps = Set(recus.compactMap { $0.tmpId.isEmpty ? nil : $0.tmpId })
-        let debut = recus.map(\.time).min() ?? Int64.max
-        let fin = recus.map(\.time).max() ?? Int64.min
-        var locaux: [Msg] = []
-        var autres: [Msg] = []
-        for m in liste {
-            if ids.contains(m.id) { continue }
-            if !m.tmpId.isEmpty && tmps.contains(m.tmpId) { continue }
-            if recus.contains(where: { m.localPour($0) }) { continue }
-            if m.local {
-                locaux.append(m)
-            } else if autorite && m.time >= debut && m.time <= fin {
-                continue
-            } else {
-                autres.append(m)
-            }
-        }
-        return (recus + autres).sorted { $0.time < $1.time } + locaux
-    }
-
     private func recevoirMessage(_ m: Msg) {
         if !m.tmpId.isEmpty {
             envois[m.tmpId] = nil
@@ -925,7 +900,8 @@ final class Depot {
         // Réglages > Sons: in the open conversation, a new message from someone else.
         if !m.fromMe { Sons.partage.recu(m.conv, temps: m.time, self) }
         if var liste = messages[m.conv] {
-            if let i = liste.firstIndex(where: { $0.id == m.id || (!m.tmpId.isEmpty && $0.tmpId == m.tmpId) || $0.localPour(m) }) {
+            if let i = liste.firstIndex(where: { $0.id == m.id || (!m.tmpId.isEmpty && $0.tmpId == m.tmpId) })
+                ?? liste.firstIndex(where: { $0.localPour(m) }) {
                 liste[i] = m
             } else {
                 liste.append(m)
