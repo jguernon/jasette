@@ -423,35 +423,6 @@ object Depot {
     }
 
     /**
-     * The `messages` reply (not `older`) merged with what is already shown
-     * (the cache, or an earlier reply), by message id, without duplicates,
-     * in order. Local sends not yet confirmed stay at the end.
-     * A real reply from the service ([autorite], not `cache:true`) is authoritative over
-     * its period: a kept message that falls between its oldest and its most
-     * recent message, but that it lacks, was deleted in the meantime.
-     */
-    private fun fusionner(liste: List<Msg>, items: List<Msg>, autorite: Boolean): List<Msg> {
-        val recus = items.filter { !it.local }.distinctBy { it.id }
-        val ids = recus.mapTo(HashSet()) { it.id }
-        val tmps = recus.mapNotNullTo(HashSet()) { it.tmpId.ifEmpty { null } }
-        val debut = recus.minOfOrNull { it.time } ?: Long.MAX_VALUE
-        val fin = recus.maxOfOrNull { it.time } ?: Long.MIN_VALUE
-        val locaux = ArrayList<Msg>()
-        val autres = ArrayList<Msg>()
-        for (m in liste) {
-            when {
-                m.id in ids -> {}
-                m.tmpId.isNotEmpty() && m.tmpId in tmps -> recus.firstOrNull { it.tmpId == m.tmpId }?.let { reporterPieces(m, it) }
-                recus.firstOrNull { m.localPour(it) }?.also { reporterPieces(m, it) } != null -> {}
-                m.local -> locaux.add(m)
-                autorite && m.time in debut..fin -> {}
-                else -> autres.add(m)
-            }
-        }
-        return (recus + autres).sortedBy { it.time } + locaux
-    }
-
-    /**
      * The server just announced its services (`auth ok`, at every connection):
      * WhatsApp, Signal and X subscribe if they are offered, and disappear
      * (conversations included) if they no longer are.
@@ -1346,7 +1317,7 @@ object Depot {
                     messages[conv] = items.filter { m -> liste.none { it.id == m.id } } + liste
                     plusAnciens[conv] = v.optBoolean("more")
                 } else {
-                    val fusion = fusionner(liste, items, autorite = !duCache)
+                    val fusion = fusionner(liste, items, autorite = !duCache, reporterPieces = ::reporterPieces)
                     messages[conv] = fusion
                     // Kept messages older than the reply: more can be requested.
                     val plusVieux = items.minOfOrNull { it.time }?.let { d -> fusion.any { !it.local && it.time < d } } ?: false

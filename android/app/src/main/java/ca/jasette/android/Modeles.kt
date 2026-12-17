@@ -473,7 +473,7 @@ data class Msg(
     val edited: Boolean = false,
 ) {
     /** A local send not yet confirmed by the bridge. */
-    val local get() = id == tmpId
+    val local get() = tmpId.isNotEmpty() && id == tmpId
 
     /**
      * Is this local send the same as [m], the confirmed message? By tmp_id,
@@ -482,9 +482,10 @@ data class Msg(
      */
     fun localPour(m: Msg): Boolean {
         if (!local || m.local) return false
-        if (m.tmpId.isNotEmpty() && tmpId == m.tmpId) return true
-        return m.fromMe && text == m.text && attachments.size == m.attachments.size &&
-            kotlin.math.abs(m.time - time) < 10 * 60 * 1000L
+        if (m.tmpId.isNotEmpty()) return tmpId == m.tmpId
+        return m.fromMe && attachments.size == m.attachments.size &&
+            (maxOf(m.time, time) - minOf(m.time, time)) in 0L until 600_000L &&
+            (text == m.text || text == sansCitation(m.text))
     }
 
     /** The same fields as the bridge's (for the disk cache, read back by [de]). */
@@ -660,3 +661,42 @@ fun estNumero(s: String): Boolean {
 /** For searching: lowercase and without accents (like the desktop's `plier`). */
 fun plier(s: String): String =
     java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+/**
+ * The `messages` reply (not `older`) merged with what is already shown
+ * (the cache, or an earlier reply), by message id, without duplicates,
+ * in order. Local sends not yet confirmed stay at the end.
+ * A real reply from the service ([autorite], not `cache:true`) is authoritative over
+ * its period: a kept message that falls between its oldest and its most
+ * recent message, but that it lacks, was deleted in the meantime.
+ */
+internal fun fusionner(
+    liste: List<Msg>,
+    items: List<Msg>,
+    autorite: Boolean,
+    reporterPieces: (Msg, Msg) -> Unit = { _, _ -> },
+): List<Msg> {
+    val recus = items.filter { !it.local }.distinctBy { it.id }
+    val ids = recus.mapTo(HashSet()) { it.id }
+    val tmps = recus.mapNotNullTo(HashSet()) { it.tmpId.ifEmpty { null } }
+    // Reserve exact matches. A previously seen echo cannot confirm another send.
+    val connus = liste.mapTo(HashSet()) { it.id }
+    val echos = recus.filterTo(ArrayList()) { it.fromMe && it.tmpId.isEmpty() && it.id !in connus }
+    val debut = recus.minOfOrNull { it.time } ?: Long.MAX_VALUE
+    val fin = recus.maxOfOrNull { it.time } ?: Long.MIN_VALUE
+    val locaux = ArrayList<Msg>()
+    val autres = ArrayList<Msg>()
+    for (m in liste) {
+        when {
+            m.id in ids -> {}
+            m.tmpId.isNotEmpty() && m.tmpId in tmps -> recus.firstOrNull { it.tmpId == m.tmpId }?.let { reporterPieces(m, it) }
+            m.local -> {
+                val i = echos.indexOfFirst { m.localPour(it) }
+                if (i < 0) locaux.add(m) else reporterPieces(m, echos.removeAt(i))
+            }
+            autorite && m.time in debut..fin -> {}
+            else -> autres.add(m)
+        }
+    }
+    return (recus + autres).sortedBy { it.time } + locaux
+}

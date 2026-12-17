@@ -1,4 +1,4 @@
 {
-  "fr": "La tuile des assistants, à gauche, prend l'icône du dernier qui t'a écrit (Claude, Grok, ChatGPT ou Gemini). Arrivés avec la 1.0.13 : ChatGPT et Gemini pour la continuité et la connexion MCP, chacun avec sa vraie icône.",
-  "en": "The assistants' tile, on the left, takes the icon of the last one that wrote to you (Claude, Grok, ChatGPT or Gemini). Since 1.0.13: ChatGPT and Gemini for continuity and the MCP connection, each with its real icon."
+  "fr": "Quand tu envoies deux messages identiques, la confirmation du premier ne fait plus disparaître le second. Sur ordinateur, Jasette prépare et écrit le fichier de cache en arrière-plan.",
+  "en": "When you send two identical messages, confirming the first no longer makes the second disappear. On desktop, Jasette now encodes and writes the cache file in the background."
 }

@@ -13,7 +13,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 
 use serde::{Deserialize, Serialize};
 
@@ -106,9 +107,11 @@ impl CacheLocal {
         let mut fils = HashMap::new();
         let mut pieces = HashSet::new();
         for (id, _) in ids {
-            let l: Vec<Msg> = messages[id].iter().filter(|m| !m.local()).cloned().collect();
-            let coupe = l.len() > MSGS_MAX;
-            let items: Vec<Msg> = l[l.len().saturating_sub(MSGS_MAX)..].to_vec();
+            // Clone only the confirmed tail, even for a long scrollback.
+            let mut confirmes = messages[id].iter().rev().filter(|m| !m.local());
+            let mut items: Vec<_> = confirmes.by_ref().take(MSGS_MAX).cloned().collect();
+            items.reverse();
+            let coupe = confirmes.next().is_some();
             for p in items.iter().flat_map(|m| m.attachments.iter()) {
                 pieces.insert(p.media_id.clone());
             }
@@ -132,18 +135,62 @@ impl CacheLocal {
         }
     }
 
-    /// Writes the cache on a separate thread (one write at a time).
-    pub fn garder(self) {
-        let Ok(texte) = serde_json::to_vec(&self) else { return };
-        static ECRITURE: Mutex<()> = Mutex::new(());
-        let _ = std::thread::Builder::new().name("cache".into()).spawn(move || {
-            let _verrou = ECRITURE.lock();
-            let dir = dossier_donnees();
-            let _ = std::fs::create_dir_all(&dir);
-            if let Err(e) = ecrire_atomique(&chemin(), &texte) {
-                eprintln!("jasette : cache-bureau.json non écrit : {e}");
+    fn ecrire(self) {
+        let resultat = (|| -> std::io::Result<()> {
+            let texte = serde_json::to_vec(&self)?;
+            std::fs::create_dir_all(dossier_donnees())?;
+            ecrire_atomique(&chemin(), &texte)
+        })();
+        if let Err(e) = resultat {
+            eprintln!("jasette : cache-bureau.json non écrit : {e}");
+        }
+    }
+}
+
+/// One writer, one pending snapshot. While writing, a newer snapshot can
+/// replace the pending one without waiting for serialization or disk I/O.
+pub struct Sauvegarde {
+    prochain: Arc<Mutex<Option<CacheLocal>>>,
+    signal: Option<mpsc::SyncSender<()>>,
+    travail: Option<thread::JoinHandle<()>>,
+}
+
+impl Sauvegarde {
+    pub fn demarrer() -> std::io::Result<Self> {
+        Self::avec(CacheLocal::ecrire)
+    }
+
+    fn avec(mut ecrire: impl FnMut(CacheLocal) + Send + 'static) -> std::io::Result<Self> {
+        let prochain = Arc::new(Mutex::new(None));
+        let attente = Arc::clone(&prochain);
+        let (signal, reveil) = mpsc::sync_channel(1);
+        let travail = thread::Builder::new().name("cache".into()).spawn(move || {
+            while reveil.recv().is_ok() {
+                let cache = attente.lock().unwrap().take();
+                if let Some(cache) = cache {
+                    ecrire(cache);
+                }
             }
-        });
+        })?;
+        Ok(Self { prochain, signal: Some(signal), travail: Some(travail) })
+    }
+
+    pub fn garder(&self, cache: CacheLocal) {
+        *self.prochain.lock().unwrap() = Some(cache);
+        // A full channel means the worker already has a wake-up queued.
+        if let Err(mpsc::TrySendError::Disconnected(_)) = self.signal.as_ref().unwrap().try_send(()) {
+            eprintln!("jasette : le fil de sauvegarde du cache est arrêté");
+        }
+    }
+}
+
+impl Drop for Sauvegarde {
+    fn drop(&mut self) {
+        // Closing the channel drains the last pending write before shutdown.
+        drop(self.signal.take());
+        if let Some(travail) = self.travail.take() {
+            let _ = travail.join();
+        }
     }
 }
 
@@ -161,13 +208,14 @@ impl Msg {
         if !self.local() || m.local() {
             return false;
         }
-        if !m.tmp_id.is_empty() && self.tmp_id == m.tmp_id {
-            return true;
+        if !m.tmp_id.is_empty() {
+            return self.tmp_id == m.tmp_id;
         }
         m.from_me
-            && self.text == m.text
             && self.attachments.len() == m.attachments.len()
-            && (m.time - self.time).abs() < 10 * 60 * 1000
+            && m.time.abs_diff(self.time) < 10 * 60 * 1000
+            && (self.text == m.text || super::citation::separer(&m.text)
+                .is_some_and(|(_, texte)| !texte.trim().is_empty() && self.text == texte))
     }
 }
 
@@ -183,43 +231,48 @@ pub fn local_confirme(liste: &[Msg], m: &Msg) -> Option<usize> {
 /// and, if the page touches `anc` (its oldest message is in it), whatever is
 /// older than it (pages already loaded upward). No duplicate ids.
 pub fn fusionner_page(anc: &[Msg], page: Vec<Msg>) -> Vec<Msg> {
-    let ids: HashSet<&str> = page.iter().map(|m| m.id.as_str()).collect();
-    let tmps: HashSet<&str> = page.iter().map(|m| m.tmp_id.as_str()).filter(|t| !t.is_empty()).collect();
-    let premier = page.iter().map(|m| m.time).min();
-    let dernier = page.iter().map(|m| m.time).max();
-    let touche = page.iter().min_by_key(|m| m.time).is_some_and(|p| anc.iter().any(|m| m.id == p.id));
-    let mut garde: Vec<Msg> = anc
-        .iter()
-        .filter(|m| !ids.contains(m.id.as_str()) && !(!m.tmp_id.is_empty() && tmps.contains(m.tmp_id.as_str())))
-        // A local send the page confirms (even without tmp_id) disappears.
-        .filter(|m| !page.iter().any(|p| m.local_pour(p)))
-        .filter(|m| {
-            m.local()
-                || dernier.is_some_and(|d| m.time > d)
-                || (touche && premier.is_some_and(|p| m.time < p))
-        })
-        .cloned()
-        .collect();
-    let mut r = page;
-    let mut vus: HashSet<String> = HashSet::new();
-    r.retain(|m| vus.insert(m.id.clone()));
-    r.append(&mut garde);
-    r.sort_by_key(|m| m.time);
-    r
+    fusionner(anc, page, true)
 }
 
-/// A copy (the server's `"cache":true` answer) added to what we have:
-/// by id, the copy replaces the message we had; nothing is removed.
+/// A cache answer replaces known messages and confirms sends, without deletions.
 pub fn fusionner_copie(anc: &[Msg], copie: Vec<Msg>) -> Vec<Msg> {
-    let mut r: Vec<Msg> = anc.to_vec();
-    for m in copie {
-        match r.iter().position(|x| x.id == m.id || (!m.tmp_id.is_empty() && x.tmp_id == m.tmp_id)).or_else(|| local_confirme(&r, &m)) {
-            Some(i) => r[i] = m,
-            None => r.push(m),
+    fusionner(anc, copie, false)
+}
+
+fn fusionner(anc: &[Msg], mut page: Vec<Msg>, autorite: bool) -> Vec<Msg> {
+    let mut vus = HashSet::new();
+    page.retain(|m| !m.local() && vus.insert(m.id.clone()));
+    let tmps: HashSet<&str> = page.iter().map(|m| m.tmp_id.as_str()).filter(|t| !t.is_empty()).collect();
+    let premier = page.iter().min_by_key(|m| m.time);
+    let dernier = page.iter().map(|m| m.time).max();
+    let touche = premier.is_some_and(|p| anc.iter().any(|m| m.id == p.id));
+
+    // Only new echoes without a tmp_id can confirm by content. Reserve all
+    // exact matches first and consume each echo once, even across refreshes.
+    let connus: HashSet<&str> = anc.iter().map(|m| m.id.as_str()).collect();
+    let mut echos: Vec<_> = page.iter()
+        .filter(|m| m.from_me && m.tmp_id.is_empty() && !connus.contains(m.id.as_str()))
+        .collect();
+    let mut garde = Vec::new();
+    for m in anc {
+        if vus.contains(&m.id) || tmps.contains(m.tmp_id.as_str()) {
+            continue;
         }
+        if m.local() {
+            if let Some(i) = echos.iter().position(|p| m.local_pour(p)) {
+                echos.remove(i);
+                continue;
+            }
+        } else if autorite && !dernier.is_some_and(|d| m.time > d)
+            && !(touche && premier.is_some_and(|p| m.time < p.time))
+        {
+            continue;
+        }
+        garde.push(m.clone());
     }
-    r.sort_by_key(|m| m.time);
-    r
+    page.append(&mut garde);
+    page.sort_by_key(|m| m.time);
+    page
 }
 
 #[cfg(test)]
@@ -227,12 +280,51 @@ mod essais {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn sauvegarde_regroupe_et_termine_la_derniere_ecriture() {
+        let (debut, commence) = mpsc::channel();
+        let (reprendre, pause) = mpsc::channel();
+        let (historique, ecritures) = mpsc::channel();
+        let sauvegarde = Sauvegarde::avec(move |cache| {
+            if cache.source == "1" {
+                debut.send(()).unwrap();
+                pause.recv().unwrap();
+            }
+            historique.send(cache.source).unwrap();
+        }).unwrap();
+        let cache = |n: &str| CacheLocal { source: n.into(), ..Default::default() };
+        sauvegarde.garder(cache("1"));
+        commence.recv().unwrap();
+        sauvegarde.garder(cache("2"));
+        sauvegarde.garder(cache("3"));
+        reprendre.send(()).unwrap();
+        drop(sauvegarde);
+        assert_eq!(ecritures.into_iter().collect::<Vec<_>>(), ["1", "3"]);
+    }
+
     fn m(id: &str, t: i64) -> Msg {
         serde_json::from_value(json!({"id": id, "conv": "c", "time": t, "text": id})).unwrap()
     }
 
     fn ids(l: &[Msg]) -> Vec<&str> {
         l.iter().map(|m| m.id.as_str()).collect()
+    }
+
+    #[test]
+    fn cache_borne_aux_derniers_confirmes() {
+        let mut fil: Vec<_> = (0..=MSGS_MAX).map(|i| m(&i.to_string(), i as i64)).collect();
+        let mut local = m("tmp", 100);
+        local.tmp_id = local.id.clone();
+        fil.push(local);
+        let cache = CacheLocal::faire(
+            "test", &[], &[], &HashMap::from([("c".into(), fil)]),
+            &HashMap::new(), &HashMap::new(), &HashMap::new(),
+        );
+        let fil = &cache.fils["c"];
+        assert!(fil.more);
+        assert_eq!(fil.items.len(), MSGS_MAX);
+        assert_eq!(fil.items[0].time, 1);
+        assert_eq!(fil.items.last().unwrap().time, MSGS_MAX as i64);
     }
 
     #[test]
@@ -280,6 +372,28 @@ mod essais {
     }
 
     #[test]
+    fn une_confirmation_ne_consomme_qu_un_seul_envoi() {
+        let mut local = m("t1", 1000);
+        local.tmp_id = local.id.clone();
+        local.text = "OK".into();
+        let mut autre = m("t2", 3000);
+        autre.tmp_id = autre.id.clone();
+        autre.text = local.text.clone();
+        let mut echo = m("recu", 2000);
+        echo.from_me = true;
+        echo.text = local.text.clone();
+        echo.tmp_id = autre.tmp_id.clone();
+        assert_eq!(local_confirme(&[local.clone(), autre.clone()], &echo), Some(1));
+
+        echo.tmp_id.clear();
+        let page = vec![echo.clone(), echo];
+        let liste = fusionner_copie(&[local, autre], page.clone());
+        assert_eq!(ids(&liste), ["recu", "t2"]);
+        let liste = fusionner_page(&liste, page);
+        assert_eq!(ids(&liste), ["recu", "t2"]);
+    }
+
+    #[test]
     fn faire_borne_et_garde_les_pieces() {
         let mut messages = HashMap::new();
         for f in 0..(FILS_MAX + 10) {
@@ -299,3 +413,40 @@ mod essais {
         assert_eq!(relu.fils.len(), FILS_MAX);
     }
 }
+
+/// Run with cargo test --release profil_cache -- --ignored --nocapture.
+#[cfg(test)]
+#[test]
+#[ignore = "performance measurement on synthetic threads"]
+fn profil_cache() {
+    use std::time::Instant;
+    let mut messages = HashMap::new();
+    for i in 0..FILS_MAX {
+        let conv = format!("c{i}");
+        let fil = (0..MSGS_MAX).map(|j| {
+            serde_json::from_value(serde_json::json!({
+                "conv": conv, "id": format!("m{j}"), "time": j, "text": "Jasette ".repeat(15)
+            })).unwrap()
+        }).collect();
+        messages.insert(conv, fil);
+    }
+    let mut copie = Vec::new();
+    let mut json = Vec::new();
+    for _ in 0..21 {
+        let debut = Instant::now();
+        let cache = CacheLocal::faire(
+            "test", &[], &[], &messages, &HashMap::new(), &HashMap::new(), &HashMap::new(),
+        );
+        copie.push(debut.elapsed());
+        let debut = Instant::now();
+        let donnees = serde_json::to_vec(&cache).unwrap();
+        json.push(debut.elapsed());
+        std::hint::black_box(donnees);
+    }
+    copie.sort();
+    json.sort();
+    eprintln!("{} messages, médianes : copie {:?}, JSON {:?}", FILS_MAX * MSGS_MAX, copie[10], json[10]);
+}
+
+#[cfg(test)]
+mod synchronisation;

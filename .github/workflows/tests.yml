@@ -1,0 +1,103 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bureau:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances de GPUI et de la sortie audio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig1-dev libwayland-dev \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            .cache/target
+          key: bureau-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo +stable test --locked
+
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: serveur/go.mod
+          cache-dependency-path: |
+            serveur/go.sum
+            pont*/go.sum
+      - run: go -C serveur test -cover -mod=readonly ./...
+      - run: go -C hote test -mod=readonly ./...
+      - name: Ponts (Signal utilise une bibliothèque native séparée)
+        run: |
+          for module in pont pont-*; do
+            if [[ "$module" != pont-signal ]]; then
+              go -C "$module" test -mod=readonly -tags goolm .
+            fi
+          done
+
+  signal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GOMODCACHE: ${{ github.workspace }}/.cache/gomod
+      GOCACHE: ${{ github.workspace }}/.cache/gocache
+      LIBRARY_PATH: ${{ github.workspace }}/.cache/libsignal-target/release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pont-signal/go.mod
+          cache-dependency-path: pont-signal/go.sum
+      - uses: actions/cache@v4
+        id: ffi
+        with:
+          path: .cache/libsignal-target/release/libsignal_ffi.a
+          key: libsignal-${{ runner.os }}-${{ hashFiles('pont-signal/go.mod', 'pont-signal/build.sh') }}
+      - if: steps.ffi.outputs.cache-hit != 'true'
+        run: |
+          go -C pont-signal mod download go.mau.fi/mautrix-signal
+          sh pont-signal/build.sh
+      - run: go -C pont-signal test -mod=readonly .
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"'
+      - working-directory: android
+        run: ./gradlew --no-daemon -x :app:ponts :app:testPlayDebugUnitTest :app:testCompletDebugUnitTest
+
+  ios:
+    name: Synchronisation iOS (Swift)
+    runs-on: ubuntu-24.04
+    container: swift:6.1
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/essai/synchronisation.sh

@@ -150,6 +150,12 @@ func cachePath(svc string) string { return filepath.Join(serveurDir(), "cache-"+
 // chargerCache reads a service's cache (empty if missing or unreadable)
 // and starts its periodic write.
 func chargerCache(svc string) *Cache {
+	c := lireCache(svc)
+	go c.ecrivain()
+	return c
+}
+
+func lireCache(svc string) *Cache {
 	c := &Cache{svc: svc, chemin: cachePath(svc), listes: map[string]json.RawMessage{}, convs: map[string]*convCache{}}
 	if data, err := os.ReadFile(c.chemin); err == nil {
 		var f fichierCache
@@ -174,7 +180,6 @@ func chargerCache(svc string) *Cache {
 			logf("[%s] cache illisible : ignoré", svc)
 		}
 	}
-	go c.ecrivain()
 	return c
 }
 
