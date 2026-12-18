@@ -812,6 +812,9 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Épingler en haut" to "Pin to top",
     "Épinglée" to "Pinned",
     // Attachments, reactions, check marks.
+    "IA" to "AI",
+    "Connectées" to "Connected",
+    "Aucune session active" to "No active session",
     "Appareil photo" to "Camera",
     "Copier le texte" to "Copy text",
     "Copier le code" to "Copy code",

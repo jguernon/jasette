@@ -186,7 +186,7 @@ impl Jasette {
                         } else {
                             let qui = conv.members.first().filter(|m| **m != nom).cloned();
                             let ecrit = self.ecrit(&conv.id).map(|_| t("Écrit…").to_string());
-                            let nom_svc = nom_service_id(&conv.id);
+                            let nom_svc = self.nom_service_id(&conv.id);
                             match (ecrit.or_else(|| self.activite(&conv)), qui) {
                                 // « Actif il y a 12 min » (active 12 min ago) first (src/presence.rs).
                                 (Some(a), _) => format!("{a} · {nom_svc}"),
@@ -195,8 +195,8 @@ impl Jasette {
                             }
                         };
                         // Several accounts on this service: whose conversation it is.
-                        // Grok's name is already the service; the bridge's account is « Claude ».
-                        let detail = if ia_autre(&conv.id).is_some() || conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
+                        // Never append the shared bridge account to an assistant’s name.
+                        let detail = if conv.id.starts_with("y:") || conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
                         let en_ligne = self.en_ligne(&conv);
                         // Touching the name or avatar opens the person's profile
                         // (src/personne.rs), or the group's card (src/fiche_groupe.rs).
@@ -227,7 +227,7 @@ impl Jasette {
                                         .relative()
                                         .child(self.avatar_affiche(&conv, 38.))
                                         .when(en_ligne, |d| d.child(presence::point_presence(38., givre_haut)))
-                                        .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo_de(&conv.id, 16.))),
+                                        .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.logo_de(&conv.id, 16.))),
                                 )
                                 .child(
                                     div()

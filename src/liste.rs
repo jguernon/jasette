@@ -454,7 +454,7 @@ impl Jasette {
                                     .absolute()
                                     .right(px(0.))
                                     .bottom(px(0.))
-                                    .child(logo_de(&conv.id, (mesures.avatar * 0.36).round().max(12.))),
+                                    .child(self.logo_de(&conv.id, (mesures.avatar * 0.36).round().max(12.))),
                             )
                             // A near or past deadline (§10 bis): ✨ top right, as in the list
                             // (the unread dot then moves top left).
@@ -712,8 +712,8 @@ impl Jasette {
                             // right, both 36 % of the avatar (18 px), flush with its edges.
                             .when(badge, |d| {
                                 let autres = piles.get(&conv.id).map(Vec::as_slice).unwrap_or(&[]);
-                                let marque: AnyElement = if ia_autre(&conv.id).is_some() {
-                                    logo_de(&conv.id, 18.).into_any_element()
+                                let marque: AnyElement = if conv.id.starts_with("y:") {
+                                    self.logo_de(&conv.id, 18.).into_any_element()
                                 } else {
                                     logos_empiles(service_de(&conv.id), autres, 18.)
                                 };
@@ -811,10 +811,11 @@ impl Jasette {
                                                 None,
                                             )),
                                     ))
-                                    .when(ia_autre(&conv.id).is_some() || !conv.account.is_empty(), |d| {
-                                        let compte = match ia_autre(&conv.id) {
-                                            Some(i) => i.nom().to_string(),
-                                            None => conv.account.clone(),
+                                    .when(conv.id.starts_with("y:") || !conv.account.is_empty(), |d| {
+                                        let compte = if conv.id.starts_with("y:") {
+                                            self.nom_service_id(&conv.id).to_string()
+                                        } else {
+                                            conv.account.clone()
                                         };
                                         d.child(
                                             div()
@@ -942,7 +943,7 @@ impl Jasette {
                             .relative()
                             .flex_none()
                             .child(photo)
-                            .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo_de(&r.conv, 16.))),
+                            .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.logo_de(&r.conv, 16.))),
                     )
                     .child(
                         div()

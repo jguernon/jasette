@@ -334,7 +334,7 @@ fun Fil(
                                 (activite?.let { "$it · " } ?: "") +
                                 nomServiceConv(id, Service.de(id)) + (if (conv?.rcs == true) " · RCS" else "") +
                                     // Several accounts: whose conversation it is. Grok's name is already the service.
-                                    (if (iaAutre(id) != null) "" else conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
+                                    (if (id.startsWith("y:")) "" else conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
                                     (absente.indication()?.let { " · $it" } ?: ""),
                                 fontSize = 12.sp, lineHeight = 15.sp, color = P.sousTitreBarre, style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
                             )

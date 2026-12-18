@@ -6,6 +6,15 @@ import org.junit.Test
 
 class CompteTest {
     @Test
+    fun sourceIaEtNomIndependants() {
+        val eero = Conv.de(org.json.JSONObject("""{"id":"y:eero","name":"Eero","source_ia":"chatgpt"}"""))
+        assertEquals("Eero", eero.name)
+        assertEquals("chatgpt", Conv.de(eero.json()).sourceIa)
+        assertNull(ca.jasette.android.ui.Ia.deConv("y:wait-for-me"))
+        assertEquals(ca.jasette.android.ui.Ia.CLAUDE, ca.jasette.android.ui.Ia.deConv("y:claude"))
+    }
+
+    @Test
     fun adresse() {
         assertEquals("@zoe:matrix.org", adresseCompte("", "@zoe:matrix.org"))
         assertEquals("zoe@x.ca · x.zulipchat.com", adresseCompte("zoe@x.ca · x.zulipchat.com", "8"))

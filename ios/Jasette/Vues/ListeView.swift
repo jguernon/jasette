@@ -822,8 +822,8 @@ struct LigneConv: View {
                     }
                     Spacer(minLength: 6)
                     // Several accounts on this service: whose conversation it is.
-                    if !conv.account.isEmpty {
-                        Text(iaAutre(conv.id)?.nom ?? conv.account).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
+                    if conv.service == .claude || !conv.account.isEmpty {
+                        Text(conv.service == .claude ? conv.titreService : conv.account).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
                             .lineLimit(1).frame(maxWidth: 130, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
                     }
                     if conv.unread || conv.mentions > 0 {

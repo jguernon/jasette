@@ -69,7 +69,7 @@ struct FilView: View {
         if let activite { l.append(activite) }
         l.append(c.titreService)
         if !c.topic.isEmpty { l.append(c.topic) }
-        if iaAutre(c.id) == nil, !c.account.isEmpty { l.append(c.account) }
+        if c.service != .claude, !c.account.isEmpty { l.append(c.account) }
         if let a = depot.absence(convId)?.indication { l.append(a) }
         return l.joined(separator: " · ")
     }

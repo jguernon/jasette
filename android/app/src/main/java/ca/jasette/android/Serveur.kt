@@ -808,7 +808,15 @@ class ConnexionServeur(
      * `fermer`, `regenerer` or `envoi` (with [envoi]). Blocking (10 s at
      * most): off the main thread.
      */
-    fun commandeMcp(action: String, envoi: Boolean? = null): EtatMcp {
+    fun commandeMcp(action: String, envoi: Boolean? = null): EtatMcp =
+        EtatMcp.lire(requeteMcp(action, envoi))
+
+    fun assistantsMcp(): List<String>? {
+        val noms = requeteMcp("assistants", null).optJSONArray("assistants") ?: return null
+        return List(noms.length()) { noms.optString(it) }
+    }
+
+    private fun requeteMcp(action: String, envoi: Boolean?): JSONObject {
         val l = lienCourant() ?: throw IOException(t("Pas de connexion au serveur Jasette."))
         val (id, q) = attendre()
         try {
@@ -823,10 +831,10 @@ class ConnexionServeur(
                 }
             }
             val r = q.poll(10, java.util.concurrent.TimeUnit.SECONDS)
-            if (r == null || !r.has("port")) {
+            if (r == null || (action != "assistants" && !r.has("port"))) {
                 throw IOException(t("Le serveur Jasette ne répond pas. S'il est d'une version sans connexion MCP, mettez-le à jour."))
             }
-            return EtatMcp.lire(r)
+            return r
         } finally {
             attentes.remove(id)
         }

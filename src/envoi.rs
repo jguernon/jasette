@@ -51,6 +51,7 @@ impl Jasette {
             pop::arrive(&tmp, &texte);
         }
         self.messages.entry(conv.to_string()).or_default().push(Msg {
+            source_ia: String::new(),
             id: tmp.clone(),
             conv: conv.to_string(),
             text: texte,

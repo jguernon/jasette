@@ -148,7 +148,7 @@ impl Jasette {
                     .gap(px(8.))
                     .pl(px(12.))
                     .pr(px(10.))
-                    .child(logo_de(self.choisie.as_deref().unwrap_or(""), 20.))
+                    .child(self.logo_de(self.choisie.as_deref().unwrap_or(""), 20.))
                     .child(centre)
                     .child(
                         div()

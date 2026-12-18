@@ -252,7 +252,10 @@ private struct PageComptes: View {
                     HStack(spacing: 12) {
                         Image(s.logoTuile).resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                             .saturation(montre ? 1 : 0).opacity(montre ? 1 : 0.6)
-                        Text(s.titreTuile).font(Theme.police(17, .semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.titreTuile).font(Theme.police(17, .semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
+                            if s == .claude { DetailIa() }
+                        }
                         Spacer()
                         Button { deplacer(liste, i, -1) } label: { Image(systemName: "chevron.up") }
                             .buttonStyle(.borderless).disabled(i == 0 || !depot.marquesRecues)
@@ -361,6 +364,33 @@ private struct PageComptes: View {
     }
 }
 
+private struct DetailIa: View {
+    @Environment(Depot.self) private var depot
+    @State private var sessions: [String]?
+
+    var body: some View {
+        let actifs = Set(sessions ?? [])
+        let fils = (depot.convs[.claude] ?? []) + (depot.archivesServices[.claude] ?? [])
+        let connus = Set(fils.filter { !depot.estPrivee($0.id) && !$0.name.isEmpty }.map { $0.name }).subtracting(actifs)
+        VStack(alignment: .leading, spacing: 2) {
+            if sessions != nil {
+                Text(actifs.isEmpty ? t("Aucune session active") : t("Connectées") + " · " + actifs.sorted().joined(separator: " · "))
+            }
+            if !connus.isEmpty { Text("Conversations · " + connus.sorted().joined(separator: " · ")) }
+        }
+        .font(Theme.police(12)).foregroundStyle(Theme.textePale)
+        .task(id: depot.brancheServeur) {
+            sessions = nil
+            while depot.brancheServeur && !Task.isCancelled {
+                let resultat = await depot.assistantsMcp()
+                if Task.isCancelled { return }
+                sessions = resultat
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+            }
+        }
+    }
+}
+
 /// A service row: logo, name, account, server, state (and Matrix's missing key).
 private struct LigneService: View {
     @Environment(Depot.self) private var depot
@@ -381,7 +411,7 @@ private struct LigneService: View {
                         Text(b.ligne).font(Theme.police(12)).foregroundStyle(Theme.danger)
                     }
                 }
-                if let c = depot.compteAffiche(s.cle) {
+                if s == .claude { DetailIa() } else if let c = depot.compteAffiche(s.cle) {
                     Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                 }
                 if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {

@@ -1094,17 +1094,17 @@ impl Jasette {
             ))));
         }
         let nom_plie = mots(&nom);
-        let mut autres_noms: Vec<(Service, String)> = Vec::new();
+        let mut autres_noms: Vec<(&str, String)> = Vec::new();
         for (id, _) in &groupe.membres {
             if let Some(c) = self.conv(id)
                 && !c.name.is_empty()
                 && mots(&c.name) != nom_plie
                 && !autres_noms.iter().any(|(_, n)| mots(n) == mots(&c.name))
             {
-                autres_noms.push((service_de(id), c.name.clone()));
+                autres_noms.push((id, c.name.clone()));
             }
         }
-        for (svc, n) in autres_noms {
+        for (id, n) in autres_noms {
             haut = haut.child(
                 div()
                     .flex()
@@ -1113,9 +1113,9 @@ impl Jasette {
                     .gap(px(6.))
                     .text_size(px(13.))
                     .text_color(th().texte_pale)
-                    .child(logo(svc, 14.))
+                    .child(self.logo_de(id, 14.))
                     .child(texte_emoji(
-                        if anglais() { format!("“{n}” on {}", svc.nom()) } else { format!("« {n} » sur {}", svc.nom()) },
+                        if anglais() { format!("“{n}” on {}", self.nom_service_id(id)) } else { format!("« {n} » sur {}", self.nom_service_id(id)) },
                         th().texte_pale,
                         None,
                     )),
@@ -1216,7 +1216,7 @@ impl Jasette {
         let fond = if active { th().choisi } else if th().sombre || retro::retro() || th().ega { th().menu } else { blanc(0.97) };
         let apercu = match self.activite(conv) {
             Some(a) => a,
-            None if conv.preview.is_empty() => svc.nom().to_string(),
+            None if conv.preview.is_empty() => self.nom_service_id(&conv.id).to_string(),
             None => self.apercu_conv(conv).replace('\n', " "),
         };
         div()
@@ -1238,7 +1238,7 @@ impl Jasette {
                         None => avatar(&nom, &conv.color, false, self.photo_propre(conv), 40.),
                     })
                     .when(self.en_ligne(conv), |d| d.child(presence::point_presence(40., fond)))
-                    .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(logo_de(&conv.id, 16.))),
+                    .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.logo_de(&conv.id, 16.))),
             )
             .child(
                 div()
@@ -1260,7 +1260,7 @@ impl Jasette {
                                     .text_color(th().texte_fort)
                                     .child(texte_emoji(nom, th().texte_fort, None)),
                             )
-                            .child(div().flex_none().text_size(px(11.5)).text_color(th().texte_pale).child(svc.court()))
+                            .child(div().flex_none().text_size(px(11.5)).text_color(th().texte_pale).child(if svc == Service::Claude { self.nom_service_id(&conv.id) } else { svc.court() }))
                             .when(active, |d| {
                                 d.child(
                                     div()
