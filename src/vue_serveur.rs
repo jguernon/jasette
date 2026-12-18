@@ -11,6 +11,7 @@ impl Jasette {
     /// The old ones stop first: two bridges on the same session would steal it from each other.
     pub(super) fn rebrancher(&mut self) {
         self.suivi_marques.reinitialiser();
+        self.assistants = Default::default();
         self.pont = None;
         self.arreter_ponts_meta();
         self.convs.clear();

@@ -66,7 +66,7 @@ extension Conv {
     var dict: [String: Any] {
         ["id": id, "name": name, "preview": preview, "from_me": fromMe, "time": NSNumber(value: time), "group": group,
          "color": color, "read_only": readOnly, "archived": archived, "large": large, "kind": kind, "parent": parent,
-         "parent_name": parentName, "section": section, "topic": topic, "account": account, "number": number, "members": members]
+         "parent_name": parentName, "section": section, "topic": topic, "account": account, "source_ia": sourceIa, "number": number, "members": members]
     }
 }
 
@@ -78,11 +78,6 @@ extension Depot {
      * The loaded marked conversations' cards are kept (a few seconds after a
      * change, once): what is not loaded keeps its earlier card.
      */
-    /// The last assistant that wrote (the bridge's tile, `IaEnUsage`).
-    func noterIa() {
-        IaEnUsage.partagee.derniere = convs[.claude]?.max { $0.time < $1.time }.flatMap { Ia.deConv($0.id) }
-    }
-
     func noterCartes() {
         guard !cartesPrevues else { return }
         cartesPrevues = true

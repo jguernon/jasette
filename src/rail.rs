@@ -279,7 +279,7 @@ impl Jasette {
             let etat = self.etat_de(svc);
             let n = self.non_lus_service(svc);
             let actif = self.section.is_none() && self.vue == Vue::Service(svc);
-            let compte = if svc == Service::GoogleMessages { None } else { self.meta(svc).nom.clone() };
+            let compte = if matches!(svc, Service::GoogleMessages | Service::Claude) { None } else { self.meta(svc).nom.clone() };
             liste = liste.child(
                 div()
                     .id(SharedString::from(format!("modale-service-{}", svc.id_rail())))

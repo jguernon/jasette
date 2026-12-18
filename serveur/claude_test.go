@@ -10,12 +10,12 @@ import (
 
 func TestIdClaude(t *testing.T) {
 	for _, c := range []struct{ client, id, nom string }{
-		{"", "claude", "Claude"},
+		{"", "ia", "IA"},
 		{"claude-ai", "claude", "Claude"},
 		{"Claude Code", "claude", "Claude"},
 		{"Anthropic/ClaudeAI", "claude", "Claude"},
 		{"Mon Agent Été", "mon-agent-ete", "Mon Agent Été"},
-		{"!!!", "claude", "Claude"},
+		{"!!!", "ia", "IA"},
 		{"grok-cli", "grok", "Grok"},
 		{"Grok", "grok", "Grok"},
 		{"openai-mcp", "chatgpt", "ChatGPT"},
@@ -120,4 +120,38 @@ func TestPontClaude(t *testing.T) {
 	}
 	_ = e.Close()
 	<-fini
+}
+
+func TestSourceIA(t *testing.T) {
+	for _, c := range []struct{ declaree, client, titre, attendu string }{
+		{"", "codex-mcp-client", "Eero", "chatgpt"},
+		{"", "OpenAI", "Wait for me", "chatgpt"},
+		{"", "Eero", "Eero", ""},
+		{"", "custom", "Claude", "claude"},
+		{"gemini", "codex", "Eero", "gemini"},
+		{"chatgpt", "Wait for me", "", "chatgpt"},
+		{"", "", "", ""},
+	} {
+		if got := sourceIA(c.declaree, c.client, c.titre); got != c.attendu {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+	d := t.TempDir()
+	f := chargerFilClaude(d)
+	f.sortie = io.Discard
+	f.deposer(cmdClaude{Conv: "eero", Nom: "Eero", Text: "a", SourceIA: "chatgpt"})
+	f.envoyer(cmdClaude{Conv: "eero", Text: "b"})
+	f = chargerFilClaude(d)
+	f.sortie = io.Discard
+	if f.item("eero")["source_ia"] != "chatgpt" {
+		t.Fatal("source perdue après réponse")
+	}
+	f.deposer(cmdClaude{Conv: "eero", Nom: "Eero", Text: "c", SourceIA: "gemini"})
+	if f.item("eero")["source_ia"] != "gemini" || f.item("eero")["name"] != "Eero" || f.conv["eero"].Messages[0].SourceIA != "chatgpt" {
+		t.Fatal("source ou nom modifié")
+	}
+	f.deposer(cmdClaude{Conv: "eero", Nom: "Eero", Text: "d"})
+	if _, ok := f.item("eero")["source_ia"]; ok {
+		t.Fatal("source précédente conservée sans attribution")
+	}
 }

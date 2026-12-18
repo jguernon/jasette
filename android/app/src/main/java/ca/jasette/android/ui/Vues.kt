@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -167,10 +168,9 @@ private fun indicateur() = if (P.ega) androidx.compose.ui.graphics.Color.Transpa
 /** A conversation's service mark: its assistant's own on `y:…`. */
 @Composable
 fun LogoConv(id: String, s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    val ia = iaAutre(id)
-    if (ia != null) {
+    if (s == Service.CLAUDE) {
         Image(
-            painterResource(ia.icone), ia.nom,
+            painterResource(iconeConv(id, s)), nomServiceConv(id, s),
             modifier.size(taille).clip(formeLogo(taille)),
         )
     } else {
@@ -178,17 +178,21 @@ fun LogoConv(id: String, s: Service, taille: androidx.compose.ui.unit.Dp, modifi
     }
 }
 
-/** The service bar's tile. The assistants' bridge shows the one in use. */
+/** The generic service tile, independent of the latest sender. */
 @Composable
 fun LogoTuile(s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, gris: Boolean = false) {
-    val ia = if (s == Service.CLAUDE) iaEnUsage() else null
-    if (ia != null && ia != Ia.CLAUDE) {
-        Image(
-            painterResource(ia.icone), ia.nom,
-            modifier.size(taille).clip(formeLogo(taille)).let { if (gris && !P.ega) it.alpha(0.4f) else it },
-        )
-    } else {
+    if (s != Service.CLAUDE) {
         LogoService(s, taille, modifier, gris)
+        return
+    }
+    Column(
+        modifier.size(taille).clip(formeLogo(taille)).let { if (gris && !P.ega) it.alpha(0.4f) else it }
+            .background(if (gris) Color.Gray else Color(0xFF1766D7)),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(iconeEtincelles, null, Modifier.size(taille * 0.50f), tint = Color.White)
+        val police = with(androidx.compose.ui.platform.LocalDensity.current) { (taille * 0.35f).toSp() }
+        Text(t("IA"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = police, lineHeight = police, maxLines = 1)
     }
 }
 
@@ -647,10 +651,10 @@ fun Rangee(
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                     // Several accounts on this service: whose conversation it is.
-                    if (c.account.isNotEmpty()) {
+                    if (c.service == Service.CLAUDE || c.account.isNotEmpty()) {
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            iaAutre(c.id)?.nom ?: c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
+                            if (c.service == Service.CLAUDE) nomServiceConv(c.id, c.service) else c.account, color = if (blanc) P.surSelection else P.textePale, fontSize = Taille.liste(12f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
                         )
                     }

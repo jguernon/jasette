@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.16" date="2026-12-18">
+      <description>
+        <p>Assistants now share one AI star icon. Each chat keeps its name and picture and shows the source of the latest message when known. Accounts lists active sessions separately from other AI chats.</p>
+        <p xml:lang="fr">Les assistants sont regroupés sous l’étoile IA. Chaque conversation garde son nom et sa photo et indique la source du dernier message quand elle est connue. Comptes distingue les sessions actives des autres conversations IA.</p>
+      </description>
+    </release>
     <release version="1.0.15" date="2026-12-17">
       <description>
         <p>When you send two identical messages, confirming the first no longer makes the second disappear. On desktop, Jasette now encodes and writes the cache file in the background.</p>

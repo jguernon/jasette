@@ -1119,7 +1119,7 @@ impl Service {
             Service::Mastodon => "Mastodon",
             Service::Xmpp => "XMPP",
             Service::Zulip => "Zulip",
-            Service::Claude => "Claude",
+            Service::Claude => t("IA"),
         }
     }
 
@@ -1595,37 +1595,70 @@ fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
     logo_image(image_service(s, taille), taille, gris)
 }
 
-/// Another assistant than Claude writing through the Claude bridge (`y:`),
-/// in its own conversation (src/ia.rs): that row wears its mark. The Claude
-/// conversation stays Claude (its service logo, EGA included).
-fn ia_autre(id: &str) -> Option<ia::Ia> {
-    ia::Ia::de_conv(id).filter(|i| *i != ia::Ia::Claude)
-}
+impl Jasette {
+    fn source_ia(&self, id: &str) -> Option<ia::Ia> {
+        if !id.starts_with("y:") {
+            return None;
+        }
+        let Some(conv) = self.conv(id) else { return ia::Ia::de_conv(id) };
+        ia::Ia::source(id, &conv.source_ia)
+    }
 
-/// The name shown for a conversation's service.
-fn nom_service_id(id: &str) -> &'static str {
-    match ia_autre(id) {
-        Some(i) => i.nom(),
-        None => service_de(id).nom(),
+    fn nom_service_id(&self, id: &str) -> &'static str {
+        if id.starts_with("y:") {
+            self.source_ia(id).map_or_else(|| t("IA"), ia::Ia::nom)
+        } else {
+            service_de(id).nom()
+        }
+    }
+
+    fn logo_de(&self, id: &str, taille: f32) -> Div {
+        if !id.starts_with("y:") {
+            return logo(service_de(id), taille);
+        }
+        Self::logo_source(self.source_ia(id), taille)
+    }
+
+    fn logo_message(&self, m: &Msg, taille: f32) -> Div {
+        if !m.conv.starts_with("y:") || m.from_me {
+            return self.logo_de(&m.conv, taille);
+        }
+        let source = ia::Ia::source(&m.conv, &m.source_ia);
+        Self::logo_source(source, taille)
+    }
+
+    fn logo_source(source: Option<ia::Ia>, taille: f32) -> Div {
+        match source {
+            Some(i) => logo_image(i.image(taille), taille, false),
+            None => div().flex_none().size(px(taille)).rounded(rayon(taille * 0.3))
+                .flex().items_center().justify_center().bg(c(ACCENT))
+                .child(icone("jasette-etincelles", (taille * 0.85).round(), c(0xffffff))),
+        }
     }
 }
 
-/// The service badge of a conversation: its assistant's mark on `y:…`.
-fn logo_de(id: &str, taille: f32) -> Div {
-    match ia_autre(id) {
-        Some(i) => logo_image(i.image(taille), taille, false),
-        None => logo(service_de(id), taille),
-    }
-}
-
-/// The service bar's tile. The bridge of the assistants shows the one in use.
+/// The shared service tile stays the same regardless of the last sender.
 fn logo_tuile(svc: Service, taille: f32, gris: bool) -> Div {
-    if svc == Service::Claude { logo_image(ia::en_usage().image(taille), taille, gris) } else { logo_gris(svc, taille, gris) }
+    if svc != Service::Claude {
+        return logo_gris(svc, taille, gris);
+    }
+    div()
+        .flex_none()
+        .size(px(taille))
+        .rounded(rayon(taille * 0.3))
+        .bg(if gris { c(EGA_GRIS) } else { c(ACCENT) })
+        .when(gris && !th().ega, |d| d.opacity(0.4))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .child(icone("jasette-etincelles", (taille * 0.5).round(), c(0xffffff)))
+        .child(div().text_size(px((taille * 0.36).round())).line_height(px((taille * 0.38).round()))
+            .font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(t("IA")))
 }
 
-/// The name of that tile.
 fn nom_tuile(svc: Service) -> &'static str {
-    if svc == Service::Claude { ia::en_usage().nom() } else { svc.nom() }
+    if svc == Service::Claude { svc.court() } else { svc.nom() }
 }
 
 /// An assistant's mark as its conversation's profile.
@@ -1674,6 +1707,8 @@ fn logo_image(image: Arc<gpui::Image>, taille: f32, gris: bool) -> Div {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Conv {
     id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    source_ia: String,
     name: String,
     #[serde(default)]
     preview: String,
@@ -1857,6 +1892,8 @@ impl Piece {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Msg {
     id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    source_ia: String,
     conv: String,
     #[serde(default)]
     text: String,
@@ -2933,6 +2970,7 @@ struct Jasette {
     /// The server's MCP connection (Claude): last state received, a
     /// request in progress, the last error.
     mcp: Option<pont::EtatMcp>,
+    assistants: ia::Assistants,
     mcp_occupe: bool,
     mcp_erreur: Option<String>,
     /// « Continuité de conversation » (src/contexte.rs): its state, the key field,
@@ -4177,12 +4215,7 @@ impl Jasette {
                             change = true;
                         }
                         change |= this.prive_tic();
-                        // The assistants' tile: the last that wrote, otherwise the one chosen for continuity.
-                        let choisie = this.contexte.service.as_deref().and_then(ia::Ia::de_cle).or_else(|| {
-                            this.contexte.cle.as_deref().filter(|_| this.contexte.actif == Some(true)).and_then(ia::Ia::de_prefixe)
-                        });
-                        let derniere = this.convs.iter().filter(|c| c.id.starts_with("y:")).max_by_key(|c| c.time).and_then(|c| ia::Ia::de_conv(&c.id));
-                        change |= ia::regler(choisie, derniere);
+                        this.suivre_assistants(cx);
                         // The local cache: at most every 5 seconds, off the UI thread.
                         if this.cache_sale && this.cache_ecrit.elapsed() >= Duration::from_secs(5) {
                             this.garder_cache();
@@ -4391,6 +4424,7 @@ impl Jasette {
             suivi_marques: pont::SuiviMarques::default(),
             serveur_occupe: false,
             mcp: None,
+            assistants: Default::default(),
             mcp_occupe: false,
             mcp_erreur: None,
             contexte: Default::default(),
@@ -4540,7 +4574,7 @@ impl Jasette {
     fn rendu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         // The field's placeholder names the open conversation.
         let nom = self.choisie.as_ref().and_then(|id| self.conv(id)).map(|c| self.nom_affiche(c));
-        let nom_svc = nom_service_id(self.choisie.as_deref().unwrap_or(""));
+        let nom_svc = self.nom_service_id(self.choisie.as_deref().unwrap_or(""));
         let indication = if anglais() {
             format!("Message {} on {}", nom.unwrap_or_else(|| "this contact".into()), nom_svc)
         } else {
@@ -5678,6 +5712,7 @@ fn t(fr: &'static str) -> &'static str {
         "Ciel" => "Sky",
         "Citron" => "Lemon",
         "Compte local" => "Local account",
+        "IA" => "AI",
         "Comptes" => "Accounts",
         "Connecté" => "Connected",
         "Connecter" => "Connect",

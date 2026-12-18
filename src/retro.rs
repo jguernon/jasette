@@ -606,7 +606,7 @@ impl Jasette {
                                 .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(11. + plus, c(0x4d6c92))))
                                 .child(heure(conv.time, true)),
                         )
-                        .when(badge, |d| d.child(logo_de(&conv.id, 14.))),
+                        .when(badge, |d| d.child(self.logo_de(&conv.id, 14.))),
                 );
         }
         // Sirène: one line, navy blue and white text when selected.
@@ -643,7 +643,7 @@ impl Jasette {
                 // The yellow envelope of a new message.
                 d.child(div().flex_none().w(px(14.)).h(px(11.)).bg(c(0xffe26a)).border_1().border_color(c(0x8a6d00)))
             })
-            .when(badge, |d| d.child(logo_de(&conv.id, 14.)))
+            .when(badge, |d| d.child(self.logo_de(&conv.id, 14.)))
             .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(11. + plus, pale)))
             .child(div().flex_none().text_size(px(11. + plus)).text_color(pale).child(heure(conv.time, true)))
     }
@@ -725,17 +725,17 @@ impl Jasette {
             let nom = self.nom_affiche(&conv);
             let etat = self.etat_service(service);
             let detail = if conv.group {
-                format!("{} · {} participants", service.nom(), conv.members.len() + 1)
+                format!("{} · {} participants", self.nom_service_id(&conv.id), conv.members.len() + 1)
             } else if self.ecrit(&conv.id).is_some() {
                 // Someone is typing (src/ecrit.rs).
-                if live { format!("<{}> · {}", service.nom(), t("écrit…")) } else { format!("{} · {}", service.nom(), t("écrit…")) }
+                if live { format!("<{}> · {}", self.nom_service_id(&conv.id), t("écrit…")) } else { format!("{} · {}", self.nom_service_id(&conv.id), t("écrit…")) }
             } else if let Some(a) = self.activite(&conv) {
                 // « Actif il y a 12 min » (src/presence.rs).
-                if live { format!("<{}> · {a}", service.nom()) } else { format!("{} · {a}", service.nom()) }
+                if live { format!("<{}> · {a}", self.nom_service_id(&conv.id)) } else { format!("{} · {a}", self.nom_service_id(&conv.id)) }
             } else if live {
-                format!("<{}> · {}", service.nom(), t(etat.texte()))
+                format!("<{}> · {}", self.nom_service_id(&conv.id), t(etat.texte()))
             } else {
-                format!("{} · {}", service.nom(), t(etat.texte()))
+                format!("{} · {}", self.nom_service_id(&conv.id), t(etat.texte()))
             };
             let icone_outil = |nom: &'static str| icone(nom, 15., if live { c(0x1f5fb8) } else { c(0x000000) });
             let appel = adresse_appel(&conv);
@@ -1004,7 +1004,7 @@ impl Jasette {
                 )
             })
             .child(div().flex_1())
-            .child(logo_de(conv.map(|c| c.id.as_str()).unwrap_or(""), 18.));
+            .child(self.logo_de(conv.map(|c| c.id.as_str()).unwrap_or(""), 18.));
         let centre: AnyElement = match &self.vocal {
             Some(v) => {
                 let s = v.debut.elapsed().as_secs();

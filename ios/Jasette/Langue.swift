@@ -571,6 +571,9 @@ private let ANGLAIS: [String: String] = [
     "Nouvelle conversation Zulip": "New Zulip conversation",
     "Nouvelle conversation X": "New X chat",
     // Sending files (Envoi.kt).
+    "IA": "AI",
+    "Connectées": "Connected",
+    "Aucune session active": "No active session",
     "Appareil photo": "Camera",
     "est trop gros pour": "is too large for",
     "Fichier": "File",

@@ -1,4 +1,4 @@
 {
-  "fr": "Quand tu envoies deux messages identiques, la confirmation du premier ne fait plus disparaître le second. Sur ordinateur, Jasette prépare et écrit le fichier de cache en arrière-plan.",
-  "en": "When you send two identical messages, confirming the first no longer makes the second disappear. On desktop, Jasette now encodes and writes the cache file in the background."
+  "fr": "Les assistants sont regroupés sous l’étoile IA. Chaque conversation garde son nom et sa photo et indique la source du dernier message quand elle est connue. Comptes distingue les sessions actives des autres conversations IA.",
+  "en": "Assistants now share one AI star icon. Each chat keeps its name and picture and shows the source of the latest message when known. Accounts lists active sessions separately from other AI chats."
 }

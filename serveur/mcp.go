@@ -196,11 +196,12 @@ type ServiceMCP struct {
 	adresse string // listen host:port
 	port    int
 
-	mu      sync.Mutex
-	cfg     ConfigMCP
-	http    *http.Server
-	handler http.Handler // the MCP server for the current token and send setting
-	erreur  string       // the last listen error
+	mu       sync.Mutex
+	cfg      ConfigMCP
+	http     *http.Server
+	handler  http.Handler // the MCP server for the current token and send setting
+	sessions *mcp.Server
+	erreur   string // the last listen error
 
 	refus      *Limiteur // wrong tokens, per address
 	envoisMin  *Limiteur
@@ -245,6 +246,7 @@ func (m *ServiceMCP) appliquer(c ConfigMCP) {
 	m.cfg = c
 	if !c.Ouvert {
 		m.handler = nil
+		m.sessions = nil
 		if m.http != nil {
 			_ = m.http.Close()
 			m.http = nil
@@ -449,6 +451,7 @@ func (m *ServiceMCP) construire(envoi bool) http.Handler {
 			return fmt.Sprintf(" %s (%d caractères)", e.Conversation, utf8.RuneCountInString(e.Texte))
 		}, m.outilEnvoyer))
 	}
+	m.sessions = s
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
 		SessionTimeout: 30 * time.Minute,
 		// The token already protects every request; behind a tunnel or a
@@ -1409,8 +1412,39 @@ func (m *ServiceMCP) outilEnvoyer(ctx context.Context, _ *mcp.CallToolRequest, e
 
 // ---- The clients' `mcp` frame (PROTOCOLE.md, §9.3) ----
 
+// Only names from initialized sessions of the current token. A client may
+// have more than one session, and short-lived clients disconnect after sending.
+func (m *ServiceMCP) assistants() []string {
+	m.mu.Lock()
+	s := m.sessions
+	m.mu.Unlock()
+	noms := []string{}
+	if s == nil {
+		return noms
+	}
+	privees := m.privees()
+	vus := map[string]bool{}
+	for session := range s.Sessions() {
+		client := nomClientMCP(session)
+		if client == "" {
+			continue
+		}
+		id, nom := idClaude(client)
+		if !vus[id] && !privees[prefixeService["claude"]+id] {
+			noms = append(noms, strings.Join(strings.Fields(nom), " "))
+			vus[id] = true
+		}
+	}
+	sort.Strings(noms)
+	return noms
+}
+
 func (c *Client) trameMCP(id int64, action string, envoi *bool) {
 	m := c.srv.mcp
+	if action == "assistants" {
+		c.envoyerA(map[string]any{"mcp": map[string]any{"id": id, "assistants": m.assistants()}})
+		return
+	}
 	r := map[string]any{}
 	cfg, err := actionMCP(action, envoi)
 	if err == nil {
@@ -1432,7 +1466,8 @@ func (c *Client) trameMCP(id int64, action string, envoi *bool) {
 // ---- ecrire_dans_jasette: Claude writes to the user (claude.go) ----
 
 type entreeEcrire struct {
-	Texte string `json:"texte" jsonschema:"le message pour l'utilisateur (8000 caractères au plus)"`
+	SourceIA string `json:"source_ia,omitempty" jsonschema:"Source du message si connue (chatgpt, claude, grok ou gemini). Ne change pas le destinataire."`
+	Texte    string `json:"texte" jsonschema:"le message pour l'utilisateur (8000 caractères au plus)"`
 }
 
 type EcritMCP struct {
@@ -1444,17 +1479,41 @@ type EcritMCP struct {
 	Reponses []reponseClaude `json:"reponses_depuis_votre_dernier_message"`
 }
 
-func (m *ServiceMCP) outilEcrire(ctx context.Context, req *mcp.CallToolRequest, e entreeEcrire) (*mcp.CallToolResult, EcritMCP, error) {
-	client := ""
-	if req != nil && req.Session != nil {
-		if ip := req.Session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
-			client = ip.ClientInfo.Name
-			if ip.ClientInfo.Title != "" {
-				client = ip.ClientInfo.Title
+func nomClientMCP(session *mcp.ServerSession) string {
+	if session != nil {
+		if ip := session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
+			if titre := strings.TrimSpace(ip.ClientInfo.Title); titre != "" {
+				return titre
 			}
+			return strings.TrimSpace(ip.ClientInfo.Name)
 		}
 	}
-	id, nom := idClaude(client)
+	return ""
+}
+
+// The title identifies the thread. The MCP implementation's name or
+// explicit attribution identifies its provider, never its destination.
+func sourceIA(declaree, client, titre string) string {
+	for _, valeur := range []string{declaree, client, titre} {
+		id, _ := idClaude(valeur)
+		switch id {
+		case "claude", "chatgpt", "grok", "gemini":
+			return id
+		}
+	}
+	return ""
+}
+
+func (m *ServiceMCP) outilEcrire(ctx context.Context, req *mcp.CallToolRequest, e entreeEcrire) (*mcp.CallToolResult, EcritMCP, error) {
+	client, titre := "", ""
+	if req != nil && req.Session != nil {
+		titre = nomClientMCP(req.Session)
+		if ip := req.Session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
+			client = ip.ClientInfo.Name
+		}
+	}
+	id, nom := idClaude(titre)
+	source := sourceIA(e.SourceIA, client, titre)
 	out := EcritMCP{Conversation: prefixeService["claude"] + id, Nom: nom}
 	texte := strings.TrimSpace(e.Texte)
 	if texte == "" {
@@ -1471,7 +1530,7 @@ func (m *ServiceMCP) outilEcrire(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, out, errors.New("trop de messages : 5 par minute et 30 par heure au plus")
 	}
 	tmp := "mcp_" + hex.EncodeToString([]byte(aleatoireBrut(8)))
-	r, err := m.demanderPont(ctx, p, "sent", tmp, map[string]any{"cmd": "deposer", "conv": id, "nom": nom, "text": texte, "tmp_id": tmp}, 10*time.Second)
+	r, err := m.demanderPont(ctx, p, "sent", tmp, map[string]any{"cmd": "deposer", "conv": id, "nom": nom, "source_ia": source, "text": texte, "tmp_id": tmp}, 10*time.Second)
 	if err != nil {
 		return nil, out, fmt.Errorf("conversation Claude indisponible : %v", err)
 	}

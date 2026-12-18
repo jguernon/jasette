@@ -37,18 +37,20 @@ const (
 )
 
 type messageClaude struct {
-	ID     string `json:"id"`
-	Conv   string `json:"conv"`
-	Text   string `json:"text"`
-	FromMe bool   `json:"from_me"`
-	Sender string `json:"sender"`
-	Time   int64  `json:"time"`
-	Status string `json:"status"`
-	Kind   string `json:"kind"`
-	TmpID  string `json:"tmp_id,omitempty"`
+	SourceIA string `json:"source_ia,omitempty"`
+	ID       string `json:"id"`
+	Conv     string `json:"conv"`
+	Text     string `json:"text"`
+	FromMe   bool   `json:"from_me"`
+	Sender   string `json:"sender"`
+	Time     int64  `json:"time"`
+	Status   string `json:"status"`
+	Kind     string `json:"kind"`
+	TmpID    string `json:"tmp_id,omitempty"`
 }
 
 type convClaude struct {
+	SourceIA string          `json:"source_ia,omitempty"`
 	Nom      string          `json:"nom"`
 	NonLu    bool            `json:"non_lu"`
 	Messages []messageClaude `json:"messages"`
@@ -71,7 +73,10 @@ func dossierClaude() string { return filepath.Join(dataDir(), "claude") }
 func idClaude(client string) (id, nom string) {
 	client = strings.TrimSpace(client)
 	bas := strings.ToLower(client)
-	if client == "" || strings.Contains(bas, "claude") || strings.Contains(bas, "anthropic") {
+	if client == "" {
+		return "ia", "IA"
+	}
+	if strings.Contains(bas, "claude") || strings.Contains(bas, "anthropic") {
 		return "claude", "Claude"
 	}
 	// The other assistants, whatever their app calls itself (« grok-cli »,
@@ -105,8 +110,8 @@ func idClaude(client string) (id, nom string) {
 		}
 	}
 	id = strings.Trim(b.String(), "-")
-	if id == "" || id == "claude" {
-		return "claude", "Claude"
+	if id == "" {
+		return "ia", "IA"
 	}
 	nom = client
 	if len([]rune(nom)) > 60 {
@@ -172,6 +177,9 @@ func (f *filClaude) item(id string) map[string]any {
 		"group": false, "rcs": false, "color": "#d97757", "members": []string{c.Nom}, "read_only": false,
 		"archived": false, "e2ee": false,
 	}
+	if c.SourceIA != "" {
+		it["source_ia"] = c.SourceIA
+	}
 	if n := len(c.Messages); n > 0 {
 		m := c.Messages[n-1]
 		it["preview"], it["from_me"], it["time"] = apercuClaude(m.Text), m.FromMe, m.Time
@@ -218,19 +226,21 @@ func (f *filClaude) ajouter(id, nom string, m messageClaude) {
 		c.Messages = append([]messageClaude(nil), c.Messages[n-claudeMessagesMax:]...)
 	}
 	if !m.FromMe {
+		c.SourceIA = m.SourceIA
 		c.NonLu = true
 	}
 }
 
 type cmdClaude struct {
-	Cmd    string `json:"cmd"`
-	Conv   string `json:"conv"`
-	Text   string `json:"text"`
-	Nom    string `json:"nom"`
-	TmpID  string `json:"tmp_id"`
-	Folder string `json:"folder"`
-	Count  int    `json:"count"`
-	Before string `json:"before"`
+	SourceIA string `json:"source_ia,omitempty"`
+	Cmd      string `json:"cmd"`
+	Conv     string `json:"conv"`
+	Text     string `json:"text"`
+	Nom      string `json:"nom"`
+	TmpID    string `json:"tmp_id"`
+	Folder   string `json:"folder"`
+	Count    int    `json:"count"`
+	Before   string `json:"before"`
 }
 
 // pontClaude runs the bridge: commands on entree, events on sortie, until
@@ -397,9 +407,9 @@ func (f *filClaude) deposer(c cmdClaude) {
 	t := f.horodater()
 	nom := c.Nom
 	if nom == "" {
-		nom = "Claude"
+		nom = "IA"
 	}
-	m := messageClaude{ID: "y" + strconv.FormatInt(t, 10), Conv: c.Conv, Text: texte, Sender: nom, Time: t, Status: "received", Kind: "claude"}
+	m := messageClaude{SourceIA: c.SourceIA, ID: "y" + strconv.FormatInt(t, 10), Conv: c.Conv, Text: texte, Sender: nom, Time: t, Status: "received", Kind: "claude"}
 	f.ajouter(c.Conv, nom, m)
 	f.sauver()
 	it := f.item(c.Conv)

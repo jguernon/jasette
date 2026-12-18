@@ -1186,10 +1186,10 @@ pub fn hote_de(adresse: &str) -> String {
     }
 }
 
-/// Sends an `mcp` frame (`etat`, `ouvrir`, `fermer`, `regenerer`, `envoi`)
+/// Sends an `mcp` frame (`assistants`, `etat`, `ouvrir`, `fermer`, `regenerer`, `envoi`)
 /// on the connection already open with this server, and waits for the reply.
 /// Blocking (10 s at most): call it off the interface thread.
-pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -> Result<EtatMcp, &'static str> {
+fn demande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -> Result<Value, &'static str> {
     let cx = {
         let liste = verrou(&CONNEXIONS);
         liste
@@ -1212,7 +1212,17 @@ pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -
         Err("Pas de connexion au serveur Jasette.")
     };
     verrou(&cx.attentes).remove(&id);
-    let v = r?;
+    r
+}
+
+/// Only session names, without requesting the server's MCP credentials.
+pub fn assistants_mcp(config: &ConfigServeur) -> Option<Vec<String>> {
+    let v = demande_mcp(config, "assistants", None).ok()?;
+    serde_json::from_value(v.get("assistants")?.clone()).ok()
+}
+
+pub fn commande_mcp(config: &ConfigServeur, action: &str, envoi: Option<bool>) -> Result<EtatMcp, &'static str> {
+    let v = demande_mcp(config, action, envoi)?;
     let e = EtatMcp::lire(&v);
     // A server older than the MCP connection never answers; a reply without
     // `port` doesn't come from one either.

@@ -3213,6 +3213,7 @@ reacts.
 C→S (an authenticated connection, §4):
 
 ```json
+{"mcp":{"id":3,"action":"assistants"}}
 {"mcp":{"id":4,"action":"etat"}}
 {"mcp":{"id":5,"action":"ouvrir"}}
 {"mcp":{"id":6,"action":"fermer"}}
@@ -3226,6 +3227,7 @@ S→C, **to this client only**, after the action:
 {"mcp":{"id":5,"ouvert":true,"jeton":"<43 caractères>","envoi":false,"port":47810,"chemin":"/mcp","adresses":["192.168.1.20","127.0.0.1"],"ecoute":true}}
 ```
 
+- `assistants` returns only `{"mcp":{"id":3,"assistants":["ChatGPT","Claude"]}}`, the distinct names of initialized MCP sessions, excluding private conversations. An empty array means no active session. Older servers omit this field.
 - `jeton`: only if `ouvert` (43 characters). `adresses`: the server's IPv4 addresses (without
   Docker), then `127.0.0.1`; the client first shows the host through which it
   reaches the server itself. `ecoute`: false if the port could not be
@@ -3282,11 +3284,14 @@ gemini mcp add --scope user --transport http --header "Authorization: Bearer <je
 Each assistant gets its own Jasette conversation when it writes to the user,
 from the name its MCP client gives (`serveur/claude.go`, `idClaude`): a name
 with « grok » or « xai » → `y:grok`; « chatgpt », « openai » or « codex » →
-`y:chatgpt`; « gemini » or « antigravity » → `y:gemini`; Claude and an
-unnamed client → `y:claude`; any other client → `y:<its name>` (§9.2,
-`ecrire_dans_jasette`). Clients show each one with its assistant's mark, and
-the bridge's tile with the mark of the last assistant that wrote (otherwise
-the continuity choice, otherwise Claude).
+`y:chatgpt`; « gemini » or « antigravity » → `y:gemini`; Claude → `y:claude`, an unnamed client → `y:ia`,
+any other client → `y:<its name>`. The MCP title takes precedence for routing.
+The optional `source_ia` argument to `ecrire_dans_jasette` declares the provider
+(`chatgpt`, `claude`, `grok`, `gemini`). Otherwise the server checks the MCP
+implementation name, then the title. This is display metadata, not verified
+identity. Each incoming message retains its source. Conversations expose the
+source of the last incoming message, even after the user replies. The desktop
+uses a generic AI badge for unknown providers and keeps custom avatars.
 
 ## 10. Conversation continuity (Claude, Grok, ChatGPT or Gemini)
 

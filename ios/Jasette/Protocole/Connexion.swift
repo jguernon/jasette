@@ -145,6 +145,15 @@ final class ConnexionServeur: @unchecked Sendable {
     }
 
     func commandeContexte(_ requete: [String: Any], secondes: Double, partiel: ((String) -> Void)? = nil) async throws -> [String: Any] {
+        try await demander("contexte", requete, secondes: secondes, partiel: partiel)
+    }
+
+    func assistantsMcp() async throws -> [String]? {
+        let reponse = try await demander("mcp", ["action": "assistants"], secondes: 10)
+        return reponse["assistants"] as? [String]
+    }
+
+    private func demander(_ type: String, _ requete: [String: Any], secondes: Double, partiel: ((String) -> Void)? = nil) async throws -> [String: Any] {
         let (flux, c) = AsyncStream<[String: Any]>.makeStream()
         let (id, l) = avecVerrou { () -> (Int, Lien?) in
             let id = prochain
@@ -163,7 +172,7 @@ final class ConnexionServeur: @unchecked Sendable {
         var r = requete
         r["id"] = id
         if partiel != nil { r["flux"] = true }
-        l.ecrire(["contexte": r])
+        l.ecrire([type: r])
         let chien = Task {
             try? await Task.sleep(nanoseconds: UInt64(secondes * 1_000_000_000))
             if !Task.isCancelled { c.finish() }
@@ -324,7 +333,7 @@ final class ConnexionServeur: @unchecked Sendable {
             remettre(.apns(a))
         } else if let p = v["ping"] {
             l.ecrire(["pong": p])
-        } else if let r = v.objet("fichier") ?? v.objet("depose") ?? v.objet("apercu") {
+        } else if let r = v.objet("fichier") ?? v.objet("depose") ?? v.objet("apercu") ?? v.objet("mcp") {
             let id = Int(r.entier("id"))
             let c = avecVerrou { attentes[id] }
             c?.yield(r)

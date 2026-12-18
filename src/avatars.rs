@@ -7,7 +7,7 @@ impl Jasette {
     /// its members, otherwise the initials.
     pub(super) fn avatar_conv(&self, conv: &Conv, nom: &str, taille: f32) -> AnyElement {
         // Another assistant has no photo: its mark is the profile. The badge stays beside it.
-        if let Some(i) = ia_autre(&conv.id) {
+        if let Some(i) = ia::Ia::de_conv(&conv.id).filter(|i| *i != ia::Ia::Claude) {
             return avatar_ia(i, taille);
         }
         // A channel without its own image takes its parent's icon (server…).

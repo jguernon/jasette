@@ -491,6 +491,27 @@ private fun ChoixStories() {
  * device-specific; the order is shared (`ordre_services` mark).
  */
 @Composable
+private fun DetailIa() {
+    val etat = Depot.etat(Service.CLAUDE)
+    var sessions by remember(Depot.serveur, etat) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(Depot.serveur, etat) {
+        if (etat != Etat.PRET) return@LaunchedEffect
+        while (true) {
+            val connexion = Depot.connexionServeur()
+            sessions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { connexion?.assistantsMcp() }.getOrNull()
+            }
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+    val actifs = sessions.orEmpty().distinct().sorted()
+    val connus = (Depot.convs + Depot.archives).filter { it.service == Service.CLAUDE && !ca.jasette.android.Marques.estPrivee(it.id) }
+        .map { it.name }.filter { it.isNotBlank() && it !in actifs }.distinct().sorted()
+    if (sessions != null) Text(if (actifs.isEmpty()) t("Aucune session active") else t("Connectées") + " · " + actifs.joinToString(" · "), color = P.textePale, fontSize = 12.sp)
+    if (connus.isNotEmpty()) Text("Conversations · " + connus.joinToString(" · "), color = P.textePale, fontSize = 12.sp)
+}
+
+@Composable
 private fun ServicesDansLaBoite() {
     val liste = servicesConnectes()
     if (liste.isEmpty()) return
@@ -507,10 +528,10 @@ private fun ServicesDansLaBoite() {
             ) {
                 LogoTuile(s, 30.dp, gris = !montre)
                 Spacer(Modifier.width(14.dp))
-                Text(
-                    nomCompte(s), color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(nomCompte(s), color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold)
+                    if (s == Service.CLAUDE) DetailIa()
+                }
                 // Move up or down one step (like favorites in Reorder
                 // mode): the order applies everywhere services are listed.
                 val haut = i > 0

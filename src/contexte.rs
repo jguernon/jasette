@@ -949,7 +949,7 @@ impl Jasette {
                 .px(px(6.))
                 .py(px(3.))
                 .rounded(rayon(8.))
-                .child(div().pt(px(2.)).child(logo_de(if cible.is_empty() { &id } else { &cible }, 14.)))
+                .child(div().pt(px(2.)).child(self.logo_de(if cible.is_empty() { &id } else { &cible }, 14.)))
                 .child(
                     div()
                         .flex_1()

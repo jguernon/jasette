@@ -318,6 +318,7 @@ data class Conv(
     val topic: String = "",
     /** Whose it is (its server or its user), where a service has several accounts; otherwise "". */
     val account: String = "",
+    val sourceIa: String = "",
 ) {
     val service get() = Service.de(id)
 
@@ -340,6 +341,7 @@ data class Conv(
         if (request) o.put("request", true)
         if (topic.isNotEmpty()) o.put("topic", topic)
         if (account.isNotEmpty()) o.put("account", account)
+        if (sourceIa.isNotEmpty()) o.put("source_ia", sourceIa)
         return o
     }
 
@@ -371,6 +373,7 @@ data class Conv(
             request = o.optBoolean("request"),
             topic = o.chaine("topic"),
             account = o.chaine("account"),
+            sourceIa = o.chaine("source_ia"),
         )
     }
 }

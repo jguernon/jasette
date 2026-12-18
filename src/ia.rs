@@ -1,12 +1,9 @@
 //! The assistants (Claude, Grok, ChatGPT, Gemini). They all write through the
 //! same bridge (`y:`), each in its own conversation (`y:claude`, `y:grok`,
 //! `y:chatgpt`, `y:gemini`; the server names it from the MCP client). Each
-//! conversation wears its assistant's mark. The bridge's tile (service bar,
-//! Accounts, Settings) wears the mark of the last assistant that wrote,
-//! otherwise the one chosen for continuity, otherwise Claude.
+//! conversation wears its assistant's mark. The service tile is shared.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -20,15 +17,15 @@ pub(crate) enum Ia {
 impl Ia {
     pub(crate) const TOUTES: [Ia; 4] = [Ia::Claude, Ia::Grok, Ia::ChatGpt, Ia::Gemini];
 
-    /// The assistant of a conversation (`y:…`); None outside the bridge.
+    /// Only the built-in conversations have an implicit provider.
     pub(crate) fn de_conv(id: &str) -> Option<Ia> {
-        let reste = id.strip_prefix("y:")?;
-        Some(match reste {
-            "grok" => Ia::Grok,
-            "chatgpt" => Ia::ChatGpt,
-            "gemini" => Ia::Gemini,
-            _ => Ia::Claude,
-        })
+        Ia::de_cle(id.strip_prefix("y:")?)
+    }
+
+    /// An explicit attribution belongs to a message, not to the thread name.
+    pub(crate) fn source(id: &str, source: &str) -> Option<Ia> {
+        id.strip_prefix("y:")?;
+        if source.is_empty() { Ia::de_conv(id) } else { Ia::de_cle(source) }
     }
 
     /// From the server's key (`contexte.service`).
@@ -123,19 +120,23 @@ impl Ia {
     }
 }
 
-static EN_USAGE: AtomicU8 = AtomicU8::new(0);
-
-/// The assistant whose mark the bridge's tile wears.
-pub(crate) fn en_usage() -> Ia {
-    Ia::TOUTES[EN_USAGE.load(Ordering::Relaxed) as usize % Ia::TOUTES.len()]
+#[derive(Default)]
+pub(super) struct Assistants {
+    pub(super) verification: Option<std::time::Instant>,
+    pub(super) sessions: Option<Vec<String>>,
 }
 
-/// The last assistant that wrote first, otherwise the continuity choice.
-/// True when it changed.
-pub(crate) fn regler(continuite: Option<Ia>, dernier: Option<Ia>) -> bool {
-    let ia = dernier.or(continuite).unwrap_or(Ia::Claude);
-    let i = Ia::TOUTES.iter().position(|x| *x == ia).unwrap_or(0) as u8;
-    EN_USAGE.swap(i, Ordering::Relaxed) != i
+/// Keep past conversations separate from live sessions. Custom MCP clients
+/// carry their own names regardless of the model used.
+pub(super) fn noms<'a>(sessions: &[String], conversations: impl Iterator<Item = (&'a str, &'a str)>) -> (String, String) {
+    use std::collections::BTreeSet;
+    let actifs: BTreeSet<_> = sessions.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+    let connus: BTreeSet<_> = conversations.filter_map(|(id, nom)| {
+        let cle = id.strip_prefix("y:")?;
+        let nom = Ia::de_cle(cle).map(Ia::nom).unwrap_or_else(|| nom.trim());
+        (!nom.is_empty() && !actifs.contains(nom)).then_some(nom)
+    }).collect();
+    (actifs.into_iter().collect::<Vec<_>>().join(" · "), connus.into_iter().collect::<Vec<_>>().join(" · "))
 }
 
 #[cfg(test)]
@@ -145,16 +146,29 @@ mod tests {
     #[test]
     fn conversations_et_cles() {
         assert_eq!(Ia::de_conv("y:claude"), Some(Ia::Claude));
-        assert_eq!(Ia::de_conv("y:mon-agent"), Some(Ia::Claude));
+        assert_eq!(Ia::de_conv("y:mon-agent"), None);
         assert_eq!(Ia::de_conv("y:chatgpt"), Some(Ia::ChatGpt));
         assert_eq!(Ia::de_conv("y:gemini"), Some(Ia::Gemini));
         assert_eq!(Ia::de_conv("m:1"), None);
         assert!(Ia::ChatGpt.accepte("sk-proj-abc") && !Ia::ChatGpt.accepte("sk-ant-abc"));
         assert!(Ia::Gemini.accepte("AIzaSyabc") && Ia::Claude.accepte("sk-ant-abc"));
-        assert!(regler(None, Some(Ia::Gemini)) && en_usage() == Ia::Gemini);
-        assert!(regler(Some(Ia::ChatGpt), None) && en_usage() == Ia::ChatGpt);
-        assert!(regler(Some(Ia::Grok), Some(Ia::Claude)) && en_usage() == Ia::Claude);
-        regler(None, None);
-        assert_eq!(en_usage(), Ia::Claude);
+    }
+
+    #[test]
+    fn source_independante_du_nom() {
+        assert_eq!(Ia::source("y:eero", "chatgpt"), Some(Ia::ChatGpt));
+        assert_eq!(Ia::source("y:eero", ""), None);
+        assert_eq!(Ia::source("y:claude", "gemini"), Some(Ia::Gemini));
+        assert_eq!(Ia::source("y:wait-for-me", "chatgpt"), Some(Ia::ChatGpt));
+        assert_eq!(Ia::source("y:test", "inconnu"), None);
+        assert_eq!(Ia::source("m:1", "chatgpt"), None);
+        assert_eq!(Ia::source("y:chatgpt", ""), Some(Ia::ChatGpt));
+    }
+
+    #[test]
+    fn distingue_sessions_et_conversations() {
+        let fils = [("y:eero", "Eero"), ("y:claude", "Claude"), ("y:chatgpt", "GPT"), ("m:1", "Autre"), ("y:eero", "Eero")];
+        assert_eq!(noms(&["ChatGPT".into(), "ChatGPT".into()], fils.into_iter()), ("ChatGPT".into(), "Claude · Eero".into()));
+        assert_eq!(noms(&[], [].into_iter()), (String::new(), String::new()));
     }
 }

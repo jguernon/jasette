@@ -76,8 +76,7 @@ fun formeLogo(taille: Dp) = forme(taille * 0.3f)
 /**
  * The assistants. They all write through the Claude bridge (`y:`), each in
  * its own conversation (`y:claude`, `y:grok`, `y:chatgpt`, `y:gemini`), which
- * wears its mark. The bridge's tile (bar, Accounts, Settings) wears the mark
- * of the assistant in use ([iaEnUsage]).
+ * wears its mark. The shared tile always represents AI.
  */
 enum class Ia(val cle: String, val nom: String, val prefixe: String, val console: String) {
     CLAUDE("claude", "Claude", "sk-ant-", "console.anthropic.com"),
@@ -99,7 +98,7 @@ enum class Ia(val cle: String, val nom: String, val prefixe: String, val console
     companion object {
         fun deConv(id: String): Ia? {
             if (!id.startsWith("y:")) return null
-            return entries.firstOrNull { it != CLAUDE && id == "y:${it.cle}" } ?: CLAUDE
+            return deCle(id.removePrefix("y:"))
         }
         fun deCle(s: String?) = entries.firstOrNull { it.cle == s }
         fun dePrefixe(k: String?): Ia? = when {
@@ -116,29 +115,22 @@ enum class Ia(val cle: String, val nom: String, val prefixe: String, val console
 /** Another assistant than Claude, on its own conversation. */
 fun iaAutre(id: String) = Ia.deConv(id)?.takeIf { it != Ia.CLAUDE }
 
-/** The assistant in use: the last that wrote, otherwise the one chosen for continuity, otherwise Claude. */
-fun iaEnUsage(): Ia =
-    ca.jasette.android.Depot.convs.filter { it.id.startsWith("y:") }.maxByOrNull { it.time }?.let { Ia.deConv(it.id) }
-        ?: Ia.deCle(Continuite.service)
-        ?: Continuite.cle?.takeIf { Continuite.actif == true }?.let { Ia.dePrefixe(it) }
-        ?: Ia.CLAUDE
+/** The thread name and avatar stay independent of the reported provider. */
+fun sourceIa(id: String): Ia? {
+    if (!id.startsWith("y:")) return null
+    val source = Depot.conv(id)?.sourceIa.orEmpty()
+    return if (source.isEmpty()) Ia.deConv(id) else Ia.deCle(source)
+}
 
-/** The mark of a conversation: its assistant's on `y:…`, otherwise its service. */
-fun iconeConv(id: String, s: Service) = iaAutre(id)?.icone ?: iconeService(s)
+fun iconeConv(id: String, s: Service) =
+    if (s == Service.CLAUDE) sourceIa(id)?.icone ?: R.drawable.service_ia else iconeService(s)
 
-/** The service name shown for a conversation. */
-fun nomServiceConv(id: String, s: Service) = iaAutre(id)?.nom ?: s.court
+fun nomServiceConv(id: String, s: Service) =
+    if (s == Service.CLAUDE) sourceIa(id)?.nom ?: t("IA") else s.court
 
-/** The service bar's name. The assistants' bridge shows the one in use. */
-fun nomTuile(s: Service) = if (s == Service.CLAUDE) iaEnUsage().nom else s.court
+fun nomTuile(s: Service) = if (s == Service.CLAUDE) t("IA") else s.court
+fun nomCompte(s: Service) = if (s == Service.CLAUDE) t("IA") else s.titre
 
-/** The name in Settings → Accounts. Same bridge, the assistant in use; other services keep their full title. */
-fun nomCompte(s: Service) = if (s == Service.CLAUDE) iaEnUsage().nom else s.titre
-
-/**
- * The account line under a service. The Claude bridge reports its own name
- * as the account; that name is the service, already shown as Grok.
- */
 fun compteVisible(s: Service, nom: String?) =
     nom?.takeIf { it.isNotEmpty() && !(s == Service.CLAUDE && it == s.titre) }
 
@@ -514,7 +506,7 @@ object Icones {
         icone("photo_library", "M22,16V4c0,-1.1 -0.9,-2 -2,-2H8c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2zM11,12l2.03,2.71L16,11l4,5H8l3,-4zM2,6v14c0,1.1 0.9,2 2,2h14v-2H4V6H2z")
     }
     val photo by lazy {
-        icone("photo_camera", "M12,15.2m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z")
+        icone("photo_camera", "M8.8,12a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z")
     }
     val horloge by lazy {
         icone("schedule", "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z")

@@ -6,6 +6,10 @@ func t(_ texte: String) -> String { texte }
 @main
 struct Synchronisation {
     static func main() throws {
+        let eero = Conv(["id": "y:eero", "name": "Eero", "source_ia": "chatgpt"])
+        precondition(eero.name == "Eero" && eero.titreService == "ChatGPT" && eero.logoMarque == "service-chatgpt")
+        precondition(Conv(["id": "y:wait-for-me"]).logoMarque == "service-etoile")
+        precondition(Conv(["id": "y:claude"]).titreService == "Claude")
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
         let scenarios = try JSONSerialization.jsonObject(with: data) as! [[String: Any]]
         precondition(!scenarios.isEmpty)

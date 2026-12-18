@@ -3,6 +3,53 @@
 use super::*;
 
 impl Jasette {
+    /// Refresh only while the account list is visible. A disconnected
+    /// bridge or a server change must not retain the previous session names.
+    pub(super) fn suivre_assistants(&mut self, cx: &mut Context<Self>) {
+        if self.section != Some(Section::Comptes) || self.claude.etat != Etat::Pret || self.reglages.mode_serveur.is_empty() {
+            self.assistants = Default::default();
+            return;
+        }
+        if self.assistants.verification.is_some_and(|t| t.elapsed() < Duration::from_secs(15)) {
+            return;
+        }
+        let Some(cfg) = self.reglages.serveur.clone() else { return };
+        let debut = Instant::now();
+        self.assistants.verification = Some(debut);
+        cx.spawn(async move |this, cx| {
+            let sessions = cx.background_executor().spawn(async move { pont::distant::assistants_mcp(&cfg) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.assistants.verification == Some(debut) && this.assistants.sessions != sessions {
+                    this.assistants.sessions = sessions;
+                    cx.notify();
+                }
+            });
+        }).detach();
+    }
+
+    fn detail_ia(&self) -> String {
+        let sessions = self.assistants.sessions.as_deref();
+        let fils = self.convs.iter().chain(&self.archives)
+            .filter(|c| c.id.starts_with("y:") && !self.privee(&c.id))
+            .map(|c| (c.id.as_str(), c.name.as_str()));
+        let (actifs, connus) = ia::noms(sessions.unwrap_or_default(), fils);
+        let mut lignes = Vec::new();
+        if self.claude.etat != Etat::Pret {
+            lignes.push(t(self.claude.etat.texte()).to_string());
+        } else if !actifs.is_empty() {
+            lignes.push(format!("{} · {actifs}", ouverts::tr("Connectées", "Connected")));
+        } else if sessions.is_some() {
+            lignes.push(ouverts::tr("Aucune session active", "No active session").to_string());
+        }
+        if !connus.is_empty() {
+            lignes.push(format!("Conversations · {connus}"));
+        }
+        if lignes.is_empty() {
+            lignes.push(ouverts::tr("Aucune conversation", "No conversations").to_string());
+        }
+        lignes.join("\n")
+    }
+
     pub(super) fn comptes(&self, cx: &mut Context<Self>) -> AnyElement {
         // Through a Jasette server: services are managed on the server.
         if self.reglages.mode_serveur == "client" {
@@ -311,7 +358,13 @@ impl Jasette {
                         div()
                             .flex_1()
                             .text_color(if montre { th().texte_fort } else { th().texte_pale })
-                            .child(if svc == Service::Claude { ia::en_usage().nom() } else { svc.court() }),
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(svc.court())
+                            .when(svc == Service::Claude, |d| {
+                                d.child(div().text_size(px(12.)).text_color(th().texte_pale).child(self.detail_ia()))
+                            }),
                     )
                     .child(
                         Self::bouton_icone(SharedString::from(format!("boite-monte-{}", svc.cle())), "chevron-up", false).on_click(cx.listener(
@@ -373,6 +426,8 @@ impl Jasette {
         let api_tg = (svc == Service::Telegram && compte.pont.is_some() && !meta_associe).then(|| self.bloc_api_telegram(cx));
         let detail_meta = if compte.pont.is_none() {
             format!("{} ({})", t("Pont introuvable"), svc.court())
+        } else if svc == Service::Claude {
+            self.detail_ia()
         } else if let Some(d) = (svc == Service::Snapchat && !compte.connexion_ouverte).then(|| self.snap_detail()).flatten() {
             d
         } else if compte.connexion_ouverte {
@@ -393,12 +448,7 @@ impl Jasette {
             format!("{} {} · {}", self.comptes_de(svc).len(), ouverts::tr("comptes", "accounts"), t(compte.etat.texte()))
         } else if meta_associe {
             let nom = compte.nom.clone().unwrap_or_else(|| svc.court().into());
-            // The bridge reports its own name as the account. The row title already says Grok.
-            if svc == Service::Claude && nom == "Claude" {
-                t(compte.etat.texte()).to_string()
-            } else {
-                format!("{} · {}", ligne_compte(&nom, compte.adresse.as_deref()), compte.etat.texte())
-            }
+            format!("{} · {}", ligne_compte(&nom, compte.adresse.as_deref()), compte.etat.texte())
         } else {
             t("Non connecté").to_string()
         };

@@ -212,10 +212,10 @@ enum Service: String, CaseIterable, Identifiable {
     /// The logo (asset catalog).
     var logo: String { "service-\(rawValue)" }
 
-    /// The service bar's tile. The assistants' bridge shows the one in use.
-    @MainActor var logoTuile: String { self == .claude ? IaEnUsage.partagee.ia.logo : logo }
+    /// The shared tile is independent of the latest sender.
+    @MainActor var logoTuile: String { self == .claude ? (t("IA") == "AI" ? "service-ai" : "service-ia") : logo }
     /// The name of that tile.
-    @MainActor var titreTuile: String { self == .claude ? IaEnUsage.partagee.ia.nom : titre }
+    @MainActor var titreTuile: String { self == .claude ? t("IA") : titre }
 
     private static let prefixes = allCases.filter { !$0.prefixe.isEmpty }
 
@@ -287,7 +287,7 @@ enum Ia: String, CaseIterable {
 
     static func deConv(_ id: String) -> Ia? {
         guard id.hasPrefix("y:") else { return nil }
-        return Ia(rawValue: String(id.dropFirst(2))) ?? .claude
+        return Ia(rawValue: String(id.dropFirst(2)))
     }
 
     static func dePrefixe(_ k: String) -> Ia? {
@@ -303,19 +303,6 @@ enum Ia: String, CaseIterable {
 func iaAutre(_ id: String) -> Ia? {
     guard let i = Ia.deConv(id), i != .claude else { return nil }
     return i
-}
-
-/// The assistant whose mark the bridge's tile wears: the last one that wrote,
-/// otherwise the one chosen for continuity, otherwise Claude.
-#if canImport(Darwin)
-@Observable
-#endif
-@MainActor
-final class IaEnUsage {
-    static let partagee = IaEnUsage()
-    var continuite: Ia?
-    var derniere: Ia?
-    var ia: Ia { derniere ?? continuite ?? .claude }
 }
 
 struct Conv: Identifiable, Equatable {
@@ -342,6 +329,7 @@ struct Conv: Identifiable, Equatable {
     var topic: String
     /// Whose it is (its server or its user), where a service has several accounts; otherwise "".
     var account: String
+    var sourceIa: String
     /// A one-to-one conversation's number, when the bridge gives it (Google, Signal, Telegram).
     var number: String
     /// A group's members' names (the group card); Google: a one-to-one's number.
@@ -368,6 +356,7 @@ struct Conv: Identifiable, Equatable {
         section = o.chaine("section")
         topic = o.chaine("topic")
         account = o.chaine("account")
+        sourceIa = o.chaine("source_ia")
         number = o.chaine("number")
         members = o.chaines("members")
     }
@@ -606,9 +595,13 @@ func texteSysteme(_ code: String) -> String? {
 
 extension Conv {
     /// The corner mark: its assistant's own on `y:…`.
-    var logoMarque: String { iaAutre(id)?.logo ?? service.logo }
+    var logoMarque: String { service == .claude ? (fournisseur?.logo ?? "service-etoile") : service.logo }
+    var fournisseur: Ia? {
+        guard service == .claude else { return nil }
+        return sourceIa.isEmpty ? Ia.deConv(id) : Ia(rawValue: sourceIa)
+    }
     /// The service name shown for this conversation.
-    var titreService: String { iaAutre(id)?.nom ?? service.titre }
+    var titreService: String { service == .claude ? (fournisseur?.nom ?? t("IA")) : service.titre }
 }
 
 /// Merging a page (like Android's `fusionner` and the desktop's `fusionner_page`).

@@ -243,7 +243,7 @@ impl Jasette {
                                 .child(icone(if video { "play" } else { "image" }, 28., th().texte_pale))
                                 .into_any_element(),
                         })
-                        .child(div().absolute().right(px(6.)).bottom(px(6.)).child(logo_de(&m.conv, 18.))),
+                        .child(div().absolute().right(px(6.)).bottom(px(6.)).child(self.logo_message(m, 18.))),
                 );
             }
             contenu = contenu.child(grille);
@@ -257,7 +257,7 @@ impl Jasette {
                     .p(px(10.))
                     .rounded(rayon(14.))
                     .bg(th().surface)
-                    .child(logo_de(&m.conv, 22.))
+                    .child(self.logo_message(m, 22.))
                     .child(
                         div()
                             .flex()
