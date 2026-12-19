@@ -127,7 +127,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/jguernon/jasette.git
-        commit: 19268845c9f55a7f562bed4013f17bad5c5acbf4
+        commit: 75bb0410126e6d494485a5450337cd350bce4b9d
       - go/pont/sources.json
       - go/pont-meta/sources.json
       - go/pont-ig/sources.json
@@ -188,5 +188,5 @@ modules:
     sources:
       - type: git
         url: https://github.com/jguernon/jasette.git
-        commit: 19268845c9f55a7f562bed4013f17bad5c5acbf4
+        commit: 75bb0410126e6d494485a5450337cd350bce4b9d
       - cargo-sources.json

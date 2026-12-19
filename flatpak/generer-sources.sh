@@ -45,6 +45,7 @@ echo "== cargo-sources.json"
 "${CARGO_GEN[@]}" "$PROJET/Cargo.lock" -o "$ICI/cargo-sources.json"
 
 # ---- libsignal (Rust, for the Signal bridge) ----
+(cd "$PROJET/pont-signal" && go mod download go.mau.fi/mautrix-signal)
 SIGNAL_MOD="$(cd "$PROJET/pont-signal" && go list -m -f '{{.Dir}}' go.mau.fi/mautrix-signal)"
 VERSION="$(sed -n 's/^const Version = "\(.*\)"/\1/p' "$SIGNAL_MOD/pkg/libsignalgo/signalversion/version.go")"
 echo "== libsignal $VERSION"

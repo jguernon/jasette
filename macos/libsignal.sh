@@ -12,6 +12,7 @@ C="$BASE/cache"
 mkdir -p "$OUTILS" "$C"
 
 # The libsignal version that signalmeow requires.
+(cd "$SRC/pont-signal" && go mod download go.mau.fi/mautrix-signal)
 SIGNAL_MOD="$(cd "$SRC/pont-signal" && go list -m -f '{{.Dir}}' go.mau.fi/mautrix-signal)"
 VERSION="$(sed -n 's/^const Version = "\(.*\)"/\1/p' "$SIGNAL_MOD/pkg/libsignalgo/signalversion/version.go")"
 echo "== libsignal $VERSION"

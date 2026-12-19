@@ -132,7 +132,8 @@ if [[ $SIGNAL == 1 ]]; then
 		fusionner "$BIN/jasette-signal" "${morceaux[@]}"
 		rm -f "${morceaux[@]}"
 	else
-		echo "!! libsignal n'a pas compilé : Jasette.app sans Signal" >&2
+		echo "Échec de compilation de libsignal" >&2
+		exit 1
 	fi
 fi
 
