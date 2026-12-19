@@ -24,6 +24,7 @@ export GOMODCACHE="$C/gomod" GOCACHE="$C/gocache" GOPATH="$C/gopath"
 export GOTMPDIR="$C/gotmp" TMPDIR="$C/gotmp" GOFLAGS=-modcacherw GOTOOLCHAIN=local
 
 # The libsignal version that signalmeow requires (pkg/libsignalgo/signalversion).
+(cd "$ICI" && go mod download go.mau.fi/mautrix-signal)
 SIGNAL_MOD=$(cd "$ICI" && go list -m -f '{{.Dir}}' go.mau.fi/mautrix-signal)
 VERSION=$(sed -n 's/^const Version = "\(.*\)"/\1/p' "$SIGNAL_MOD/pkg/libsignalgo/signalversion/version.go")
 echo "libsignal $VERSION"
