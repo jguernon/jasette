@@ -27,27 +27,11 @@ impl Jasette {
         }).detach();
     }
 
-    fn detail_ia(&self) -> String {
-        let sessions = self.assistants.sessions.as_deref();
-        let fils = self.convs.iter().chain(&self.archives)
-            .filter(|c| c.id.starts_with("y:") && !self.privee(&c.id))
-            .map(|c| (c.id.as_str(), c.name.as_str()));
-        let (actifs, connus) = ia::noms(sessions.unwrap_or_default(), fils);
-        let mut lignes = Vec::new();
-        if self.claude.etat != Etat::Pret {
-            lignes.push(t(self.claude.etat.texte()).to_string());
-        } else if !actifs.is_empty() {
-            lignes.push(format!("{} · {actifs}", ouverts::tr("Connectées", "Connected")));
-        } else if sessions.is_some() {
-            lignes.push(ouverts::tr("Aucune session active", "No active session").to_string());
+    fn pastille_connexions_ia(&self, svc: Service) -> Option<Div> {
+        if svc != Service::Claude || self.claude.etat != Etat::Pret {
+            return None;
         }
-        if !connus.is_empty() {
-            lignes.push(format!("Conversations · {connus}"));
-        }
-        if lignes.is_empty() {
-            lignes.push(ouverts::tr("Aucune conversation", "No conversations").to_string());
-        }
-        lignes.join("\n")
+        ia::connexions(self.assistants.sessions.as_deref()).map(|n| pastille_en_ligne(n, th().accent))
     }
 
     pub(super) fn comptes(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -360,11 +344,10 @@ impl Jasette {
                             .text_color(if montre { th().texte_fort } else { th().texte_pale })
                             .min_w_0()
                             .flex()
-                            .flex_col()
+                            .items_center()
+                            .gap(px(6.))
                             .child(svc.court())
-                            .when(svc == Service::Claude, |d| {
-                                d.child(div().text_size(px(12.)).text_color(th().texte_pale).child(self.detail_ia()))
-                            }),
+                            .children(self.pastille_connexions_ia(svc)),
                     )
                     .child(
                         Self::bouton_icone(SharedString::from(format!("boite-monte-{}", svc.cle())), "chevron-up", false).on_click(cx.listener(
@@ -424,10 +407,11 @@ impl Jasette {
         let meta_associe = compte.deja_connu(svc);
         // Telegram not connected yet: its application (api_id, api_hash).
         let api_tg = (svc == Service::Telegram && compte.pont.is_some() && !meta_associe).then(|| self.bloc_api_telegram(cx));
+        let ia_prete = svc == Service::Claude && compte.pont.is_some() && compte.etat == Etat::Pret;
         let detail_meta = if compte.pont.is_none() {
             format!("{} ({})", t("Pont introuvable"), svc.court())
         } else if svc == Service::Claude {
-            self.detail_ia()
+            t(compte.etat.texte()).to_string()
         } else if let Some(d) = (svc == Service::Snapchat && !compte.connexion_ouverte).then(|| self.snap_detail()).flatten() {
             d
         } else if compte.connexion_ouverte {
@@ -483,14 +467,15 @@ impl Jasette {
                                         d.child(div().size(px(8.)).rounded(px(8.)).bg(c(compte.etat.couleur())))
                                     })
                                     .child(div().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(nom_tuile(svc)))
+                                    .children(self.pastille_connexions_ia(svc))
                                     .when(matches!(svc, Service::Snapchat | Service::TikTok), |d| d.child(snapchat::badge_experimental())),
                             )
-                            .child(
+                            .when(!ia_prete, |d| d.child(
                                 div()
                                     .text_size(px(12.))
                                     .text_color(if svc == Service::Snapchat && self.snap.blocage.is_some() { c(DANGER) } else { th().texte_pale })
                                     .child(detail_meta),
-                            ),
+                            )),
                     )
                     // Several accounts: each has its own button, below.
                     .when(compte.pont.is_some() && !(meta_associe && self.plusieurs_comptes(svc)), |d| {

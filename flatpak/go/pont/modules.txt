@@ -12,14 +12,14 @@ github.com/mattn/go-isatty
 github.com/rs/zerolog
 github.com/rs/zerolog/internal/cbor
 github.com/rs/zerolog/internal/json
-# go.mau.fi/mautrix-gmessages v0.2611.1-0.20261214134003-58cb85221698
+# go.mau.fi/mautrix-gmessages v0.2612.1-0.20261216190219-203ca862b12d
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-gmessages/pkg/libgm
 go.mau.fi/mautrix-gmessages/pkg/libgm/crypto
 go.mau.fi/mautrix-gmessages/pkg/libgm/events
 go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto
 go.mau.fi/mautrix-gmessages/pkg/libgm/util
-# go.mau.fi/util v0.11.2-0.20261208185107-21e4fb43c84a
+# go.mau.fi/util v0.12.0
 ## explicit; go 1.26.0
 go.mau.fi/util/exbytes
 go.mau.fi/util/exerrors
@@ -30,13 +30,13 @@ go.mau.fi/util/exsync
 go.mau.fi/util/pblite
 go.mau.fi/util/ptr
 go.mau.fi/util/random
-# golang.org/x/crypto v0.60.0
+# golang.org/x/crypto v0.62.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/hkdf
-# golang.org/x/exp v0.0.0-20261204235906-32bfc6760be1
+# golang.org/x/exp v0.0.0-20261214193729-c46b427933ef
 ## explicit; go 1.26.0
 golang.org/x/exp/slices
-# golang.org/x/net v0.63.0
+# golang.org/x/net v0.65.0
 ## explicit; go 1.26.0
 golang.org/x/net/http/httpguts
 golang.org/x/net/http2
@@ -46,11 +46,11 @@ golang.org/x/net/internal/httpcommon
 golang.org/x/net/internal/httpsfv
 golang.org/x/net/internal/socks
 golang.org/x/net/proxy
-# golang.org/x/sys v0.50.0
+# golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/unix
 golang.org/x/sys/windows
-# golang.org/x/text v0.44.0
+# golang.org/x/text v0.45.0
 ## explicit; go 1.26.0
 golang.org/x/text/runes
 golang.org/x/text/secure/bidirule

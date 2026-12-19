@@ -13,17 +13,17 @@
     },
     {
         "dest": "pont-matrix/vendor/go.mau.fi/util",
-        "sha256": "9b8ef421125c21b1f00cc2f1d3bd810daf86ec7c9e3d8be699c67252a5efd6fa",
+        "sha256": "32c726c581b23ddd09bf3f726e8c146ec4d558871aa442b72415feaf73037f79",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.1.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.12.1-0.20261216160501-f1666fa6a536.zip"
     },
     {
         "dest": "pont-matrix/vendor/maunium.net/go/mautrix",
-        "sha256": "09a0be3d12f821e013b50c6de49f0bd0e0d0fd2c7a5e77a63824dc0a43f5a433",
+        "sha256": "96db37f04a95cc7118e030a65f166ad87a05ed42e039d0b932da2eb8538293ac",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.33.0.zip"
+        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.34.1-0.20261217205821-36ac916ec611.zip"
     },
     {
         "dest": "pont-matrix/vendor/modernc.org/sqlite",
@@ -76,10 +76,10 @@
     },
     {
         "dest": "pont-matrix/vendor/github.com/petermattis/goid",
-        "sha256": "44c18933d7068bec0a6ca9bd65a9ac6f6231cc2852c4fd6c97f99b100d0a8710",
+        "sha256": "54c0bf49a12d10b3163de90b1e0cfe60012f10a4b8a99f5d38108c751b04c3e6",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/petermattis/goid/@v/v0.0.0-20261109124353-7cfa343ad0ab.zip"
+        "url": "https://proxy.golang.org/github.com/petermattis/goid/@v/v0.0.0-20261216001037-62aa10022a66.zip"
     },
     {
         "dest": "pont-matrix/vendor/github.com/remyoudompheng/bigfft",
@@ -90,66 +90,66 @@
     },
     {
         "dest": "pont-matrix/vendor/github.com/tidwall/gjson",
-        "sha256": "04ffbd1edb224bfe8c68ca083aaea06837c5e211bd047a238e01f9bd3ef69af7",
+        "sha256": "8f679f7c97e6a905bf867c1ad2044a127812e2cabd1c0e77a7d9ef820dbc8ac3",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.20.0.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.21.3.zip"
     },
     {
         "dest": "pont-matrix/vendor/github.com/tidwall/match",
-        "sha256": "2ba41f7f27330d49e0e432cbf96bf90720a33e4a97be58fe53f63a7e66f04d37",
+        "sha256": "f35502f3dd450fa84ddc7b028310f7fecc86c8112f2397fe7ff7941c5afbcbc1",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.1.1.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.2.0.zip"
     },
     {
         "dest": "pont-matrix/vendor/github.com/tidwall/pretty",
-        "sha256": "fed3943135f2bcaebb5f7022855c94eac7148f2ff7b5378fe0e0924f6d39d3da",
+        "sha256": "d28f17d1227569d51b3122e29991845780739b12a72109460258aecb090958a8",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.3.0.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.3.1.zip"
     },
     {
         "dest": "pont-matrix/vendor/github.com/tidwall/sjson",
-        "sha256": "fc40fda87c7de55362f6386e069d674772f25c9d76411ee823acb9ac78b20565",
+        "sha256": "2046e620f3986df4b4215db8413c0479c4b3ca804e444fb8624a25cab9488501",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/sjson/@v/v1.2.5.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/sjson/@v/v1.2.12.zip"
     },
     {
         "dest": "pont-matrix/vendor/golang.org/x/crypto",
-        "sha256": "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2",
+        "sha256": "0dc2d6be83f19bd73f4a9e241b61eefcb4d5064dcfe3553ebf336af17a34d1c3",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip"
+        "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.62.0.zip"
     },
     {
         "dest": "pont-matrix/vendor/golang.org/x/exp",
-        "sha256": "0ecdcbef74fa09f0927b6f48ad7225741c6fb4f26fe8bb24fc69e3ed97a1551f",
+        "sha256": "60bd00cbc858155dfe15433fdccccc748c20e95435db3a874931a9ffd9eab7c9",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20261113113407-e3970619a1a4.zip"
+        "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20261214193729-c46b427933ef.zip"
     },
     {
         "dest": "pont-matrix/vendor/golang.org/x/net",
-        "sha256": "50e869800f4921e910eb6550369f937c7187d130a7f7f78a26ef9b589a7071a6",
+        "sha256": "b3aebf558583782a18b000993e0c0c0322fd011db5170718cc4650a4c4dab36b",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip"
+        "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.65.0.zip"
     },
     {
         "dest": "pont-matrix/vendor/golang.org/x/sys",
-        "sha256": "b115e8a144a7c9d1df3ffb8af20b283e162844b5b624a97ee342955cca69b9e6",
+        "sha256": "10f9cb628114e11cc863455fadc93013e1b666dc99267c37eb9125dabab4b02c",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip"
+        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.51.0.zip"
     },
     {
         "dest": "pont-matrix/vendor/golang.org/x/text",
-        "sha256": "e51c60a7d121a493048b1638023983ce183bd5d70df1db495423ce1415663202",
+        "sha256": "548fc71c2caac7220b40ec9df5dd11f66f75879f9e27e674804825fb008521a0",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip"
+        "url": "https://proxy.golang.org/golang.org/x/text/@v/v0.45.0.zip"
     },
     {
         "dest": "pont-matrix/vendor/modernc.org/libc",

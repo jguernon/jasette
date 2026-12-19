@@ -29,6 +29,7 @@
 # .cache/paquets (the result). From a git worktree kept in .cache, it is the
 # main repo's .cache.
 set -euo pipefail
+export GOEXPERIMENT=jsonv2
 umask 022
 
 ICI="$(cd "$(dirname "$0")" && pwd)"

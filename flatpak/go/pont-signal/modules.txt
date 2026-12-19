@@ -1,5 +1,5 @@
-# github.com/coder/websocket v1.8.15
-## explicit; go 1.23
+# github.com/coder/websocket v1.8.16
+## explicit; go 1.26
 github.com/coder/websocket
 github.com/coder/websocket/internal/bpool
 github.com/coder/websocket/internal/errd
@@ -23,7 +23,7 @@ github.com/mattn/go-pointer
 # github.com/ncruces/go-strftime v1.1.0
 ## explicit; go 1.24
 github.com/ncruces/go-strftime
-# github.com/petermattis/goid v0.0.0-20261202000921-637b57f4e54c
+# github.com/petermattis/goid v0.0.0-20261216001037-62aa10022a66
 ## explicit; go 1.17
 github.com/petermattis/goid
 # github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
@@ -35,7 +35,7 @@ github.com/rs/zerolog
 github.com/rs/zerolog/internal/cbor
 github.com/rs/zerolog/internal/json
 github.com/rs/zerolog/log
-# github.com/tidwall/gjson v1.21.2
+# github.com/tidwall/gjson v1.21.3
 ## explicit; go 1.23
 github.com/tidwall/gjson
 # github.com/tidwall/match v1.2.0
@@ -44,7 +44,7 @@ github.com/tidwall/match
 # github.com/tidwall/pretty v1.3.1
 ## explicit; go 1.16
 github.com/tidwall/pretty
-# go.mau.fi/mautrix-signal v0.2611.1-0.20261211192913-8c48dbbf8682
+# go.mau.fi/mautrix-signal v0.2612.1-0.20261219001802-7b63aef63639
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-signal/pkg/libsignalgo
 go.mau.fi/mautrix-signal/pkg/libsignalgo/signalversion
@@ -80,7 +80,7 @@ go.mau.fi/mautrix-signal/pkg/signalmeow/store/upgrades
 go.mau.fi/mautrix-signal/pkg/signalmeow/types
 go.mau.fi/mautrix-signal/pkg/signalmeow/web
 go.mau.fi/mautrix-signal/pkg/signalmeow/wspb
-# go.mau.fi/util v0.11.2-0.20261205133311-5cfd6c81412a
+# go.mau.fi/util v0.12.0
 ## explicit; go 1.26.0
 go.mau.fi/util/dbutil
 go.mau.fi/util/exbytes
@@ -94,14 +94,14 @@ go.mau.fi/util/fallocate
 go.mau.fi/util/pkcs7
 go.mau.fi/util/ptr
 go.mau.fi/util/random
-# golang.org/x/crypto v0.60.0
+# golang.org/x/crypto v0.62.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/hkdf
-# golang.org/x/exp v0.0.0-20261204235906-32bfc6760be1
+# golang.org/x/exp v0.0.0-20261214193729-c46b427933ef
 ## explicit; go 1.26.0
 golang.org/x/exp/constraints
 golang.org/x/exp/maps
-# golang.org/x/net v0.63.0
+# golang.org/x/net v0.65.0
 ## explicit; go 1.26.0
 golang.org/x/net/http/httpguts
 golang.org/x/net/http2
@@ -114,21 +114,21 @@ golang.org/x/net/trace
 # golang.org/x/sync v0.25.0
 ## explicit; go 1.26.0
 golang.org/x/sync/semaphore
-# golang.org/x/sys v0.50.0
+# golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/cpu
 golang.org/x/sys/unix
 golang.org/x/sys/windows
-# golang.org/x/text v0.44.0
+# golang.org/x/text v0.45.0
 ## explicit; go 1.26.0
 golang.org/x/text/secure/bidirule
 golang.org/x/text/transform
 golang.org/x/text/unicode/bidi
 golang.org/x/text/unicode/norm
-# google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1
-## explicit; go 1.25.0
+# google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459
+## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/rpc/status
-# google.golang.org/grpc v1.85.0
+# google.golang.org/grpc v1.86.0
 ## explicit; go 1.26.0
 google.golang.org/grpc
 google.golang.org/grpc/attributes

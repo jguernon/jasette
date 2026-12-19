@@ -23,6 +23,7 @@
 # executable (pont.rs: chemin(); main.rs: script_connexion_nomme()): so they
 # are all kept together, in /usr/lib/jasette (link /usr/bin/jasette).
 set -euo pipefail
+export GOEXPERIMENT=jsonv2
 umask 022
 
 ICI="$(cd "$(dirname "$0")" && pwd)"

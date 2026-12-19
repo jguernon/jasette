@@ -5257,10 +5257,11 @@ impl Jasette {
 // ---- Small pieces ----
 
 pub(crate) fn pastille_nombre(n: usize, couleur: Hsla) -> impl IntoElement {
+    pastille_en_ligne(n, couleur).absolute().top(px(-3.)).right(px(-3.))
+}
+
+fn pastille_en_ligne(n: usize, couleur: Hsla) -> Div {
     div()
-        .absolute()
-        .top(px(-3.))
-        .right(px(-3.))
         .min_w(px(18.))
         .h(px(18.))
         .px(px(5.))

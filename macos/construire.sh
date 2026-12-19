@@ -30,6 +30,7 @@
 #   curl -sSL https://go.dev/dl/go1.26.8.darwin-arm64.tar.gz | tar xz
 # protoc and cmake (for libsignal) are downloaded by macos/libsignal.sh.
 set -euo pipefail
+export GOEXPERIMENT=jsonv2
 umask 022
 
 ICI="$(cd "$(dirname "$0")" && pwd)"

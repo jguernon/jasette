@@ -750,7 +750,7 @@ func (c *client) direct(ctx context.Context, seq, instantane int64, echecs int, 
 					}
 					return err
 				},
-				OnClose: func() { go fatal(errors.New("flux fermé par Threads")) },
+				OnClose: func(dgw.EndOfDataReason) { go fatal(errors.New("flux fermé par Threads")) },
 			})
 			return err
 		},

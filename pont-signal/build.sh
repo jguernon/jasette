@@ -13,6 +13,7 @@
 # The binary only depends on glibc (libc, libm): it can be copied alone to another
 # Linux x86_64 machine (with a glibc at least as recent).
 set -eu
+export GOEXPERIMENT=jsonv2
 
 ICI=$(cd "$(dirname "$0")" && pwd)
 PROJET=$(dirname "$ICI")
