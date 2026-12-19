@@ -131,7 +131,7 @@ func (p *Pont) restoreHistory(ctx context.Context, s *Session, me int64, pin []b
 			return err
 		}
 	}
-	recovery, err := history.RecoverPIN(ctx, backup, pin)
+	recovery, err := history.RecoverPIN(ctx, backup, string(pin))
 	if err != nil {
 		return err
 	}

@@ -12,6 +12,9 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GOEXPERIMENT: jsonv2
+
 jobs:
   bureau:
     runs-on: ubuntu-24.04

@@ -18,6 +18,7 @@
 #   .cache/fpvenv                  Python venv with aiohttp, tomlkit, pyyaml
 #   .cache/gopath/bin/flatpak-go-mod   https://github.com/dennwc/flatpak-go-mod
 set -euo pipefail
+export GOEXPERIMENT=jsonv2
 
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(dirname "$ICI")"

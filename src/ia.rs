@@ -126,17 +126,10 @@ pub(super) struct Assistants {
     pub(super) sessions: Option<Vec<String>>,
 }
 
-/// Keep past conversations separate from live sessions. Custom MCP clients
-/// carry their own names regardless of the model used.
-pub(super) fn noms<'a>(sessions: &[String], conversations: impl Iterator<Item = (&'a str, &'a str)>) -> (String, String) {
-    use std::collections::BTreeSet;
-    let actifs: BTreeSet<_> = sessions.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-    let connus: BTreeSet<_> = conversations.filter_map(|(id, nom)| {
-        let cle = id.strip_prefix("y:")?;
-        let nom = Ia::de_cle(cle).map(Ia::nom).unwrap_or_else(|| nom.trim());
-        (!nom.is_empty() && !actifs.contains(nom)).then_some(nom)
-    }).collect();
-    (actifs.into_iter().collect::<Vec<_>>().join(" · "), connus.into_iter().collect::<Vec<_>>().join(" · "))
+/// The server already deduplicates assistants and excludes private ones.
+pub(super) fn connexions(sessions: Option<&[String]>) -> Option<usize> {
+    let n = sessions?.iter().filter(|s| !s.trim().is_empty()).count();
+    (n > 0).then_some(n)
 }
 
 #[cfg(test)]
@@ -166,9 +159,10 @@ mod tests {
     }
 
     #[test]
-    fn distingue_sessions_et_conversations() {
-        let fils = [("y:eero", "Eero"), ("y:claude", "Claude"), ("y:chatgpt", "GPT"), ("m:1", "Autre"), ("y:eero", "Eero")];
-        assert_eq!(noms(&["ChatGPT".into(), "ChatGPT".into()], fils.into_iter()), ("ChatGPT".into(), "Claude · Eero".into()));
-        assert_eq!(noms(&[], [].into_iter()), (String::new(), String::new()));
+    fn compteur_connexions() {
+        assert_eq!(connexions(None), None);
+        assert_eq!(connexions(Some(&[])), None);
+        assert_eq!(connexions(Some(&[" ".into()])), None);
+        assert_eq!(connexions(Some(&["ChatGPT".into(), " ".into(), "Claude".into()])), Some(2));
     }
 }

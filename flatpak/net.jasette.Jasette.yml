@@ -81,8 +81,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/signalapp/libsignal.git
-        tag: v0.109.1
-        commit: 10415b1cce9e96880e6c0161d0380ec133790efc
+        tag: v0.109.3
+        commit: ed4fb2a9f2d5b531db2bc16ecf047533aad185f1
       - libsignal-cargo-sources.json
 
   # The bridges: one Go program per service, launched by Jasette as child
@@ -100,6 +100,7 @@ modules:
         npm_config_offline: 'true'
         XDG_CACHE_HOME: /run/build/jasette-ponts/flatpak-node/cache
         GOTOOLCHAIN: local
+        GOEXPERIMENT: jsonv2
         GOFLAGS: -mod=vendor -trimpath
         GOCACHE: /run/build/jasette-ponts/.gocache
         GOPATH: /run/build/jasette-ponts/.gopath
@@ -107,14 +108,6 @@ modules:
     build-commands:
       - |
         set -e
-        # Our patched copy of mautrix-meta (a local replace, absent from the
-        # proxy.golang.org sources): vendored by hand for pont-meta, pont-ig and
-        # pont-threads.
-        for dossier in pont-meta pont-ig pont-threads; do
-          mkdir -p "$dossier/vendor/go.mau.fi/mautrix-meta"
-          cp -r pont-meta/tiers/mautrix-meta/pkg pont-meta/tiers/mautrix-meta/LICENSE \
-            "$dossier/vendor/go.mau.fi/mautrix-meta/"
-        done
         for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-threads:jasette-threads pont-wa:jasette-wa \
             pont-x:jasette-x pont-telegram:jasette-telegram pont-bluesky:jasette-bluesky \
             pont-discord:jasette-discord pont-reddit:jasette-reddit pont-tiktok:jasette-tiktok pont-linkedin:jasette-linkedin \

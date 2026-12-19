@@ -134,6 +134,12 @@
   </requires>
 
   <releases>
+    <release version="1.0.17" date="2026-12-19">
+      <description>
+        <p>In Accounts, a badge shows how many AI assistants are connected. This update improves connection security and the handling of messages and attachments across several services.</p>
+        <p xml:lang="fr">Dans Comptes, une pastille indique le nombre d’assistants IA connectés. Cette mise à jour renforce la sécurité des connexions et le traitement des messages et des pièces jointes sur plusieurs services.</p>
+      </description>
+    </release>
     <release version="1.0.16" date="2026-12-18">
       <description>
         <p>Assistants now share one AI star icon. Each chat keeps its name and picture and shows the source of the latest message when known. Accounts lists active sessions separately from other AI chats.</p>

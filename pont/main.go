@@ -225,7 +225,7 @@ func (p *Pont) download(cmd Cmd) {
 	}
 	ctx, annule := context.WithTimeout(p.ctx, 2*time.Minute)
 	defer annule()
-	r, err := cli.DownloadMedia(ctx, cmd.MediaID, cmd.Key)
+	r, _, err := cli.DownloadMedia(ctx, cmd.MediaID, cmd.Key)
 	if err != nil {
 		emit("media", map[string]any{"media_id": cmd.MediaID, "error": err.Error()})
 		return

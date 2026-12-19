@@ -127,6 +127,7 @@ All caches and build outputs go into the project's `.cache/`.
 
 ```sh
 cargo build --release                       # the desktop app
+export GOEXPERIMENT=jsonv2                 # required by mautrix-go 0.34
 cd pont && go build -o ../.cache/bin/jasette-pont .   # one bridge (same for the others)
 cd serveur && go build -o ../.cache/bin/jasette-serveur .
 android/compiler.sh                          # the APK (arm64 bridges included)

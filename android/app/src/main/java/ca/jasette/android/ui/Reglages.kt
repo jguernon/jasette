@@ -484,14 +484,8 @@ private fun ChoixStories() {
     }
 }
 
-/**
- * Settings → Accounts → « Dans la boîte de réception »: the hidden services
- * and their order ([ServicesCaches]; the only place on Android since
- * the Groups tab, and the same section as desktop). Hidden services are
- * device-specific; the order is shared (`ordre_services` mark).
- */
 @Composable
-private fun DetailIa() {
+private fun PastilleConnexionsIa() {
     val etat = Depot.etat(Service.CLAUDE)
     var sessions by remember(Depot.serveur, etat) { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Depot.serveur, etat) {
@@ -504,13 +498,16 @@ private fun DetailIa() {
             kotlinx.coroutines.delay(15_000)
         }
     }
-    val actifs = sessions.orEmpty().distinct().sorted()
-    val connus = (Depot.convs + Depot.archives).filter { it.service == Service.CLAUDE && !ca.jasette.android.Marques.estPrivee(it.id) }
-        .map { it.name }.filter { it.isNotBlank() && it !in actifs }.distinct().sorted()
-    if (sessions != null) Text(if (actifs.isEmpty()) t("Aucune session active") else t("Connectées") + " · " + actifs.joinToString(" · "), color = P.textePale, fontSize = 12.sp)
-    if (connus.isNotEmpty()) Text("Conversations · " + connus.joinToString(" · "), color = P.textePale, fontSize = 12.sp)
+    val nombre = sessions?.count { it.isNotBlank() } ?: return
+    if (nombre > 0) Pastille(nombre.toString())
 }
 
+/**
+ * Settings → Accounts → « Dans la boîte de réception »: the hidden services
+ * and their order ([ServicesCaches]; the only place on Android since
+ * the Groups tab, and the same section as desktop). Hidden services are
+ * device-specific; the order is shared (`ordre_services` mark).
+ */
 @Composable
 private fun ServicesDansLaBoite() {
     val liste = servicesConnectes()
@@ -528,9 +525,9 @@ private fun ServicesDansLaBoite() {
             ) {
                 LogoTuile(s, 30.dp, gris = !montre)
                 Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(nomCompte(s), color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold)
-                    if (s == Service.CLAUDE) DetailIa()
+                    if (s == Service.CLAUDE) PastilleConnexionsIa()
                 }
                 // Move up or down one step (like favorites in Reorder
                 // mode): the order applies everywhere services are listed.

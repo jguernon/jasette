@@ -252,7 +252,7 @@ private struct PageComptes: View {
                     HStack(spacing: 12) {
                         Image(s.logoTuile).resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
                             .saturation(montre ? 1 : 0).opacity(montre ? 1 : 0.6)
-                        VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
                             Text(s.titreTuile).font(Theme.police(17, .semibold)).foregroundStyle(montre ? Theme.texteFort : Theme.textePale)
                             if s == .claude { DetailIa() }
                         }
@@ -369,16 +369,15 @@ private struct DetailIa: View {
     @State private var sessions: [String]?
 
     var body: some View {
-        let actifs = Set(sessions ?? [])
-        let fils = (depot.convs[.claude] ?? []) + (depot.archivesServices[.claude] ?? [])
-        let connus = Set(fils.filter { !depot.estPrivee($0.id) && !$0.name.isEmpty }.map { $0.name }).subtracting(actifs)
-        VStack(alignment: .leading, spacing: 2) {
-            if sessions != nil {
-                Text(actifs.isEmpty ? t("Aucune session active") : t("Connectées") + " · " + actifs.sorted().joined(separator: " · "))
+        let nombre = Set((sessions ?? []).filter { !$0.isEmpty }).count
+        HStack(spacing: 0) {
+            if nombre > 0 && depot.brancheServeur {
+                Text(String(nombre))
+                    .font(Theme.police(11, .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
+                    .background(Theme.accent, in: Capsule())
             }
-            if !connus.isEmpty { Text("Conversations · " + connus.sorted().joined(separator: " · ")) }
         }
-        .font(Theme.police(12)).foregroundStyle(Theme.textePale)
         .task(id: depot.brancheServeur) {
             sessions = nil
             while depot.brancheServeur && !Task.isCancelled {
@@ -404,6 +403,7 @@ private struct LigneService: View {
                 HStack(spacing: 6) {
                     Text(s.titreTuile)
                     if s.experimental { BadgeExperimental() }
+                    if s == .claude { DetailIa() }
                 }
                 if s == .snapchat {
                     // Server-only: its login (warning, then web.snapchat.com) is in its page.
@@ -411,7 +411,7 @@ private struct LigneService: View {
                         Text(b.ligne).font(Theme.police(12)).foregroundStyle(Theme.danger)
                     }
                 }
-                if s == .claude { DetailIa() } else if let c = depot.compteAffiche(s.cle) {
+                if s != .claude, let c = depot.compteAffiche(s.cle) {
                     Text(c).font(Theme.police(12)).foregroundStyle(Theme.textePale)
                 }
                 if case .supp(let id) = depot.source(s), let m = depot.supps.first(where: { $0.id == id }) {

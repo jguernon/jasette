@@ -10,6 +10,7 @@
 # Usage: pont-matrix/build.sh [output]   (default: ../.cache/bin/jasette-matrix)
 # GOOS / GOARCH / CGO_ENABLED are taken from the environment.
 set -euo pipefail
+export GOEXPERIMENT=jsonv2
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(dirname "$ICI")"
 CACHE="$PROJET/.cache"

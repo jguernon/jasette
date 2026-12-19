@@ -60,8 +60,8 @@ github.com/bytemare/opaque/message
 # github.com/bytemare/voprf v0.0.0-20210221170502-f0af88d24d16
 ## explicit; go 1.15
 github.com/bytemare/voprf
-# github.com/coder/websocket v1.8.15
-## explicit; go 1.23
+# github.com/coder/websocket v1.8.16
+## explicit; go 1.26
 github.com/coder/websocket
 github.com/coder/websocket/internal/bpool
 github.com/coder/websocket/internal/errd
@@ -87,6 +87,9 @@ github.com/gabriel-vasile/mimetype/internal/magic
 github.com/gabriel-vasile/mimetype/internal/markup
 github.com/gabriel-vasile/mimetype/internal/mp3
 github.com/gabriel-vasile/mimetype/internal/scan
+# github.com/google/flatbuffers v25.12.19+incompatible
+## explicit
+github.com/google/flatbuffers/go
 # github.com/google/go-querystring v1.2.0
 ## explicit; go 1.13
 github.com/google/go-querystring/query
@@ -142,7 +145,7 @@ github.com/mattn/go-isatty
 # github.com/ncruces/go-strftime v1.1.0
 ## explicit; go 1.24
 github.com/ncruces/go-strftime
-# github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab
+# github.com/petermattis/goid v0.0.0-20261216001037-62aa10022a66
 ## explicit; go 1.17
 github.com/petermattis/goid
 # github.com/quic-go/qpack v0.6.0
@@ -196,17 +199,17 @@ github.com/rs/zerolog/internal/cbor
 github.com/rs/zerolog/internal/json
 github.com/rs/zerolog/journald
 github.com/rs/zerolog/log
-# github.com/tidwall/gjson v1.20.0
+# github.com/tidwall/gjson v1.21.3
 ## explicit; go 1.23
 github.com/tidwall/gjson
-# github.com/tidwall/match v1.1.1
+# github.com/tidwall/match v1.2.0
 ## explicit; go 1.15
 github.com/tidwall/match
-# github.com/tidwall/pretty v1.3.0
+# github.com/tidwall/pretty v1.3.1
 ## explicit; go 1.16
 github.com/tidwall/pretty
-# github.com/tidwall/sjson v1.2.5
-## explicit; go 1.14
+# github.com/tidwall/sjson v1.2.12
+## explicit; go 1.23
 github.com/tidwall/sjson
 # github.com/vektah/gqlparser/v2 v2.5.27
 ## explicit; go 1.22
@@ -220,7 +223,7 @@ github.com/vmihailenco/msgpack/v5/msgpcode
 github.com/vmihailenco/tagparser/v2
 github.com/vmihailenco/tagparser/v2/internal
 github.com/vmihailenco/tagparser/v2/internal/parser
-# github.com/yuin/goldmark v1.8.7
+# github.com/yuin/goldmark v1.8.8
 ## explicit; go 1.22
 github.com/yuin/goldmark
 github.com/yuin/goldmark/ast
@@ -259,14 +262,17 @@ go.mau.fi/libsignal/util/errorhelper
 go.mau.fi/libsignal/util/keyhelper
 go.mau.fi/libsignal/util/medium
 go.mau.fi/libsignal/util/optional
-# go.mau.fi/mautrix-meta v0.2611.0 => ./tiers/mautrix-meta
+# go.mau.fi/mautrix-meta v0.2612.1-0.20261217213421-3fd0a309bb89
 ## explicit; go 1.26.0
+go.mau.fi/mautrix-meta/pkg/instameow/flatbuffer
 go.mau.fi/mautrix-meta/pkg/instameow/thrift
+go.mau.fi/mautrix-meta/pkg/instameow/thrift/datascript
 go.mau.fi/mautrix-meta/pkg/instameow/thrift/requeststream
 go.mau.fi/mautrix-meta/pkg/messagix
 go.mau.fi/mautrix-meta/pkg/messagix/bloks
 go.mau.fi/mautrix-meta/pkg/messagix/cookies
 go.mau.fi/mautrix-meta/pkg/messagix/crypto
+go.mau.fi/mautrix-meta/pkg/messagix/datascript
 go.mau.fi/mautrix-meta/pkg/messagix/dgw
 go.mau.fi/mautrix-meta/pkg/messagix/endpoints
 go.mau.fi/mautrix-meta/pkg/messagix/graphql
@@ -284,7 +290,7 @@ go.mau.fi/mautrix-meta/pkg/messagix/types
 go.mau.fi/mautrix-meta/pkg/messagix/useragent
 go.mau.fi/mautrix-meta/pkg/metaid
 go.mau.fi/mautrix-meta/pkg/msgconv/mediadl
-# go.mau.fi/util v0.11.2-0.20261124193158-ca7820d78067
+# go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
 ## explicit; go 1.26.0
 go.mau.fi/util/base58
 go.mau.fi/util/configupgrade
@@ -296,6 +302,7 @@ go.mau.fi/util/exgjson
 go.mau.fi/util/exhttp
 go.mau.fi/util/exmaps
 go.mau.fi/util/exmime
+go.mau.fi/util/exos
 go.mau.fi/util/exslices
 go.mau.fi/util/exstrings
 go.mau.fi/util/exsync
@@ -314,7 +321,7 @@ go.mau.fi/util/requestlog
 go.mau.fi/util/retryafter
 go.mau.fi/util/shape
 go.mau.fi/util/variationselector
-# go.mau.fi/whatsmeow v0.0.0-20261216124602-c5dbcc1403fe
+# go.mau.fi/whatsmeow v0.0.0-20261216173742-6986d8707c02
 ## explicit; go 1.26.0
 go.mau.fi/whatsmeow
 go.mau.fi/whatsmeow/appstate
@@ -379,7 +386,7 @@ go.mau.fi/whatsmeow/util/log
 # go.mau.fi/zeroconfig v0.2.0
 ## explicit; go 1.24.0
 go.mau.fi/zeroconfig
-# golang.org/x/crypto v0.59.0
+# golang.org/x/crypto v0.62.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/argon2
 golang.org/x/crypto/bcrypt
@@ -400,18 +407,18 @@ golang.org/x/crypto/pbkdf2
 golang.org/x/crypto/salsa20/salsa
 golang.org/x/crypto/scrypt
 golang.org/x/crypto/sha3
-# golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4
+# golang.org/x/exp v0.0.0-20261214193729-c46b427933ef
 ## explicit; go 1.26.0
 golang.org/x/exp/constraints
 golang.org/x/exp/maps
 golang.org/x/exp/slices
-# golang.org/x/image v0.48.0
+# golang.org/x/image v0.49.0
 ## explicit; go 1.26.0
 golang.org/x/image/riff
 golang.org/x/image/vp8
 golang.org/x/image/vp8l
 golang.org/x/image/webp
-# golang.org/x/net v0.62.0
+# golang.org/x/net v0.65.0
 ## explicit; go 1.26.0
 golang.org/x/net/bpf
 golang.org/x/net/html
@@ -433,12 +440,12 @@ golang.org/x/net/publicsuffix
 # golang.org/x/sync v0.25.0
 ## explicit; go 1.26.0
 golang.org/x/sync/semaphore
-# golang.org/x/sys v0.50.0
+# golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/cpu
 golang.org/x/sys/unix
 golang.org/x/sys/windows
-# golang.org/x/text v0.44.0
+# golang.org/x/text v0.45.0
 ## explicit; go 1.26.0
 golang.org/x/text/encoding
 golang.org/x/text/encoding/charmap
@@ -496,7 +503,7 @@ gopkg.in/natefinch/lumberjack.v2
 # gopkg.in/yaml.v3 v3.0.1
 ## explicit
 gopkg.in/yaml.v3
-# maunium.net/go/mautrix v0.33.1-0.20261125114131-b1b4ee3b87d9
+# maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611
 ## explicit; go 1.26.0
 maunium.net/go/mautrix
 maunium.net/go/mautrix/appservice
@@ -568,4 +575,3 @@ modernc.org/sqlite
 modernc.org/sqlite/lib
 modernc.org/sqlite/vtab
 # github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20261112020631-42bebc180e13
-# go.mau.fi/mautrix-meta => ./tiers/mautrix-meta

@@ -290,7 +290,7 @@ func (f *fluxPresence) session(ctx context.Context, cfg *fluxConfig) (bool, erro
 				})
 				return nil
 			},
-			OnClose: func() { fatal(errors.New("flux de présence fermé par le serveur")) },
+			OnClose: func(dgw.EndOfDataReason) { fatal(errors.New("flux de présence fermé par le serveur")) },
 		})
 		if err != nil {
 			return err

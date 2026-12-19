@@ -6,10 +6,10 @@
     },
     {
         "dest": "pont-threads/vendor/github.com/coder/websocket",
-        "sha256": "4f1d890bc5131f335737bbb6241e3958758c8774b3e6d1c905f713f604af6209",
+        "sha256": "af6a5a5c7078900d39c629e5a9c00ffd457d8ca2dec06c2c87e2d9a24550fdb2",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/coder/websocket/@v/v1.8.15.zip"
+        "url": "https://proxy.golang.org/github.com/coder/websocket/@v/v1.8.16.zip"
     },
     {
         "dest": "pont-threads/vendor/github.com/rs/zerolog",
@@ -19,11 +19,25 @@
         "url": "https://proxy.golang.org/github.com/rs/zerolog/@v/v1.35.1.zip"
     },
     {
+        "dest": "pont-threads/vendor/go.mau.fi/mautrix-meta",
+        "sha256": "7846246381997c7eba2b893de0cb551ce67c4cdfb51757c154a0cc3f592fce11",
+        "strip-components": 2,
+        "type": "archive",
+        "url": "https://proxy.golang.org/go.mau.fi/mautrix-meta/@v/v0.2612.1-0.20261217213421-3fd0a309bb89.zip"
+    },
+    {
         "dest": "pont-threads/vendor/google.golang.org/protobuf",
         "sha256": "68f8a3174aff42950fd9bd02c11b45c6986eb8060508d124d1c3dd6bf86b9be6",
         "strip-components": 2,
         "type": "archive",
         "url": "https://proxy.golang.org/google.golang.org/protobuf/@v/v1.36.12.zip"
+    },
+    {
+        "dest": "pont-threads/vendor/github.com/google/flatbuffers",
+        "sha256": "e029cc5ea5f0661de945a92a8eeaa8372e6af5d0aac4c87e9bbe883ad57afd96",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/google/flatbuffers/@v/v25.12.19+incompatible.zip"
     },
     {
         "dest": "pont-threads/vendor/github.com/google/uuid",
@@ -48,37 +62,37 @@
     },
     {
         "dest": "pont-threads/vendor/github.com/tidwall/gjson",
-        "sha256": "04ffbd1edb224bfe8c68ca083aaea06837c5e211bd047a238e01f9bd3ef69af7",
+        "sha256": "8f679f7c97e6a905bf867c1ad2044a127812e2cabd1c0e77a7d9ef820dbc8ac3",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.20.0.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.21.3.zip"
     },
     {
         "dest": "pont-threads/vendor/github.com/tidwall/match",
-        "sha256": "2ba41f7f27330d49e0e432cbf96bf90720a33e4a97be58fe53f63a7e66f04d37",
+        "sha256": "f35502f3dd450fa84ddc7b028310f7fecc86c8112f2397fe7ff7941c5afbcbc1",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.1.1.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.2.0.zip"
     },
     {
         "dest": "pont-threads/vendor/github.com/tidwall/pretty",
-        "sha256": "fed3943135f2bcaebb5f7022855c94eac7148f2ff7b5378fe0e0924f6d39d3da",
+        "sha256": "d28f17d1227569d51b3122e29991845780739b12a72109460258aecb090958a8",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.3.0.zip"
+        "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.3.1.zip"
     },
     {
         "dest": "pont-threads/vendor/go.mau.fi/util",
-        "sha256": "8472a9278fe04d301097ed21b45c9fe327d96c21914fb8185f5299844116b410",
+        "sha256": "e27a145ba30c443e8e924c564ef6043630637c5a02a65fdf306e699b26ba199d",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.11.2-0.20261124193158-ca7820d78067.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.12.0.zip"
     },
     {
         "dest": "pont-threads/vendor/golang.org/x/sys",
-        "sha256": "b115e8a144a7c9d1df3ffb8af20b283e162844b5b624a97ee342955cca69b9e6",
+        "sha256": "10f9cb628114e11cc863455fadc93013e1b666dc99267c37eb9125dabab4b02c",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip"
+        "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.51.0.zip"
     }
 ]

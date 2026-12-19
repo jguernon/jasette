@@ -23,6 +23,7 @@
 # not embedded (an old copy is removed): Signal stays absent from the app,
 # without error.
 set -euo pipefail
+export GOEXPERIMENT=jsonv2
 
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJET="$(dirname "$ICI")"
