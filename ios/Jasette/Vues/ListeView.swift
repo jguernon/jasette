@@ -75,6 +75,7 @@ struct ListeView: View {
             .navigationBarTitleDisplayMode(.inline)
             // Hidden at rest: pulling the list down slides it in (Android's tirerPourChercher).
             .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(t("Rechercher")))
+            .task(id: recherche) { await depot.chercherMessages(recherche) }
             .onChange(of: recherche) { _, q in depot.chercherContacts(q.trimmingCharacters(in: .whitespaces).count >= 2 ? q : "") }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -355,6 +356,7 @@ struct ListeView: View {
     private var resultatsRecherche: some View {
         let q = recherche.trimmingCharacters(in: .whitespaces)
         let l = depot.chercher(filtre, q)
+        let messages = depot.resultatsMessages(filtre, q)
         let tel = q.count >= 2 ? contactsTelephone(q) : []
         let clesTel = Set(tel.map(\.cle))
         let trouves = q.count >= 2 ? depot.recherche.resultats.filter { p in
@@ -363,11 +365,26 @@ struct ListeView: View {
                 && !(s == .google && clesTel.contains(ContactsTel.cleDe(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))))
         } : []
         return List {
-            if l.isEmpty {
+            if l.isEmpty && messages.isEmpty && tel.isEmpty && trouves.isEmpty {
                 Text(t("Aucun résultat")).foregroundStyle(Theme.textePale)
                     .padding(.vertical, 18).listRowBackground(Theme.liste).listRowSeparator(.hidden)
             }
             ForEach(l) { c in ligne(c) }
+            if !messages.isEmpty {
+                Text(t("Messages")).font(Theme.police(13, .semibold)).foregroundStyle(Theme.textePale)
+                    .listRowBackground(Theme.liste).listRowSeparator(.hidden)
+                ForEach(messages) { r in
+                    let service = Service.de(r.id.conv)
+                    let c = depot.conv(r.id.conv)
+                    let nom = c.map { depot.nomAffiche($0) } ?? t("Sans nom")
+                    Suggestion(nom: service.titreTuile + " · " + nom, detail: r.extrait(q),
+                               service: service, conv: c, coche: nil) {
+                        depot.cibleRecherche = (r.id, q)
+                        chemin = [r.id.conv]
+                    } appuiLong: {}
+                    .listRowBackground(Theme.liste).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                }
+            }
             if !tel.isEmpty || !trouves.isEmpty {
                 Text(t("Personnes"))
                     .font(Theme.police(13, .semibold)).foregroundStyle(Theme.textePale)
@@ -391,7 +408,7 @@ struct ListeView: View {
                     } appuiLong: {}
                     .listRowBackground(Theme.liste).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
                 }
-            } else if q.count >= 2 && l.isEmpty && depot.servicesMontres.contains(where: { depot.pret($0) && $0.cherchePersonnes }) {
+            } else if q.count >= 2 && l.isEmpty && messages.isEmpty && depot.servicesMontres.contains(where: { depot.pret($0) && $0.cherchePersonnes }) {
                 Text(t("Recherche…")).foregroundStyle(Theme.textePale).listRowBackground(Theme.liste)
             }
         }

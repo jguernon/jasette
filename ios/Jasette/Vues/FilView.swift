@@ -43,6 +43,9 @@ struct FilView: View {
     /// « Rechercher » in the loaded messages: the query, the current result, more history awaited.
     @State private var recherche = false
     @State private var requete = ""
+    @State private var cible: String?
+    @State private var premierCherche: String?
+    @State private var pagesRestantes = 0
     @State private var courant: String?
     @State private var attendPlus = false
     @FocusState private var focusRecherche: Bool
@@ -396,10 +399,28 @@ struct FilView: View {
         // Leaving the thread or a new conversation: the long press is gone.
         .onChange(of: convId) { _, _ in appui = nil }
         // More history arrived while looking for an older result.
-        .onChange(of: messages.count) { _, _ in suiteRecherche() }
+        .onChange(of: depot.cibleRecherche?.id, initial: true) { _, id in
+            guard id?.conv == convId, let demande = depot.cibleRecherche else { return }
+            depot.cibleRecherche = nil
+            recherche = true
+            requete = demande.texte
+            courant = nil
+            attendPlus = false
+            cible = demande.id.message
+            premierCherche = nil
+            pagesRestantes = 10
+            suivreCible()
+        }
+        .task(id: cible) {
+            guard let id = cible else { return }
+            do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            if cible == id { cibleAbsente() }
+        }
+        .onChange(of: depot.chargement) { _, _ in suivreCible() }
+        .onChange(of: messages.count) { _, _ in suivreCible(); suiteRecherche() }
         .onChange(of: requete) { _, _ in
             attendPlus = false
-            courant = resultats.first
+            if cible == nil && !resultats.contains(courant ?? "") { courant = resultats.first }
         }
         .sheet(item: $aTransferer) { m in
             ChoixTransfert(m: m) { dest, nom in
@@ -833,6 +854,27 @@ struct FilView: View {
 
     // MARK: - « Rechercher » in the thread (the loaded messages, then older history)
 
+    private func cibleAbsente() {
+        cible = nil
+        montrer(t("Message introuvable dans l’historique chargé."))
+    }
+
+    private func suivreCible() {
+        guard let id = cible, recherche else { return }
+        if messages.contains(where: { $0.id == id }) {
+            courant = id
+            cible = nil
+        } else if depot.chargement != convId, let premier = messages.first(where: { !$0.local }) {
+            guard depot.plusAnciens[convId] == true, pagesRestantes > 0, premier.id != premierCherche else {
+                cibleAbsente()
+                return
+            }
+            premierCherche = premier.id
+            pagesRestantes -= 1
+            depot.plusVieux(convId)
+        }
+    }
+
     /// The matching messages, most recent first.
     private var resultats: [String] {
         let q = plier(requete.trimmingCharacters(in: .whitespaces))
@@ -847,6 +889,7 @@ struct FilView: View {
     }
 
     private func plusAncien() {
+        cible = nil
         let r = resultats
         let k = courant.flatMap { r.firstIndex(of: $0) } ?? -1
         if k + 1 < r.count {
@@ -859,6 +902,7 @@ struct FilView: View {
     }
 
     private func plusRecent() {
+        cible = nil
         let r = resultats
         if let c = courant, let k = r.firstIndex(of: c), k > 0 { courant = r[k - 1] }
     }
@@ -883,11 +927,11 @@ struct FilView: View {
         let r = resultats
         let q = requete.trimmingCharacters(in: .whitespaces)
         let k = courant.flatMap { r.firstIndex(of: $0) }
-        let compteur = q.isEmpty ? "" : attendPlus ? t("Recherche…") : r.isEmpty ? t("Aucun résultat") : "\((k ?? -1) + 1) / \(r.count)"
+        let compteur = q.isEmpty ? "" : (attendPlus || cible != nil) ? t("Recherche…") : r.isEmpty ? t("Aucun résultat") : "\((k ?? -1) + 1) / \(r.count)"
         return HStack(spacing: 4) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.textePale)
-                TextField("", text: $requete, prompt: Text(t("Rechercher")).foregroundStyle(Theme.textePale))
+                TextField("", text: Binding(get: { requete }, set: { cible = nil; courant = nil; requete = $0 }), prompt: Text(t("Rechercher")).foregroundStyle(Theme.textePale))
                     .focused($focusRecherche)
                     .foregroundStyle(Theme.texteFort)
                     .submitLabel(.search)
@@ -904,6 +948,7 @@ struct FilView: View {
                 .disabled((k ?? 0) <= 0)
                 .accessibilityLabel(t("Résultat suivant"))
             Button {
+                cible = nil
                 recherche = false
                 requete = ""
                 courant = nil

@@ -75,6 +75,9 @@ final class Depot {
     private(set) var avatars: [String: String] = [:]
     /// The mosaic of a group without its own image (`avatars_groupe`, §5.13): its first members (2 to 4).
     private(set) var mosaiques: [String: [MembreMosaique]] = [:]
+    var requeteMessages = ""
+    var trouvesMessages: [ResultatMessage] = []
+    var cibleRecherche: (id: ResultatMessage.Cle, texte: String)?
     private(set) var messages: [String: [Msg]] = [:]
     private(set) var plusAnciens: [String: Bool] = [:]
     /// The conversation whose messages we are waiting for (loading indicator).
@@ -266,6 +269,9 @@ final class Depot {
         CacheMarques.effacer()
         presences = [:]
         ecrits = [:]
+        requeteMessages = ""
+        trouvesMessages = []
+        cibleRecherche = nil
         messages = [:]
         medias = [:]
         echecsMedias = []
@@ -786,6 +792,8 @@ final class Depot {
                 // As on Android: as soon as a photo exists, it is used by default.
                 if avatarSource.isEmpty { avatarSource = service.cle }
             }
+        case "search_messages":
+            recevoirMessagesTrouves(v, service)
         case "search":
             recherche.recevoir(v, service)
         // Snapchat's « Trouver de nouveaux amis » (AmisSnapchat.swift).

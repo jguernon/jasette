@@ -507,6 +507,8 @@ object Depot {
         archivesRecues.clear()
         archivesVoulues = false
         messages.clear()
+        RechercheMessages.effacer()
+        RechercheMessages.cible = null
         plusAnciens.clear()
         avatars.clear()
         avatarsAuteurs.clear()
@@ -1155,6 +1157,7 @@ object Depot {
                 v.optBoolean("declined") -> besoinNip = false
                 v.chaine("text").isNotEmpty() -> erreurNip = v.chaine("text")
             }
+            "search_messages" -> RechercheMessages.recevoir(v, service)
             "search" -> recevoirRecherche(v, service)
             // Snapchat: Snap's own user search and the friend requests sent from it.
             "users" -> recevoirUtilisateurs(v)
