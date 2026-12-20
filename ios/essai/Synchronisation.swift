@@ -10,6 +10,17 @@ struct Synchronisation {
         precondition(eero.name == "Eero" && eero.titreService == "ChatGPT" && eero.logoMarque == "service-chatgpt")
         precondition(Conv(["id": "y:wait-for-me"]).logoMarque == "service-etoile")
         precondition(Conv(["id": "y:claude"]).titreService == "Claude")
+        let service = Service.messenger
+        let ev = service.prefixer(["query": "ecole", "items": [
+            ["conv": "a", "id": "1", "time": 30, "text": "École"],
+            ["conv": "b", "id": "1", "time": 10, "text": "École"]
+        ]])
+        precondition(ResultatMessage.lire(ev, service: service, requete: "autre") == nil)
+        let recus = ResultatMessage.lire(ev, service: service, requete: "ecole")!
+        let sms = ResultatMessage(id: .init(conv: "sms", message: "1"), texte: "École", date: 20)
+        let liste = ResultatMessage.fusion(recus + recus + [sms]) { _ in false }
+        precondition(liste.map { $0.date } == [30, 20, 10])
+        precondition(ResultatMessage.fusion(liste) { $0 == service.prefixe + "a" }.count == 2)
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
         let scenarios = try JSONSerialization.jsonObject(with: data) as! [[String: Any]]
         precondition(!scenarios.isEmpty)

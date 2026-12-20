@@ -527,6 +527,7 @@ private let ANGLAIS: [String: String] = [
         "“Make private” appears in a conversation's menu. A private conversation never notifies. The view locks again in the background, or after 1 minute without touching the screen. The private list is shared by the Jasette server; the code never is.",
     // Message actions (FilView.swift, Android's ui/Fil.kt) and « Transférer » (Vues/Transfert.swift).
     "Transférer": "Forward",
+    "Message introuvable dans l’historique chargé.": "Message not found in the loaded history.",
     "Aucun résultat": "No results",
     "Jasette privé": "Jasette private",
     "Transféré à %s": "Forwarded to %s",

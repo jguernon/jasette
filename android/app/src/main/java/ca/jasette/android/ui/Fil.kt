@@ -124,6 +124,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import ca.jasette.android.Appels
 import ca.jasette.android.Depot
+import ca.jasette.android.RechercheMessages
 import ca.jasette.android.texteActivite
 import ca.jasette.android.Marques
 import ca.jasette.android.plier
@@ -241,13 +242,60 @@ fun Fil(
             }
         }
     }
+    // A global hit may be several pages behind the newest message.
+    var cible by remember(id) { mutableStateOf<String?>(null) }
+    var premierCherche by remember(id) { mutableStateOf<String?>(null) }
+    var pagesRestantes by remember(id) { mutableStateOf(0) }
+    val demandeMessage = RechercheMessages.cible
+    LaunchedEffect(id, demandeMessage) {
+        if (demandeMessage != null && demandeMessage.first.conv == id) {
+            RechercheMessages.cible = null
+            recherche = true
+            requete = demandeMessage.second
+            courant = null
+            attendPlus = false
+            cible = demandeMessage.first.id
+            premierCherche = null
+            pagesRestantes = 10
+        }
+    }
+    val contexte = LocalContext.current
+    fun cibleAbsente() {
+        cible = null
+        android.widget.Toast.makeText(contexte, t("Message introuvable dans l’historique chargé."), android.widget.Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(cible) {
+        if (cible != null) {
+            kotlinx.coroutines.delay(20000)
+            if (cible != null) cibleAbsente()
+        }
+    }
+    LaunchedEffect(cible, liste, Depot.chargement) {
+        val mid = cible ?: return@LaunchedEffect
+        if (liste.any { it.id == mid }) {
+            allerA(mid)
+            cible = null
+        } else if (Depot.chargement != id) {
+            val premier = liste.firstOrNull { !it.local } ?: return@LaunchedEffect
+            if (Depot.plusAnciens[id] == true && pagesRestantes > 0 && premier.id != premierCherche) {
+                premierCherche = premier.id
+                pagesRestantes--
+                Depot.plusVieux(id)
+            } else {
+                cibleAbsente()
+            }
+        }
+    }
     // A new query: the most recent result.
     LaunchedEffect(q) {
         attendPlus = false
-        courant = null
-        resultats.firstOrNull()?.let { allerA(it) }
+        if (cible == null && courant !in resultats) {
+            courant = null
+            resultats.firstOrNull()?.let { allerA(it) }
+        }
     }
     fun plusAncien() {
+        cible = null
         val k = resultats.indexOf(courant)
         if (k + 1 < resultats.size) {
             allerA(resultats[k + 1])
@@ -258,6 +306,7 @@ fun Fil(
         }
     }
     fun plusRecent() {
+        cible = null
         val k = resultats.indexOf(courant)
         if (k > 0) allerA(resultats[k - 1])
     }
@@ -368,10 +417,10 @@ fun Fil(
             if (recherche) {
                 val k = resultats.indexOf(courant)
                 BarreRecherche(
-                    requete, { requete = it },
+                    requete, { cible = null; courant = null; requete = it },
                     compteur = when {
                         q.isEmpty() -> ""
-                        attendPlus -> t("Recherche…")
+                        attendPlus || cible != null -> t("Recherche…")
                         resultats.isEmpty() -> t("Aucun résultat")
                         else -> "${if (k >= 0) k + 1 else 0} / ${resultats.size}"
                     },
@@ -380,6 +429,7 @@ fun Fil(
                     peutAncien = k + 1 < resultats.size || (Depot.plusAnciens[id] == true && q.isNotEmpty()),
                     peutRecent = k > 0,
                     fermer = {
+                        cible = null
                         recherche = false
                         requete = ""
                     },
@@ -471,7 +521,7 @@ fun Fil(
         // Emoji-only messages arriving live pop (EmojiSeul.kt); not those already there.
         val pops = remember(id) { PopsEmoji() }
         pops.observer(liste)
-        LaunchedEffect(liste.lastOrNull()?.id) { if (liste.isNotEmpty()) etat.animateScrollToItem(0) }
+        LaunchedEffect(liste.lastOrNull()?.id) { if (!recherche && demandeMessage == null && liste.isNotEmpty()) etat.animateScrollToItem(0) }
         // The "…" bubble is inserted below the last message: the list keeps its place on it
         // and the bubble would stay hidden under the input. If we were at the bottom (within 80 dp),
         // scroll gently down to it; scrolled up in history, don't move.

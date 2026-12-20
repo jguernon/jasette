@@ -66,6 +66,7 @@ import ca.jasette.android.Depot
 import ca.jasette.android.espaceDe
 import ca.jasette.android.Marques
 import ca.jasette.android.Service
+import ca.jasette.android.RechercheMessages
 import ca.jasette.android.t
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Home
@@ -546,6 +547,12 @@ private fun Liste(
             emptyList()
         }
         val reorg = reorganiser && vue == Vue.Favoris
+        val mot = if (vue == Vue.Privees) "" else filtre.trim()
+        LaunchedEffect(mot) { RechercheMessages.chercher(mot) }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { RechercheMessages.effacer() }
+        }
+        val messagesTrouves = RechercheMessages.visibles(mot, (vue as? Vue.DuService)?.service)
         LaunchedEffect(f) { Depot.chercherContacts(if (f.length >= 2) filtre.trim() else "") }
         // The list scrolls under the (blurred) bottom bar: the bottom margin becomes a
         // contentPadding, the last item stays reachable. Margins are read at measure time.
@@ -594,7 +601,7 @@ private fun Liste(
             // (on a large screen, the rail has a tile per service). Hidden at rest: they
             // appear with search (pull the list down, or the magnifier), and
             // stay while a service is chosen, to be able to return to « Tout ».
-            if (!large && f.isEmpty() && (rechercheOuverte || vue is Vue.DuService) &&
+            if ((rechercheOuverte || (!large && vue is Vue.DuService)) &&
                 (vue == Vue.Tout || vue is Vue.DuService) && servicesConnectes().size > 1
             ) {
                 item(key = "puces") { PucesInbox(vue, choisirVue) }
@@ -609,7 +616,7 @@ private fun Liste(
             val vide = when {
                 ouvert != null && lignes.isEmpty() -> t("Aucune conversation dans ce groupe")
                 ouvert != null -> null
-                visibles.isNotEmpty() || cachees > 0 -> null
+                visibles.isNotEmpty() || messagesTrouves.isNotEmpty() || cachees > 0 -> null
                 f.isNotEmpty() -> t("Aucun résultat")
                 vue == Vue.Archives && Depot.archivesEnAttente -> t("Chargement des archives…")
                 vue == Vue.Archives -> t("Aucune conversation archivée")
@@ -668,6 +675,21 @@ private fun Liste(
             }
             // « N conversations plus anciennes cachées · Afficher » (until the view is left).
             if (cachees > 0) item(key = "anciennes") { LigneAnciennes(cachees, montrerAnciennes) }
+            if (messagesTrouves.isNotEmpty()) {
+                item(key = "messages-trouves") {
+                    Text(t("Messages"), color = P.textePale, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+                }
+                items(messagesTrouves, key = { "msg:${it.conv.length}:${it.conv}:${it.id}" }) { r ->
+                    val c = Depot.conv(r.conv)
+                    val service = Service.de(r.conv)
+                    val nom = c?.let { ca.jasette.android.nomAffiche(it) } ?: t("Sans nom")
+                    Suggestion("${nomTuile(service)} · $nom", r.extrait(mot), service, c) {
+                        RechercheMessages.cible = r to mot
+                        ouvrir(r.conv)
+                    }
+                }
+            }
             // Search: also people found by Messenger, Instagram, WhatsApp and Signal
             // (the list only contains recent conversations).
             if (f.length >= 2 && vue != Vue.Privees) {
@@ -695,7 +717,7 @@ private fun Liste(
                             Depot.nouvelleConversation(s, id)
                         }
                     }
-                } else if (Depot.services.any { Depot.pret(it) } && visibles.isEmpty()) {
+                } else if (Depot.services.any { Depot.pret(it) } && visibles.isEmpty() && messagesTrouves.isEmpty()) {
                     item { Text(t("Recherche…"), color = P.textePale, modifier = Modifier.padding(start = 16.dp, top = 8.dp)) }
                 }
             }

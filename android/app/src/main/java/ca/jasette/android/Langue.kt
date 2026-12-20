@@ -464,6 +464,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Archives" to "Archive",
     "Aucun favori : ajoutez-en par un appui long sur une conversation." to "No favorites yet: long-press a conversation to add some.",
     "Aucun média dans les messages chargés." to "No media in the loaded messages.",
+    "Message introuvable dans l’historique chargé." to "Message not found in the loaded history.",
     "Aucun résultat" to "No results",
     "Personnes" to "People",
     "Votre avatar" to "Your avatar",
