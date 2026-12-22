@@ -40,7 +40,7 @@ server and the full version with standalone mode are). Same text in
 | Contact email (public, required) | **TO FILL IN** (an address you are willing to show publicly) |
 | Phone | (leave empty) |
 | Website | https://jonathanguernon.net/jasette/ |
-| Privacy policy | https://jonathanguernon.net/jasette/confidentialite.html |
+| Privacy policy | https://jguernon.github.io/jasette/privacy.html |
 | Price | Free (a free app can no longer become paid) |
 | Countries | All, or at least Canada and the United States |
 

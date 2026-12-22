@@ -166,6 +166,8 @@ fun AProposMiseAJour() {
                 color = P.texte, fontSize = 13.sp,
             )
         }
+        CapsuleLien(t("Politique de confidentialité"), "https://jguernon.github.io/jasette/privacy.html")
+        CapsuleLien(t("Supprimer mes données"), "https://jguernon.github.io/jasette/delete-data.html")
         // The « play » variant: the store installs the updates.
         if (!MiseAJour.actif) {
             Text(t("Les mises à jour s'installent par la boutique d'applications."), color = P.texte, fontSize = 13.sp)

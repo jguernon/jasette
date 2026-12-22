@@ -10,34 +10,11 @@ differences are noted.
 
 ## 1. Privacy policy
 
-URL: `https://jonathanguernon.net/jasette/confidentialite.html`
+URL: `https://jguernon.github.io/jasette/privacy.html`
 
-⚠️ **To fix on the page before submitting.** It says « Jasette ne collecte
-aucune donnée » (Jasette collects no data). In the everyday sense, that is true (you receive nothing). But in the sense
-of the Data safety form, transmitting a message off the device
-(to WhatsApp, Meta, etc.) **is** a « collection » (see § 2). Google compares
-the policy and the form. A contradiction can cause a rejection. Add
-this paragraph under « 3. Avec qui Jasette communique » (French page; the English
-version follows it):
-
-> **Au sens de Google Play.** Le formulaire « Sécurité des données » de Google
-> Play appelle « collecte » toute donnée que l'app envoie hors de l'appareil,
-> même si elle ne va qu'au service que tu as choisi. La fiche Play de Jasette
-> indique donc que l'app « collecte » tes messages, photos, vidéos, messages
-> vocaux, fichiers et identifiants de compte : elle les transmet, chiffrés en
-> transit, aux services que tu connectes (et à ton serveur Jasette, si tu en as
-> un), uniquement pour que la messagerie fonctionne. Le développeur ne les
-> reçoit jamais. Aucune donnée n'est vendue ni partagée à d'autres fins. Tes
-> contacts, eux, ne quittent jamais le téléphone.
-
-> **In Google Play's terms.** Google Play's "Data safety" form calls any data
-> an app sends off the device "collected", even if it only goes to the service
-> you chose. Jasette's Play listing therefore states that the app "collects"
-> your messages, photos, videos, voice messages, files and account identifiers:
-> it sends them, encrypted in transit, to the services you connect (and to your
-> Jasette server, if you have one), only so that messaging works. The developer
-> never receives them. No data is sold or shared for any other purpose. Your
-> contacts never leave the phone.
+Both the privacy policy and the deletion instructions are static HTML on
+the `gh-pages` branch. Keep Play Console and Settings → About in sync.
+Check both URLs without authentication after deployment.
 
 ---
 
@@ -81,7 +58,7 @@ Source: [Data safety, Play Console Help](https://support.google.com/googleplay/a
 | Is all of the user data collected by your app encrypted in transit? | **Yes** (TLS to the services; pinned TLS 1.3 to the Jasette server) |
 | Which of the following methods of account creation does your app support? | **My app does not allow users to create an account** (you sign in to the services' existing accounts; no Jasette account) |
 | Can users request that their data be deleted? | **Yes**: Settings › Accounts › Disconnect erases a service's session; uninstalling the app erases everything. No data is kept by the developer. |
-| Data deletion URL (if requested) | `https://jonathanguernon.net/jasette/confidentialite.html` (section 6, « Garder le contrôle ») |
+| Data deletion URL (if requested) | `https://jguernon.github.io/jasette/delete-data.html` |
 
 **Data types to check**, all with the same answers:
 *Collected: Yes · Shared: No · Processed ephemerally: No ·
@@ -125,19 +102,22 @@ none.)
 
 ## 4. App access: how the reviewer can test
 
-Choose **« All or some functionality in my app is restricted »**
-and give the following instructions (in English, reviewers read
-English):
+Under **App content → Sign in details**, keep restricted access enabled.
+Google rejected build 10671 under Android Auto because two test credentials
+or a way past all login screens were missing. Preserve both saved entries
+(Device A and Device B). For each one, fill in all three fields:
 
-> IMPORTANT: type the address WITH ITS PORT (":10000"). Without it, the code is refused.  
-> 1. Welcome screen: tap Client.  
-> 2. Server address, exactly: thinkcentretc.tail14026a.ts.net:10000  
-> 3. 6-digit code: 246810 (never expires). Tap Continue.  
-> 4. The app must show 043 689: tap Yes, pair. Any other number means the port is missing.  
-> No account needed. Made-up chats; demo contacts auto-reply. Contacts permission is optional. A permanent notification (Quit button) keeps messages arriving.  
+- Username: the complete demo hostname with the literal suffix `:10000`.
+- Password: that device’s permanent six-digit demo pairing code.
+- Instructions: select Client, then Use my Jasette server. Map the username
+  to Server address and the password to 6-digit code. Tap Continue, verify
+  the number for that specific code and tap Yes, pair. No external login.
+  Allow notifications for Android Auto. Send a text to Noah in Matrix and
+  return Home to test the automatic reply, read aloud and dictated reply.
 
-(500 characters at most.) « Username » field: the same address with its port,
-`thinkcentretc.tail14026a.ts.net:10000`.
+Both codes grant access to the same simulated mailbox. They are separate
+pairings, not independent users. Do not paste production credentials or
+real conversations into this demo. See `serveur/DEMO.md`.
 
 **Always write the port attached to the address.** On 2026-12-15 Play
 rejected 10628 (« Login Credentials »): the instructions said « Address: …,

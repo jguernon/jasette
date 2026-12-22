@@ -346,8 +346,12 @@ func verifierJumelage(empreinte, ns, nc, preuveHex string) ([]byte, error) {
 	}
 	// Demo mode only (demo.go): the permanent code, never consumed. The
 	// attempts limiter (§3.1) still applies.
-	if codeDemo != "" && recue != nil && hmac.Equal(recue, preuve(codeDemo, "client", empreinte, ns, nc)) {
-		return preuve(codeDemo, "serveur", empreinte, ns, nc), nil
+	if modeDemo && recue != nil {
+		for _, code := range []string{codeDemo, codeDemoBis} {
+			if code != "" && hmac.Equal(recue, preuve(code, "client", empreinte, ns, nc)) {
+				return preuve(code, "serveur", empreinte, ns, nc), nil
+			}
+		}
 	}
 	var reponse []byte
 	err = avecVerrou(func() error {
