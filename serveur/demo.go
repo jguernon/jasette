@@ -47,6 +47,8 @@ var (
 	modeDemo bool
 	// codeDemo: the permanent pairing code (demo only; empty otherwise).
 	codeDemo string
+	// Optional second credential for a second device in the same simulated mailbox.
+	codeDemoBis string
 	// langueDemo: "fr" or "en", the language of the made-up conversations.
 	langueDemo = "fr"
 )
@@ -138,7 +140,11 @@ func preparerDemo(dossier, code, langue string) error {
 	default:
 		return fmt.Errorf("mode démo : -demo-langue fr ou en")
 	}
-	modeDemo, codeDemo, langueDemo = true, code, langue
+	second := strings.TrimSpace(os.Getenv("JASETTE_DEMO_CODE_2"))
+	if second != "" && (len(second) != 6 || strings.Trim(second, "0123456789") != "" || second == code) {
+		return fmt.Errorf("mode démo : JASETTE_DEMO_CODE_2 doit contenir 6 chiffres distincts du premier code")
+	}
+	modeDemo, codeDemo, codeDemoBis, langueDemo = true, code, second, langue
 	return nil
 }
 

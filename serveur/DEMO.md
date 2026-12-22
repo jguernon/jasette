@@ -134,6 +134,17 @@ On ThinkCentreTC, apart from the real server and its data:
   `systemctl --user restart jasette-demo`. Clear the reviewers' devices with
   `-demo -donnees ~/.local/share/jasette-demo -appareils` / `-revoquer`.
 
+### Two-device testing
+
+The demo service accepts a second permanent pairing code when
+`JASETTE_DEMO_CODE_2` is set in its private systemd environment file
+(`~/.local/lib/jasette-demo/demo.env`, mode 0600). It must be six digits
+and differ from the first code. Both codes pair devices with the same
+simulated inbox. Each device receives its own revocable token. Each code
+has its own verification number. Update the corresponding Google Play
+Sign in details whenever a code or the demo certificate changes.
+The normal server ignores this environment variable.
+
 ## Hosting it elsewhere
 
 1. A small always-on machine or VPS, **separate** from the real server and

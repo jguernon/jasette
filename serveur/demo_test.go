@@ -250,9 +250,19 @@ func TestCodeDemo(t *testing.T) {
 	if _, err := verifierJumelage(fp, ns, nc, p); err == nil {
 		t.Fatal("code de démo accepté hors démo")
 	}
-	codeDemo = "246810"
-	defer func() { codeDemo = "" }()
+	t.Setenv("JASETTE_DEMO_CODE_2", "135790")
+	second := hex.EncodeToString(preuve("135790", "client", fp, ns, nc))
+	if _, err := verifierJumelage(fp, ns, nc, second); err == nil {
+		t.Fatal("deuxième code accepté hors démo")
+	}
+	ancienMode, avant, autre := modeDemo, codeDemo, codeDemoBis
+	defer func() { modeDemo, codeDemo, codeDemoBis = ancienMode, avant, autre }()
+	modeDemo, codeDemo, codeDemoBis = true, "246810", "135790"
 	for i := 0; i < 3; i++ {
+		r2, err2 := verifierJumelage(fp, ns, nc, second)
+		if err2 != nil || !hmac.Equal(r2, preuve("135790", "serveur", fp, ns, nc)) {
+			t.Fatalf("deuxième accès, essai %d : %v", i, err2)
+		}
 		r, err := verifierJumelage(fp, ns, nc, p)
 		if err != nil || !hmac.Equal(r, preuve("246810", "serveur", fp, ns, nc)) {
 			t.Fatalf("essai %d : %v", i, err)

@@ -290,6 +290,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Appel vidéo dans" to "Video call in",
     "Aucun compte connecté." to "No account connected.",
     "Aucune app de téléphone sur cet appareil" to "No phone app on this device",
+    "Politique de confidentialité" to "Privacy policy",
+    "Supprimer mes données" to "Delete my data",
     "Aucun navigateur pour ouvrir" to "No browser to open",
     "Aucun service n'est connecté sur ton serveur Jasette. Connecte-les sur le serveur." to "No service is connected on your Jasette server. Connect them on the server.",
     "Aujourd'hui" to "Today",
