@@ -833,6 +833,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Fichier" to "File",
     "Joindre" to "Attach",
     "Mo au plus" to "MB max",
+    "Vocaux" to "Voice messages",
+    "Fichiers" to "Files",
     "Photos et vidéos" to "Photos and videos",
     "Plus de réactions" to "More reactions",
     "Quelqu'un" to "Someone",
