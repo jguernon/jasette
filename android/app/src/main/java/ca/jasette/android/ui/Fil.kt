@@ -2164,6 +2164,9 @@ internal enum class SourcePhotos(val titre: String) {
     Conversations("Conversations"), Canaux("Canaux"), Tous("Tous");
 
     fun accepte(canal: Boolean) = this == Tous || (this == Canaux) == canal
+
+    fun affiche(canal: Boolean, date: Long, vidage: Long): Boolean =
+        accepte(canal) && (!canal || vidage == 0L || date > vidage)
 }
 
 @Composable
@@ -2179,13 +2182,18 @@ fun Photos(fermer: () -> Unit) {
                 .take(40).forEach { Depot.prechargerFil(it.id) }
         }
     }
-    val images = fils.asSequence().flatMap { Depot.messages[it.id].orEmpty() }
+    val vidage = Depot.photosCanauxVideesLe
+    val images = fils.asSequence().flatMap { fil ->
+        Depot.messages[fil.id].orEmpty().asSequence().filter { source.affiche(fil.large, it.time, vidage) }
+    }
         .filter { m -> m.attachments.any { it.estImage } }
         .sortedByDescending { it.time }
         .flatMap { it.attachments }.filter { it.estImage }.distinctBy { it.mediaId }.toList()
     GaleriePieces(images, emptyList(), fermer, { plein = it }, source, vider = {
         source = SourcePhotos.Conversations
-        scope.launch { Depot.viderPhotosCanaux() }
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { Depot.viderPhotosCanaux() }
+        }
     }) { source = it }
     plein?.let { chemin -> PhotoPleinEcran(chemin) { plein = null } }
 }

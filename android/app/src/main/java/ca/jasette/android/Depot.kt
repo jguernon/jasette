@@ -136,6 +136,9 @@ object Depot {
         m.senderId.takeIf { it.isNotEmpty() }?.let { avatarsAuteurs[Service.de(m.conv).prefixe + it] }
     /** media_id → downloaded file. */
     val medias = mutableStateMapOf<String, String>()
+    // Local gallery cutoff, never synced to the server or applied inside a thread.
+    var photosCanauxVideesLe by mutableStateOf(0L)
+        private set
     val echecs = mutableStateMapOf<String, Boolean>()
     /** A video's thumbnail (jpg), sent or received: media_id → file ([assurerVignette]). */
     val vignettes = mutableStateMapOf<String, String>()
@@ -248,6 +251,8 @@ object Depot {
     fun demarrer(ctx: Context) {
         if (enMarche) return
         appli = ctx.applicationContext
+        photosCanauxVideesLe = appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE)
+            .getLong(CLE_VIDAGE_PHOTOS, 0L)
         enMarche = true
         Marques.surPresence = { oui -> principal.post { presenceReglee(oui) } }
         Marques.surNotesContacts = { oui -> principal.post { notesContactsReglees(oui) } }
@@ -1617,6 +1622,11 @@ object Depot {
 
     /** Only cached downloads of channel photos. Preserve shared and outgoing files. */
     suspend fun viderPhotosCanaux() {
+        // Record the boundary before yielding to file I/O. History and late
+        // download replies must not repopulate the gallery after a clear.
+        photosCanauxVideesLe = System.currentTimeMillis()
+        appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).edit()
+            .putLong(CLE_VIDAGE_PHOTOS, photosCanauxVideesLe).apply()
         val canaux = groupes.mapTo(hashSetOf()) { it.id }
         val ids = hashSetOf<String>()
         val garder = hashSetOf<String>()
@@ -2195,6 +2205,7 @@ object Depot {
 
     private const val PREFS_REGLAGES = "reglages"
     private const val CLE_SMS = "google_sms"
+    private const val CLE_VIDAGE_PHOTOS = "photos_canaux_videes_le"
 }
 
 /**
