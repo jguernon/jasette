@@ -4,6 +4,7 @@
 // (`download`); tapping an image opens it full size.
 
 import SwiftUI
+import QuickLook
 
 struct GalerieMedias: View {
     @Environment(Depot.self) private var depot
@@ -12,6 +13,15 @@ struct GalerieMedias: View {
     private enum Source: String, CaseIterable {
         case conversations = "Conversations", canaux = "Canaux", tous = "Tous"
     }
+    private enum Genre: String, CaseIterable {
+        case visuels = "Photos et vidéos", vocaux = "Vocaux", fichiers = "Fichiers"
+
+        func accepte(_ p: Piece) -> Bool {
+            if p.estImage || p.estVideo { return self == .visuels }
+            return p.estAudio ? self == .vocaux : self == .fichiers
+        }
+    }
+    @State private var genre = Genre.visuels
     @State private var source = Source.conversations
     @State private var demandes = Set<String>()
 
@@ -22,9 +32,9 @@ struct GalerieMedias: View {
         return directs + canaux
     }
 
-    private func photos(_ liste: [Conv]) -> [Msg] {
+    private func medias(_ liste: [Conv]) -> [Msg] {
         liste.flatMap { depot.messages[$0.id] ?? [] }
-            .filter { $0.attachments.contains(where: { $0.estImage }) }
+            .filter { !$0.attachments.isEmpty }
             .sorted { $0.time < $1.time }
     }
 
@@ -32,16 +42,39 @@ struct GalerieMedias: View {
     private static let corbeilleCanaux = false // PROJETS.md
     @State private var confirmer = false
 
+    private func vignette(_ p: Piece) -> some View {
+        let chemin = depot.medias[p.mediaId]
+        return Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                ImageDistante(chemin: chemin, cote: 384, remplir: true) {
+                    ZStack {
+                        Theme.surface
+                        if depot.echecsMedias.contains(p.mediaId) {
+                            Button("✕") { depot.reessayerMedia(p) }.foregroundStyle(Theme.textePale)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
+            .contentShape(Rectangle())
+            .onTapGesture { if let chemin { agrandie = chemin } }
+            .onAppear { depot.demanderMedia(p) }
+    }
+
     var body: some View {
         var vus = Set<String>()
         let liste = fils
         let ids = [false, true].flatMap { canal in
             liste.lazy.filter { $0.large == canal }.prefix(40).map { $0.id }
         }
-        let pieces = (messages ?? photos(liste)).reversed().flatMap(\.attachments)
+        let pieces = (messages ?? medias(liste)).reversed().flatMap(\.attachments)
             .filter { !$0.mediaId.isEmpty && !$0.mediaId.hasPrefix("local:") && vus.insert($0.mediaId).inserted }
-        let images = pieces.filter(\.estImage)
-        let autres = messages == nil ? [] : pieces.filter { !$0.estImage }
+            .filter { messages != nil || genre.accepte($0) }
+        let images = pieces.filter { $0.estImage || (messages == nil && $0.estVideo) }
+        let autres = pieces.filter { !$0.estImage && (messages != nil || !$0.estVideo) }
         return NavigationStack {
             ScrollView {
                 if pieces.isEmpty {
@@ -51,43 +84,38 @@ struct GalerieMedias: View {
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 4)], spacing: 4) {
                     ForEach(images, id: \.mediaId) { p in
-                        let chemin = depot.medias[p.mediaId]
-                        Color.clear
-                            .aspectRatio(1, contentMode: .fit)
-                            .overlay {
-                                ImageDistante(chemin: chemin, cote: 384, remplir: true) {
-                                    ZStack {
-                                        Theme.surface
-                                        if depot.echecsMedias.contains(p.mediaId) {
-                                            Button("✕") { depot.reessayerMedia(p) }.foregroundStyle(Theme.textePale)
-                                        } else {
-                                            ProgressView()
-                                        }
-                                    }
-                                }
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 6))
-                            .contentShape(Rectangle())
-                            .onTapGesture { if let chemin { agrandie = chemin } }
-                            .onAppear { depot.demanderMedia(p) }
+                        if p.estVideo {
+                            FichierGalerie(p: p, video: true).aspectRatio(1, contentMode: .fit)
+                        } else {
+                            vignette(p)
+                        }
                     }
                 }
                 .padding(.horizontal, 4)
-                ForEach(autres, id: \.mediaId) { p in
-                    HStack(spacing: 10) {
-                        Image(systemName: "doc").foregroundStyle(Theme.textePale)
-                        Text(p.name.isEmpty ? p.mime : p.name).foregroundStyle(Theme.texteFort).lineLimit(1)
-                        Spacer()
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(autres, id: \.mediaId) { p in
+                        if p.estAudio {
+                            PieceVocale(deMoi: false, p: p)
+                        } else {
+                            FichierGalerie(p: p, video: false)
+                        }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 10)
                 }
+                .padding(.horizontal, 16)
             }
-            .id(source)
+            .id(source.rawValue + genre.rawValue)
             .safeAreaInset(edge: .top) {
                 if messages == nil {
-                    Picker(t("Photos"), selection: $source) {
-                        ForEach(Source.allCases, id: \.self) { choix in
-                            Text(t(choix.rawValue)).tag(choix)
+                    VStack(spacing: 6) {
+                        Picker(t("Médias"), selection: $genre) {
+                            ForEach(Genre.allCases, id: \.self) { g in
+                                Text(t(g.rawValue)).tag(g)
+                            }
+                        }
+                        Picker(t("Conversations"), selection: $source) {
+                            ForEach(Source.allCases, id: \.self) { choix in
+                                Text(t(choix.rawValue)).tag(choix)
+                            }
                         }
                     }
                     .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 6)
@@ -99,10 +127,10 @@ struct GalerieMedias: View {
                 depot.prechargerPhotos(nouveaux)
             }
             .background(FondTheme().ignoresSafeArea())
-            .navigationTitle(t(messages == nil ? "Photos" : "Médias"))
+            .navigationTitle(t("Médias"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if Self.corbeilleCanaux && messages == nil && source == .canaux {
+                if Self.corbeilleCanaux && messages == nil && source == .canaux && genre == .visuels {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { confirmer = true } label: { Image(systemName: "trash") }
                             .accessibilityLabel(t("Vider le cache"))
@@ -142,4 +170,51 @@ struct GalerieMedias: View {
 private struct ImageAgrandie: Identifiable {
     let chemin: String
     var id: String { chemin }
+}
+
+/// Fetch originals on tap only. Scrolling the grid must not download full videos.
+private struct FichierGalerie: View {
+    @Environment(Depot.self) private var depot
+    let p: Piece
+    let video: Bool
+    @State private var demande = false
+    @State private var url: URL?
+    @State private var echec = false
+
+    var body: some View {
+        let indisponible = echec || depot.echecsMedias.contains(p.mediaId)
+        Button {
+            echec = false
+            demande = true
+            if depot.medias[p.mediaId] == nil || indisponible {
+                depot.reessayerMedia(p, original: true)
+            }
+        } label: {
+            HStack {
+                if demande && !indisponible {
+                    ProgressView()
+                } else {
+                    Image(systemName: video ? "play.circle.fill" : "doc")
+                        .font(.system(size: video ? 34 : 18))
+                }
+                if !video || indisponible {
+                    Text(indisponible ? t("Indisponible · réessayer") : (p.name.isEmpty ? p.mime : p.name))
+                        .lineLimit(2)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: video ? .infinity : nil, alignment: video ? .center : .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 8))
+        }
+        .disabled(demande && !indisponible)
+        .task(id: demande ? depot.medias[p.mediaId] : nil) {
+            guard demande, depot.medias[p.mediaId] != nil else { return }
+            let fichier = await fichierPiece(p, depot)
+            guard !Task.isCancelled else { return }
+            url = fichier
+            echec = fichier == nil
+            demande = false
+        }
+        .quickLookPreview($url)
+    }
 }

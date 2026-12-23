@@ -13,17 +13,17 @@
     },
     {
         "dest": "pont-ig/vendor/go.mau.fi/mautrix-meta",
-        "sha256": "7846246381997c7eba2b893de0cb551ce67c4cdfb51757c154a0cc3f592fce11",
+        "sha256": "fa217dc00b8d1ffb32dc1181dcb519dfdf7ff52eb94c6955657ea107bcc753a1",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/mautrix-meta/@v/v0.2612.1-0.20261217213421-3fd0a309bb89.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/mautrix-meta/@v/v0.2612.1-0.20261223023547-fcd011b4fe66.zip"
     },
     {
         "dest": "pont-ig/vendor/go.mau.fi/util",
-        "sha256": "32c726c581b23ddd09bf3f726e8c146ec4d558871aa442b72415feaf73037f79",
+        "sha256": "f5ae2b0b9e35256017ae05f83fc905b0665a23cb95171e929cf3855e12c9e4b0",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.12.1-0.20261216160501-f1666fa6a536.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/util/@v/v0.12.1-0.20261217232855-ca98c6701c22.zip"
     },
     {
         "dest": "pont-ig/vendor/golang.org/x/image",
@@ -300,10 +300,10 @@
     },
     {
         "dest": "pont-ig/vendor/go.mau.fi/whatsmeow",
-        "sha256": "f8b954765ae515a916bda7a316e6dee0b8a3d4bdbfaa7d84083f4a8b75b91ec3",
+        "sha256": "9812258b44936f12f682c80ff01bdeadd50db8ffef9360e4bfab409e32390ba8",
         "strip-components": 2,
         "type": "archive",
-        "url": "https://proxy.golang.org/go.mau.fi/whatsmeow/@v/v0.0.0-20261216173742-6986d8707c02.zip"
+        "url": "https://proxy.golang.org/go.mau.fi/whatsmeow/@v/v0.0.0-20261222190848-64f7de68a738.zip"
     },
     {
         "dest": "pont-ig/vendor/go.mau.fi/zeroconfig",
@@ -370,10 +370,10 @@
     },
     {
         "dest": "pont-ig/vendor/maunium.net/go/mautrix",
-        "sha256": "96db37f04a95cc7118e030a65f166ad87a05ed42e039d0b932da2eb8538293ac",
+        "sha256": "6e213ee9b0ecaad578f3402ca6f3376b5d8875c571bc6b1e80ad80577f02ac9b",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.34.1-0.20261217205821-36ac916ec611.zip"
+        "url": "https://proxy.golang.org/maunium.net/go/mautrix/@v/v0.34.1-0.20261223143515-2c867a290cd2.zip"
     },
     {
         "dest": "pont-ig/vendor/modernc.org/libc",

@@ -6,10 +6,10 @@
     },
     {
         "dest": "pont-discord/vendor/github.com/bwmarrin/discordgo",
-        "sha256": "d19c1b409d18462cd87d73cd2be86bbd028326f34edaf2ad3306c1cff2deb80b",
+        "sha256": "776c70e10b9f3aab1bb8c18cf12ecb0f65198f5c8f582f7204123ae0f01b0e33",
         "strip-components": 3,
         "type": "archive",
-        "url": "https://proxy.golang.org/github.com/beeper/discordgo/@v/v0.0.0-20261201115944-c8e850548a0d.zip"
+        "url": "https://proxy.golang.org/github.com/beeper/discordgo/@v/v0.0.0-20261223003057-254c365ffed5.zip"
     },
     {
         "dest": "pont-discord/vendor/github.com/coder/websocket",

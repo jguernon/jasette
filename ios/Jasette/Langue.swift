@@ -586,6 +586,8 @@ private let ANGLAIS: [String: String] = [
     "Joindre": "Attach",
     "lecture impossible": "cannot be read",
     "Mo au plus": "MB max",
+    "Vocaux": "Voice messages",
+    "Fichiers": "Files",
     "Photos et vidéos": "Photos and videos",
     "Snapchat : photos JPEG ou PNG seulement.": "Snapchat: JPEG or PNG photos only.",
     "TikTok : photos JPEG ou PNG seulement.": "TikTok: JPEG or PNG photos only.",
