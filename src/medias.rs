@@ -2,6 +2,9 @@
 
 use super::*;
 
+// PROJETS.md — channel photo cache controls are on hold.
+const CORBEILLE_CANAUX: bool = false;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SourcePhotos {
     Conversations,
@@ -313,7 +316,7 @@ impl Jasette {
             }
         }
 
-        if sources && self.galerie_source == SourcePhotos::Canaux {
+        if CORBEILLE_CANAUX && sources && self.galerie_source == SourcePhotos::Canaux {
             filtres = filtres.items_center().child(
                 div().id("vider-cache-canaux").cursor_pointer().p(px(6.)).rounded(rayon(8.))
                     .hover(|s| s.bg(th().survol))

@@ -29,6 +29,7 @@ struct GalerieMedias: View {
     }
 
     @State private var agrandie: String?
+    private static let corbeilleCanaux = false // PROJETS.md
     @State private var confirmer = false
 
     var body: some View {
@@ -101,7 +102,7 @@ struct GalerieMedias: View {
             .navigationTitle(t(messages == nil ? "Photos" : "Médias"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if messages == nil && source == .canaux {
+                if Self.corbeilleCanaux && messages == nil && source == .canaux {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { confirmer = true } label: { Image(systemName: "trash") }
                             .accessibilityLabel(t("Vider le cache"))
