@@ -5,8 +5,8 @@ go 1.26.8
 require (
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-signal v0.2612.1-0.20261219001802-7b63aef63639
-	go.mau.fi/util v0.12.0
+	go.mau.fi/mautrix-signal v0.2612.1-0.20261221160508-1787a9fd7377
+	go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.63.0
 )

@@ -6,8 +6,8 @@ replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-2026111202063
 
 require (
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-meta v0.2612.1-0.20261217213421-3fd0a309bb89
-	go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
+	go.mau.fi/mautrix-meta v0.2612.1-0.20261223023547-fcd011b4fe66
+	go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 	golang.org/x/image v0.49.0
 	modernc.org/sqlite v1.63.0
 )
@@ -50,7 +50,7 @@ require (
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
 	github.com/yuin/goldmark v1.8.8 // indirect
 	go.mau.fi/libsignal v0.2.3 // indirect
-	go.mau.fi/whatsmeow v0.0.0-20261216173742-6986d8707c02 // indirect
+	go.mau.fi/whatsmeow v0.0.0-20261222190848-64f7de68a738 // indirect
 	go.mau.fi/zeroconfig v0.2.0 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef // indirect
@@ -60,7 +60,7 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611 // indirect
+	maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

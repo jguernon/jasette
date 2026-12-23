@@ -3067,7 +3067,8 @@ struct Jasette {
     /// The gallery: closed (None), all accounts (Some(None)) or one conversation.
     galerie: Option<Option<String>>,
     galerie_onglet: u8,
-    galerie_chargee: bool,
+    galerie_chargee: [bool; 2],
+    galerie_source: medias::SourcePhotos,
     /// A photo opened full size.
     apercu: Option<PathBuf>,
     /// The header's (i): the exact time under each message.
@@ -4371,7 +4372,8 @@ impl Jasette {
             details_heures: reglages.heures_messages,
             galerie: None,
             galerie_onglet: 0,
-            galerie_chargee: false,
+            galerie_chargee: [false; 2],
+            galerie_source: medias::SourcePhotos::Conversations,
             apercu: None,
             avatar_google: None,
             emoji_groupe: "Smileys",
@@ -5961,6 +5963,7 @@ fn t(fr: &'static str) -> &'static str {
         "Retirer du Head" => "Remove from Head",
         "Favoris" => "Favorites",
         "Canaux" => "Channels",
+        "Tous" => "All",
         "Aucun favori : ajoutez-en par le menu « … » d'une conversation." => "No favorites yet: add some from a conversation's “…” menu.",
         "Retirer des favoris" => "Remove from favorites",
         "Désarchiver" => "Unarchive",

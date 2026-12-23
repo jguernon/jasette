@@ -725,11 +725,14 @@ fun Fil(
         if (conv?.group == true) FicheGroupe(id, fermer = { fiche = false }) else FichePersonne(id, fermer = { fiche = false })
     }
 
-    plein?.let { chemin ->
-        Dialog(onDismissRequest = { plein = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(Color.Black).clickable { plein = null }, contentAlignment = Alignment.Center) {
-                ImageFichier(chemin, Modifier.fillMaxSize(), cote = 2048, contentScale = ContentScale.Fit)
-            }
+    plein?.let { chemin -> PhotoPleinEcran(chemin) { plein = null } }
+}
+
+@Composable
+private fun PhotoPleinEcran(chemin: String, fermer: () -> Unit) {
+    Dialog(onDismissRequest = fermer, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClick = fermer), contentAlignment = Alignment.Center) {
+            ImageFichier(chemin, Modifier.fillMaxSize(), cote = 2048, contentScale = ContentScale.Fit)
         }
     }
 }
@@ -2157,37 +2160,83 @@ private fun BarreRecherche(
     }
 }
 
-/**
- * The thread's media (« Médias » in the menu): a grid of the images of the loaded
- * messages, then the other files. Tapping an image opens it full size.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+internal enum class SourcePhotos(val titre: String) {
+    Conversations("Conversations"), Canaux("Canaux"), Tous("Tous");
+
+    fun accepte(canal: Boolean) = this == Tous || (this == Canaux) == canal
+}
+
+@Composable
+fun Photos(fermer: () -> Unit) {
+    var source by remember { mutableStateOf(SourcePhotos.Conversations) }
+    var plein by remember { mutableStateOf<String?>(null) }
+    // Depot.boite already excludes private, archived and discarded threads.
+    val fils = Depot.boite.filter { source.accepte(it.large) }
+    LaunchedEffect(source, fils.isEmpty()) {
+        for (canal in listOf(false, true)) {
+            fils.asSequence().filter { it.large == canal && it.id !in Depot.messages }
+                .take(40).forEach { Depot.prechargerFil(it.id) }
+        }
+    }
+    val images = fils.asSequence().flatMap { Depot.messages[it.id].orEmpty() }
+        .filter { m -> m.attachments.any { it.estImage } }
+        .sortedByDescending { it.time }
+        .flatMap { it.attachments }.filter { it.estImage }.distinctBy { it.mediaId }.toList()
+    GaleriePieces(images, emptyList(), fermer, { plein = it }, source) { source = it }
+    plein?.let { chemin -> PhotoPleinEcran(chemin) { plein = null } }
+}
+
+/** The current thread keeps its own gallery, including non-image attachments. */
 @Composable
 private fun Galerie(liste: List<Msg>, fermer: () -> Unit, agrandir: (String) -> Unit) {
     val pieces = liste.asReversed().flatMap { it.attachments }.distinctBy { it.mediaId }
-    val images = pieces.filter { it.estImage }
-    val autres = pieces.filter { !it.estImage }
+    GaleriePieces(pieces.filter { it.estImage }, pieces.filterNot { it.estImage }, fermer, agrandir)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GaleriePieces(
+    images: List<Piece>, autres: List<Piece>, fermer: () -> Unit, agrandir: (String) -> Unit,
+    source: SourcePhotos? = null, choisir: (SourcePhotos) -> Unit = {},
+) {
     Dialog(onDismissRequest = fermer, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             modifier = Modifier.fondFenetre(),
             containerColor = P.ecran,
             topBar = {
-                BarreHaut(
-                    navigationIcon = { IconButton(onClick = fermer) { Icon(Icons.Filled.Close, t("Fermer")) } },
-                    title = { Text(t("Médias"), fontWeight = FontWeight.Bold) },
-                    colors = barreCouleurs(),
-                )
+                Column {
+                    BarreHaut(
+                        navigationIcon = { IconButton(onClick = fermer) { Icon(Icons.Filled.Close, t("Fermer")) } },
+                        title = { Text(t(if (source == null) "Médias" else "Photos"), fontWeight = FontWeight.Bold) },
+                        colors = barreCouleurs(),
+                    )
+                    if (source != null) {
+                        LazyRow(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(SourcePhotos.entries.size) { i ->
+                                val option = SourcePhotos.entries[i]
+                                Puce(source == option, true, { choisir(option) }) { couleur ->
+                                    Text(t(option.titre), color = couleur, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             },
         ) { marges ->
-            if (pieces.isEmpty()) {
+            if (images.isEmpty() && autres.isEmpty()) {
                 Text(
                     t("Aucun média dans les messages chargés."), color = P.textePale,
                     modifier = Modifier.padding(marges).padding(24.dp),
                 )
             }
+            val grille = androidx.compose.runtime.key(source) { androidx.compose.foundation.lazy.grid.rememberLazyGridState() }
             LazyVerticalGrid(
                 GridCells.Adaptive(110.dp),
                 Modifier.fillMaxSize().padding(marges).padding(horizontal = 4.dp),
+                state = grille,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {

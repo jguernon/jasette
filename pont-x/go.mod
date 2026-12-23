@@ -7,7 +7,7 @@ replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-2026080809215
 require (
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-twitter v0.2612.1-0.20261217115557-424ac03dea57
+	go.mau.fi/mautrix-twitter v0.2612.1-0.20261222153816-2a3092326478
 	golang.org/x/image v0.48.0
 	modernc.org/sqlite v1.63.0
 )
@@ -37,7 +37,7 @@ require (
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.3.1 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
-	go.mau.fi/util v0.12.0 // indirect
+	go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

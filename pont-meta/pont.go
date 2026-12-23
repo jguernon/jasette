@@ -434,6 +434,12 @@ func (p *Pont) onMetaEvent(ctx context.Context, raw any) {
 		if cli := p.client(); cli != nil {
 			cli.PostHandlePublishResponse(evt)
 		}
+	case *messagix.CookiesUpdatedEvent:
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if s := p.sess; p.cli != nil && s != nil && s.Cookies != nil && s.Cookies.IsLoggedIn() {
+			saveSession(s)
+		}
 	case *messagix.ConnectedEvent:
 		log.Info().Msg("connecté au socket Messenger")
 		p.mu.Lock()

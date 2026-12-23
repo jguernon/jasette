@@ -29,7 +29,7 @@ require (
 // The discordgo version modified by mautrix-discord (web client, remote auth),
 // at the head of its beeper branch (refreshed token in READY, faster heartbeat
 // loss detection, 429s without JSON, GIF stickers).
-replace github.com/bwmarrin/discordgo => github.com/beeper/discordgo v0.0.0-20261201115944-c8e850548a0d
+replace github.com/bwmarrin/discordgo => github.com/beeper/discordgo v0.0.0-20261223003057-254c365ffed5
 
 // Like mautrix-discord: req with an up-to-date Chrome TLS fingerprint.
 replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20260808092221-1540c0bf3d1a
