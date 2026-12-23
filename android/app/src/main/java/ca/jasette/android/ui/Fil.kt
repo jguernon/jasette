@@ -2169,6 +2169,7 @@ internal enum class SourcePhotos(val titre: String) {
 @Composable
 fun Photos(fermer: () -> Unit) {
     var source by remember { mutableStateOf(SourcePhotos.Conversations) }
+    val scope = rememberCoroutineScope()
     var plein by remember { mutableStateOf<String?>(null) }
     // Depot.boite already excludes private, archived and discarded threads.
     val fils = Depot.boite.filter { source.accepte(it.large) }
@@ -2182,7 +2183,10 @@ fun Photos(fermer: () -> Unit) {
         .filter { m -> m.attachments.any { it.estImage } }
         .sortedByDescending { it.time }
         .flatMap { it.attachments }.filter { it.estImage }.distinctBy { it.mediaId }.toList()
-    GaleriePieces(images, emptyList(), fermer, { plein = it }, source) { source = it }
+    GaleriePieces(images, emptyList(), fermer, { plein = it }, source, vider = {
+        source = SourcePhotos.Conversations
+        scope.launch { Depot.viderPhotosCanaux() }
+    }) { source = it }
     plein?.let { chemin -> PhotoPleinEcran(chemin) { plein = null } }
 }
 
@@ -2197,7 +2201,7 @@ private fun Galerie(liste: List<Msg>, fermer: () -> Unit, agrandir: (String) -> 
 @Composable
 private fun GaleriePieces(
     images: List<Piece>, autres: List<Piece>, fermer: () -> Unit, agrandir: (String) -> Unit,
-    source: SourcePhotos? = null, choisir: (SourcePhotos) -> Unit = {},
+    source: SourcePhotos? = null, vider: () -> Unit = {}, choisir: (SourcePhotos) -> Unit = {},
 ) {
     Dialog(onDismissRequest = fermer, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
@@ -2208,6 +2212,24 @@ private fun GaleriePieces(
                     BarreHaut(
                         navigationIcon = { IconButton(onClick = fermer) { Icon(Icons.Filled.Close, t("Fermer")) } },
                         title = { Text(t(if (source == null) "Médias" else "Photos"), fontWeight = FontWeight.Bold) },
+                        actions = {
+                            if (source == SourcePhotos.Canaux) {
+                                var confirmer by remember { mutableStateOf(false) }
+                                IconButton(onClick = { confirmer = true }) {
+                                    Icon(Icons.Filled.Delete, t("Vider le cache"), tint = P.iconeBarre)
+                                }
+                                if (confirmer) androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = { confirmer = false },
+                                    containerColor = P.menu,
+                                    title = { Text(t("Vider le cache photo des canaux sur cet appareil ?"), color = P.texteFort) },
+                                    text = { Text(t("Les messages sont conservés. Les photos seront téléchargées à nouveau au besoin."), color = P.texte) },
+                                    confirmButton = {
+                                        TextButton(onClick = { confirmer = false; vider() }) { Text(t("Vider le cache"), color = P.danger) }
+                                    },
+                                    dismissButton = { TextButton(onClick = { confirmer = false }) { Text(t("Annuler"), color = P.texte) } },
+                                )
+                            }
+                        },
                         colors = barreCouleurs(),
                     )
                     if (source != null) {

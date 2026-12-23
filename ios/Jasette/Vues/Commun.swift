@@ -8,6 +8,10 @@ final class CacheImages: @unchecked Sendable {
     static let partage = CacheImages()
     private let c = NSCache<NSString, UIImage>()
 
+    func oublierPhoto(_ url: URL) {
+        for taille in [384, 2048] { c.removeObject(forKey: "\(url.path)#\(taille)" as NSString) }
+    }
+
     func image(_ url: URL, cote: CGFloat) -> UIImage? {
         let cle = "\(url.path)#\(Int(cote))" as NSString
         if let i = c.object(forKey: cle) { return i }

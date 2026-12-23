@@ -25,6 +25,41 @@ fn sources_photos() {
     }
 }
 
+// Only regular files inside an application download directory. A local send
+// can reference a file anywhere on disk, including through a symbolic link.
+fn retirer_copie(p: &std::path::Path, racines: &[PathBuf]) -> bool {
+    if p.is_symlink() || !racines.iter().any(|r| p.starts_with(r)) {
+        return false;
+    }
+    if !p.exists() {
+        return true;
+    }
+    let Ok(reel) = p.canonicalize() else { return false };
+    if !racines.iter().any(|r| r.canonicalize().is_ok_and(|dir| reel.starts_with(dir))) {
+        return false;
+    }
+    std::fs::remove_file(p).is_ok()
+}
+
+#[test]
+fn seules_les_copies_sont_effacees() {
+    let base = std::env::temp_dir().join(format!("jasette-photos-{}", std::process::id()));
+    let cache = base.join("pieces");
+    std::fs::create_dir(&base).unwrap();
+    std::fs::create_dir(&cache).unwrap();
+    let original = base.join("photo.jpg");
+    let copie = cache.join("photo.jpg");
+    for p in [&original, &copie] { std::fs::write(p, b"image").unwrap(); }
+    let racines = std::slice::from_ref(&cache);
+    assert!(!retirer_copie(&original, racines));
+    assert!(!retirer_copie(&cache.join("../photo.jpg"), racines));
+    assert!(retirer_copie(&copie, racines));
+    assert!(original.exists() && !copie.exists());
+    std::fs::remove_file(original).unwrap();
+    std::fs::remove_dir(cache).unwrap();
+    std::fs::remove_dir(base).unwrap();
+}
+
 impl Jasette {
     /// Asks the bridge to download an attachment (only once), on
     /// a user gesture: a failure is retried.
@@ -141,6 +176,7 @@ impl Jasette {
     }
 
     fn choisir_source(&mut self, source: SourcePhotos) {
+        self.confirmer_cache_canaux = false;
         self.galerie_source = source;
         // Request a bounded page per category, only on first access.
         for canal in [false, true] {
@@ -160,6 +196,34 @@ impl Jasette {
                 self.commande(json!({"cmd": "messages", "conv": id, "count": 60}));
             }
         }
+    }
+
+    fn vider_cache_canaux(&mut self) {
+        let canaux = self.convs.iter().chain(&self.archives).chain(&self.fantomes)
+            .filter(|c| c.large && !self.privee(&c.id))
+            .map(|c| c.id.as_str()).collect::<HashSet<_>>();
+        let mut ids = HashSet::new();
+        let mut garder = HashSet::new();
+        for (conv, messages) in &self.messages {
+            for p in messages.iter().flat_map(|m| &m.attachments) {
+                if canaux.contains(conv.as_str()) && p.est_image() && !p.media_id.starts_with("local:") {
+                    ids.insert(p.media_id.clone());
+                } else {
+                    garder.insert(p.media_id.clone());
+                }
+            }
+        }
+        ids.retain(|id| !garder.contains(id));
+        // A path can also be referenced by a different ID, e.g. a forwarded photo.
+        let chemins = self.medias.iter().chain(&self.originaux);
+        let partages: HashSet<_> = chemins.clone().filter(|(id, _)| !ids.contains(*id)).map(|(_, p)| p).collect();
+        let racines = [dossier_medias().join("pieces"), dossier_medias().join("distant"), dossier_donnees().join("distant")];
+        let effaces: HashSet<PathBuf> = chemins.filter(|(id, p)| ids.contains(*id) && !partages.contains(p))
+            .filter_map(|(_, p)| retirer_copie(p, &racines).then(|| p.clone())).collect();
+        self.medias.retain(|_, p| !effaces.contains(p));
+        self.originaux.retain(|_, p| !effaces.contains(p));
+        self.cache_sale |= !effaces.is_empty();
+        self.choisir_source(SourcePhotos::Conversations);
     }
 
     /// The media gallery: photos and videos, voice notes, files.
@@ -222,6 +286,7 @@ impl Jasette {
                     .when(actif, |d| d.bg(th().accent).text_color(blanc(1.)))
                     .when(!actif, |d| d.bg(th().survol).text_color(th().texte).hover(|s| s.opacity(0.8)))
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.confirmer_cache_canaux = false;
                         this.galerie_onglet = i as u8;
                         cx.notify();
                     }))
@@ -246,6 +311,26 @@ impl Jasette {
                         .child(nom),
                 );
             }
+        }
+
+        if sources && self.galerie_source == SourcePhotos::Canaux {
+            filtres = filtres.items_center().child(
+                div().id("vider-cache-canaux").cursor_pointer().p(px(6.)).rounded(rayon(8.))
+                    .hover(|s| s.bg(th().survol))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.confirmer_cache_canaux = true;
+                        cx.notify();
+                    }))
+                    .child(icone("trash", 16., th().danger)),
+            );
+        }
+        let mut confirmation = div().flex().flex_row().flex_wrap().items_center().gap(px(12.)).px(px(20.)).pt(px(10.)).text_size(px(13.));
+        if self.confirmer_cache_canaux {
+            confirmation = confirmation.child(div().text_color(th().texte).child(t("Vider le cache photo des canaux sur cet appareil ?")))
+                .child(div().id("annuler-cache").cursor_pointer().p(px(6.)).text_color(th().texte).child(t("Annuler"))
+                    .on_click(cx.listener(|this, _, _, cx| { this.confirmer_cache_canaux = false; cx.notify(); })))
+                .child(div().id("confirmer-cache").cursor_pointer().p(px(6.)).text_color(th().danger).child(t("Vider le cache"))
+                    .on_click(cx.listener(|this, _, _, cx| { this.vider_cache_canaux(); cx.notify(); })));
         }
 
         let mut contenu = div().flex().flex_col().gap(px(8.)).p(px(20.));
@@ -386,6 +471,7 @@ impl Jasette {
                     }),
             )
             .when(sources, |d| d.child(filtres))
+            .when(sources && self.confirmer_cache_canaux, |d| d.child(confirmation))
             .child(div().id(("galerie", self.galerie_source as usize)).flex_1().min_h(px(0.)).overflow_y_scroll().child(contenu))
     }
 

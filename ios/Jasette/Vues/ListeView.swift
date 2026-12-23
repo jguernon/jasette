@@ -29,6 +29,7 @@ struct ListeView: View {
     @State private var nouveau = false
     /// « Rechercher » (pull the list down): filters the view by name, members and preview, like Android.
     @State private var recherche = ""
+    @State private var photos = false
     /// The Canaux tab's open accordions (closed by default), on this device only.
     @State private var canauxOuverts = Set(UserDefaults.standard.stringArray(forKey: "canaux_ouverts") ?? [])
     /// The height of the blurred header and bottom bar over the list.
@@ -96,6 +97,10 @@ struct ListeView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    if filtre == .tout {
+                        Button { photos = true } label: { Image(systemName: "photo.on.rectangle") }
+                            .accessibilityLabel(t("Photos"))
+                    }
                     // Favoris: « Réorganiser » (drag the rows), then « Terminé ».
                     if filtre == .favoris && depot.favoris.count > 1 {
                         Button { withAnimation { reorganiser.toggle() } } label: {
@@ -119,6 +124,7 @@ struct ListeView: View {
                 }
             }
         }
+        .sheet(isPresented: $photos) { GalerieMedias(messages: nil) }
         .sheet(isPresented: $reglages) {
             ReglagesView()
         }

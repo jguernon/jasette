@@ -8,15 +8,39 @@ import SwiftUI
 struct GalerieMedias: View {
     @Environment(Depot.self) private var depot
     @Environment(\.dismiss) private var fermer
-    let messages: [Msg]
+    let messages: [Msg]?
+    private enum Source: String, CaseIterable {
+        case conversations = "Conversations", canaux = "Canaux", tous = "Tous"
+    }
+    @State private var source = Source.conversations
+    @State private var demandes = Set<String>()
+
+    private var fils: [Conv] {
+        guard messages == nil else { return [] }
+        let directs = source == .canaux ? [] : depot.liste(.tout, anciennes: true, caches: true)
+        let canaux = source == .conversations ? [] : depot.liste(.groupes)
+        return directs + canaux
+    }
+
+    private func photos(_ liste: [Conv]) -> [Msg] {
+        liste.flatMap { depot.messages[$0.id] ?? [] }
+            .filter { $0.attachments.contains(where: { $0.estImage }) }
+            .sorted { $0.time < $1.time }
+    }
+
     @State private var agrandie: String?
+    @State private var confirmer = false
 
     var body: some View {
         var vus = Set<String>()
-        let pieces = messages.reversed().flatMap(\.attachments)
+        let liste = fils
+        let ids = [false, true].flatMap { canal in
+            liste.lazy.filter { $0.large == canal }.prefix(40).map { $0.id }
+        }
+        let pieces = (messages ?? photos(liste)).reversed().flatMap(\.attachments)
             .filter { !$0.mediaId.isEmpty && !$0.mediaId.hasPrefix("local:") && vus.insert($0.mediaId).inserted }
         let images = pieces.filter(\.estImage)
-        let autres = pieces.filter { !$0.estImage }
+        let autres = messages == nil ? [] : pieces.filter { !$0.estImage }
         return NavigationStack {
             ScrollView {
                 if pieces.isEmpty {
@@ -57,10 +81,41 @@ struct GalerieMedias: View {
                     .padding(.horizontal, 16).padding(.vertical, 10)
                 }
             }
+            .id(source)
+            .safeAreaInset(edge: .top) {
+                if messages == nil {
+                    Picker(t("Photos"), selection: $source) {
+                        ForEach(Source.allCases, id: \.self) { choix in
+                            Text(t(choix.rawValue)).tag(choix)
+                        }
+                    }
+                    .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 6)
+                    .background(Theme.surface)
+                }
+            }
+            .task(id: ids) {
+                let nouveaux = ids.filter { demandes.insert($0).inserted }
+                depot.prechargerPhotos(nouveaux)
+            }
             .background(FondTheme().ignoresSafeArea())
-            .navigationTitle(t("Médias"))
+            .navigationTitle(t(messages == nil ? "Photos" : "Médias"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if messages == nil && source == .canaux {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { confirmer = true } label: { Image(systemName: "trash") }
+                            .accessibilityLabel(t("Vider le cache"))
+                            .alert(t("Vider le cache photo des canaux sur cet appareil ?"), isPresented: $confirmer) {
+                                Button(t("Annuler"), role: .cancel) {}
+                                Button(t("Vider le cache"), role: .destructive) {
+                                    source = .conversations
+                                    depot.viderPhotosCanaux()
+                                }
+                            } message: {
+                                Text(t("Les messages sont conservés. Les photos seront téléchargées à nouveau au besoin."))
+                            }
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { fermer() } label: { Image(systemName: "xmark") }.accessibilityLabel(t("Fermer"))
                 }
