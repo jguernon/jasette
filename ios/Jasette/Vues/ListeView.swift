@@ -99,7 +99,7 @@ struct ListeView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     if filtre == .tout {
                         Button { photos = true } label: { Image(systemName: "photo.on.rectangle") }
-                            .accessibilityLabel(t("Photos"))
+                            .accessibilityLabel(t("Médias"))
                     }
                     // Favoris: « Réorganiser » (drag the rows), then « Terminé ».
                     if filtre == .favoris && depot.favoris.count > 1 {

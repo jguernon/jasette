@@ -12,16 +12,17 @@ github.com/mattn/go-isatty
 github.com/rs/zerolog
 github.com/rs/zerolog/internal/cbor
 github.com/rs/zerolog/internal/json
-# go.mau.fi/mautrix-linkedin v0.2611.1-0.20261217115317-af8c95113aed
+# go.mau.fi/mautrix-linkedin v0.2611.1-0.20261222153756-095f58151772
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-linkedin/pkg/linkedingo
-# go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
+# go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 ## explicit; go 1.26.0
 go.mau.fi/util/base58
 go.mau.fi/util/exbytes
 go.mau.fi/util/exerrors
 go.mau.fi/util/exmaps
 go.mau.fi/util/exslices
+go.mau.fi/util/exsync
 go.mau.fi/util/jsonbytes
 go.mau.fi/util/jsontime
 go.mau.fi/util/ptr
@@ -44,11 +45,14 @@ golang.org/x/net/publicsuffix
 ## explicit; go 1.26.0
 golang.org/x/sys/unix
 golang.org/x/sys/windows
-# maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611
+# maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2
 ## explicit; go 1.26.0
 maunium.net/go/mautrix/bridgev2/networkid
 maunium.net/go/mautrix/crypto/attachment
+maunium.net/go/mautrix/crypto/canonicaljson
 maunium.net/go/mautrix/crypto/floe
 maunium.net/go/mautrix/crypto/utils
 maunium.net/go/mautrix/event
+maunium.net/go/mautrix/event/cmdschema
+maunium.net/go/mautrix/event/extev
 maunium.net/go/mautrix/id

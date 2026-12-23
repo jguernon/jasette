@@ -31,13 +31,13 @@ github.com/tidwall/match
 # github.com/tidwall/pretty v1.3.1
 ## explicit; go 1.16
 github.com/tidwall/pretty
-# go.mau.fi/mautrix-meta v0.2612.1-0.20261217213421-3fd0a309bb89
+# go.mau.fi/mautrix-meta v0.2612.1-0.20261223023547-fcd011b4fe66
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-meta/pkg/instameow/flatbuffer
 go.mau.fi/mautrix-meta/pkg/instameow/mdCoreSync
 go.mau.fi/mautrix-meta/pkg/messagix/dgw
 go.mau.fi/mautrix-meta/pkg/messagix/useragent
-# go.mau.fi/util v0.12.0
+# go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 ## explicit; go 1.26.0
 go.mau.fi/util/exmaps
 go.mau.fi/util/exsync

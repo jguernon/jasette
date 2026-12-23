@@ -262,7 +262,7 @@ go.mau.fi/libsignal/util/errorhelper
 go.mau.fi/libsignal/util/keyhelper
 go.mau.fi/libsignal/util/medium
 go.mau.fi/libsignal/util/optional
-# go.mau.fi/mautrix-meta v0.2612.1-0.20261217213421-3fd0a309bb89
+# go.mau.fi/mautrix-meta v0.2612.1-0.20261223023547-fcd011b4fe66
 ## explicit; go 1.26.0
 go.mau.fi/mautrix-meta/pkg/instameow/flatbuffer
 go.mau.fi/mautrix-meta/pkg/instameow/thrift
@@ -290,7 +290,7 @@ go.mau.fi/mautrix-meta/pkg/messagix/types
 go.mau.fi/mautrix-meta/pkg/messagix/useragent
 go.mau.fi/mautrix-meta/pkg/metaid
 go.mau.fi/mautrix-meta/pkg/msgconv/mediadl
-# go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
+# go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 ## explicit; go 1.26.0
 go.mau.fi/util/base58
 go.mau.fi/util/configupgrade
@@ -321,7 +321,7 @@ go.mau.fi/util/requestlog
 go.mau.fi/util/retryafter
 go.mau.fi/util/shape
 go.mau.fi/util/variationselector
-# go.mau.fi/whatsmeow v0.0.0-20261216173742-6986d8707c02
+# go.mau.fi/whatsmeow v0.0.0-20261222190848-64f7de68a738
 ## explicit; go 1.26.0
 go.mau.fi/whatsmeow
 go.mau.fi/whatsmeow/appstate
@@ -503,7 +503,7 @@ gopkg.in/natefinch/lumberjack.v2
 # gopkg.in/yaml.v3 v3.0.1
 ## explicit
 gopkg.in/yaml.v3
-# maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611
+# maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2
 ## explicit; go 1.26.0
 maunium.net/go/mautrix
 maunium.net/go/mautrix/appservice
@@ -527,6 +527,8 @@ maunium.net/go/mautrix/crypto/olm
 maunium.net/go/mautrix/crypto/signatures
 maunium.net/go/mautrix/crypto/utils
 maunium.net/go/mautrix/event
+maunium.net/go/mautrix/event/cmdschema
+maunium.net/go/mautrix/event/extev
 maunium.net/go/mautrix/federation
 maunium.net/go/mautrix/federation/signutil
 maunium.net/go/mautrix/format

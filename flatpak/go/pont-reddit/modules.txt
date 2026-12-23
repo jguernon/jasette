@@ -25,7 +25,7 @@ github.com/tidwall/pretty
 # github.com/tidwall/sjson v1.2.12
 ## explicit; go 1.23
 github.com/tidwall/sjson
-# go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
+# go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 ## explicit; go 1.26.0
 go.mau.fi/util/base58
 go.mau.fi/util/exbytes
@@ -72,7 +72,7 @@ golang.org/x/text/secure/bidirule
 golang.org/x/text/transform
 golang.org/x/text/unicode/bidi
 golang.org/x/text/unicode/norm
-# maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611
+# maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2
 ## explicit; go 1.26.0
 maunium.net/go/mautrix
 maunium.net/go/mautrix/crypto/aescbc
@@ -89,6 +89,8 @@ maunium.net/go/mautrix/crypto/olm
 maunium.net/go/mautrix/crypto/signatures
 maunium.net/go/mautrix/crypto/utils
 maunium.net/go/mautrix/event
+maunium.net/go/mautrix/event/cmdschema
+maunium.net/go/mautrix/event/extev
 maunium.net/go/mautrix/id
 maunium.net/go/mautrix/oauth
 maunium.net/go/mautrix/pushrules
