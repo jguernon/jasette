@@ -290,13 +290,16 @@ func TestComptesDeux(t *testing.T) {
 func TestComptesRetraitEtRetour(t *testing.T) {
 	d := t.TempDir()
 	b := mcDeux(t, d)
+	// The second account emits the merged list before persisting it.
+	// Wait for recu to finish that same critical section before restarting.
+	b.m.mu.Lock()
+	b.m.mu.Unlock()
 	_ = b.ecrit.Close()
 	// Restarted: both are there, the list whole as soon as one answers.
 	b = mcBancNeuf(t, d)
 	b.sort(`{"ev":"comptes","items":[{"id":"1","name":"Zoé","address":"@zoe:un","state":"unpaired"},{"id":"2","name":"Zed","address":"@zed:deux","state":"connecting"}]}`)
 	b.dire("1", `{"ev":"state","state":"ready"}`)
 	b.dire("1", mcListe1)
-	b.attendre("liste entière", func() bool { return true })
 	if g := strings.Join(b.ids("conversations"), " "); g != "!a:un 2~!c:deux !b:un" {
 		t.Fatalf("liste %q", g)
 	}
