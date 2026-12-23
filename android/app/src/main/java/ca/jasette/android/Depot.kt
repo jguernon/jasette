@@ -1615,6 +1615,37 @@ object Depot {
         demanderFil(id)
     }
 
+    /** Only cached downloads of channel photos. Preserve shared and outgoing files. */
+    suspend fun viderPhotosCanaux() {
+        val canaux = groupes.mapTo(hashSetOf()) { it.id }
+        val ids = hashSetOf<String>()
+        val garder = hashSetOf<String>()
+        for ((conv, fil) in messages) for (m in fil) for (p in m.attachments) {
+            if (conv in canaux && p.estImage && !p.mediaId.startsWith("local:")) ids.add(p.mediaId)
+            else garder.add(p.mediaId)
+        }
+        ids.removeAll(garder)
+        val candidats = medias.filterKeys { it in ids }
+        val partages = medias.filterKeys { it !in ids }.values.toSet()
+        val effaces = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val racines = listOf("distant", "media/pieces").map { File(appli.filesDir, it).absolutePath + File.separator }
+            (candidats.values.toSet() - partages).filterTo(hashSetOf()) { chemin ->
+                runCatching {
+                    val f = File(chemin)
+                    racines.any { chemin.startsWith(it) && f.canonicalPath.startsWith(it) } &&
+                        (!f.exists() || (f.isFile && f.delete()))
+                }.getOrDefault(false)
+            }
+        }
+        for ((id, chemin) in candidats) if (chemin in effaces && medias[id] == chemin) {
+            medias.remove(id)
+            ca.jasette.android.ui.oublierImage(chemin)
+        }
+        for (conv in canaux) if (messages[conv]?.any { m -> m.attachments.any { it.mediaId in ids } } == true) {
+            CacheConvs.noterFil(conv)
+        }
+    }
+
     private fun demanderFil(id: String) {
         if (!demandesFil.add(id)) return
         commande(JSONObject().put("cmd", "messages").put("conv", id).put("count", 60))

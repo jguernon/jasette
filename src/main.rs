@@ -3069,6 +3069,7 @@ struct Jasette {
     galerie_onglet: u8,
     galerie_chargee: [bool; 2],
     galerie_source: medias::SourcePhotos,
+    confirmer_cache_canaux: bool,
     /// A photo opened full size.
     apercu: Option<PathBuf>,
     /// The header's (i): the exact time under each message.
@@ -4374,6 +4375,7 @@ impl Jasette {
             galerie_onglet: 0,
             galerie_chargee: [false; 2],
             galerie_source: medias::SourcePhotos::Conversations,
+            confirmer_cache_canaux: false,
             apercu: None,
             avatar_google: None,
             emoji_groupe: "Smileys",
@@ -5964,6 +5966,9 @@ fn t(fr: &'static str) -> &'static str {
         "Favoris" => "Favorites",
         "Canaux" => "Channels",
         "Tous" => "All",
+        "Vider le cache photo des canaux sur cet appareil ?" => "Clear cached channel photos on this device?",
+        "Vider le cache" => "Clear cache",
+        "Les messages sont conservés. Les photos seront téléchargées à nouveau au besoin." => "Messages are kept. Photos will download again when needed.",
         "Aucun favori : ajoutez-en par le menu « … » d'une conversation." => "No favorites yet: add some from a conversation's “…” menu.",
         "Retirer des favoris" => "Remove from favorites",
         "Désarchiver" => "Unarchive",

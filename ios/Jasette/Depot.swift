@@ -1182,6 +1182,40 @@ final class Depot {
         if chargement == id { chargement = nil }
     }
 
+    // Read-only prefetch for Photos. Never open the thread or mark it read.
+    func prechargerPhotos(_ ids: [String]) {
+        for id in ids where messages[id] == nil { demanderFil(id) }
+    }
+
+    func viderPhotosCanaux() {
+        let canaux = Set(liste(.groupes).map(\.id))
+        var ids = Set<String>()
+        var garder = Set<String>()
+        for (conv, fil) in messages {
+            for m in fil {
+                for p in m.attachments {
+                    if canaux.contains(conv) && p.estImage && !p.mediaId.hasPrefix("local:") {
+                        ids.insert(p.mediaId)
+                    } else { garder.insert(p.mediaId) }
+                }
+            }
+        }
+        ids.subtract(garder)
+        let partages = Set(medias.filter { !ids.contains($0.key) }.values)
+        for id in ids {
+            guard let distant = medias[id], !partages.contains(distant) else { continue }
+            let (src, chemin) = Routage.detacher(distant)
+            guard let url = connexion(src)?.urlLocale(chemin) else { continue }
+            do {
+                if FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.removeItem(at: url)
+                }
+                CacheImages.partage.oublierPhoto(url)
+                medias.removeValue(forKey: id)
+            } catch { continue }
+        }
+    }
+
     private func demanderFil(_ id: String) {
         commande(["cmd": "messages", "conv": id, "count": 60])
     }
