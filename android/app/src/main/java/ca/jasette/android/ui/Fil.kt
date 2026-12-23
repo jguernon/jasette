@@ -2160,6 +2160,8 @@ private fun BarreRecherche(
     }
 }
 
+private const val CORBEILLE_CANAUX = false // PROJETS.md
+
 internal enum class TypeMedia(val titre: String) {
     Visuels("Photos et vidéos"), Vocaux("Vocaux"), Fichiers("Fichiers");
 
@@ -2246,7 +2248,7 @@ private fun GaleriePieces(
                         navigationIcon = { IconButton(onClick = fermer) { Icon(Icons.Filled.Close, t("Fermer")) } },
                         title = { Text(t("Médias"), fontWeight = FontWeight.Bold) },
                         actions = {
-                            if (source == SourcePhotos.Canaux && type == TypeMedia.Visuels) {
+                            if (CORBEILLE_CANAUX && source == SourcePhotos.Canaux && type == TypeMedia.Visuels) {
                                 var confirmer by remember { mutableStateOf(false) }
                                 IconButton(onClick = { confirmer = true }) {
                                     Icon(Icons.Filled.Delete, t("Vider le cache"), tint = P.iconeBarre)
