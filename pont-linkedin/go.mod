@@ -5,8 +5,8 @@ go 1.26.8
 require (
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-linkedin v0.2611.1-0.20261217115317-af8c95113aed
-	go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
+	go.mau.fi/mautrix-linkedin v0.2611.1-0.20261222153756-095f58151772
+	go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
 )
 
 require (
@@ -16,5 +16,5 @@ require (
 	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611 // indirect
+	maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2 // indirect
 )

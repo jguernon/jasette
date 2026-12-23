@@ -148,6 +148,13 @@ func (p *Pont) connect(s *Session) {
 	cli := twittermeow.NewClient(xcookies.NewCookiesFromString(s.Cookies), p.ks, log.With().Str("c", "twittermeow").Logger())
 	cli.SetCurrentUserID(s.UserID)
 	cli.SetXChatRuntimeGen(generationX)
+	cli.SetCookiesUpdatedCallback(func(context.Context) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.cli == cli && p.sess == s {
+			p.saveCookies(cli, s)
+		}
+	})
 
 	// x.com's messages page: it validates the cookies and prepares the tokens.
 	delay := 2 * time.Second
@@ -1659,15 +1666,21 @@ func (p *Pont) unpair() {
 	emitState("unpaired")
 }
 
-func (p *Pont) shutdown() {
-	p.mu.Lock()
-	s, cli := p.sess, p.cli
-	p.mu.Unlock()
-	if s != nil && cli != nil && s.Cookies != "" {
-		// Cookies refreshed by X during the session.
+func (p *Pont) saveCookies(cli *twittermeow.Client, s *Session) {
+	p.ks.mu.Lock()
+	defer p.ks.mu.Unlock()
+	if s.Cookies != "" {
 		s.Cookies = cli.GetCookieString()
 		saveSession(s)
 	}
+}
+
+func (p *Pont) shutdown() {
+	p.mu.Lock()
+	if p.sess != nil && p.cli != nil {
+		p.saveCookies(p.cli, p.sess)
+	}
+	p.mu.Unlock()
 	p.disconnect()
 	if p.db != nil {
 		_ = p.db.Close()

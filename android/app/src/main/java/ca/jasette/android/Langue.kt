@@ -790,6 +790,8 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Les serveurs, canaux et communautés de vos services apparaissent ici. Les groupes de personnes restent dans la boîte de réception." to "Servers, channels and communities from your services appear here. Group chats with people stay in the inbox.",
     "Chaînes" to "Channels",
     "Canaux" to "Channels",
+    "Tous" to "All",
+    "Photos" to "Photos",
     "Supergroupes" to "Supergroups",
     "Canaux de diffusion" to "Broadcast channels",
     "Discussions de communauté" to "Community chats",

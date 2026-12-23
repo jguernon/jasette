@@ -216,6 +216,13 @@ func (p *Pont) courant(gen int) bool {
 
 func (p *Pont) handlers(gen int) linkedingo.Handlers {
 	return linkedingo.Handlers{
+		CookiesChanged: func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.gen == gen && p.sf != nil {
+				_ = saveSession(p.sf)
+			}
+		},
 		ClientConnection: func(ctx context.Context, _ *linkedingo.ClientConnection) {
 			if !p.courant(gen) {
 				return

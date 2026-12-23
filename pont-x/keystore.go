@@ -133,8 +133,8 @@ func (ks *keyStore) PutOwnSigningKey(_ context.Context, key *crypto.SigningKeyPa
 		return fmt.Errorf("clé du compte vide")
 	}
 	ks.mu.Lock()
+	defer ks.mu.Unlock()
 	s := ks.sess
-	ks.mu.Unlock()
 	if s == nil {
 		return fmt.Errorf("pas de session")
 	}

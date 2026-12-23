@@ -4,8 +4,8 @@ go 1.26.8
 
 require (
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
-	maunium.net/go/mautrix v0.34.1-0.20261217205821-36ac916ec611
+	go.mau.fi/util v0.12.1-0.20261217232855-ca98c6701c22
+	maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2
 	modernc.org/sqlite v1.63.0
 )
 

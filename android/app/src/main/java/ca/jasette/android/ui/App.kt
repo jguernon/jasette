@@ -373,6 +373,7 @@ private fun Liste(
         if (choisie == null && choisieAvant[0] != null) fermerRecherche()
         choisieAvant[0] = choisie
     }
+    var photos by remember { mutableStateOf(false) }
     var nouveau by remember { mutableStateOf(false) }
     // The swipes' bottom bar: « Conversation archivée · Annuler », etc.
     val barreMessages = remember { androidx.compose.material3.SnackbarHostState() }
@@ -426,6 +427,11 @@ private fun Liste(
                             t("Empiler les profils"),
                             tint = if (liees) P.iconeBarre else P.iconeBarre.copy(alpha = 0.35f),
                         )
+                    }
+                    if (vue == Vue.Tout) {
+                        IconButton(onClick = { photos = true }) {
+                            Icon(Icones.images, t("Photos"), tint = P.iconeBarre)
+                        }
                     }
                     // The magnifier: the other access to search (and to close it).
                     IconButton(onClick = {
@@ -726,6 +732,7 @@ private fun Liste(
         }
         }
     }
+    if (photos) Photos { photos = false }
     if (nouveau) NouveauMessage(fermer = { nouveau = false }, ouvrir = ouvrir)
 }
 

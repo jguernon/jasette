@@ -2,6 +2,29 @@
 
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SourcePhotos {
+    Conversations,
+    Canaux,
+    Tous,
+}
+
+impl SourcePhotos {
+    fn accepte(self, canal: bool) -> bool {
+        self == Self::Tous || (self == Self::Canaux) == canal
+    }
+}
+
+#[test]
+fn sources_photos() {
+    use SourcePhotos::*;
+    for canal in [false, true] {
+        assert_eq!(Conversations.accepte(canal), !canal);
+        assert_eq!(Canaux.accepte(canal), canal);
+        assert!(Tous.accepte(canal));
+    }
+}
+
 impl Jasette {
     /// Asks the bridge to download an attachment (only once), on
     /// a user gesture: a failure is retried.
@@ -110,16 +133,25 @@ impl Jasette {
     /// Opens the gallery: all accounts (`None`) or one conversation.
     pub(super) fn ouvrir_galerie(&mut self, conv: Option<String>) {
         self.section = None;
-        if conv.is_none() && !self.galerie_chargee {
-            // Google has no "media list": we load the recent messages
-            // of each conversation, and the gallery fills up.
-            self.galerie_chargee = true;
-            // Not large spaces (Discord server channels…), and only
-            // the newest: each page goes to every device.
+        if conv.is_none() {
+            self.galerie_onglet = 0;
+            self.choisir_source(SourcePhotos::Conversations);
+        }
+        self.galerie = Some(conv);
+    }
+
+    fn choisir_source(&mut self, source: SourcePhotos) {
+        self.galerie_source = source;
+        // Request a bounded page per category, only on first access.
+        for canal in [false, true] {
+            if !source.accepte(canal) || self.galerie_chargee[canal as usize] {
+                continue;
+            }
+            self.galerie_chargee[canal as usize] = true;
             let ids: Vec<String> = self
                 .convs
                 .iter()
-                .filter(|c| !c.large)
+                .filter(|c| c.large == canal)
                 .map(|c| c.id.clone())
                 .filter(|id| !self.messages.contains_key(id) && !self.privee(id))
                 .take(GALERIE_CONVS)
@@ -128,19 +160,24 @@ impl Jasette {
                 self.commande(json!({"cmd": "messages", "conv": id, "count": 60}));
             }
         }
-        self.galerie = Some(conv);
     }
 
     /// The media gallery: photos and videos, voice notes, files.
     pub(super) fn galerie_vue(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let filtre = self.galerie.clone().flatten();
+        let sources = filtre.is_none() && self.galerie_onglet == 0;
+        let visibles = sources.then(|| {
+            self.convs.iter().chain(&self.archives).chain(&self.fantomes)
+                .filter(|c| self.galerie_source.accepte(c.large))
+                .map(|c| c.id.as_str()).collect::<HashSet<_>>()
+        });
         let mut pieces: Vec<(Msg, Piece)> = self
             .messages
             .iter()
             .filter(|(conv, _)| match &filtre {
                 Some(f) => f == *conv && (!self.privee(f) || self.vue_privee()),
                 // Media from all conversations: without the private ones.
-                None => !self.privee(conv),
+                None => !self.privee(conv) && visibles.as_ref().is_none_or(|ids| ids.contains(conv.as_str())),
             })
             .flat_map(|(_, l)| l.iter())
             .flat_map(|m| m.attachments.iter().map(move |p| (m.clone(), p.clone())))
@@ -192,13 +229,28 @@ impl Jasette {
             );
         }
 
+        let mut filtres = div().flex().flex_row().gap(px(6.)).px(px(20.));
+        if sources {
+            use SourcePhotos::*;
+            for (i, (source, nom)) in [(Conversations, "Conversations"), (Canaux, t("Canaux")), (Tous, t("Tous"))].into_iter().enumerate() {
+                let actif = self.galerie_source == source;
+                filtres = filtres.child(
+                    div().id(("source-photos", i)).px(px(12.)).py(px(5.)).rounded(rayon(999.))
+                        .cursor_pointer().text_size(px(13.))
+                        .when(actif, |d| d.bg(th().accent).text_color(blanc(1.)))
+                        .when(!actif, |d| d.bg(th().survol).text_color(th().texte).hover(|s| s.opacity(0.8)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.choisir_source(source);
+                            cx.notify();
+                        }))
+                        .child(nom),
+                );
+            }
+        }
+
         let mut contenu = div().flex().flex_col().gap(px(8.)).p(px(20.));
         if choisies.is_empty() {
-            contenu = contenu.child(div().p(px(20.)).text_color(th().texte_pale).child(if self.galerie_chargee || filtre.is_some() {
-                t("Rien ici pour l'instant.")
-            } else {
-                t("Chargement…")
-            }));
+            contenu = contenu.child(div().p(px(20.)).text_color(th().texte_pale).child(t("Rien ici pour l'instant.")));
         } else if onglet == 0 {
             let mut grille = div().flex().flex_row().flex_wrap().gap(px(8.));
             for (i, (m, p)) in choisies.iter().enumerate() {
@@ -333,7 +385,8 @@ impl Jasette {
                         )
                     }),
             )
-            .child(div().id("galerie").flex_1().min_h(px(0.)).overflow_y_scroll().child(contenu))
+            .when(sources, |d| d.child(filtres))
+            .child(div().id(("galerie", self.galerie_source as usize)).flex_1().min_h(px(0.)).overflow_y_scroll().child(contenu))
     }
 
     /// Play / pause of a voice note, in the bubble.

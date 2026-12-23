@@ -407,7 +407,11 @@ func loadSession() *libgm.AuthData {
 	return ad
 }
 
+var sessionMu sync.Mutex
+
 func saveSession(ad *libgm.AuthData) {
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
 	b, err := json.Marshal(ad)
 	if err != nil {
 		log.Err(err).Msg("session : encodage")
@@ -674,7 +678,7 @@ func (p *Pont) onEvent(raw any) {
 			saveSession(cli.AuthData)
 		}
 		go p.pret()
-	case *events.AuthTokenRefreshed:
+	case *events.AuthTokenRefreshed, *events.CookiesUpdated:
 		if cli := p.client(); cli != nil {
 			saveSession(cli.AuthData)
 		}
