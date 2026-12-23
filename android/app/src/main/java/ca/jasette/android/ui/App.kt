@@ -430,7 +430,7 @@ private fun Liste(
                     }
                     if (vue == Vue.Tout) {
                         IconButton(onClick = { photos = true }) {
-                            Icon(Icones.images, t("Photos"), tint = P.iconeBarre)
+                            Icon(Icones.images, t("Médias"), tint = P.iconeBarre)
                         }
                     }
                     // The magnifier: the other access to search (and to close it).

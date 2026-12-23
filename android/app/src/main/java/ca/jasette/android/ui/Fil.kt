@@ -2160,18 +2160,29 @@ private fun BarreRecherche(
     }
 }
 
+internal enum class TypeMedia(val titre: String) {
+    Visuels("Photos et vidéos"), Vocaux("Vocaux"), Fichiers("Fichiers");
+
+    fun accepte(p: Piece): Boolean = this == when {
+        p.estImage || p.estVideo -> Visuels
+        p.estAudio -> Vocaux
+        else -> Fichiers
+    }
+}
+
 internal enum class SourcePhotos(val titre: String) {
     Conversations("Conversations"), Canaux("Canaux"), Tous("Tous");
 
     fun accepte(canal: Boolean) = this == Tous || (this == Canaux) == canal
 
-    fun affiche(canal: Boolean, date: Long, vidage: Long): Boolean =
-        accepte(canal) && (!canal || vidage == 0L || date > vidage)
+    fun affiche(canal: Boolean, date: Long, vidage: Long, photo: Boolean = true): Boolean =
+        accepte(canal) && (!photo || !canal || vidage == 0L || date > vidage)
 }
 
 @Composable
 fun Photos(fermer: () -> Unit) {
     var source by remember { mutableStateOf(SourcePhotos.Conversations) }
+    var type by remember { mutableStateOf(TypeMedia.Visuels) }
     val scope = rememberCoroutineScope()
     var plein by remember { mutableStateOf<String?>(null) }
     // Depot.boite already excludes private, archived and discarded threads.
@@ -2183,13 +2194,25 @@ fun Photos(fermer: () -> Unit) {
         }
     }
     val vidage = Depot.photosCanauxVideesLe
-    val images = fils.asSequence().flatMap { fil ->
-        Depot.messages[fil.id].orEmpty().asSequence().filter { source.affiche(fil.large, it.time, vidage) }
+    // Filter individual attachments: a cleared photo can share its message
+    // with a video, voice note or file that must remain available.
+    val pieces = fils.asSequence().flatMap { fil ->
+        Depot.messages[fil.id].orEmpty().asSequence().flatMap { m ->
+            m.attachments.asSequence()
+                .filter { p -> p.mediaId.isNotEmpty() && type.accepte(p) && source.affiche(fil.large, m.time, vidage, p.estImage) }
+                .map { m to it }
+        }
+    }.sortedByDescending { it.first.time }.distinctBy { it.second.mediaId }.toList()
+    if (type == TypeMedia.Vocaux) {
+        val audios = androidx.compose.runtime.rememberUpdatedState(pieces)
+        DisposableEffect(Unit) {
+            onDispose {
+                if (audios.value.any { it.second.mediaId == Vocal.enCours }) Vocal.arreter()
+                if (audios.value.any { it.second.mediaId == Vocal.attente }) Vocal.attente = null
+            }
+        }
     }
-        .filter { m -> m.attachments.any { it.estImage } }
-        .sortedByDescending { it.time }
-        .flatMap { it.attachments }.filter { it.estImage }.distinctBy { it.mediaId }.toList()
-    GaleriePieces(images, emptyList(), fermer, { plein = it }, source, vider = {
+    GaleriePieces(pieces, fermer, { plein = it }, source, type, changerType = { type = it }, vider = {
         source = SourcePhotos.Conversations
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { Depot.viderPhotosCanaux() }
@@ -2201,16 +2224,18 @@ fun Photos(fermer: () -> Unit) {
 /** The current thread keeps its own gallery, including non-image attachments. */
 @Composable
 private fun Galerie(liste: List<Msg>, fermer: () -> Unit, agrandir: (String) -> Unit) {
-    val pieces = liste.asReversed().flatMap { it.attachments }.distinctBy { it.mediaId }
-    GaleriePieces(pieces.filter { it.estImage }, pieces.filterNot { it.estImage }, fermer, agrandir)
+    val pieces = liste.asReversed().flatMap { m -> m.attachments.map { m to it } }.distinctBy { it.second.mediaId }
+    GaleriePieces(pieces, fermer, agrandir)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GaleriePieces(
-    images: List<Piece>, autres: List<Piece>, fermer: () -> Unit, agrandir: (String) -> Unit,
-    source: SourcePhotos? = null, vider: () -> Unit = {}, choisir: (SourcePhotos) -> Unit = {},
+    pieces: List<Pair<Msg, Piece>>, fermer: () -> Unit, agrandir: (String) -> Unit,
+    source: SourcePhotos? = null, type: TypeMedia? = null, changerType: (TypeMedia) -> Unit = {},
+    vider: () -> Unit = {}, choisir: (SourcePhotos) -> Unit = {},
 ) {
+    val (visuels, autres) = pieces.partition { (_, p) -> p.estImage || (type != null && p.estVideo) }
     Dialog(onDismissRequest = fermer, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             modifier = Modifier.fondFenetre(),
@@ -2219,9 +2244,9 @@ private fun GaleriePieces(
                 Column {
                     BarreHaut(
                         navigationIcon = { IconButton(onClick = fermer) { Icon(Icons.Filled.Close, t("Fermer")) } },
-                        title = { Text(t(if (source == null) "Médias" else "Photos"), fontWeight = FontWeight.Bold) },
+                        title = { Text(t("Médias"), fontWeight = FontWeight.Bold) },
                         actions = {
-                            if (source == SourcePhotos.Canaux) {
+                            if (source == SourcePhotos.Canaux && type == TypeMedia.Visuels) {
                                 var confirmer by remember { mutableStateOf(false) }
                                 IconButton(onClick = { confirmer = true }) {
                                     Icon(Icons.Filled.Delete, t("Vider le cache"), tint = P.iconeBarre)
@@ -2240,6 +2265,22 @@ private fun GaleriePieces(
                         },
                         colors = barreCouleurs(),
                     )
+                    if (type != null) {
+                        androidx.compose.material3.PrimaryTabRow(
+                            selectedTabIndex = type.ordinal, containerColor = P.ecran, contentColor = P.accent,
+                        ) {
+                            for (option in TypeMedia.entries) {
+                                androidx.compose.material3.Tab(
+                                    selected = type == option, onClick = { changerType(option) },
+                                    selectedContentColor = P.accent, unselectedContentColor = P.textePale,
+                                ) {
+                                    Text(t(option.titre), modifier = Modifier.padding(vertical = 12.dp),
+                                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                        }
+                    }
                     if (source != null) {
                         LazyRow(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -2256,13 +2297,13 @@ private fun GaleriePieces(
                 }
             },
         ) { marges ->
-            if (images.isEmpty() && autres.isEmpty()) {
+            if (pieces.isEmpty()) {
                 Text(
                     t("Aucun média dans les messages chargés."), color = P.textePale,
                     modifier = Modifier.padding(marges).padding(24.dp),
                 )
             }
-            val grille = androidx.compose.runtime.key(source) { androidx.compose.foundation.lazy.grid.rememberLazyGridState() }
+            val grille = androidx.compose.runtime.key(source, type) { androidx.compose.foundation.lazy.grid.rememberLazyGridState() }
             LazyVerticalGrid(
                 GridCells.Adaptive(110.dp),
                 Modifier.fillMaxSize().padding(marges).padding(horizontal = 4.dp),
@@ -2270,7 +2311,11 @@ private fun GaleriePieces(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(images, key = { it.mediaId }) { p ->
+                items(visuels, key = { it.second.mediaId }) { (_, p) ->
+                    if (p.estVideo) {
+                        VideoGalerie(p)
+                        return@items
+                    }
                     val chemin = Depot.medias[p.mediaId]
                     // Only on-screen thumbnails (the grid is lazy).
                     if (chemin == null) LaunchedEffect(p.mediaId) { Depot.telecharger(p) }
@@ -2287,10 +2332,38 @@ private fun GaleriePieces(
                         }
                     }
                 }
-                items(autres.size, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { i ->
-                    PieceAutre(autres[i].name.ifEmpty { autres[i].mime }, autres[i])
+                items(autres.size, key = { autres[it].second.mediaId },
+                    span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { i ->
+                    val (m, p) = autres[i]
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (type != null) {
+                            val nom = Depot.conv(m.conv)?.let { nomAffiche(it) }.orEmpty()
+                            Text("$nom · ${jour(m.time)} · ${heure(m.time)}", fontSize = 12.sp, color = P.textePale,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (type == TypeMedia.Vocaux) PieceVocale(m.fromMe, p, null) {}
+                        else PieceAutre(p.name.ifEmpty { p.mime }, p)
+                    }
                 }
             }
         }
+    }
+}
+
+/** Use an existing preview. Opening the gallery must not download every full video. */
+@Composable
+private fun VideoGalerie(p: Piece) {
+    val id = p.mediaId
+    val vignette = Depot.vignettes[id]
+    val chemin = Depot.medias[id]
+    val attente = Depot.telechargements.containsKey(id)
+    if (vignette == null) LaunchedEffect(id, chemin) { Depot.assurerVignette(p) }
+    Box(Modifier.aspectRatio(1f).carte(6.dp).clickable(enabled = !attente) { Depot.ouvrirPiece(p) },
+        contentAlignment = Alignment.Center) {
+        if (vignette != null) ImageFichier(vignette, Modifier.fillMaxSize(), cote = 384)
+        if (attente) CircularProgressIndicator(Modifier.size(28.dp), color = P.accent)
+        else if (Depot.echecs.containsKey(id)) Text(t("Indisponible · réessayer"), color = P.texte, fontSize = 12.sp)
+        else Icon(Icons.Filled.PlayArrow, p.name.ifEmpty { p.mime }, tint = Color.White,
+            modifier = Modifier.size(36.dp).clip(formeRonde).background(Color(0x99000000)).padding(5.dp))
     }
 }
