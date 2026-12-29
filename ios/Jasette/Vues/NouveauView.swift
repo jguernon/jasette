@@ -36,6 +36,7 @@ struct NouveauView: View {
                         choisis
                         barreSuivant
                     }
+                    if !choix.groupe && choix.filtre == nil && texte.isEmpty { contactsIA }
                     resultats
                 }
             }
@@ -228,6 +229,87 @@ struct NouveauView: View {
             .disabled(!choix.pret)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    // Saved keys refer only to entries in this catalogue, never to a person's chat.
+    enum Assistant: String, CaseIterable {
+        var cle: String { self == .dot ? "dots" : self == .grok ? "grok-bot" : rawValue }
+        var fil: String { self == .claude ? "y:claude" : "y:assistant:" + cle }
+
+        case dot, grok, muse, claude
+
+        var infos: (nom: String, logo: String, url: String) {
+            switch self {
+            case .dot: return ("ChatGPT Dots", "service-chatgpt", "https://chatgpt.com/dots/home")
+            case .grok: return ("Grok Bot", "service-grok", "https://grok.com/product/bot")
+            case .muse: return ("Muse · Meta", "service-messenger", "https://muse.ai/")
+            case .claude: return ("Claude", "service-claude", "https://claude.ai/new")
+            }
+        }
+    }
+
+    @State private var catalogue = false
+
+    private func ligneAssistant(_ a: Assistant) -> some View {
+        let dot = a == .dot ? depot.conv(a.fil) : nil
+        return HStack {
+            if let dot, depot.avatars[dot.id] != nil {
+                AvatarConv(conv: dot, taille: 32, logo: false)
+            } else {
+                Image(a.infos.logo).resizable().frame(width: 32, height: 32)
+            }
+            VStack(alignment: .leading) {
+                Text(dot.map { depot.nomAffiche($0) } ?? a.infos.nom).foregroundStyle(Theme.texteFort)
+                Text(URL(string: a.infos.url)?.host ?? "").font(.caption).foregroundStyle(Theme.textePale)
+            }
+            Spacer()
+        }
+    }
+
+    private var assistantsVisibles: [Assistant] {
+        Assistant.allCases.filter { a in
+            !depot.estPrivee(a.fil) && !(depot.conv(a.fil).map { depot.estEcartee($0) } ?? false)
+        }
+    }
+
+    private func choisirAssistant(_ a: Assistant) {
+        guard depot.pret(.claude) else { avis = t("Pas de connexion au serveur Jasette."); catalogue = false; return }
+        let existe = depot.conv(a.fil) != nil
+        if !existe { depot.commande(.claude, ["cmd":"assistant_add", "conv":a.cle]) }
+        catalogue = false
+        finir()
+        if existe { depot.aOuvrir = a.fil }
+    }
+
+    private var contactsIA: some View {
+        VStack(alignment: .leading) {
+            Button { focus = false; catalogue = true } label: {
+                Label(t("Ajouter un assistant"), systemImage: "plus.circle")
+                    .foregroundStyle(Theme.accent).padding(.vertical, 10)
+            }
+            ForEach(assistantsVisibles, id: \.self) { a in
+                if depot.conv(a.fil) != nil {
+                    Button { choisirAssistant(a) } label: { ligneAssistant(a).padding(.vertical, 6) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .sheet(isPresented: $catalogue) {
+            NavigationStack {
+                List(assistantsVisibles, id: \.self) { a in
+                    Button { choisirAssistant(a) } label: {
+                        HStack {
+                            ligneAssistant(a)
+                            Text(depot.conv(a.fil) == nil ? t("Ajouter") : t("Ouvrir"))
+                        }
+                    }
+                }
+                .navigationTitle(t("Ajouter un assistant"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button(t("Fermer")) { catalogue = false } }
+            }
+        }
     }
 
     // MARK: - The suggestions

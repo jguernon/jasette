@@ -662,6 +662,12 @@ final class Depot {
             // The bridge no longer listens: its presence is worthless.
             if apres != "ready" { oublierPresences(service) }
             if apres == "ready" && avant != "ready" {
+                if service == .claude {
+                    let anciens = UserDefaults.standard.stringArray(forKey: "contactsIA") ?? []
+                    for a in NouveauView.Assistant.allCases where anciens.contains(a.rawValue) {
+                        commande(.claude, ["cmd":"assistant_add", "conv":a.cle])
+                    }
+                }
                 // The server replays its kept list; we request it again anyway (read-only).
                 commande(service, ["cmd": "conversations", "count": 50])
                 if archivesVoulues {
@@ -766,6 +772,10 @@ final class Depot {
             if c.archived { a.append(c) } else { l.append(c) }
             convs[service] = l
             if archivesServices[service] != nil || c.archived { archivesServices[service] = a }
+            if service == .claude, let a = NouveauView.Assistant.allCases.first(where: { $0.fil == c.id }),
+               let anciens = UserDefaults.standard.stringArray(forKey: "contactsIA"), anciens.contains(a.rawValue) {
+                UserDefaults.standard.set(anciens.filter { $0 != a.rawValue }, forKey: "contactsIA")
+            }
             if v.booleen("open") { conversationOuverte(c, service) }
             noterCartes()
         case "avatar":

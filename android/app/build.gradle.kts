@@ -118,6 +118,7 @@ android {
         }
     }
 
+    sourceSets["main"].res.srcDir(rootProject.file("../assets/assistants"))
     sourceSets["test"].resources.srcDir(rootProject.file("../essais"))
 
     // The compiled Go bridges (build-ponts.sh): ../.cache/android-jni/arm64-v8a,
@@ -153,6 +154,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.webkit:webkit:1.14.0")
     // Android Auto: the Jasette screen (Voiture.kt), messaging category.
     // Android Auto screen (Voiture.kt): website APK only, see src/complet.

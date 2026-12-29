@@ -483,6 +483,18 @@ private let ANGLAIS: [String: String] = [
     "Pas de connexion au serveur Jasette.": "No connection to the Jasette server.",
     "Le serveur Jasette ne répond pas. S'il est d'une version sans continuité de conversation, mettez-le à jour.": "The Jasette server isn't answering. If its version has no conversation continuity, update it.",
     // The floating + (ListeView.swift, Android's BoutonNouveau).
+    "＋ Ajouter un assistant": "+ Add an assistant",
+    "Ajouter un assistant": "Add an assistant",
+    "Impossible d’ouvrir le lien": "Unable to open the link",
+    "Fureteur de": "Browser ·",
+    "Se connecter à Google": "Sign in to Google",
+    "Connexion au site": "Sign in to website",
+    "Saisir les identifiants": "Enter login",
+    "Ouvrir dans ChatGPT": "Open in ChatGPT",
+    "Ouvrir ChatGPT Dots": "Open ChatGPT Dots",
+    "Navigateur indisponible": "Browser unavailable",
+    "Application externe": "External app",
+    "Connecte ton Dot sur Jasette pour Linux": "Connect your Dot in Jasette for Linux",
     "Nouveau message": "New message",
     // Swipes (Gestes.swift, Android's Gestes.kt and ui/Glisser.kt).
     "Gestes": "Gestures",

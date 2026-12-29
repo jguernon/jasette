@@ -3143,6 +3143,45 @@ contain a token, a code or a cookie.
 | C→S | `{"mcp":{"id","action"[,"envoi"]}}` | MCP connection for Claude, Grok, ChatGPT and Gemini (§9) |
 | S→C | `{"mcp":{"id","ouvert","jeton","port","adresses",…}}` | MCP connection state |
 
+### Assistant conversations in Recents
+
+On service `claude`, the authenticated command `{"cmd":"assistant_add","conv":"dots"}`
+takes a catalogue key. The mappings are `dots` → `assistant:dots`, `grok-bot`
+→ `assistant:grok-bot`, `muse` → `assistant:muse` and `claude` → `claude`.
+Clients prepend `y:` to conversation IDs. No arbitrary address or contact
+is accepted. The bridge persists the first addition time independently
+of the message list and broadcasts a normal `conversation` event without
+`open`, unread or an artificial message. Repeated additions return the
+same item. Reconnecting clients receive the conversation through replay.
+
+The experimental Dot uses `dots_login` with a dedicated renewable session
+acquired after consent. The private request must never be logged or replayed.
+The server verifies the primary Dot, direct room and participants and keeps
+the session in `serveur/dots-session.json` (0600). A different room cannot
+replace an existing link. The command `dots_logout` removes the session.
+The chat is read-only unless connected. Sends require a stable `tmp_id`.
+Only confirmed text sends result in successful delivery events. A first
+history page is stored without triggering notifications for earlier messages.
+On login and then every five minutes, the verified profile supplies the
+conversation name and the Dot member's image through the usual `avatar`
+event. Only a resized JPEG is shared, never the source URL. A Dot message
+has `kind: "dots"` or `"dots_request"` for a pending interaction. Clients
+open the fixed Dots home URL on user action. Browser sign-ins with matching
+HTTPS origins use `dots_browser` and the hostname alone as text. Resolved
+or expired cards change to `dots_closed` under the same message ID.
+No form fields, approval tokens or user-supplied URLs are used to
+construct the button.
+
+A `dots_activity` message carries the browser activity summary and an
+optional preview, and `dots_photo` carries the original photo with its
+caption. Images use ordinary `attachments`, `download` and `media` events.
+A media ID is scoped to the room and checked against the saved thread.
+Only verified room files up to 20 MiB and 40 megapixels are accepted.
+The clients render linked labels in the caption without fetching a
+duplicate website preview. The server refreshes the latest page on
+reconnection to recover previously unsupported activity and photos.
+Grok Bot and Muse are external links and remain read-only.
+
 ## 9. MCP connection (Claude, Grok, ChatGPT, Gemini)
 
 The server can offer an **MCP server** (Model Context Protocol) so that
@@ -3586,3 +3625,16 @@ frames and events; only the content is made up.
 - **No outgoing network**: link previews (§5.9) are written in advance for the
   demo's own link, an `erreur` otherwise; no MCP (§9), no Funnel, no APNs key.
 
+
+### Optional server-side Grok Bot and Muse text sessions
+
+The personal server runs the optional workers in `pont-assistants` next to
+its executable. They use private session directories under `serveur/`.
+No worker credentials, browser profiles or login URLs travel on the chat
+protocol. A successful poll of the pinned thread enables the existing
+composer via a `conversation` event with `read_only: false`. The ordinary
+`send`, `sent`, `message` and `messages` commands and events apply.
+A disconnected worker restores read-only mode. The server does not resend
+an ambiguous failure. Muse checks the outgoing bubble in its dedicated
+web page. Grok checks the delivery result from the SDK. See
+`pont-assistants/README.md` for installation and limitations.

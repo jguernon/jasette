@@ -125,7 +125,7 @@ impl Service {
         }
         // Claude (serveur/claude.go): only reading and replying.
         if self == Service::Claude {
-            return matches!(cmd, "conversations" | "messages" | "send" | "read");
+            return matches!(cmd, "conversations" | "messages" | "send" | "read" | "download" | "assistant_add" | "dots_login" | "dots_logout");
         }
         !(self == Service::IMessage
             && matches!(

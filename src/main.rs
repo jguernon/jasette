@@ -1616,20 +1616,21 @@ impl Jasette {
         if !id.starts_with("y:") {
             return logo(service_de(id), taille);
         }
-        Self::logo_source(self.source_ia(id), taille)
+        avatars::logo_assistant(id, taille).unwrap_or_else(|| Self::logo_source(self.source_ia(id), taille))
     }
 
     fn logo_message(&self, m: &Msg, taille: f32) -> Div {
         if !m.conv.starts_with("y:") || m.from_me {
             return self.logo_de(&m.conv, taille);
         }
+        if let Some(logo) = avatars::logo_assistant(&m.conv, taille) { return logo; }
         let source = ia::Ia::source(&m.conv, &m.source_ia);
         Self::logo_source(source, taille)
     }
 
     fn logo_source(source: Option<ia::Ia>, taille: f32) -> Div {
         match source {
-            Some(i) => logo_image(i.image(taille), taille, false),
+            Some(i) => logo_ia(i, taille),
             None => div().flex_none().size(px(taille)).rounded(rayon(taille * 0.3))
                 .flex().items_center().justify_center().bg(c(ACCENT))
                 .child(icone("jasette-etincelles", (taille * 0.85).round(), c(0xffffff))),
@@ -1671,6 +1672,17 @@ fn avatar_ia(i: ia::Ia, taille: f32) -> AnyElement {
         .overflow_hidden()
         .child(img(i.image(taille)).size_full().rounded(rayon(r)).object_fit(ObjectFit::Contain))
         .into_any_element()
+}
+
+fn logo_ia(i: ia::Ia, taille: f32) -> Div {
+    if i != ia::Ia::Grok {
+        return logo_image(i.image(taille), taille, false);
+    }
+    // The Grok PNG already has transparent rounded corners. Fill the tile
+    // behind it and avoid a second inset around the small service mark.
+    div().flex_none().size(px(taille)).rounded(px(taille * 0.3))
+        .overflow_hidden().bg(c(0x000000)).flex().items_center().justify_center()
+        .child(img(i.image(taille)).size_full().object_fit(ObjectFit::Contain))
 }
 
 fn logo_image(image: Arc<gpui::Image>, taille: f32, gris: bool) -> Div {
@@ -2141,6 +2153,8 @@ struct Reglages {
     /// The favorites: the star view, in the rail.
     #[serde(default)]
     etoiles: Vec<String>,
+    #[serde(default)]
+    contacts_ia: std::collections::BTreeSet<String>,
     /// The conversations pinned at the top of the list, in pinning order.
     #[serde(default)]
     epingles: Vec<String>,
@@ -2432,6 +2446,7 @@ impl Default for Reglages {
             serveur: None,
             serveurs_annexes: Vec::new(),
             etoiles: Vec::new(),
+            contacts_ia: Default::default(),
             epingles: Vec::new(),
             archives: Vec::new(),
             archives_depuis: HashMap::new(),
@@ -2971,6 +2986,8 @@ struct Jasette {
     /// request in progress, the last error.
     mcp: Option<pont::EtatMcp>,
     assistants: ia::Assistants,
+    dialogue_assistant: Option<nouveau::DialogueAssistant>,
+    assistant_en_cours: Option<&'static str>,
     mcp_occupe: bool,
     mcp_erreur: Option<String>,
     /// « Continuité de conversation » (src/contexte.rs): its state, the key field,
@@ -4035,7 +4052,7 @@ impl Jasette {
             }
             if let InputEvent::PressEnter { .. } = ev {
                 let n = state.read(cx).value().trim().to_string();
-                if !n.is_empty() && !this.choix_nouveau.groupe {
+                if !n.is_empty() && !this.choix_nouveau.groupe && !this.choix_nouveau.catalogue {
                     this.commande(json!({"cmd": "new", "number": n}));
                     this.nouveau_ouvert = false;
                     this.numero.update(cx, |s, cx| s.set_value("", window, cx));
@@ -4151,6 +4168,12 @@ impl Jasette {
                             if let Some(r) = retour {
                                 this.meta_mut(svc).connexion_ouverte = false;
                                 match r {
+                                    Ok(v) if svc == Service::Claude => {
+                                        if this.meta(svc).etat == Etat::Pret && serveur_actif(&this.reglages).is_some_and(|cfg| v["cible"] == cfg.empreinte)
+                                            && annexes::annexe_de(&this.reglages.serveurs_annexes, svc.cle()).is_none() {
+                                            this.commande_svc(svc, json!({"cmd":"dots_login","session":v["session"]}));
+                                        } else { this.erreur = Some(t("Pas de connexion au serveur Jasette.").into()); }
+                                    }
                                     // X: the cookies wait for the X Chat code, asked on screen.
                                     Ok(mut v) if svc == Service::X => {
                                         if let Some(o) = v["cookies"].as_object_mut() {
@@ -4429,6 +4452,8 @@ impl Jasette {
             serveur_occupe: false,
             mcp: None,
             assistants: Default::default(),
+            dialogue_assistant: None,
+            assistant_en_cours: None,
             mcp_occupe: false,
             mcp_erreur: None,
             contexte: Default::default(),
@@ -4601,6 +4626,11 @@ impl Jasette {
                 if this.prive_touche(k) {
                     cx.stop_propagation();
                     cx.notify();
+                    return;
+                }
+                if this.dialogue_assistant.is_some() {
+                    if k.key == "escape" { this.fermer_dialogue_assistant(false, cx); }
+                    cx.stop_propagation();
                     return;
                 }
                 // Ctrl+Shift+P: the Private view (the code pad).
@@ -4799,6 +4829,7 @@ impl Jasette {
                     .child(icone("x", 14., th().texte_pale)),
             )
         })
+        .children(self.modale_assistant(cx))
         .children(self.pave_vue(cx))
     }
 }
@@ -5781,6 +5812,15 @@ fn t(fr: &'static str) -> &'static str {
         "Non connecté" => "Not connected",
         "Notifications de bureau" => "Desktop notifications",
         "Nourriture" => "Food",
+        "＋ Ajouter un assistant" => "+ Add an assistant",
+        "Connecter mon Dot" => "Connect my Dot",
+        "Ouvrir dans ChatGPT" => "Open in ChatGPT",
+        "Ouvrir ChatGPT Dots" => "Open ChatGPT Dots",
+        "Navigateur indisponible" => "Browser unavailable",
+        "Application externe" => "External app",
+        "Application Grok Bot" => "Grok Bot app",
+        "Retirer" => "Remove",
+        "Ajouter" => "Add",
         "Nouveau message" => "New message",
         "Non lus seulement" => "Unread only",
         "Empiler les profils" => "Stack profiles",
@@ -6364,6 +6404,14 @@ fn preparer_interface(cx: &mut App) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if let Some(a) = std::env::args().nth(1).filter(|a| matches!(a.as_str(), "--connecter-dot" | "--deconnecter-dot")) {
+        if let Err(e) = services::connecter_dot_seul(a == "--deconnecter-dot") {
+            eprintln!("Jasette : {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(target_os = "windows")]
     windows::preparer();
     // « jasette --version »: the version and its number (paquets/empaqueter.sh

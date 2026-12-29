@@ -435,7 +435,7 @@ impl Jasette {
                     .when(choisie, |d| d.bg(th().choisi))
                     .when(!choisie, |d| d.hover(|s| s.bg(th().survol)))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.choisir(id.clone());
+                        this.ouvrir_depuis_liste(id.clone());
                         cx.notify();
                     }))
                     .child(
@@ -688,7 +688,7 @@ impl Jasette {
                     .when(choisie, |d| d.bg(th().choisi).shadow(ombre_flottante()))
                     .when(!choisie, |d| d.hover(|s| s.bg(th().survol)))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.choisir(id.clone());
+                        this.ouvrir_depuis_liste(id.clone());
                         cx.notify();
                     }))
                     // Right click: mute, and correct the automatic grouping.

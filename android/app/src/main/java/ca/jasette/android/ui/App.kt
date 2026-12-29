@@ -186,7 +186,11 @@ fun App(activite: Activity, prive: Boolean = false) {
             vue = vue,
             choisie = if (volets) ouverte else null,
             large = large,
-            ouvrir = { ouverte = it },
+            ouvrir = { id ->
+                val externe = Assistant.externe(id)
+                if (externe != null && Depot.conv(id)?.readOnly == true) externe.ouvrir(activite)
+                else ouverte = id
+            },
             retiree = { if (ouverte == it) ouverte = null },
             choisirVue = ::choisirVue,
             reglages = ::ouvrirReglages,
@@ -723,7 +727,7 @@ private fun Liste(
                             Depot.nouvelleConversation(s, id)
                         }
                     }
-                } else if (Depot.services.any { Depot.pret(it) } && visibles.isEmpty() && messagesTrouves.isEmpty()) {
+                } else if (Depot.rechercheContactsEnCours && visibles.isEmpty() && messagesTrouves.isEmpty()) {
                     item { Text(t("Recherche…"), color = P.textePale, modifier = Modifier.padding(start = 16.dp, top = 8.dp)) }
                 }
             }
@@ -936,7 +940,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
         if (Contacts.proposerAuNouveau()) demanderContacts()
     }
     // Searching in the bridges: only those of the chosen chip.
-    val interroges = Depot.services.filter { choix.montre(it) }.toSet()
+    val interroges = Depot.services.filter { choix.montre(it) && Depot.pret(it) }.toSet()
     LaunchedEffect(texte, interroges) {
         Depot.chercherContacts(texte, interroges.takeIf { it.size < Depot.services.size })
     }
@@ -966,6 +970,11 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
         id != null && !ca.jasette.android.ChoixNouveau.idGroupe(id) && choix.creeGroupes(Service.de(id))
     val q = ca.jasette.android.plier(texte.trim())
     val numero = ca.jasette.android.estNumero(texte.trim())
+    val pays = remember(ctx) {
+        val tel = ctx.getSystemService(android.telephony.TelephonyManager::class.java)
+        runCatching { tel?.simCountryIso.orEmpty() }.getOrDefault("")
+            .ifBlank { java.util.Locale.getDefault().country }.uppercase(java.util.Locale.ROOT)
+    }
     val groupe = choix.groupe
     androidx.compose.ui.window.Dialog(
         onDismissRequest = ::finir,
@@ -1029,12 +1038,15 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         BarreCreer(choix) { detailsGroupe = true }
                     }
                 }
+                if (!groupe && choix.filtre == null) item(key = "assistants") {
+                    ContactsIA(q, ::finir, ouvrir)
+                }
                 if (q.isEmpty()) return@LazyColumn
                 // Conversations that already exist (not groups). In group mode, only
                 // those whose id gives the person (ChoixNouveau.membreDeConv), checkable.
                 val existantes = (Depot.convs + Depot.archives).filter { c ->
                     // Not Claude: never someone to write to (serveur/claude.go).
-                    !c.group && !c.large && c.service != Service.CLAUDE && choix.montre(c.service) && !Marques.estPrivee(c.id) &&
+                    !c.group && !c.large && c.service != Service.CLAUDE && choix.montre(c.service) && !Marques.estPrivee(c.id) && !Marques.estEcartee(c.id) &&
                         (!groupe || ca.jasette.android.ChoixNouveau.membreDeConv(c) != null) &&
                         (ca.jasette.android.plier(c.name).contains(q) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(q) || c.members.any { ca.jasette.android.plier(it).contains(q) })
                 }.distinctBy { it.id }.take(if (groupe) 12 else 6)
@@ -1053,6 +1065,32 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                             finir()
                             ouvrir(c.id)
                         }
+                    }
+                }
+                // WhatsApp's directory only contains known conversations and saved
+                // peers. Offer a direct address even when the search returned nothing.
+                val wa = !groupe && choix.montre(Service.WHATSAPP) && Depot.pret(Service.WHATSAPP)
+                val direct = if (wa && numero) ca.jasette.android.numeroWhatsApp(texte, pays) else null
+                if (direct != null) item(key = "nouveau-wa") {
+                    Suggestion(direct, t("Nouveau message par WhatsApp"), Service.WHATSAPP, null) {
+                        Depot.nouvelleConversation(Service.WHATSAPP, direct)
+                        finir()
+                    }
+                }
+                val waTel = if (wa && choix.filtre == Service.WHATSAPP && direct == null) {
+                    val connus = (Depot.convs + Depot.archives).asSequence().map { it.id } +
+                        Depot.resultatsMeta.asSequence().map { it.first }
+                    val numeros = connus.filter { it.startsWith(Service.WHATSAPP.prefixe) && it.endsWith("@s.whatsapp.net") }
+                        .map { Contacts.cleDe(it.substringBefore("@")) }.toSet()
+                    Contacts.chercher(texte).mapNotNull { c ->
+                        val n = ca.jasette.android.numeroWhatsApp(c.envoi, pays)
+                        if (n == null || c.cle in numeros) null else c to n
+                    }
+                } else emptyList()
+                items(waTel, key = { "wa-t-" + it.first.cle }) { (c, n) ->
+                    Suggestion(c.nom, "WhatsApp · $n", Service.WHATSAPP, null, image = { PhotoContact(c.photo, 42.dp) }) {
+                        Depot.nouvelleConversation(Service.WHATSAPP, n)
+                        finir()
                     }
                 }
                 // The phone's contacts (« Contact · numéro », with their photo).
@@ -1119,9 +1157,9 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                         finir()
                     }
                 }
-                if (existantes.isEmpty() && tel.isEmpty() && trouvees.isEmpty() && !sms && adresses.isEmpty()) {
+                if (existantes.isEmpty() && tel.isEmpty() && trouvees.isEmpty() && !sms && direct == null && waTel.isEmpty() && adresses.isEmpty()) {
                     item {
-                        val cherche = q.length >= 2 && interroges.any { Depot.pret(it) }
+                        val cherche = q.length >= 2 && Depot.rechercheContactsEnCours
                         Text(
                             if (cherche) t("Recherche…") else t("Aucun résultat"),
                             color = P.textePale, modifier = Modifier.padding(24.dp),

@@ -2,6 +2,37 @@
 
 use super::*;
 
+macro_rules! image_assistant {
+    ($nom:literal) => {{
+        static IMAGE: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png, include_bytes!(concat!("../assets/assistants/drawable-nodpi/", $nom, ".png")).to_vec()
+        )));
+        IMAGE.clone()
+    }};
+}
+
+pub(super) fn logo_assistant(id: &str, taille: f32) -> Option<Div> {
+    let image = match id {
+        "y:assistant:muse" => image_assistant!("service_muse"),
+        "y:assistant:grok-bot" => return Some(logo_ia(ia::Ia::Grok, taille)),
+        "y:assistant:dots" => ia::Ia::ChatGpt.image(taille),
+        _ => return None,
+    };
+    Some(logo_image(image, taille, false))
+}
+
+pub(super) fn visage_assistant(id: &str, taille: f32) -> Option<AnyElement> {
+    let (image, fond) = match id {
+        "y:assistant:muse" => (image_assistant!("visage_muse"), 0xf9f7f2),
+        "y:assistant:grok-bot" => (image_assistant!("visage_grok"), 0xf1f2f5),
+        "y:assistant:dots" => (image_assistant!("visage_dots"), 0x91b8f3),
+        _ => return None,
+    };
+    let r = if retro::retro() { taille * 0.11 } else { taille };
+    Some(div().flex_none().size(px(taille)).rounded(rayon(r)).overflow_hidden().bg(c(fond))
+        .child(img(image).size_full().rounded(rayon(r)).object_fit(ObjectFit::Contain)).into_any_element())
+}
+
 impl Jasette {
     /// A conversation's avatar: its photo, otherwise (group) the mosaic of
     /// its members, otherwise the initials.
@@ -12,6 +43,9 @@ impl Jasette {
         }
         // A channel without its own image takes its parent's icon (server…).
         let photo = self.photo_conv(conv).or_else(|| self.icone_parent(conv));
+        if photo.is_none() && let Some(visage) = visage_assistant(&conv.id, taille) {
+            return visage;
+        }
         if conv.group
             && photo.is_none()
             && let Some(membres) = self.mosaiques.get(&conv.id)

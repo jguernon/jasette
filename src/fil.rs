@@ -358,7 +358,7 @@ impl Jasette {
             .gap(px(4.))
             .px(px(22.))
             .pt(px(HAUT_ENTETE + 14. - MARGE_FIL))
-            .pb(px(HAUT_COMPOSEUR + 10. - MARGE_FIL))
+            .pb(px(HAUT_COMPOSEUR + 10. - MARGE_FIL + if id == "y:assistant:dots" { 36. } else { 0. }))
             // Live and Sirène: the history is a frame of its own, nothing floats over it.
             .when(ligne_retro, |d| d.px(px(14.)).pt(px(8.)).pb(px(12.)).gap(px(2.)))
             .when(flou, |d| d.text_color(invisible));
@@ -404,6 +404,9 @@ impl Jasette {
         // Thread search: the messages found, and the current one (or the one opened from global search).
         let trouves: HashSet<&str> = if flou { HashSet::new() } else { self.fil_trouves.iter().map(String::as_str).collect() };
         let courant = if flou { None } else { self.fil_courant.as_deref().or(self.surligne.as_deref()) };
+        let dernier_dot = if cfg!(target_os = "linux") && id == "y:assistant:dots" {
+            liste.iter().rposition(|m| !m.from_me)
+        } else { None };
         let mut jour_prec = String::new();
         for (i, m) in liste.iter().enumerate() {
             let j = jour(m.time);
@@ -496,7 +499,9 @@ impl Jasette {
             // Without text, the last attachment carries the 🙂 button and the
             // reactions chip (beside the photo, not under it).
             let reactions_sur_piece = !flou && m.text.is_empty();
+            let activite_dot = !flou && id == "y:assistant:dots" && !m.from_me && m.kind == "dots_activity";
             for (k, p) in m.attachments.iter().enumerate() {
+                if activite_dot { break; }
                 ligne = ligne.child(if flou {
                     self.piece_floue(p)
                 } else if reactions_sur_piece && k + 1 == m.attachments.len() {
@@ -537,7 +542,47 @@ impl Jasette {
             // (like Android): the bubble is sized on its text alone.
             let seul = notes::emoji_seul(&m.text);
             // Without bubbles: the time is in the header; my checkmarks follow the end of a run.
-            if ligne_retro && !flou && !m.text.is_empty() && !seul {
+            if activite_dot {
+                let image = m.attachments.first().and_then(|p| self.medias.get(&p.media_id));
+                let vignette = match image {
+                    Some(path) => img(path.clone()).w(px(66.)).h(px(46.)).rounded(rayon(9.)).object_fit(ObjectFit::Cover).into_any_element(),
+                    None => icone("monitor", 26., th().texte_pale).into_any_element(),
+                };
+                ligne = ligne.child(div().id(SharedString::from(format!("activite-{}", m.id)))
+                    .flex().gap(px(12.)).items_center().bg(fond_recu).rounded(rayon(19.)).p(px(12.)).max_w(px(370.))
+                    .cursor_pointer().child(vignette)
+                    .child(div().flex().flex_col().flex_1().min_w(px(0.)).gap(px(3.))
+                        .child(div().text_color(th().texte_fort).font_weight(gpui::FontWeight::MEDIUM).child(m.text.clone()))
+                        .child(div().text_color(th().texte_pale).text_size(px(13.)).child(format!("{} · {}",nom_conv,if anglais() {"Browser"} else {"Fureteur"}))))
+                    .on_click(|_,_,_| nouveau::action_dot("browser","")));
+            } else if !flou && id == "y:assistant:dots" && !m.from_me && m.kind == "dots_browser" {
+                let site = m.text.clone();
+                let tr = |fr: &'static str, en: &'static str| if anglais() { en } else { fr };
+                let cible = site.clone();
+                let titre = if site == "accounts.google.com" { tr("Se connecter à Google", "Sign in to Google") }
+                    else { tr("Connexion au site", "Sign in to website") };
+                let entete = |icone_nom: &str, titre: String, detail: String| {
+                    div().flex().items_center().gap(px(12.))
+                        .child(div().size(px(42.)).rounded(rayon(11.)).bg(th().champ).flex().items_center().justify_center()
+                            .child(icone(icone_nom, 23., th().texte_fort)))
+                        .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(3.))
+                            .child(div().font_weight(gpui::FontWeight::MEDIUM).text_color(th().texte_fort).child(titre))
+                            .child(div().text_size(px(13.)).text_color(th().texte_pale).child(detail)))
+                };
+                let navigateur = div().id(SharedString::from(format!("navigateur-{}", m.id)))
+                    .rounded(rayon(20.)).bg(fond_recu).p(px(13.)).cursor_pointer()
+                    .child(entete("monitor", format!("{} {}", tr("Fureteur de", "Browser ·"), nom_conv),
+                        tr("Ouvrir le fureteur", "Open browser").to_string()))
+                    .on_click(move |_, _, _| nouveau::action_dot("browser", &cible));
+                let connexion = div().rounded(rayon(20.)).bg(fond_recu).p(px(13.)).flex().flex_col().gap(px(14.))
+                    .child(entete("key-round", titre.to_string(), site.clone()))
+                    .child(div().id(SharedString::from(format!("connexion-{}", m.id)))
+                        .rounded(rayon(16.)).bg(th().champ).py(px(11.)).text_center().text_color(th().texte_fort)
+                        .font_weight(gpui::FontWeight::MEDIUM).cursor_pointer()
+                        .child(tr("Saisir les identifiants", "Enter login"))
+                        .on_click(move |_, _, _| nouveau::action_dot("login", &site)));
+                ligne = ligne.child(div().w(px(318.)).max_w_full().flex().flex_col().gap(px(5.)).child(navigateur).child(connexion));
+            } else if ligne_retro && !flou && !m.text.is_empty() && !seul {
                 let plage = (trouves.contains(m.id.as_str()) || courant == Some(m.id.as_str()))
                     .then(|| {
                         let q = if self.fil_requete.is_empty() { plier(&self.requete_globale) } else { self.fil_requete.clone() };
@@ -653,6 +698,25 @@ impl Jasette {
                 ligne = ligne.child(self.bulle_reactive(m, div().h(px(2.)).w(px(60.)).into_any_element(), flou, cx));
                 }
             }
+            if dernier_dot == Some(i) && m.kind != "dots_browser" {
+                let titre = if anglais() { format!("Open {nom_conv}’s browser") }
+                    else { format!("Ouvrir le fureteur de {nom_conv}") };
+                ligne = ligne.child(div().id("ouvrir-fureteur-dot").flex().items_center()
+                    .gap(px(7.)).py(px(8.)).px(px(10.)).rounded(rayon(12.))
+                    .text_size(px(14.)).text_color(if flou { invisible } else { th().accent })
+                    .child(icone("monitor", 17., if flou { invisible } else { th().accent }))
+                    .child(titre)
+                    .when(!flou, |d| d.cursor_pointer().hover(|h| h.bg(th().champ))
+                        .on_click(|_, _, _| nouveau::action_dot("browser", ""))));
+            }
+            if !flou && id == "y:assistant:dots" && !m.from_me
+                && (m.kind == "dots_request" || m.text.ends_with("[À consulter dans ChatGPT]"))
+            {
+                ligne = ligne.child(div().id(SharedString::from(format!("dot-{}", m.id)))
+                    .px(px(12.)).py(px(8.)).rounded(rayon(12.)).bg(th().accent)
+                    .text_color(c(0xffffff)).cursor_pointer().child(t("Ouvrir dans ChatGPT"))
+                    .on_click(|_, _, _| nouveau::ouvrir_dot()));
+            }
             if ligne_retro && !flou {
                 // A lone attachment: its checkmarks below, nothing else (the time is in the header).
                 if m.from_me && (dernier || echec) {
@@ -666,7 +730,7 @@ impl Jasette {
                     pied = format!("{pied} · {}", t("Échec"));
                 }
                 // The kind (SMS, RCS, MMS); « e2ee » (encrypted Messenger) is internal.
-                if !m.kind.is_empty() && !m.kind.eq_ignore_ascii_case("e2ee") {
+                if !id.starts_with("y:") && !m.kind.is_empty() && !m.kind.eq_ignore_ascii_case("e2ee") {
                     pied = format!("{pied} · {}", m.kind.to_uppercase());
                 }
                 let couleur = if flou {

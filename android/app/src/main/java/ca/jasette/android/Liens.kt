@@ -475,6 +475,7 @@ object Apercus {
      * ([reessaiPermis]). To be called on the main thread.
      */
     fun voir(m: Msg, serveur: ConnexionServeur?) {
+        if (m.kind == "dots_photo" || m.kind == "dots_activity") return
         val d = dossier ?: return
         val lp = m.apercu
         if (lp != null) {
@@ -532,6 +533,7 @@ object Apercus {
 
     /** The preview to show under this message, and its thumbnail's file. */
     fun de(m: Msg): Pair<LienApercu, String?>? {
+        if (m.kind == "dots_photo" || m.kind == "dots_activity") return null
         val lp = m.apercu
         if (lp != null && lp.sansImage && actifs) {
             // No image from the service: the one from the preview fetched by Jasette, if any.

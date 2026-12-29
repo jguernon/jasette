@@ -75,6 +75,40 @@ Overview page and downloads: https://jasette.net/
   recorded, without message content, in the log file
   `<data>/serveur/ia-couts.jsonl` (tokens and an estimate in US dollars);
   `jasette-serveur -couts` prints the totals per day (`serveur/couts.go`).
+- **Assistant conversations** on desktop, Android and iOS. Choose New
+  message → All → Add an assistant. On the updated Jasette server the
+  conversation appears in Recents on every paired device immediately.
+  Adding an assistant never selects a person from your address book.
+  - ChatGPT Dots uses the [experimental Beeper client](https://github.com/beeper/chatgpt-dots)
+    for an existing primary Dot. Open the conversation on Linux and choose
+    Connect my Dot. A separate sign-in asks permission to keep a renewable
+    ChatGPT session on the paired server. The session can access more than
+    the Dot. Only use a trusted server. The connector verifies the room
+    before enabling text messages. Incoming photos appear in the conversation.
+    Approvals and credential entry stay in the official ChatGPT interface.
+    The server refreshes the verified Dot's name and photo every five minutes.
+    On Linux, use **Open ChatGPT Dots** above the composer to handle a login or approval.
+    The browser opens the Dots home page. You may have to sign in there
+    and select the pending request. Never send passwords in a message.
+    Browser activity cards display the summary and a preview when the
+    provider supplies a downloadable image. The original photo and its
+    linked source appear together without a second website preview.
+    **Dot’s computer** opens the official device viewer on Linux. You decide when to take control and when to return it.
+    Linux uses a dedicated Qt WebEngine profile for video and WebKit
+    for sign-in cards. Each may require its own ChatGPT sign-in.
+    On Android, **Open in ChatGPT** and the activity and sign-in cards
+    open the Dots conversation in the official ChatGPT app. Select the
+    request or computer there. iOS also opens the Dots section of ChatGPT.
+    If the matching control cannot be found, open your Dot’s profile
+    and select **Devices** and **View**.
+    Run `jasette --deconnecter-dot` on Linux to remove the server session.
+    Disconnecting retains the history in Jasette.
+  - Claude uses its existing MCP thread. A reply waits for the MCP client
+    to read it.
+  - On Linux and Android, selecting Grok Bot or Muse in Recents opens
+    the provider directly. Messages and account history stay with the
+    provider. Jasette does not link these shortcuts to personal chats.
+  - Without a server the Android and desktop catalogues use local shortcuts.
 - **Android** (`android/`): Kotlin and Compose. It works on its own (embedded
   bridges) or as a client of your Jasette server. Android Auto (`Voiture.kt`),
   home-screen widgets (the Head, the AI's reminders).

@@ -23,11 +23,16 @@ fi
 mkdir -p "$LIB" "$PREFIXE/bin" "$PREFIXE/share/applications"
 for f in jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-threads jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-tiktok jasette-linkedin \
 	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat \
-	jasette-connexion.py jasette-connexion-meta.py jasette-connexion-threads.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py \
+	jasette-connexion.py jasette-connexion-dots.py jasette-assistant.py jasette-ordinateur.py jasette-connexion-meta.py jasette-connexion-threads.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py \
 	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py \
 	jasette-connexion-snapchat.py; do
 	install -m 755 "$ICI/$f" "$LIB/$f"
 done
+install -Dm644 "$ICI/dots/navigation-dots.js" "$LIB/dots/navigation-dots.js"
+if [ -d "$ICI/pont-assistants" ]; then
+    mkdir -p "$LIB/pont-assistants"
+    cp -R "$ICI/pont-assistants/." "$LIB/pont-assistants/"
+fi
 # Snapchat's Node helper (experimental): replaced as a whole, never merged.
 if [ -d "$ICI/snapchat-helper" ]; then
 	rm -rf "$LIB/snapchat-helper.ancien" "$LIB/snapchat-helper.nouveau"

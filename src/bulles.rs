@@ -2,6 +2,57 @@
 
 use super::*;
 
+// Preserve the inline source before the preview code can strip its URL.
+fn sans_apercu_dot(m: &Msg) -> bool {
+    matches!(m.kind.as_str(), "dots_photo" | "dots_activity")
+        || (m.conv == "y:assistant:dots" && m.text.contains("](")
+            && liens_dot(&m.text, &mut apercu::liens(&m.text)) != m.text)
+}
+
+fn liens_dot(texte: &str, liens: &mut [(Range<usize>, String)]) -> String {
+    let mut sortie = String::new();
+    let mut fin = 0;
+    for (r, _) in liens {
+        let avant = &texte[fin..r.start];
+        if let Some((prefixe, titre)) = avant.strip_suffix("](").and_then(|s| s.rsplit_once('['))
+            && !titre.is_empty() && !titre.contains(['\n', ']']) && texte[r.end..].starts_with(')') {
+            sortie.push_str(prefixe);
+            fin = r.end + 1;
+            *r = sortie.len()..sortie.len() + titre.len();
+            sortie.push_str(titre);
+        } else {
+            sortie.push_str(avant);
+            let libelle = &texte[r.clone()];
+            fin = r.end;
+            *r = sortie.len()..sortie.len() + libelle.len();
+            sortie.push_str(libelle);
+        }
+    }
+    sortie.push_str(&texte[fin..]);
+    sortie
+}
+
+#[test]
+fn source_photo_dot() {
+    let texte = "🐇 [Wikipédia](https://fr.wikipedia.org/wiki/Lapin).";
+    let mut liens = apercu::liens(texte);
+    let rendu = liens_dot(texte, &mut liens);
+    assert_eq!(rendu, "🐇 Wikipédia.");
+    assert_eq!(&rendu[liens[0].0.clone()], "Wikipédia");
+}
+
+#[test]
+fn sources_dot_dans_la_phrase() {
+    let url = "https://www.amazon.ca/PEPITO-VENEZOLANO-80GRS-X-2pk/dp/B0CZYZ4PSV";
+    let texte = format!("« pepito »! Elle vient d’[Amazon.ca]({url}). Voir [aussi](https://example.org).");
+    let mut liens = apercu::liens(&texte);
+    let rendu = liens_dot(&texte, &mut liens);
+    assert_eq!(rendu, "« pepito »! Elle vient d’Amazon.ca. Voir aussi.");
+    assert_eq!(&rendu[liens[0].0.clone()], "Amazon.ca");
+    assert_eq!(liens[0].1, url);
+    assert_eq!(&rendu[liens[1].0.clone()], "aussi");
+}
+
 impl Jasette {
     /// The ticks of one of my messages (⏱, ✓, ✓✓, ✓✓ read, ⚠ failed).
     pub(super) fn coches(&self, m: &Msg, k: Coche, couleur: Hsla, cx: &mut Context<Self>) -> AnyElement {
@@ -52,7 +103,7 @@ impl Jasette {
         } else {
             th().texte_fort
         };
-        let liens = if m.text.contains("://") || m.text.to_ascii_lowercase().contains("www.") {
+        let mut liens = if m.text.contains("://") || m.text.to_ascii_lowercase().contains("www.") {
             apercu::liens(&m.text)
         } else {
             Vec::new()
@@ -83,9 +134,10 @@ impl Jasette {
         } else {
             ton(th().accent, c(0x6b9bff))
         };
+        let texte = if m.conv == "y:assistant:dots" { liens_dot(&m.text, &mut liens) } else { m.text.clone() };
         let plages: Vec<Range<usize>> = liens.iter().map(|(r, _)| r.clone()).collect();
         let urls: Vec<String> = liens.into_iter().map(|(_, u)| u).collect();
-        let st = texte_liens(m.text.clone(), couleur, None, plage, &plages, couleur_lien);
+        let st = texte_liens(texte.clone(), couleur, None, plage, &plages, couleur_lien);
         let d = st.layout().clone();
         let interactif = gpui::InteractiveText::new(SharedString::from(format!("t-{}", m.id)), st)
             .on_click(plages, move |i, window, cx| {
@@ -98,7 +150,7 @@ impl Jasette {
                 }
             })
             .into_any_element();
-        selection::texte_selectionnable(id_sel, m.text.clone(), d, interactif, fond_selection).into_any_element()
+        selection::texte_selectionnable(id_sel, texte, d, interactif, fond_selection).into_any_element()
     }
 
     /// The previews to fetch for the open conversation, only for the messages
@@ -128,6 +180,7 @@ impl Jasette {
         };
         let (mut pieces, mut taches) = (Vec::new(), Vec::new());
         for m in &visibles {
+            if sans_apercu_dot(m) { continue; }
             if let Some(lp) = &m.link_preview {
                 if !lp.image.is_empty() {
                     continue;
@@ -205,6 +258,7 @@ impl Jasette {
     /// opens the link.
     /// A message's link preview (from the service, otherwise fetched) and its image.
     fn apercu_de(&self, m: &Msg) -> Option<(apercu::Apercu, Option<PathBuf>)> {
+        if sans_apercu_dot(m) { return None; }
         Some(if let Some(lp) = &m.link_preview {
             // No image from the service: the one from Jasette's fetched preview, if there is one.
             if lp.sans_image() && self.reglages.apercus_liens {

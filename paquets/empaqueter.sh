@@ -99,9 +99,16 @@ helper() {
 	find "$1" -type f -exec chmod 644 {} +
 }
 
+# Keep server workers beside the binary, including their pinned dependencies.
+IA="$TRAVAIL/pont-assistants"
+mkdir -p "$IA" "$TRAVAIL/connexion"
+cp connexion/jasette-connexion-dots.py "$TRAVAIL/connexion/"
+cp pont-assistants/{assistants.sh,dots.py,grok-bot.mjs,muse.mjs,muse-service.sh,protocole.mjs,package.json,package-lock.json,installer.sh,sdk.sha256} "$IA/"
+sh "$IA/installer.sh"
+
 EXECUTABLES=(jasette jasette-serveur jasette-pont jasette-meta jasette-ig jasette-threads jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-tiktok jasette-linkedin \
 	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
-SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-threads.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py \
+SCRIPTS=(jasette-connexion.py jasette-connexion-dots.py jasette-assistant.py jasette-ordinateur.py jasette-connexion-meta.py jasette-connexion-threads.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py \
 	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py \
 	jasette-connexion-snapchat.py)
 
@@ -142,6 +149,8 @@ mkdir -p "$RACINE/DEBIAN" "$RACINE/usr/lib/jasette" "$RACINE/usr/bin" \
 	"$RACINE/usr/share/applications" "$RACINE/usr/lib/systemd/user" "$RACINE/usr/share/doc/jasette"
 for f in "${EXECUTABLES[@]}"; do install -m755 "$BIN/$f" "$RACINE/usr/lib/jasette/$f"; done
 for f in "${SCRIPTS[@]}"; do install -m755 "connexion/$f" "$RACINE/usr/lib/jasette/$f"; done
+install -Dm644 connexion/dots/navigation-dots.js "$RACINE/usr/lib/jasette/dots/navigation-dots.js"
+cp -R "$IA" "$RACINE/usr/lib/jasette/pont-assistants"
 helper "$RACINE/usr/lib/jasette/snapchat-helper"
 ln -s ../lib/jasette/jasette "$RACINE/usr/bin/jasette"
 ln -s ../lib/jasette/jasette-serveur "$RACINE/usr/bin/jasette-serveur"
@@ -187,8 +196,8 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: Jonathan Guernon <https://jonathanguernon.net/jasette/>
 Installed-Size: $TAILLE
-Depends: libc6 (>= $GLIBC), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libvulkan1, libwayland-client0, libasound2t64 | libasound2, python3, python3-gi, gir1.2-webkit-6.0, gir1.2-gtk-4.0
-Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, ffmpeg, pipewire-bin, libnotify-bin, xdg-utils, nodejs (>= 22)
+Depends: libc6 (>= $GLIBC), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libvulkan1, libwayland-client0, libasound2t64 | libasound2, python3, python3-gi, gir1.2-webkit-6.0, gir1.2-gtk-4.0, python3-pyqt6.qtwebengine
+Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, ffmpeg, pipewire-bin, libnotify-bin, xdg-utils, nodejs (>= 22.13)
 Section: net
 Priority: optional
 Homepage: https://jonathanguernon.net/jasette/
@@ -213,6 +222,8 @@ rm -rf "$TRAVAIL/tar"
 mkdir -p "$ARBRE"
 for f in "${EXECUTABLES[@]}"; do install -m755 "$BIN/$f" "$ARBRE/$f"; done
 for f in "${SCRIPTS[@]}"; do install -m755 "connexion/$f" "$ARBRE/$f"; done
+install -Dm644 connexion/dots/navigation-dots.js "$ARBRE/dots/navigation-dots.js"
+cp -R "$IA" "$ARBRE/pont-assistants"
 helper "$ARBRE/snapchat-helper"
 install -m755 "$ICI/installer.sh" "$ARBRE/installer.sh"
 install -m644 "$ICI/jasette.desktop" "$ARBRE/jasette.desktop"
@@ -234,7 +245,7 @@ jasette-meta…) et ses fenêtres de connexion (*.py) à côté de lui.
 
 Il faut : glibc $GLIBC ou plus récente (Ubuntu 26.04, Debian 14…), Vulkan,
 et pour les fenêtres de connexion : python3-gi, gir1.2-webkit-6.0 et
-gir1.2-gtk-4.0. Snapchat (expérimental) : Node.js 22 ou plus
+gir1.2-gtk-4.0. Pour la vue distante du Dot, python3-pyqt6.qtwebengine. Snapchat (expérimental) : Node.js 22 ou plus
 (sudo apt install nodejs ; sinon https://nodejs.org/, ou JASETTE_NODE=/chemin/node).
 
 Serveur (facultatif), après ./installer.sh :

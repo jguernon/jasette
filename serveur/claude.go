@@ -37,19 +37,24 @@ const (
 )
 
 type messageClaude struct {
-	SourceIA string `json:"source_ia,omitempty"`
-	ID       string `json:"id"`
-	Conv     string `json:"conv"`
-	Text     string `json:"text"`
-	FromMe   bool   `json:"from_me"`
-	Sender   string `json:"sender"`
-	Time     int64  `json:"time"`
-	Status   string `json:"status"`
-	Kind     string `json:"kind"`
-	TmpID    string `json:"tmp_id,omitempty"`
+	Pieces   []pieceDot `json:"attachments,omitempty"`
+	SourceIA string     `json:"source_ia,omitempty"`
+	ID       string     `json:"id"`
+	Conv     string     `json:"conv"`
+	Text     string     `json:"text"`
+	FromMe   bool       `json:"from_me"`
+	Sender   string     `json:"sender"`
+	Time     int64      `json:"time"`
+	Status   string     `json:"status"`
+	Kind     string     `json:"kind"`
+	TmpID    string     `json:"tmp_id,omitempty"`
 }
 
 type convClaude struct {
+	FilIA    string          `json:"fil_ia,omitempty"`
+	Room     string          `json:"dot_room,omitempty"`
+	Curseur  string          `json:"dot_cursor,omitempty"`
+	Ajout    int64           `json:"ajout,omitempty"`
 	SourceIA string          `json:"source_ia,omitempty"`
 	Nom      string          `json:"nom"`
 	NonLu    bool            `json:"non_lu"`
@@ -57,6 +62,11 @@ type convClaude struct {
 }
 
 type filClaude struct {
+	relais  map[string]chan cmdClaude
+	pretIA  map[string]bool
+	dots    chan cmdClaude
+	dotPret bool
+
 	mu       sync.Mutex
 	conv     map[string]*convClaude
 	sortie   io.Writer
@@ -137,7 +147,7 @@ func chargerFilClaude(dossier string) *filClaude {
 }
 
 // sauver: under f.mu.
-func (f *filClaude) sauver() {
+func (f *filClaude) sauver() error {
 	b, err := json.Marshal(f.conv)
 	if err == nil {
 		_ = os.MkdirAll(filepath.Dir(f.chemin), 0o700)
@@ -146,6 +156,7 @@ func (f *filClaude) sauver() {
 	if err != nil {
 		logf("[claude] fil.json : %v", err)
 	}
+	return err
 }
 
 func (f *filClaude) emit(ev string, champs map[string]any) {
@@ -172,9 +183,10 @@ func (f *filClaude) horodater() int64 {
 // item: a conversation as the bridges list it. Under f.mu.
 func (f *filClaude) item(id string) map[string]any {
 	c := f.conv[id]
+	nom := nomAssistant(id, c.Nom)
 	it := map[string]any{
-		"id": id, "name": c.Nom, "preview": "", "from_me": false, "time": int64(0), "unread": c.NonLu,
-		"group": false, "rcs": false, "color": "#d97757", "members": []string{c.Nom}, "read_only": false,
+		"id": id, "name": nom, "preview": "", "from_me": false, "time": int64(0), "unread": c.NonLu,
+		"group": false, "rcs": false, "color": "#d97757", "members": []string{nom}, "read_only": false,
 		"archived": false, "e2ee": false,
 	}
 	if c.SourceIA != "" {
@@ -183,6 +195,17 @@ func (f *filClaude) item(id string) map[string]any {
 	if n := len(c.Messages); n > 0 {
 		m := c.Messages[n-1]
 		it["preview"], it["from_me"], it["time"] = apercuClaude(m.Text), m.FromMe, m.Time
+	}
+	if c.Ajout > it["time"].(int64) {
+		it["time"] = c.Ajout
+	}
+	if strings.HasPrefix(id, "assistant:") && !f.pretIA[id] && !(id == filDot && f.dotPret) {
+		it["read_only"] = true
+		if id == filDot {
+			it["preview"] = "Connexion requise"
+		} else {
+			it["preview"] = "Application externe"
+		}
 	}
 	return it
 }
@@ -232,6 +255,10 @@ func (f *filClaude) ajouter(id, nom string, m messageClaude) {
 }
 
 type cmdClaude struct {
+	resultatMenu chan bool
+	MediaID      string          `json:"media_id"`
+	Session      json.RawMessage `json:"session,omitempty"`
+
 	SourceIA string `json:"source_ia,omitempty"`
 	Cmd      string `json:"cmd"`
 	Conv     string `json:"conv"`
@@ -256,6 +283,10 @@ func pontClaude(entree io.Reader, sortie io.Writer, dossier string) {
 	f.mu.Unlock()
 	f.emit("conversations", map[string]any{"items": l})
 
+	stopRelais := f.demarrerRelais()
+	defer stopRelais()
+	arret := f.demarrerDot()
+	defer arret()
 	lu := bufio.NewScanner(entree)
 	lu.Buffer(make([]byte, 1<<20), 1<<20)
 	for lu.Scan() {
@@ -269,7 +300,27 @@ func pontClaude(entree io.Reader, sortie io.Writer, dossier string) {
 }
 
 func (f *filClaude) commande(c cmdClaude) {
+	if ch := f.relais[c.Conv]; c.Cmd == "send" && ch != nil {
+		select {
+		case ch <- c:
+		default:
+			f.recuIA(c, false)
+		}
+		return
+	}
+	if (c.Cmd == "send" && c.Conv == filDot) || c.Cmd == "dots_login" || c.Cmd == "dots_logout" {
+		select {
+		case f.dots <- c:
+		default:
+			f.refusDot(c)
+		}
+		return
+	}
 	switch c.Cmd {
+	case "download":
+		f.telechargerDot(c.MediaID)
+	case "assistant_add":
+		f.ajouterAssistant(c.Conv)
 	case "conversations":
 		if c.Folder == "archive" {
 			f.emit("conversations", map[string]any{"items": []any{}, "folder": "archive"})
@@ -284,7 +335,9 @@ func (f *filClaude) commande(c cmdClaude) {
 	case "send":
 		f.envoyer(c)
 	case "deposer":
-		f.deposer(c)
+		if !strings.HasPrefix(c.Conv, "assistant:") {
+			f.deposer(c)
+		}
 	case "read":
 		f.mu.Lock()
 		cv := f.conv[c.Conv]
@@ -299,6 +352,9 @@ func (f *filClaude) commande(c cmdClaude) {
 			f.emit("conversation", map[string]any{"item": it})
 		}
 	case "delete":
+		if c.Conv == filDot {
+			return
+		}
 		// Clients put conversations in Jasette's trash instead; a direct
 		// delete forgets the conversation here.
 		f.mu.Lock()
@@ -348,7 +404,7 @@ func (f *filClaude) envoyer(c cmdClaude) {
 	texte := strings.TrimSpace(c.Text)
 	f.mu.Lock()
 	cv := f.conv[c.Conv]
-	if cv == nil || texte == "" {
+	if cv == nil || texte == "" || strings.HasPrefix(c.Conv, "assistant:") {
 		f.mu.Unlock()
 		f.emit("sent", map[string]any{"conv": c.Conv, "tmp_id": c.TmpID, "ok": false})
 		return

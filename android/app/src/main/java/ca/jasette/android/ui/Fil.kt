@@ -465,7 +465,15 @@ fun Fil(
                     // A long press on a bubble: its actions take the input's place
                     // (Répondre, Transférer, Copier, Modifier, Effacer), until a choice or a tap outside.
                     val choisi = reaction?.first
-                    val contexteApp = LocalContext.current.applicationContext
+                    val navigateur = LocalContext.current
+                    val contexteApp = navigateur.applicationContext
+                    val bot = Assistant.entries.firstOrNull { it.fil == id }
+                    if (bot == Assistant.DOT && conv?.readOnly == false) {
+                        androidx.compose.material3.TextButton(onClick = { bot.ouvrir(navigateur) },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(bot.bouton, color = P.accent)
+                        }
+                    }
                     val actions = choisi?.let { cm ->
                         actionsMessage(
                             cm,
@@ -497,7 +505,13 @@ fun Fil(
                     // The actions take the input's exact place, over it (the draft and attachments
                     // stay): the bar keeps its height, the thread doesn't move.
                     androidx.compose.ui.layout.Layout(content = {
-                        Saisie(
+                        if (conv?.readOnly == true && id.startsWith("y:assistant:")) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                bot?.ouvrir(navigateur)
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(bot?.bouton.orEmpty(), color = P.accent)
+                            }
+                        } else Saisie(
                             id, actif = Depot.pret(Service.de(id)) && conv?.readOnly != true,
                             reponse = reponse, nomConv = entete?.let { nomAffiche(it) } ?: "",
                             annulerReponse = { reponse = null },
@@ -860,7 +874,8 @@ private fun Message(
                 horizontalAlignment = alignement,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                for (p in m.attachments) {
+                val activiteDot = m.conv == Assistant.DOT.fil && !m.fromMe && m.kind == "dots_activity"
+                if (!activiteDot) for (p in m.attachments) {
                     if (p.estAudio) {
                         PieceVocale(m.fromMe, p, LocalMood.current, appuiLong)
                     } else if (p.estVideo) {
@@ -889,7 +904,24 @@ private fun Message(
                     ?: texteMontre
                 // A single emoji: twice as big, no bubble (and a pop if it just arrived).
                 val seul = apercuLien == null && ca.jasette.android.emojiSeul(texteSansLien)
-                if (seul) {
+                if (activiteDot) {
+                    val ctx = LocalContext.current
+                    val p = m.attachments.firstOrNull()
+                    val photo = p?.let { Depot.medias[it.mediaId] }
+                    if (p != null && photo == null) LaunchedEffect(p.mediaId) { Depot.telecharger(p) }
+                    Row(Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(20.dp))
+                        .background(P.surface).clickable { Assistant.DOT.ouvrir(ctx) }.padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (photo != null) ImageFichier(photo, Modifier.size(66.dp, 46.dp).clip(RoundedCornerShape(9.dp)))
+                        else Text("🌐", fontSize = 25.sp)
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(m.text, fontWeight = FontWeight.SemiBold, color = P.texteFort)
+                            Text(t("Fureteur de") + " " + nomConv, fontSize = 13.sp, color = P.textePale)
+                        }
+                    }
+                } else if (m.conv == Assistant.DOT.fil && !m.fromMe && m.kind == "dots_browser") {
+                    CarteNavigateurDot(nomConv, m.text)
+                } else if (seul) {
                     val taille = 15f * ca.jasette.android.Marques.tailleMessages * ECHELLE_EMOJI_SEUL
                     Box(
                         Modifier.let { if (courant) it.border(2.dp, P.trouve) else it }
@@ -909,7 +941,7 @@ private fun Message(
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Text(
-                            avecLiens(surligner(texteSansLien, surligne, courant), false) { ouvrirLien(contexte, it) },
+                            avecLiens(surligner(texteSansLien, surligne, courant), false, dot = m.conv == Assistant.DOT.fil) { ouvrirLien(contexte, it) },
                             color = couleurTexteLigne(m.fromMe),
                             fontSize = (15f * ca.jasette.android.Marques.tailleMessages).sp,
                             lineHeight = (20f * ca.jasette.android.Marques.tailleMessages).sp,
@@ -953,7 +985,7 @@ private fun Message(
                     ) {
                         val contexte = LocalContext.current
                         Text(
-                            avecLiens(surligner(texteSansLien, surligne, courant), m.fromMe, mood?.texteEnvoye) { ouvrirLien(contexte, it) },
+                            avecLiens(surligner(texteSansLien, surligne, courant), m.fromMe, mood?.texteEnvoye, dot = m.conv == Assistant.DOT.fil) { ouvrirLien(contexte, it) },
                             color = when {
                                 mood != null && m.fromMe -> mood.texteEnvoye
                                 mood != null -> mood.texteRecu(P.clair)
@@ -2047,7 +2079,7 @@ private fun surligner(texte: String, q: String, courant: Boolean): AnnotatedStri
 }
 
 /** The text's addresses, underlined and clickable (the search highlight stays). */
-private fun avecLiens(texte: AnnotatedString, surAccent: Boolean, surMood: Color? = null, ouvrir: (String) -> Unit): AnnotatedString {
+private fun avecLiens(texte: AnnotatedString, surAccent: Boolean, surMood: Color? = null, dot: Boolean = false, ouvrir: (String) -> Unit): AnnotatedString {
     val liens = ca.jasette.android.Liens.trouver(texte.text)
     if (liens.isEmpty()) return texte
     val couleur = when {
@@ -2058,10 +2090,27 @@ private fun avecLiens(texte: AnnotatedString, surAccent: Boolean, surMood: Color
         else -> couleur(0x6b9bff)
     }
     val style = TextLinkStyles(SpanStyle(color = couleur, textDecoration = TextDecoration.Underline))
-    return buildAnnotatedString {
-        append(texte)
-        for ((r, u) in liens) addLink(LinkAnnotation.Clickable(u, style) { ouvrir(u) }, r.first, r.last + 1)
+    return annoterLiens(texte, liens, style, dot, ouvrir)
+}
+
+internal fun annoterLiens(texte: AnnotatedString, liens: List<Pair<IntRange, String>>,
+    style: TextLinkStyles, dot: Boolean, ouvrir: (String) -> Unit) = buildAnnotatedString {
+    var debut = 0
+    for ((r, u) in liens) {
+        val avant = texte.text.substring(debut, r.first)
+        val crochet = avant.lastIndexOf('[')
+        val libelle = dot && avant.endsWith("](") && crochet >= 0 && crochet + 3 < avant.length &&
+            texte.text.getOrNull(r.last + 1) == ')' &&
+            avant.substring(crochet + 1, avant.length - 2).none { it == ']' || it == '\n' }
+        val fin = if (libelle) debut + crochet else r.first
+        append(texte.subSequence(debut, fin))
+        val lien = length
+        if (libelle) append(texte.subSequence(fin + 1, r.first - 2))
+        else append(texte.subSequence(r.first, r.last + 1))
+        addLink(LinkAnnotation.Clickable(u, style) { ouvrir(u) }, lien, length)
+        debut = r.last + if (libelle) 2 else 1
     }
+    append(texte.subSequence(debut, texte.length))
 }
 
 /** Opens an address in the default browser. */

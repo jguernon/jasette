@@ -76,6 +76,12 @@ impl Jasette {
     }
 
     fn composeur_simple(&self, conv: Option<&Conv>, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(c) = conv.filter(|c| c.read_only && c.id.starts_with("y:assistant:")) {
+            let id = c.id.clone();
+            let label = if self.gere_assistants() { t("Connecter") } else if id == "y:assistant:dots" && cfg!(target_os="linux") { t("Connecter mon Dot") } else { nouveau::action_externe(&id).unwrap_or(t("Application externe")) };
+            return div().id("ouvrir-assistant").text_center().py(px(12.)).cursor_pointer().text_color(th().accent)
+                .child(label).on_click(cx.listener(move |this, _, _, cx| { this.lien_assistant(&id, cx); cx.notify(); })).into_any_element();
+        }
         if conv.is_some_and(|c| c.read_only) {
             return div()
                 .text_center()
@@ -204,6 +210,19 @@ impl Jasette {
                     }
                 }
             });
+        if conv.is_some_and(|c| c.id == "y:assistant:dots") {
+            return div().flex().flex_col().children(bandeau_snap).children(bandeau)
+                .child(div().flex().items_center().justify_center().gap(px(18.))
+                    .when(cfg!(target_os="linux"), |d| d.child(
+                        div().id("ordinateur-dot").cursor_pointer().py(px(7.))
+                            .text_size(px(13.)).text_color(th().accent)
+                            .child(if anglais() { "Dot’s computer" } else { "Ordinateur du Dot" })
+                            .on_click(|_, _, _| nouveau::action_dot("browser", ""))))
+                    .child(div().id("web-dot").cursor_pointer().text_center().py(px(5.))
+                    .text_size(px(13.)).text_color(th().accent).child(t("Ouvrir ChatGPT Dots"))
+                    .on_click(|_, _, _| nouveau::ouvrir_dot())))
+                .child(rangee).into_any_element();
+        }
         match (bandeau, bandeau_snap) {
             (None, None) => rangee.into_any_element(),
             // Editing a message (src/ouverts.rs): its bar above the field;

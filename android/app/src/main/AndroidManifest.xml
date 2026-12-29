@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="ai.x.grok.bot" />
+        <package android:name="ai.x.grok" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.facebook.aura" />
+        <package android:name="com.facebook.stella" />
+    </queries>
 
     <!-- The bridges talk to Google and Meta. -->
     <uses-permission android:name="android.permission.INTERNET" />

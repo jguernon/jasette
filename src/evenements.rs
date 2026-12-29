@@ -93,6 +93,7 @@ impl Jasette {
             "conversation" => {
                 if let Ok(conv) = serde_json::from_value::<Conv>(v["item"].clone()) {
                     let id = conv.id.clone();
+                    self.assistant_recu(&id);
                     self.convs.retain(|c| c.id != id);
                     self.archives.retain(|c| c.id != id);
                     if conv.archived {
@@ -403,6 +404,7 @@ impl Jasette {
     /// (outage, cache); the open one (or loading: requested
     /// before the bridge was ready) is requested again.
     pub(super) fn service_pret(&mut self, svc: Service) {
+        if svc == Service::Claude { self.migrer_assistants(); }
         self.frais.retain(|id| service_de(id) != svc);
         if let Some(id) = self.choisie.clone()
             && service_de(&id) == svc

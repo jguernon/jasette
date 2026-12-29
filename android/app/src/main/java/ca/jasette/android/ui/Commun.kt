@@ -123,7 +123,7 @@ fun sourceIa(id: String): Ia? {
 }
 
 fun iconeConv(id: String, s: Service) =
-    if (s == Service.CLAUDE) sourceIa(id)?.icone ?: R.drawable.service_ia else iconeService(s)
+    if (s == Service.CLAUDE) Assistant.profil(id)?.logo ?: sourceIa(id)?.icone ?: R.drawable.service_ia else iconeService(s)
 
 fun nomServiceConv(id: String, s: Service) =
     if (s == Service.CLAUDE) sourceIa(id)?.nom ?: t("IA") else s.court
@@ -215,6 +215,7 @@ fun Avatar(
         if (laStory != null) CercleStory(laStory.service == "instagram", taille, anneau)
         // Round, square (EGA), shiny green frame (Live) or sunken square (Sirène).
         val rond = Modifier.cadreAvatar(dedans)
+        val assistant = Assistant.profil(conv.id)
         if (groupeAuto != null) {
             AvatarGroupe(groupeAuto, taille)
         } else if (mosaique != null) {
@@ -225,6 +226,10 @@ fun Avatar(
                 filtre = if (grise) filtreGris else null,
                 pixels = if (P.retro) PIXELS_RETRO else 0,
             )
+        } else if (assistant != null) {
+            Image(painterResource(assistant.visage), null,
+                rond.align(Alignment.Center).background(assistant.fond),
+                colorFilter = if (grise) filtreGris else null)
         } else if (iaAutre(conv.id) != null) {
             Image(
                 painterResource(iaAutre(conv.id)!!.icone), null,
@@ -259,10 +264,11 @@ fun Avatar(
                         .border(2.dp, P.fond, formeLogo(b)),
                 )
             }
-            Image(
-                painterResource(iconeConv(conv.id, conv.service)), null,
-                Modifier.align(Alignment.BottomEnd).size(b).border(2.dp, P.fond, formeLogo(b))
-                    .padding(1.dp).clip(formeLogo(b)),
+            val marque = iconeConv(conv.id, conv.service)
+            val cadre = Modifier.align(Alignment.BottomEnd).size(b)
+            Image(painterResource(marque), null,
+                if (marque == R.drawable.service_grok) cadre.clip(formeLogo(b)).background(Color.Black)
+                else cadre.border(2.dp, P.fond, formeLogo(b)).padding(1.dp).clip(formeLogo(b)),
             )
         }
     }

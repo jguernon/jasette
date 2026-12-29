@@ -464,6 +464,7 @@ impl Jasette {
             self.section = Some(Section::Comptes);
         }
         let (nom, option) = match svc {
+            Service::Claude => ("jasette-connexion-dots.py", "--dots"),
             Service::Instagram => ("jasette-connexion-meta.py", "--instagram"),
             Service::X => ("jasette-connexion-x.py", "--sans-code"),
             Service::Reddit => ("jasette-connexion-reddit.py", "--reddit"),
@@ -480,6 +481,15 @@ impl Jasette {
         self.erreur = None;
         self.meta_mut(svc).connexion_ouverte = true;
         let retour = self.meta(svc).connexion.clone();
+        #[cfg(target_os = "linux")]
+        if svc == Service::Claude {
+            let Some(cfg) = serveur_actif(&self.reglages).cloned() else { self.meta_mut(svc).connexion_ouverte = false; return };
+            std::thread::spawn(move || {
+                let resultat = session_dot(&cfg);
+                if let Ok(mut slot) = retour.lock() { *slot = Some(resultat); }
+            });
+            return;
+        }
         std::thread::spawn(move || {
             let res = commande_fenetre_connexion()
                 .arg(&script)
@@ -719,4 +729,45 @@ impl Jasette {
             }
         });
     }
+}
+
+// The dedicated window has its own ephemeral sign-in. Keep its response
+// inside the pipe, and bind it to the pinned server selected at launch.
+#[cfg(target_os = "linux")]
+fn session_dot(cfg: &pont::ConfigServeur) -> Result<Value, String> {
+    let script = script_connexion_nomme("jasette-connexion-dots.py").ok_or("Connexion Dots indisponible")?;
+    let out = commande_fenetre_connexion()
+        .arg(script).arg("--dots")
+        .env("JASETTE_DOTS_SERVER", &cfg.adresse)
+        .stdin(std::process::Stdio::null())
+        .output().map_err(|_| "Impossible d’ouvrir la fenêtre de connexion")?;
+    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| t("Connexion annulée"))?;
+    if !out.status.success() || !v["session"].is_object() { return Err(t("Connexion annulée").into()); }
+    Ok(json!({"session":v["session"],"cible":cfg.empreinte}))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn connecter_dot_seul(deconnecter: bool) -> Result<(), String> {
+    let r = Reglages::charger();
+    let cfg = serveur_actif(&r).ok_or("Serveur Jasette requis")?;
+    if annexes::annexe_de(&r.serveurs_annexes, "claude").is_some() { return Err("Utilise le serveur principal pour Dots".into()); }
+    let commande = if deconnecter { json!({"cmd":"dots_logout"}) } else {
+        let v = session_dot(cfg)?;
+        json!({"cmd":"dots_login","session":v["session"]})
+    };
+    let pont = Pont::distant(cfg, "claude");
+    let debut = std::time::Instant::now();
+    let mut envoye = false;
+    while debut.elapsed().as_secs() < 90 {
+        for event in pont.recevoir() {
+            if !envoye && event["ev"] == "state" && event["state"] == "ready" {
+                pont.envoyer(&commande);
+                envoye = true;
+            } else if envoye && event["ev"] == "conversation" && event["item"]["id"] == "assistant:dots"
+                && event["item"]["read_only"] == deconnecter { return Ok(()); }
+            else if event["ev"] == "error" { return Err("Connexion Dots refusée".into()); }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Err("Le serveur Jasette ne répond pas".into())
 }

@@ -29,6 +29,9 @@ impl Jasette {
     /// a bare address or a bridge placeholder become a friendly line. An
     /// empty preview: the last message in memory says what it was, if any.
     pub(crate) fn apercu_conv(&self, conv: &Conv) -> String {
+        if conv.read_only && let Some(label) = nouveau::action_externe(&conv.id) {
+            return if self.gere_assistants() { t("Connecter") } else { label }.to_owned();
+        }
         let snap = service_de(&conv.id) == Service::Snapchat;
         if conv.preview.trim().is_empty()
             && let Some(m) = self.messages.get(&conv.id).and_then(|l| l.last()).filter(|m| m.time >= conv.time)

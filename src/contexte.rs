@@ -1117,7 +1117,7 @@ impl Jasette {
                             .items_center()
                             .gap(px(8.))
                             .child(icone("check", 14., c(SUCCES)))
-                            .child(logo_image(choisie.image(16.), 16., false))
+                            .child(logo_ia(choisie, 16.))
                             .child(div().flex_1().text_size(px(13.)).text_color(th().texte_fort).child(format!(
                                 "{}. {}. {} {}",
                                 tr("Activée", "On"),
@@ -1152,7 +1152,7 @@ impl Jasette {
                             .border_1()
                             .border_color(if actif { c(ACCENT) } else { th().trait_fin })
                             .when(actif, |d| d.bg(ca(ACCENT, 0.1)))
-                            .child(logo_image(i.image(18.), 18., false))
+                            .child(logo_ia(i, 18.))
                             .child(
                                 div()
                                     .text_size(px(13.))

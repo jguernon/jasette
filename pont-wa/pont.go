@@ -1288,13 +1288,37 @@ func (p *Pont) archive(cmd Cmd) {
 	p.markDirty()
 }
 
-// New conversation: a number (checked on WhatsApp), otherwise a search.
+// IDs returned by search are already WhatsApp addresses. Never interpret
+// a privacy ID (LID) or a group ID as a phone number.
+func personneWA(q string) (types.JID, bool) {
+	jid, err := types.ParseJID(q)
+	if err != nil || (jid.Server != types.DefaultUserServer && jid.Server != types.HiddenUserServer) || jid.User == "" || jid.User != onlyDigits(jid.User) || jid.ToNonAD().String() != q {
+		return types.JID{}, false
+	}
+	return jid, true
+}
+
+// New conversation: a known address, a number checked on WhatsApp, or a search.
 func (p *Pont) newChat(cmd Cmd) {
 	q := strings.TrimSpace(cmd.Number)
 	if q == "" {
 		q = strings.TrimSpace(cmd.Text)
 	}
 	if q == "" {
+		return
+	}
+	if strings.Contains(q, "@") {
+		jid, ok := personneWA(q)
+		if !ok {
+			emitErr("new", fmt.Errorf("adresse WhatsApp invalide"))
+			return
+		}
+		cli, err := p.readyClient()
+		if err != nil {
+			emitErr("new", err)
+			return
+		}
+		p.ouvrirChat(p.canon(cli, jid))
 		return
 	}
 	digits := onlyDigits(q)
@@ -1331,7 +1355,10 @@ func (p *Pont) newChat(cmd Cmd) {
 		emitErr("new", fmt.Errorf("le +%s n'est pas sur WhatsApp", digits))
 		return
 	}
-	jid = p.canon(cli, jid)
+	p.ouvrirChat(p.canon(cli, jid))
+}
+
+func (p *Pont) ouvrirChat(jid types.JID) {
 	p.mu.Lock()
 	id, c := p.getOrMakeConv(jid)
 	if c.LastActivity == 0 {

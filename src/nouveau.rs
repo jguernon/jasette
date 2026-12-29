@@ -5,6 +5,445 @@
 
 use super::*;
 
+// Assistant contacts are a closed catalogue. A personal chat must never
+// become an assistant based on its name, network or a legacy binding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Assistant {
+    Dot,
+    Grok,
+    Muse,
+    Claude,
+}
+
+fn action_compte_ia(pret: bool, occupe: bool, lecture_seule: Option<bool>) -> Option<&'static str> {
+    if !pret || occupe { return None; }
+    Some(match lecture_seule {
+        None => "Ajouter",
+        Some(true) => "Connecter",
+        Some(false) => "Déconnecter",
+    })
+}
+
+impl Assistant {
+    const TOUS: [Self; 4] = [Self::Dot, Self::Grok, Self::Muse, Self::Claude];
+
+    fn infos(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Dot => ("dots", "ChatGPT Dots", "https://chatgpt.com/dots/home"),
+            Self::Grok => ("grok-bot", "Grok Bot", "https://grok.com/product/bot"),
+            Self::Muse => ("muse", "Muse · Meta", "https://muse.ai/"),
+            Self::Claude => ("claude", "Claude", "https://claude.ai/new"),
+        }
+    }
+
+    fn statut_connecte(self, titre: &str, etat: &str) -> String {
+        let titre = titre.trim();
+        let nom = if titre.is_empty() || titre == self.infos().1 {
+            match self {
+                Self::Dot => "Blip",
+                Self::Grok => "Nova",
+                Self::Muse => "Milo",
+                Self::Claude => "Claude",
+            }
+        } else {
+            titre
+        };
+        format!("{nom} · {etat}")
+    }
+
+    fn fil(self) -> &'static str {
+        match self {
+            Self::Dot => "y:assistant:dots",
+            Self::Grok => "y:assistant:grok-bot",
+            Self::Muse => "y:assistant:muse",
+            Self::Claude => "y:claude",
+        }
+    }
+
+    fn externe(id: &str) -> Option<Self> {
+        [Self::Grok, Self::Muse].into_iter().find(|a| a.fil() == id)
+    }
+
+    fn avatar(self) -> AnyElement {
+        avatars::visage_assistant(self.fil(), 32.).unwrap_or_else(|| avatar_ia(ia::Ia::Claude, 32.))
+    }
+
+    fn ouvrir(self) {
+        #[cfg(target_os = "linux")]
+        if self == Self::Grok && std::path::Path::new("/opt/Grok Bot/sand").is_file()
+            && std::process::Command::new("/opt/Grok Bot/sand").spawn().is_ok()
+        {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(script) = script_connexion_nomme("jasette-assistant.py")
+            && let Ok(mut fenetre) = commande_fenetre_connexion().arg(script).arg(self.infos().0).spawn()
+        {
+            std::thread::spawn(move || { let _ = fenetre.wait(); });
+            return;
+        }
+        ouvrir_adresse(self.infos().2);
+    }
+
+    fn basculer(self, liste: &mut std::collections::BTreeSet<String>) {
+        let cle = self.infos().0;
+        if !liste.remove(cle) {
+            liste.insert(cle.into());
+        }
+    }
+}
+
+pub(super) fn action_externe(id: &str) -> Option<&'static str> {
+    match Assistant::externe(id)? {
+        Assistant::Grok => Some(if anglais() { "Open Grok Bot" } else { "Ouvrir Grok Bot" }),
+        Assistant::Muse => Some(if anglais() { "Open Muse" } else { "Ouvrir Muse" }),
+        _ => None,
+    }
+}
+
+pub(super) fn action_dot(action: &str, site: &str) {
+    #[cfg(target_os = "linux")]
+    if let Some(script) = script_connexion_nomme("jasette-assistant.py")
+        && let Ok(mut fenetre) = commande_fenetre_connexion().arg(script)
+            .args(["dots", action, site]).spawn()
+    {
+        std::thread::spawn(move || { let _ = fenetre.wait(); });
+        return;
+    }
+    ouvrir_dot();
+}
+
+pub(super) fn ouvrir_dot() {
+    Assistant::Dot.ouvrir();
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Avis { Deconnecter, Remplacer, Autoriser, Relier, Enregistre, Connecte, Retire, Echec, MuseFil, MuseEditeur, MuseVide }
+
+impl Avis {
+    fn demande(cle: &str, ligne: &str, retirer: bool) -> Option<Self> {
+        match (cle, ligne, retirer) {
+            (_, "deconnecter", true) => Some(Self::Deconnecter),
+            ("grok-bot" | "muse", "remplacer", false) => Some(Self::Remplacer),
+            ("grok-bot", "autoriser", false) => Some(Self::Autoriser),
+            ("muse", "relier", false) => Some(Self::Relier),
+            _ => None,
+        }
+    }
+
+    fn resultat(code: Option<i32>, retirer: bool, actif: bool) -> Option<Self> {
+        match code {
+            Some(3) => None,
+            Some(41) => Some(Self::MuseFil),
+            Some(42) => Some(Self::MuseEditeur),
+            Some(43) => Some(Self::MuseVide),
+            Some(0) if retirer => Some(Self::Retire),
+            Some(0) if actif => Some(Self::Connecte),
+            Some(0) => Some(Self::Enregistre),
+            _ => Some(Self::Echec),
+        }
+    }
+
+    fn contenu(self) -> (&'static str, &'static str, &'static str) {
+        use ouverts::tr;
+        match self {
+            Self::Deconnecter => (tr("Déconnecter cet assistant ?", "Disconnect this assistant?"),
+                tr("La déconnexion s’appliquera à tous tes appareils jumelés. Tes messages resteront dans Jasette.", "All paired devices will disconnect. Your messages will stay in Jasette."), t("Déconnecter")),
+            Self::Remplacer => (tr("Remplacer la session ?", "Replace this session?"),
+                tr("Jasette retirera la session actuelle du serveur. Reconnecte le même assistant pour retrouver ton fil.", "Jasette will remove the current session from the server. Reconnect the same assistant to keep using this chat."), tr("Reconnecter", "Reconnect")),
+            Self::Autoriser => (tr("Connecter Grok Bot", "Connect Grok Bot"),
+                tr("Ce connecteur non officiel ouvre cursor.com. Continue si tu reconnais ton compte et souhaites partager ton unique bot personnel avec tes appareils Jasette.", "This unofficial connector opens cursor.com. Continue if you recognize your account and want to share your single personal bot with your Jasette devices."), t("Continuer")),
+            Self::Relier => (tr("Relier ton fil Muse", "Link your Muse chat"),
+                tr("Dans la fenêtre Muse, ouvre un fil personnel où tu as déjà écrit. Reviens ici pour partager les prochaines réponses sur tes appareils jumelés.", "In Muse, open a personal chat where you have already sent a message. Return here to share future replies with your paired devices."), tr("Relier ce fil", "Link chat")),
+            Self::Enregistre => (tr("Session enregistrée", "Session saved"),
+                tr("Jasette vérifie la connexion. Tu pourras écrire dès que le fil sera accessible.", "Jasette is checking the connection. You can send messages once the chat is ready."), "OK"),
+            Self::Connecte => (tr("Assistant connecté", "Assistant connected"),
+                tr("Tu peux maintenant lui écrire depuis tes appareils jumelés.", "You can now send messages from your paired devices."), "OK"),
+            Self::Retire => (tr("Assistant déconnecté", "Assistant disconnected"),
+                tr("Tes messages restent disponibles dans Jasette.", "Your messages are still available in Jasette."), "OK"),
+            Self::MuseFil => (tr("Fil Muse non reconnu", "Muse chat not recognized"),
+                tr("Termine la connexion sur muse.ai et ouvre le fil principal ou une conversation personnelle avant de confirmer.", "Finish signing in on muse.ai and open the main chat or a personal thread before confirming."), "OK"),
+            Self::MuseEditeur => (tr("Zone de message introuvable", "Message field not found"),
+                tr("Vérifie que la fenêtre Muse est ouverte et que tu peux y écrire, puis réessaie.", "Check that the Muse window is open and you can type in it, then try again."), "OK"),
+            Self::MuseVide => (tr("Fil Muse à vérifier", "Check your Muse chat"),
+                tr("Jasette ne reconnaît aucun message de toi dans ce fil. Ouvre une conversation où tu as déjà écrit, puis confirme.", "Jasette could not find a message from you. Open a conversation where you have already written, then confirm."), "OK"),
+            Self::Echec => (tr("Opération non confirmée", "Operation not confirmed"),
+                tr("Vérifie la connexion au serveur et le compte de ton assistant, puis réessaie.", "Check the server connection and your assistant account, then try again."), "OK"),
+        }
+    }
+}
+
+pub(super) struct DialogueAssistant {
+    assistant: Assistant,
+    avis: Avis,
+    reponse: Option<std::sync::mpsc::Sender<bool>>,
+}
+
+impl Jasette {
+    pub(super) fn fermer_dialogue_assistant(&mut self, accepter: bool, cx: &mut Context<Self>) {
+        if let Some(mut dialogue) = self.dialogue_assistant.take()
+            && let Some(entree) = dialogue.reponse.take() {
+            let oui = accepter && self.gere_assistants() && self.claude.etat == Etat::Pret;
+            let _ = entree.send(oui);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn modale_assistant(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let dialogue = self.dialogue_assistant.as_ref()?;
+        let a = dialogue.assistant;
+        let avis = if dialogue.avis == Avis::Enregistre && self.claude.etat == Etat::Pret
+            && self.conv(a.fil()).is_some_and(|c| !c.read_only) { Avis::Connecte } else { dialogue.avis };
+        let (titre, texte, action) = avis.contenu();
+        let danger = matches!(avis, Avis::Deconnecter | Avis::Remplacer);
+        let boutons = div().mt(px(6.)).flex().justify_end().gap(px(8.))
+            .when(dialogue.reponse.is_some(), |d| d.child(
+                bouton_texte("ia-annuler", t("Annuler"), 0x8e8e93)
+                    .on_click(cx.listener(|this, _, _, cx| this.fermer_dialogue_assistant(false, cx)))))
+            .child(bouton_texte("ia-confirmer", action, if danger { DANGER } else { ACCENT })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.fermer_dialogue_assistant(true, cx);
+                })));
+        Some(div().id("modale-ia").absolute().inset_0().occlude().flex().items_center().justify_center()
+            .p(px(16.)).bg(hsla(0.,0.,0.,0.4))
+            .on_click(cx.listener(|this, _, _, cx| this.fermer_dialogue_assistant(false, cx)))
+            .child(groupe().id("carte-ia").w_full().max_w(px(390.)).p(px(20.)).gap(px(14.))
+                .when(!th().sombre && !th().ega, |d| d.bg(blanc(0.97)))
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(div().flex().items_center().gap(px(12.)).child(a.avatar())
+                    .child(div().flex().flex_col().gap(px(2.))
+                        .child(div().text_color(th().texte_pale).text_size(px(12.)).child(a.infos().1))
+                        .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD)
+                            .text_color(if matches!(avis, Avis::Echec | Avis::MuseFil | Avis::MuseEditeur | Avis::MuseVide) { th().danger } else { th().texte_fort }).child(titre))))
+                .child(div().text_size(px(14.)).line_height(px(21.)).text_color(th().texte).child(texte))
+                .child(boutons)).into_any_element())
+    }
+}
+
+impl Jasette {
+    pub(super) fn gere_assistants(&self) -> bool {
+        cfg!(target_os = "linux") && self.reglages.mode_serveur == "serveur"
+    }
+
+    fn gerer_assistant(&mut self, a: Assistant, retirer: bool, cx: &mut Context<Self>) {
+        if !self.gere_assistants() || a == Assistant::Claude || self.assistant_en_cours.is_some() {
+            return;
+        }
+        if self.claude.etat != Etat::Pret {
+            self.erreur = Some(t("Pas de connexion au serveur Jasette.").into());
+            return;
+        }
+        let Some(script) = script_connexion_nomme("pont-assistants/assistants.sh") else {
+            self.erreur = Some(ouverts::tr("Connecteur absent sur ce serveur.", "Connector missing on this server.").into());
+            return;
+        };
+        let cle = a.infos().0;
+        if !retirer && self.conv(a.fil()).is_none() {
+            self.commande_svc(Service::Claude, json!({"cmd":"assistant_add","conv":cle}));
+        }
+        self.assistant_en_cours = Some(cle);
+        self.erreur = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            use std::io::{BufRead, BufReader};
+            use std::process::{Command, Stdio};
+            let mut code = None;
+            if let Ok(mut enfant) = Command::new("/bin/sh").arg(script).arg(cle)
+                .arg(if retirer { "deconnecter" } else { "connecter" })
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn() {
+                let mut lignes = BufReader::new(enfant.stdout.take().unwrap()).lines();
+                loop {
+                    let (suite, ligne) = cx.background_executor().spawn(async move {
+                        let ligne = lignes.next();
+                        (lignes, ligne)
+                    }).await;
+                    lignes = suite;
+                    let Some(Ok(ligne)) = ligne else { break };
+                    let Some(avis) = Avis::demande(cle, &ligne, retirer) else { continue };
+                    // Only fixed prompt keys cross the private pipe.
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    if this.update(cx, |this, cx| {
+                        if this.gere_assistants() {
+                            this.dialogue_assistant = Some(DialogueAssistant { assistant: a, avis, reponse: Some(tx) });
+                            cx.notify();
+                        }
+                    }).is_err() { break; }
+                    let oui = cx.background_executor().spawn(async move { rx.recv().unwrap_or(false) }).await;
+                    use std::io::Write;
+                    if writeln!(enfant.stdin.as_mut().unwrap(), "{}", if oui { "oui" } else { "non" }).is_err() { break; }
+                }
+                code = cx.background_executor().spawn(async move { enfant.wait().ok().and_then(|s| s.code()) }).await;
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.assistant_en_cours = None;
+                let actif = this.claude.etat == Etat::Pret && this.conv(a.fil()).is_some_and(|c| !c.read_only);
+                if this.gere_assistants() {
+                    this.dialogue_assistant = Avis::resultat(code, retirer, actif)
+                        .map(|avis| DialogueAssistant { assistant: a, avis, reponse: None });
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn comptes_assistants(&self, cx: &mut Context<Self>) -> Div {
+        let mut lignes = groupe();
+        for a in [Assistant::Dot, Assistant::Grok, Assistant::Muse] {
+            let (cle, nom, _) = a.infos();
+            let conv = self.conv(a.fil());
+            let actif = self.claude.etat == Etat::Pret && conv.is_some_and(|c| !c.read_only);
+            let attente = self.assistant_en_cours == Some(cle);
+            let detail = if attente { ouverts::tr("Opération en cours…", "Working…").to_owned() }
+                else if self.claude.etat != Etat::Pret { t("Pas de connexion au serveur Jasette.").to_owned() }
+                else if actif {
+                    let titre = conv.filter(|_| !self.privee(a.fil()) && !self.ecartee(a.fil())).map(|c| self.nom_affiche(c)).unwrap_or_default();
+                    a.statut_connecte(&titre, t("Connecté"))
+                } else { ouverts::tr("Non connecté", "Not connected").to_owned() };
+            if a != Assistant::Dot { lignes = lignes.child(separateur()); }
+            let action = action_compte_ia(self.claude.etat == Etat::Pret, self.assistant_en_cours.is_some(), conv.map(|c| c.read_only));
+            let mut ligne = div().flex().items_center().gap(px(10.)).px(px(16.)).py(px(11.))
+                .child(a.avatar())
+                .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
+                    .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(nom))
+                    .child(div().truncate().text_size(px(12.)).text_color(if actif { th().accent } else { th().texte_pale }).child(detail)));
+            if let Some(action) = action {
+                ligne = ligne.child(bouton_texte(SharedString::from(format!("compte-ia-{cle}")), t(action), if actif { DANGER } else { ACCENT })
+                    .on_click(cx.listener(move |this, _, _, cx| this.gerer_assistant(a, actif, cx))));
+            }
+            lignes = lignes.child(ligne);
+        }
+        div().flex().flex_col().gap(px(10.)).pb(px(20.))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(ouverts::tr("Assistants", "Assistants")))
+            .child(lignes)
+            .child(div().text_size(px(12.)).text_color(th().texte_pale)
+                .child(ouverts::tr("Les assistants connectés ici sont disponibles sur tous tes appareils jumelés.", "Connected assistants are available on all paired devices.")))
+    }
+
+    pub(super) fn migrer_assistants(&self) {
+        for a in Assistant::TOUS {
+            let cle = a.infos().0;
+            if self.reglages.contacts_ia.contains(cle) {
+                self.commande_svc(Service::Claude, json!({"cmd":"assistant_add","conv":cle}));
+            }
+        }
+    }
+
+    pub(super) fn assistant_recu(&mut self, id: &str) {
+        if let Some(a) = Assistant::TOUS.into_iter().find(|a| a.fil() == id)
+            && self.reglages.contacts_ia.remove(a.infos().0) {
+            self.reglages.garder();
+        }
+    }
+
+    // Only explicit clicks can launch another app, never an incoming event.
+    pub(super) fn ouvrir_depuis_liste(&mut self, id: String) {
+        if !self.gere_assistants() && let Some(a) = Assistant::externe(&id) && self.conv(&id).is_some_and(|c| c.read_only) {
+            a.ouvrir();
+        } else {
+            self.choisir(id);
+        }
+    }
+
+    pub(super) fn lien_assistant(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(a) = Assistant::TOUS.into_iter().find(|a| a.fil() == id) {
+            if self.gere_assistants() {
+                self.gerer_assistant(a, false, cx);
+            } else if cfg!(target_os="linux") && a == Assistant::Dot {
+                self.connecter_meta(Service::Claude);
+            } else {
+                a.ouvrir();
+            }
+        }
+    }
+
+    fn liste_assistants(&self, q: &str, cx: &mut Context<Self>) -> (Div, usize) {
+        let catalogue = self.choix_nouveau.catalogue;
+        let mut col = div().flex().flex_col().px(px(8.)).pb(px(10.));
+        let mut n = 0;
+        if q.is_empty() || catalogue {
+            col = col.child(
+                div().id("ia-catalogue").flex().items_center().px(px(10.)).h(px(50.))
+                    .rounded(rayon(12.)).cursor_pointer().hover(|d| d.bg(th().champ))
+                    .text_color(th().accent)
+                    .child(if catalogue { t("Retour") } else { t("＋ Ajouter un assistant") })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.choix_nouveau.catalogue = !this.choix_nouveau.catalogue;
+                        this.numero.update(cx, |s, cx| s.set_value("", window, cx));
+                        cx.notify();
+                    })),
+            );
+            n += 1;
+        }
+        for a in Assistant::TOUS {
+            let (cle, nom, url) = a.infos();
+            let id = a.fil();
+            let serveur = self.meta(Service::Claude).pont.is_some();
+            let ajoute = if serveur { self.conv(id).is_some() } else { self.reglages.contacts_ia.contains(cle) };
+            if self.privee(id) || self.ecartee(id) { continue; }
+            let dot = self.conv(id).filter(|_| serveur && a != Assistant::Claude);
+            let titre = dot.map(|c| self.nom_affiche(c)).unwrap_or_else(|| nom.to_owned());
+            if (!catalogue && !ajoute) || !(plier(nom).contains(q) || plier(&titre).contains(q)) { continue; }
+            let mut detail = url.trim_start_matches("https://").trim_end_matches('/');
+            #[cfg(target_os = "linux")]
+            if a == Assistant::Grok && std::path::Path::new("/opt/Grok Bot/sand").is_file() {
+                detail = t("Application Grok Bot");
+            }
+            if serveur {
+                detail = if a == Assistant::Claude { "Jasette · MCP" }
+                    else if a == Assistant::Dot { "ChatGPT Dots · Jasette" }
+                    else { action_externe(id).unwrap_or(nom) };
+            }
+            let local = self.gere_assistants() && a != Assistant::Claude;
+            let connecter = local && dot.is_none_or(|c| c.read_only);
+            if local && connecter { detail = ouverts::tr("Sur ce serveur", "On this server"); }
+            let detail = if dot.is_some_and(|c| !c.read_only) && self.claude.etat == Etat::Pret {
+                format!("{} · {}", nom, t("Connecté"))
+            } else { detail.to_owned() };
+            let action = if connecter { if ajoute { t("Connecter") } else { t("Ajouter") } } else if serveur && ajoute { t("Ouvrir") } else if !catalogue { "↗" } else if ajoute { t("Retirer") } else { t("Ajouter") };
+            col = col.child(
+                div().id(SharedString::from(format!("ia-{cle}"))).flex().items_center().gap(px(10.)).px(px(10.)).h(px(50.))
+                    .rounded(rayon(12.)).cursor_pointer().hover(|d| d.bg(th().champ))
+                    .child(dot.filter(|c| self.photo_conv(c).is_some()).map(|c| self.avatar_conv(c, &titre, 32.)).unwrap_or_else(|| a.avatar()))
+                    .child(div().flex_1().min_w(px(0.)).flex().flex_col()
+                        .child(div().truncate().text_color(th().texte_fort).child(titre))
+                        .child(div().truncate().text_size(px(12.)).text_color(th().texte_pale).child(detail)))
+                    .child(div().text_color(th().accent).child(action))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if connecter {
+                            this.gerer_assistant(a, false, cx);
+                        } else if serveur {
+                            if ajoute && Assistant::externe(id).is_some() && !this.privee(id) && !this.ecartee(id) {
+                                this.fermer_nouveau(window, cx);
+                                this.ouvrir_depuis_liste(id.to_owned());
+                            } else if this.meta(Service::Claude).etat != Etat::Pret {
+                                this.erreur = Some(t("Pas de connexion au serveur Jasette.").into());
+                            } else {
+                                this.fermer_nouveau(window, cx);
+                                this.vue = Vue::Tout;
+                                if ajoute {
+                                    if !this.privee(id) && !this.ecartee(id) { this.choisir(id.into()); }
+                                } else {
+                                    this.commande_svc(Service::Claude, json!({"cmd":"assistant_add","conv":cle}));
+                                }
+                            }
+                        } else if catalogue {
+                            a.basculer(&mut this.reglages.contacts_ia);
+                            this.reglages.garder();
+                            this.choix_nouveau.catalogue = false;
+                            this.numero.update(cx, |s, cx| s.set_value("", window, cx));
+                        } else {
+                            a.ouvrir();
+                        }
+                        cx.notify();
+                    })),
+            );
+            n += 1;
+        }
+        (col, n)
+    }
+}
+
 impl Service {
     /// The bridges that can create a group (`create_group` command, protocol §5.6 bis),
     /// Discord included. X (mautrix-twitter) and Bluesky can't,
@@ -100,6 +539,7 @@ pub(super) fn membre_de_conv(c: &Conv) -> Option<String> {
 pub(super) struct ChoixNouveau {
     pub filtre: Option<Service>,
     pub groupe: bool,
+    pub catalogue: bool,
     pub choisis: Vec<(String, String)>,
 }
 
@@ -121,6 +561,7 @@ impl ChoixNouveau {
         if !self.puce_permise(s) || self.filtre == s {
             return false;
         }
+        self.catalogue = false;
         self.filtre = s;
         if self.groupe && !self.groupe_offert() {
             self.groupe = false;
@@ -319,7 +760,7 @@ impl Jasette {
         self.resultats_meta.clear();
         self.resultats_compte.clear();
         let texte = self.nouveau_texte.clone();
-        if !self.nouveau_ouvert || texte.chars().count() < 2 || est_numero(&texte) {
+        if self.choix_nouveau.catalogue || !self.nouveau_ouvert || texte.chars().count() < 2 || est_numero(&texte) {
             return;
         }
         for svc in self.reglages.services_ordonnes() {
@@ -602,6 +1043,10 @@ impl Jasette {
         let groupe = choix.groupe;
         let mut boite = div().flex().flex_col().px(px(8.)).pb(px(10.));
         let mut n = 0;
+        if !groupe && choix.filtre.is_none() {
+            (boite, n) = self.liste_assistants(&q, cx);
+            if choix.catalogue || q.is_empty() { return (boite, n); }
+        }
         if q.is_empty() {
             return (boite, 0);
         }
@@ -1136,6 +1581,64 @@ impl Jasette {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn statut_assistants_connectes() {
+        for (a, titre, attendu) in [
+            (Assistant::Dot, "Blip", "Blip · Connecté"),
+            (Assistant::Grok, "Nova", "Nova · Connecté"),
+            (Assistant::Muse, "Muse · Meta", "Milo · Connecté"),
+            (Assistant::Muse, "", "Milo · Connecté"),
+            (Assistant::Muse, "Luna", "Luna · Connecté"),
+        ] {
+            assert_eq!(a.statut_connecte(titre, "Connecté"), attendu);
+        }
+    }
+
+    #[test]
+    fn avis_assistants() {
+        assert_eq!(Avis::demande("muse", "relier", false), Some(Avis::Relier));
+        assert_eq!(Avis::demande("grok-bot", "relier", false), None);
+        assert_eq!(Avis::demande("dots", "deconnecter", false), None);
+        assert_eq!(Avis::resultat(Some(3), true, true), None);
+        assert_eq!(Avis::resultat(Some(43), false, false), Some(Avis::MuseVide));
+        assert_eq!(Avis::resultat(Some(0), false, false), Some(Avis::Enregistre));
+        assert_eq!(Avis::resultat(Some(0), false, true), Some(Avis::Connecte));
+        assert_eq!(Avis::resultat(Some(1), false, true), Some(Avis::Echec));
+    }
+
+    #[test]
+    fn actions_assistants_serveur() {
+        assert_eq!(action_compte_ia(true, false, None), Some("Ajouter"));
+        assert_eq!(action_compte_ia(true, false, Some(true)), Some("Connecter"));
+        assert_eq!(action_compte_ia(true, false, Some(false)), Some("Déconnecter"));
+        assert_eq!(action_compte_ia(false, false, Some(false)), None);
+        assert_eq!(action_compte_ia(true, true, None), None);
+    }
+
+    #[test]
+    fn contacts_ia() {
+        assert_eq!(Assistant::externe("y:assistant:grok-bot"), Some(Assistant::Grok));
+        assert_eq!(Assistant::externe("y:assistant:muse"), Some(Assistant::Muse));
+        for id in ["y:assistant:dots", "y:claude", "w:muse", "k:bot", "y:grok"] {
+            assert_eq!(Assistant::externe(id), None);
+        }
+        let mut liste = std::collections::BTreeSet::new();
+        for a in Assistant::TOUS {
+            assert!(a.infos().2.starts_with("https://"));
+            a.basculer(&mut liste);
+        }
+        assert_eq!(liste.len(), 4);
+        for id in ["x:1:2", "k:team:user", "e:!room:server", "y:claude", "w:123"] {
+            assert!(!liste.contains(id));
+        }
+        Assistant::Grok.basculer(&mut liste);
+        assert!(!liste.contains("grok-bot"));
+        assert_eq!(liste.len(), 3);
+        let mut choix = ChoixNouveau { catalogue: true, ..Default::default() };
+        assert!(choix.choisir_filtre(Some(Service::Slack)));
+        assert!(!choix.catalogue);
+    }
 
     #[test]
     fn puces_compactes() {

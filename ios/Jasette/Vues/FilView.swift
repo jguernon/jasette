@@ -6,11 +6,31 @@
 // takes `reply_to`, « Copier », and « Enregistrer » for an image.
 
 import PhotosUI
+import SafariServices
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+private struct NavigateurAssistant: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
 struct FilView: View {
+    @State private var navigateur = false
+    private var assistant: NouveauView.Assistant? {
+        NouveauView.Assistant.allCases.first { $0.fil == convId }
+    }
+    private var libelleDot: String {
+        let dernier = messages.last { !$0.fromMe }
+        if dernier?.kind == "dots_request" || dernier?.text.hasSuffix("[À consulter dans ChatGPT]") == true {
+            return t("Ouvrir dans ChatGPT")
+        }
+        return t("Ouvrir ChatGPT Dots")
+    }
     @Environment(Depot.self) private var depot
     let convId: String
     @State private var texte = ""
@@ -285,9 +305,20 @@ struct FilView: View {
                 .padding(.horizontal, 10).padding(.vertical, 6)
             }
         }
+        .sheet(isPresented: $navigateur) {
+            if let a = assistant, let url = URL(string: a.infos.url) {
+                NavigateurAssistant(url: url).ignoresSafeArea()
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Group {
-                if conv?.readOnly == true {
+            VStack(spacing: 0) {
+                if assistant == .dot && conv?.readOnly == false {
+                    Link(libelleDot, destination: URL(string: "https://chatgpt.com/dots")!).padding(6)
+                }
+                if conv?.readOnly == true, let a = assistant {
+                    Button(a == .dot ? t("Connecte ton Dot sur Jasette pour Linux") : a.infos.0) { navigateur = true }
+                        .padding(10).frame(maxWidth: .infinity)
+                } else if conv?.readOnly == true {
                     Text(t("Lecture seule")).font(Theme.police(13)).foregroundStyle(Theme.textePale).padding(10)
                         .frame(maxWidth: .infinity)
                 } else {
@@ -998,6 +1029,41 @@ struct FilView: View {
     }
 }
 
+private struct CarteNavigateurDot: View {
+    let nom: String
+    let domaine: String
+    private let dots = URL(string: "https://chatgpt.com/dots")!
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Link(destination: dots) {
+                HStack(spacing: 12) {
+                    Image(systemName: "globe").font(.title)
+                    VStack(alignment: .leading) {
+                        Text(t("Fureteur de") + " " + nom).fontWeight(.semibold)
+                        Text("ChatGPT Dots").font(.footnote).foregroundStyle(Theme.textePale)
+                    }
+                    Spacer()
+                }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+            }
+            VStack(spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "key.fill").font(.title2)
+                    VStack(alignment: .leading) {
+                        Text(domaine == "accounts.google.com" ? t("Se connecter à Google") : t("Connexion au site")).fontWeight(.semibold)
+                        Text(domaine).font(.footnote).foregroundStyle(Theme.textePale)
+                    }
+                    Spacer()
+                }
+                Link(destination: dots) {
+                    Text(t("Saisir les identifiants")).fontWeight(.medium).frame(maxWidth: .infinity).padding(10)
+                        .background(Theme.texteFort.opacity(0.12), in: Capsule())
+                }
+            }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+        }.frame(maxWidth: 310).foregroundStyle(Theme.texteFort)
+    }
+}
+
 struct Bulle: View {
     @Environment(Depot.self) private var depot
     let m: Msg
@@ -1030,6 +1096,14 @@ struct Bulle: View {
     /// A reply: its quote, and the text without it.
     private var cit: (Citation, String)? { citation(m.text) }
     private var texte: String { cit?.1 ?? m.text }
+    private var texteAffiche: Text {
+        if m.conv == "y:assistant:dots", !texte.isEmpty,
+           let contenu = try? AttributedString(markdown: texte, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)),
+           contenu.runs.allSatisfy({ $0.link == nil || $0.link?.scheme == "https" }) {
+            return Text(contenu)
+        }
+        return Text(texte.isEmpty ? "…" : texte)
+    }
 
     /// Live and Sirène: no bubbles, a header per run and the text indented below (Android's Retro.kt), without a Mood.
     private var sansBulle: Bool { Theme.retro && mood == nil }
@@ -1064,9 +1138,22 @@ struct Bulle: View {
                                 .background(m.fromMe ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.carre ? 0 : 16))
                         }
                     }
-                    if !m.text.isEmpty || m.attachments.isEmpty {
+                    if m.conv == "y:assistant:dots" && !m.fromMe && m.kind == "dots_activity" {
+                        Link(destination: URL(string: "https://chatgpt.com/dots")!) {
+                            HStack {
+                                Image(systemName: "globe").font(.title2)
+                                VStack(alignment: .leading) {
+                                    Text(m.text).fontWeight(.semibold)
+                                    Text(t("Fureteur de") + " " + nomConv).font(.footnote).foregroundStyle(Theme.textePale)
+                                }
+                            }.padding(12).foregroundStyle(Theme.texteFort).background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                        }
+                    } else if m.conv == "y:assistant:dots" && !m.fromMe && m.kind == "dots_browser" {
+                        CarteNavigateurDot(nom: nomConv, domaine: m.text)
+                        pied
+                    } else if !m.text.isEmpty || m.attachments.isEmpty {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(texte.isEmpty ? "…" : texte)
+                            texteAffiche
                                 .font(Theme.police(17 * Apparence.partagee.tailleMessages))
                                 .foregroundStyle(sans ? couleurTexteLigne(m.fromMe)
                                     : m.fromMe ? (mood?.texteEnvoye ?? Color.white) : Theme.texteFort)
@@ -1133,7 +1220,7 @@ struct Bulle: View {
 
     /// The link's card: the service's preview, otherwise (« Aperçus des liens ») the one the server reads.
     private var apercuLien: ApercuLien? {
-        guard m.systeme != "deleted" else { return nil }
+        guard m.systeme != "deleted", m.kind != "dots_photo", m.kind != "dots_activity" else { return nil }
         if let a = m.apercu, !a.titre.isEmpty || !a.description.isEmpty { return a }
         guard Apparence.partagee.apercus, !m.local, let u = premierLien(texte) else { return nil }
         return depot.apercuLien(u)

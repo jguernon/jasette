@@ -290,6 +290,7 @@ fun Msg.resume(): String = Resume.texte(apercuCanonique(), fromMe, kind == "admi
  * last message in memory says what it was, if any. [vide]: an empty preview stays empty.
  */
 fun Conv.ligneApercu(vousAvant: Boolean = true, vide: Boolean = false): String {
+    if (readOnly) ca.jasette.android.ui.Assistant.externe(id)?.let { return it.bouton }
     if (preview.isBlank()) {
         val m = Depot.messages[id]?.lastOrNull()?.takeIf { it.time >= time && it.apercuCanonique().isNotEmpty() }
         if (m != null) {

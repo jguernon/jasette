@@ -45,7 +45,7 @@ echo "== Jasette $VERSION ($BUILD) pour macOS, sur $MAC"
 echo "== rsync → $MAC:~/$DISTANT/src"
 ssh "$MAC" "mkdir -p ~/$DISTANT/src"
 rsync -a --delete \
-	--exclude .git --exclude .cache --exclude target --exclude android --exclude signing \
+	--exclude .git --exclude .claude --exclude .flatpak-builder --exclude node_modules --exclude sdk --exclude .cache --exclude target --exclude android --exclude signing \
 	--exclude __pycache__ --exclude '*.tmp' --exclude session.json \
 	./ "$MAC:$DISTANT/src/"
 

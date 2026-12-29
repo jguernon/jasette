@@ -262,6 +262,7 @@ impl Jasette {
         }
 
         carte_section(t("Comptes"))
+            .when(self.gere_assistants(), |d| d.child(self.comptes_assistants(cx)))
             .child(lignes)
             .child(
                 div()

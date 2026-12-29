@@ -1092,6 +1092,10 @@ object Depot {
                 poserEtat(service, apres)
                 if (apres == Etat.PRET && avant != Etat.PRET) {
                     commande(service, JSONObject().put("cmd", "conversations").put("count", 50))
+                    if (service == Service.CLAUDE) {
+                        val anciens = appli.getSharedPreferences("contacts_ia", 0).getStringSet("catalogue", emptySet()).orEmpty()
+                        for (a in ca.jasette.android.ui.Assistant.entries) if (a.name in anciens) a.ajouter()
+                    }
                     pretPourArchives(service)
                     filsAuPret(service)
                 }
@@ -1175,7 +1179,10 @@ object Depot {
             "hello", "e2ee" -> {}
             "error" -> {
                 val texte = v.chaine("text")
-                if (v.chaine("where") == "search") Log.d("jasette", "search ${service.court} : erreur (${texte.length} car.)")
+                if (v.chaine("where") == "search") {
+                    rechercheContacts = rechercheContacts.reponse(v.optString("query", rechercheContacts.texte), service)
+                    Log.d("jasette", "search ${service.court} : erreur (${texte.length} car.)")
+                }
                 if (v.chaine("where") == "react") annulerReactions()
                 if (v.chaine("where") == "messages") {
                     chargement = null
@@ -1252,6 +1259,13 @@ object Depot {
                 } else {
                     remplacerConvs(autres + c)
                     if (autresArchives.size != archives.size) remplacerArchives(autresArchives)
+                }
+                if (service == Service.CLAUDE) {
+                    ca.jasette.android.ui.Assistant.entries.firstOrNull { it.fil == c.id }?.let { a ->
+                        val p = appli.getSharedPreferences("contacts_ia", 0)
+                        val anciens = p.getStringSet("catalogue", emptySet()).orEmpty()
+                        if (a.name in anciens) p.edit().putStringSet("catalogue", anciens - a.name).apply()
+                    }
                 }
                 if (v.optBoolean("open") && !Marques.estPrivee(c.id)) aOuvrir = c.id
                 // The group just created here: its mood and quick emoji.
@@ -1380,7 +1394,10 @@ object Depot {
             "search" -> recevoirRecherche(v, Service.GOOGLE)
             "error" -> {
                 val texte = v.chaine("text")
-                if (v.chaine("where") == "search") Log.d("jasette", "search ${service.court} : erreur (${texte.length} car.)")
+                if (v.chaine("where") == "search") {
+                    rechercheContacts = rechercheContacts.reponse(v.optString("query", rechercheContacts.texte), service)
+                    Log.d("jasette", "search ${service.court} : erreur (${texte.length} car.)")
+                }
                 if (v.chaine("where") == "react") annulerReactions()
                 if (texte.isNotEmpty()) erreur = t(texte)
                 if (v.chaine("where") == "messages") {
@@ -1754,9 +1771,9 @@ object Depot {
     val comptesTrouves = HashMap<String, String>()
     /** The displayed number of a contact found by Google, by id. */
     val numerosContacts = mutableStateMapOf<String, String>()
-    private var requeteContacts = ""
-    /** The services queried by the last search (null: all). */
-    private var servicesContacts: Set<Service>? = null
+    private var rechercheContacts by mutableStateOf(RechercheContacts("", emptySet()))
+    val rechercheContactsEnCours get() = rechercheContacts.attente.isNotEmpty()
+    private var serieContacts = 0L
 
     /**
      * « À : » changed: Messenger and Instagram search among friends and
@@ -1765,21 +1782,21 @@ object Depot {
      */
     fun chercherContacts(texte: String, montre: Set<Service>? = null) {
         val q = texte.trim()
-        if (q == requeteContacts && montre == servicesContacts) return
-        requeteContacts = q
-        servicesContacts = montre
+        val numero = estNumero(q)
+        val cibles = if (q.length < 2) emptySet() else services.filterTo(mutableSetOf()) { s ->
+            pret(s) && (s.cherchePersonnes || s == Service.GOOGLE) &&
+                (montre == null || s in montre) && (!numero || s.chercheNumeros)
+        }
+        if (q == rechercheContacts.texte && cibles == rechercheContacts.services) return
+        val serie = ++serieContacts
+        rechercheContacts = RechercheContacts(q, cibles)
         resultatsMeta.clear()
         numerosContacts.clear()
-        if (q.length < 2) return
-        val cmd = { JSONObject().put("cmd", "search").put("text", q) }
-        val numero = estNumero(q)
-        for (s in services) {
-            if (!pret(s) || !(s.cherchePersonnes || s == Service.GOOGLE)) continue
-            // The chosen service chip: only its bridges.
-            if (montre != null && s !in montre) continue
-            if (numero && !s.chercheNumeros) continue
-            commande(s, cmd())
-        }
+        if (cibles.isEmpty()) return
+        principal.postDelayed({
+            if (serie == serieContacts) rechercheContacts = rechercheContacts.copy(attente = emptySet())
+        }, 8000)
+        for (s in cibles) commande(s, JSONObject().put("cmd", "search").put("text", q))
     }
 
     /**
@@ -1793,9 +1810,10 @@ object Depot {
         Log.d(
             "jasette",
             "search ${service.court} : requête ${q.length} car., ${items?.length() ?: 0} résultat(s)" +
-                if (q == requeteContacts) "" else " (périmée)",
+                if (q == rechercheContacts.texte) "" else " (périmée)",
         )
-        if (q != requeteContacts) return
+        if (q != rechercheContacts.texte || service !in rechercheContacts.services) return
+        rechercheContacts = rechercheContacts.reponse(q, service)
         val trouves = (0 until (items?.length() ?: 0)).mapNotNull { i ->
             val o = items!!.optJSONObject(i) ?: return@mapNotNull null
             val id = o.chaine("id")
