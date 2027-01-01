@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-npm ci --ignore-scripts --no-audit --no-fund
+npm ci --no-bin-links --ignore-scripts --no-audit --no-fund
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ref=42c75eb13f24630d1b689629502d4320c4219cdb

@@ -110,7 +110,7 @@ for paire in serveur:jasette-serveur pont-imessage:jasette-imessage pont:jasette
 	morceaux=()
 	for g in "${GO_ARCHS[@]}"; do
 		echo "== $nom ($g)"
-		(cd "$SRC/$dossier" && CGO_ENABLED=0 GOOS=darwin GOARCH="$g" go build -p "$JOBS" -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom-$g" .)
+		(cd "$SRC/$dossier" && CGO_ENABLED=0 GOOS=darwin GOARCH="$g" GOTOOLCHAIN=auto go build -p "$JOBS" -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom-$g" .)
 		morceaux+=("$BIN/$nom-$g")
 	done
 	fusionner "$BIN/$nom" "${morceaux[@]}"

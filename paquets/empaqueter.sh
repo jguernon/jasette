@@ -66,7 +66,7 @@ for paire in pont:jasette-pont pont-meta:jasette-meta pont-ig:jasette-ig pont-th
 	# dossier:nom[:tags] — Matrix needs the « goolm » tag (pure-Go olm, no libolm).
 	IFS=: read -r dossier nom tags <<<"$paire"
 	echo "== $nom"
-	(cd "$dossier" && go build -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom" .)
+	(cd "$dossier" && GOTOOLCHAIN=auto go build -trimpath ${tags:+-tags "$tags"} -ldflags "-s -w" -o "$BIN/$nom" .)
 done
 
 # Signal: libsignal_ffi.a (Rust) first, via pont-signal/build.sh if needed.

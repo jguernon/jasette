@@ -127,7 +127,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/jguernon/jasette.git
-        commit: 3c0d8dcf01b7bb807ecc0e455fdd2e2c4144b81f
+        commit: 35647e17c9b2f0c27123c837c826c4241ffe26a8
+        disable-shallow-clone: true
       - go/pont/sources.json
       - go/pont-meta/sources.json
       - go/pont-ig/sources.json
@@ -167,13 +168,15 @@ modules:
         CARGO_NET_OFFLINE: 'true'
         CARGO_TARGET_DIR: /run/build/jasette/target
     build-commands:
+      - test "$(git rev-list --count HEAD)" -gt 1
       - cargo --offline build --release
       - install -Dm755 target/release/jasette /app/lib/jasette/jasette
       - mkdir -p /app/bin && ln -s ../lib/jasette/jasette /app/bin/jasette
       - |
-        for f in connexion/jasette-connexion*.py; do
+        for f in connexion/jasette-connexion*.py connexion/jasette-assistant.py connexion/jasette-ordinateur.py; do
           install -Dm755 "$f" "/app/lib/jasette/$(basename "$f")"
         done
+      - install -Dm644 connexion/dots/navigation-dots.js /app/lib/jasette/dots/navigation-dots.js
       # Desktop file and icons under the app id.
       - install -Dm644 paquets/jasette.desktop /app/share/applications/net.jasette.Jasette.desktop
       - desktop-file-edit --set-icon=net.jasette.Jasette --set-key=StartupWMClass --set-value=net.jasette.Jasette
@@ -188,5 +191,15 @@ modules:
     sources:
       - type: git
         url: https://github.com/jguernon/jasette.git
-        commit: 3c0d8dcf01b7bb807ecc0e455fdd2e2c4144b81f
+        commit: 35647e17c9b2f0c27123c837c826c4241ffe26a8
+        disable-shallow-clone: true
       - cargo-sources.json
+
+  # Release metadata is maintained alongside this manifest, after the source commit is pinned.
+  - name: jasette-metainfo
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 net.jasette.Jasette.metainfo.xml /app/share/metainfo/net.jasette.Jasette.metainfo.xml
+    sources:
+      - type: file
+        path: net.jasette.Jasette.metainfo.xml

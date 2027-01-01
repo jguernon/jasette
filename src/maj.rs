@@ -670,7 +670,7 @@ pub fn remplacer(source: &Path, install: &Path) -> Result<Vec<String>, String> {
 
 /// The folders an update replaces as a whole, never file by file: Snapchat's
 /// Node helper (pont-snapchat/INTEGRATION.md §5).
-pub const DOSSIERS_ENTIERS: [&str; 1] = ["snapchat-helper"];
+pub const DOSSIERS_ENTIERS: [&str; 3] = ["snapchat-helper", "pont-assistants", "dots"];
 
 /// Replaces each folder of [DOSSIERS_ENTIERS] present in `source`: the old
 /// one renamed to `<nom>.ancien` (an older `.ancien` removed), the new one

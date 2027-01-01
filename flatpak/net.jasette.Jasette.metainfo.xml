@@ -134,6 +134,7 @@
   </requires>
 
   <releases>
+    <release version="1.0.20" date="2026-12-29"><description><p>Find your personal assistants in recent conversations across paired devices.</p></description></release>
     <release version="1.0.17" date="2026-12-19">
       <description>
         <p>In Accounts, a badge shows how many AI assistants are connected. This update improves connection security and the handling of messages and attachments across several services.</p>

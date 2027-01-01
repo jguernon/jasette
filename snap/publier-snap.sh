@@ -43,7 +43,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$PROJET/Cargo.toml" | head -1)"
 # service, which a snap can't install; the app hides it and points to the .deb).
 PONTS=(jasette-pont jasette-meta jasette-ig jasette-threads jasette-wa jasette-signal jasette-x jasette-telegram jasette-bluesky jasette-discord jasette-reddit jasette-tiktok jasette-linkedin
 	jasette-slack jasette-groupme jasette-irc jasette-matrix jasette-mastodon jasette-xmpp jasette-zulip jasette-snapchat)
-SCRIPTS=(jasette-connexion.py jasette-connexion-meta.py jasette-connexion-threads.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py
+SCRIPTS=(jasette-connexion.py jasette-connexion-dots.py jasette-assistant.py jasette-ordinateur.py jasette-connexion-meta.py jasette-connexion-threads.py jasette-connexion-x.py jasette-connexion-reddit.py jasette-connexion-tiktok.py jasette-connexion-linkedin.py
 	jasette-connexion-slack.py jasette-connexion-groupme.py jasette-connexion-mastodon.py jasette-connexion-matrix.py
 	jasette-connexion-snapchat.py)
 # Snapchat's Node helper, prepared by paquets/empaqueter.sh (Node: the nodejs
@@ -92,6 +92,7 @@ L="$P/racine/usr/lib/jasette"
 install -m755 "$BIN/jasette" "$L/jasette"
 for f in "${PONTS[@]}"; do install -m755 "$BIN/$f" "$L/$f"; done
 for f in "${SCRIPTS[@]}"; do install -m755 "$PROJET/connexion/$f" "$L/$f"; done
+install -Dm644 "$PROJET/connexion/dots/navigation-dots.js" "$L/dots/navigation-dots.js"
 cp -R "$HELPER" "$L/snapchat-helper"
 find "$L/snapchat-helper" -type d -exec chmod 755 {} +
 find "$L/snapchat-helper" -type f -exec chmod 644 {} +
