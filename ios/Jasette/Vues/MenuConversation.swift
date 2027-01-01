@@ -104,7 +104,7 @@ struct MenuConversation: View {
         }
         // The Mood (bubble colors, thread background, quick emoji).
         if let demanderMood {
-            Button { demanderMood(c) } label: { Label(t("Mood"), systemImage: "paintpalette") }
+            Button { demanderMood(c) } label: { Label(t("Ambiance"), systemImage: "paintpalette") }
         }
         if c.large && c.service.quitteSalons && chargee {
             Button(role: .destructive) {
@@ -114,6 +114,7 @@ struct MenuConversation: View {
             }
         }
         if let actionFil {
+            if chargee { Button { actionFil("auto_clean") } label: { Label("Auto-clean", systemImage: "timer") } }
             Button { actionFil("recherche") } label: { Label(t("Rechercher"), systemImage: "magnifyingglass") }
             Button { actionFil("medias") } label: { Label(t("Médias"), systemImage: "photo.on.rectangle") }
         }

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -593,9 +595,17 @@ fun Rangee(
     Box {
         Row(
             Modifier.fillMaxWidth()
-                .background(if (choisie) P.selection else androidx.compose.ui.graphics.Color.Transparent)
+                .let {
+                    if (P.expressive) {
+                        val radius by animateDpAsState(
+                            if (choisie) 30.dp else 16.dp, spring(dampingRatio = 0.7f), label = "conversation corners",
+                        )
+                        it.padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(radius)).background(if (choisie) P.selection else P.carte)
+                    } else it.background(if (choisie) P.selection else androidx.compose.ui.graphics.Color.Transparent)
+                }
                 .combinedClickable(onClick = onClick, onLongClick = { menu = true })
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = if (P.expressive) 10.dp else 16.dp, vertical = if (P.expressive) 8.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The service logo always as a badge on an absent conversation.
@@ -699,6 +709,7 @@ fun MenuConversation(
     rechercher: () -> Unit,
 ) {
     var feuilleMood by remember { mutableStateOf(false) }
+    var autoClean by remember(c.id) { mutableStateOf(false) }
     var classer by remember { mutableStateOf(false) }
     var sourdine by remember { mutableStateOf(false) }
     var spam by remember { mutableStateOf(false) }
@@ -767,10 +778,11 @@ fun MenuConversation(
                 retiree(c.id)
             }
         }
+        if (chargee) Item("Auto-clean", Icones.calendrier) { autoClean = true }
         // The Mood (bubble colors and thread background, and the quick emoji); EGA
         // has no mood: its item only chooses the quick emoji.
         if (P.ega) Item(t("Emoji rapide"), Icones.sourire) { feuilleMood = true }
-        else Item(t("Mood"), Icones.palette) { feuilleMood = true }
+        else Item(t("Ambiance"), Icones.palette) { feuilleMood = true }
         // A joined channel (IRC, Matrix, XMPP, Zulip topic, Telegram channel): « Quitter le salon » (`quitter_salon`).
         if (c.large && c.service.salonsQuittables && chargee) {
             Item(t("Quitter le salon"), Icons.AutoMirrored.Filled.ExitToApp, couleur = P.danger) { quitter = true }
@@ -799,6 +811,7 @@ fun MenuConversation(
         }
     }
 
+    if (autoClean) AutoCleanSheet(c.id, nomAffiche(c)) { autoClean = false }
     if (feuilleMood) FeuilleMood(c.id, nomAffiche(c)) { feuilleMood = false }
     if (classer) FenetreClasser(c) { classer = false }
     if (sourdine) FenetreSourdine(listOf(c.id), nomAffiche(c)) { sourdine = false }

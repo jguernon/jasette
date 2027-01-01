@@ -1453,7 +1453,7 @@ impl Jasette {
                         })),
                 );
             }
-            col = col.child(div().flex().flex_col().gap(px(6.)).child(titre("Mood".into())).child(cartes));
+            col = col.child(div().flex().flex_col().gap(px(6.)).child(titre(t("Ambiance").into())).child(cartes));
             haut += 20. + 3. * 54. + 12.;
         }
         // The quick emoji: none, or one of the usual ones.
@@ -1500,7 +1500,7 @@ impl Jasette {
             div()
                 .text_size(px(11.))
                 .text_color(th().texte_pale)
-                .child(t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom et la photo sont ceux du groupe, pour tout le monde.")),
+                .child(t("L’ambiance et l’emoji rapide sont visibles seulement pour toi dans Jasette. Tout le groupe voit le nom et la photo.")),
         );
         haut += 44.;
         col = col.child(

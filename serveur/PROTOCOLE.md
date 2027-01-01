@@ -1688,6 +1688,18 @@ rule for `spam` (union by id).
   `amour`, `bleu_bebe`, `vert_pomme`, `lavande`, `peche`, `menthe`, `soleil`,
   `ocean`, `aurore`, `nuit`, `coucher`. The server does not check them; a
   client ignores a name it does not know (default colors).
+- Custom moods use a compact value, for example
+  `c1:326aff:303034:70:0:b:-`. The fields are the format version, sent
+  and received sRGB colours (six lowercase hex digits each), photo opacity
+  (0–100), blur (0–30), base colour (`b` black or `w` white), and either
+  `-` for no wallpaper or a random 32-digit hexadecimal token. This fits
+  the 64-byte mood limit. Unrecognised formats fall back to the default.
+- A wallpaper uses the existing private photo upload (§6.2, `garder: contact`).
+  The matching `contacts_perso` entry has the reserved key `@mood/<token>`,
+  a photo path only and no Google synchronization. It is never a message.
+  Publish the returned path and mood together after upload. Replacing or
+  clearing a wallpaper removes the previous entry so that the existing
+  server cleanup can reclaim orphaned photos. No image data goes into marks.
 - « Par défaut » removes the entry. The EGA theme has no mood: it ignores
   those that are set, without clearing them.
 - Each device also keeps its moods to itself (desktop: `moods` in
@@ -2977,6 +2989,37 @@ conversation header); not on an automatic group's icon.
 Where tapping the avatar already does something else (opening the card, changing the
 photo), that gesture is kept: the story opens through the card's « Voir la
 story » button.
+### 5.16 Scheduled conversation cleanup
+
+Paired clients use the usual service envelope with raw bridge identifiers.
+The feature starts disabled. Query the conversation when opening it.
+
+```json
+{"svc":"google","cmd":{"cmd":"auto_clean","action":"get","conv":"123"}}
+{"svc":"google","cmd":{"cmd":"auto_clean","action":"flag","conv":"123","id":"456","flagged":true}}
+{"svc":"google","cmd":{"cmd":"auto_clean","action":"set","conv":"123","minutes":1440,"keep_flagged":true}}
+{"svc":"google","ev":{"ev":"auto_clean","conv":"123","supported":true,"minutes":1440,"keep_flagged":true,"flags":["456"],"last":0,"next":1800086400000,"busy":false,"error":"","removed":[]}}
+```
+
+- Intervals in minutes are 0 (off), 5, 15, 30, 60, 360, 720, 1440, 2880, 10080 and 43200.
+  Setting an interval resets the countdown. All accessible messages up to the
+  deadline are eligible on each run. Messages arriving after an overdue
+  deadline are left for the next run. Only the server dispatches jobs.
+- Scope is the user's own copy on Google Messages, private and basic group
+  chats on Telegram, and the history known to the WhatsApp bridge. Other
+  conversations, demo sessions and old bridges do not offer this capability.
+  No revocation for others, deletion of exported files or backup erasure.
+- Flags are private to the paired devices and can be set before activation.
+  They protect messages only with `keep_flagged`. Settings are persisted in
+  `auto-clean-<service>.json` and cleared at unpairing. The limits are 500
+  plans per service and 2000 flags per conversation.
+- The server broadcasts settings, progress and completion, and replays stored
+  plans on reconnect. All times are Unix milliseconds or 0. Clients show
+  warnings from `next` and update `last` only after a successful cycle.
+  Evict only confirmed IDs in `removed` (the latest 2000), including partial
+  progress after a failure. Errors are `unsupported`, `invalid`, `busy`,
+  `failure` or the empty string. Never assume success when a client times out.
+
 ## 6. Files
 
 Events contain **server** file paths:

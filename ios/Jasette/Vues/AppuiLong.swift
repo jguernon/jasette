@@ -40,24 +40,26 @@ func libelleEffacer() -> String { Langue.partagee.anglais ? "Unsend" : "Effacer"
 
 /// The floating reactions bar, above the bubble (Android's BarreReactions).
 struct BarreReactions: View {
+    @Environment(Depot.self) private var depot
     let m: Msg
     let choisir: (String) -> Void
     let plus: () -> Void
+    let flag: () -> Void
 
     var body: some View {
         let sv = Service.de(m.conv)
         let mienne = m.reactions.first(where: \.fromMe)?.emoji
         HStack(spacing: 0) {
-            ForEach(sv.emojisReaction, id: \.self) { e in
+            ForEach(sv.accepte("react") ? sv.emojisReaction : [], id: \.self) { e in
                 Button { choisir(e) } label: {
                     Text(e).font(.system(size: 26))
-                        .frame(width: 44, height: 44)
+                        .frame(minWidth: 24, maxWidth: 44).frame(height: 44)
                         .background(Circle().fill(e == mienne ? Theme.accent.opacity(0.35) : Color.clear))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(t("Réagir")) \(e)")
             }
-            if sv.tousEmojisReaction {
+            if sv.accepte("react") && sv.tousEmojisReaction {
                 Button(action: plus) {
                     Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.texteFort)
                         .frame(width: 38, height: 38)
@@ -66,6 +68,20 @@ struct BarreReactions: View {
                 .buttonStyle(.plain)
                 .padding(.leading, 2)
                 .accessibilityLabel(t("Plus de réactions"))
+            }
+            if let state = depot.autoClean[m.conv], state.supported {
+                let marked = state.flags.contains(m.id)
+                let label = Langue.partagee.anglais
+                    ? (marked ? "Remove flag" : "Flag message")
+                    : (marked ? "Retirer le drapeau" : "Marquer le message")
+                Button(action: flag) {
+                    Image(systemName: marked ? "flag.fill" : "flag")
+                        .foregroundStyle(marked ? Theme.accent : Theme.texteFort)
+                        .frame(width: 38, height: 38)
+                }
+                .buttonStyle(.plain)
+                .disabled(state.busy || depot.autoCleanPending[m.conv] != nil)
+                .accessibilityLabel(label)
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 4)

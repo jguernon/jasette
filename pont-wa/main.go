@@ -126,22 +126,25 @@ type Reaction struct {
 }
 
 type Cmd struct {
-	Cmd      string `json:"cmd"`
-	Conv     string `json:"conv"`
-	Text     string `json:"text"`
-	Count    int64  `json:"count"`
-	Limit    int64  `json:"limit"` // search_messages: maximum number of results
-	Before   string `json:"before"`
-	BeforeT  int64  `json:"before_time"`
-	Msg      string `json:"msg"`
-	TmpID    string `json:"tmp_id"`
-	MediaID  string `json:"media_id"`
-	Path     string `json:"path"`
-	Number   string `json:"number"`
-	Folder   string `json:"folder"`
-	Key      []byte `json:"key"`
-	Mime     string `json:"mime"`
-	Archived bool   `json:"archived"`
+	Run       int64    `json:"run"`
+	Until     int64    `json:"until"`
+	Protected []string `json:"protected"`
+	Cmd       string   `json:"cmd"`
+	Conv      string   `json:"conv"`
+	Text      string   `json:"text"`
+	Count     int64    `json:"count"`
+	Limit     int64    `json:"limit"` // search_messages: maximum number of results
+	Before    string   `json:"before"`
+	BeforeT   int64    `json:"before_time"`
+	Msg       string   `json:"msg"`
+	TmpID     string   `json:"tmp_id"`
+	MediaID   string   `json:"media_id"`
+	Path      string   `json:"path"`
+	Number    string   `json:"number"`
+	Folder    string   `json:"folder"`
+	Key       []byte   `json:"key"`
+	Mime      string   `json:"mime"`
+	Archived  bool     `json:"archived"`
 	// create_group: the members' JIDs (or numbers), the name (optional)
 	// and the photo (optional: an upload's path, groupe_photo.go). The
 	// photo is also set_group_photo's (with Conv, the group).
@@ -291,7 +294,7 @@ func main() {
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
 	defer cancel()
 	p := newPont(ctx)
-	emit("hello", map[string]any{"version": 1, "service": serviceName()})
+	emit("hello", map[string]any{"auto_clean": true, "version": 1, "service": serviceName()})
 	if err := p.openStore(); err != nil {
 		log.Err(err).Msg("base de données")
 		emitErr("store", fmt.Errorf("base de données WhatsApp illisible : %w", err))
@@ -328,6 +331,8 @@ func main() {
 				n = 50
 			}
 			go p.listConversations(int(n), cmd.Folder == "archive")
+		case "auto_clean_run":
+			go p.autoClean(cmd)
 		case "messages":
 			go p.messages(cmd)
 		case "send":

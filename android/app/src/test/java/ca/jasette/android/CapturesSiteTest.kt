@@ -25,8 +25,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /**
- * The website's phone screenshot (jonathanguernon.net/jasette/): the real inbox,
- * dark theme, filled with MADE-UP conversations (no server, no account, no network),
+ * Phone screenshots of the real inbox in the dark and expressive themes,
+ * filled with MADE-UP conversations (no server, no account, no network),
  * the same ones as the desktop screenshot (img/sombre.webp).
  *
  * Runs only when asked:
@@ -133,13 +133,13 @@ class CapturesSiteTest {
         restaurer = null
     }
 
-    private fun capture(nom: String) {
+    private fun capture(nom: String, theme: Theme = Theme.SOMBRE) {
         val ctx = RuntimeEnvironment.getApplication()
         garderEtat()
         Langue.charger(ctx)
         Langue.choisir("fr")
         Apparence.charger(ctx)
-        Apparence.choisirTheme(Theme.SOMBRE)
+        Apparence.choisirTheme(theme)
         Marques.charger(ctx)
         val copie = File(ctx.filesDir, "avatars-demo").apply { mkdirs() }
         File(avatars ?: "").listFiles()?.forEach { it.copyTo(File(copie, it.name), overwrite = true) }
@@ -173,4 +173,6 @@ class CapturesSiteTest {
     }
 
     @Test fun listeSombre() { assumeTrue(sortie != null); capture("liste-sombre") }
+    @Test fun listeExpressiveNoir() { assumeTrue(sortie != null); capture("liste-expressive-noir", Theme.EXPRESSIVE_DARK) }
+    @Test fun listeExpressive() { assumeTrue(sortie != null); capture("liste-expressive", Theme.EXPRESSIVE) }
 }

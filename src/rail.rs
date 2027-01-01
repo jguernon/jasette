@@ -17,6 +17,7 @@ impl Jasette {
             .cursor_pointer()
             // th().choisi is the dark theme's 0x3a3a3c; in EGA, the selection blue.
             .when(actif && !retro::retro(), |d| d.bg(ton(blanc(0.85), th().choisi)).shadow(ombre_flottante()))
+            .when(actif && expressive(), |d| d.bg(th().choisi).rounded(px(22.)))
             .when(!actif && !retro::retro(), |d| d.hover(|s| s.bg(ton(blanc(0.5), c(0x2c2c2e)))))
             // Live: the chosen key white with a blue edge; Sirène: pressed in.
             .when(actif && th().live, |d| {

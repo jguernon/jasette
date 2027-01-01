@@ -695,6 +695,36 @@ impl Jasette {
                             ))
                             .child(separateur())
                             .child(choix(
+                                "t-expressive",
+                                Theme::Expressive,
+                                "Material 3 Expressive",
+                                t("Violet éclatant, sélection menthe et formes arrondies."),
+                                div()
+                                    .bg(c(0xf1eafa))
+                                    .border_color(c(0xdad1e6))
+                                    .flex().flex_col().items_center().justify_center().gap(px(5.))
+                                    .child(div().w(px(38.)).h(px(14.)).rounded(px(7.)).bg(c(0x6638cb)))
+                                    .child(div().flex().flex_row().gap(px(4.))
+                                        .child(div().size(px(19.)).rounded(px(10.)).bg(c(0xffb599)))
+                                        .child(div().w(px(15.)).h(px(19.)).rounded(px(5.)).bg(c(0xafeedd)))),
+                            ))
+                            .child(separateur())
+                            .child(choix(
+                                "t-expressive-dark",
+                                Theme::ExpressiveDark,
+                                if anglais() { "Expressive Black" } else { "Expressif noir" },
+                                if anglais() { "Black background, lavender accents and rounded shapes." } else { "Fond noir, accents lavande et formes arrondies." },
+                                div()
+                                    .bg(c(0x000000))
+                                    .border_color(c(0x473e56))
+                                    .flex().flex_col().items_center().justify_center().gap(px(5.))
+                                    .child(div().w(px(38.)).h(px(14.)).rounded(px(7.)).bg(c(0x7041cc)))
+                                    .child(div().flex().flex_row().gap(px(4.))
+                                        .child(div().size(px(19.)).rounded(px(10.)).bg(c(0xffb599)))
+                                        .child(div().w(px(15.)).h(px(19.)).rounded(px(5.)).bg(c(0x12483f)))),
+                            ))
+                            .child(separateur())
+                            .child(choix(
                                 "t-verre",
                                 Theme::Verre,
                                 t("Verre"),

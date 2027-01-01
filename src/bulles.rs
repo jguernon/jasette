@@ -101,7 +101,7 @@ impl Jasette {
         } else if m.from_me {
             texte_moi
         } else {
-            th().texte_fort
+            self.mood_fil().map(|m|m.texte_recu()).unwrap_or(th().texte_fort)
         };
         let mut liens = if m.text.contains("://") || m.text.to_ascii_lowercase().contains("www.") {
             apercu::liens(&m.text)
@@ -729,6 +729,9 @@ impl Jasette {
                 .child(icone("face-slightly-smiling-plus", 16., th().texte_pale));
             boite = boite.child(bouton);
         }
+        if self.auto_clean.flagged(m) {
+            boite = boite.child(div().absolute().right(px(2.)).top(px(-7.)).font_family(POLICE_EMOJI).text_size(px(14.)).child("🚩"));
+        }
         // The quick reactions bar, above the bubble, on top of everything else.
         // The bar is deferred (painted after everything else): hidden while
         // a sheet or a modal is open, otherwise it would draw over it.
@@ -798,7 +801,7 @@ impl Jasette {
                     .top(px(-48.))
                     .when(m.from_me && !retro::retro(), |d| d.right(px(0.)))
                     .when(!m.from_me || retro::retro(), |d| d.left(px(0.)))
-                    .child(barre),
+                    .child(barre.children(self.clean_flag(m, cx))),
             ));
         }
         boite.into_any_element()
@@ -812,6 +815,7 @@ impl Jasette {
             || self.modale_classer.is_some()
             || self.modale_sourdine.is_some()
             || self.spam.modale.is_some()
+            || self.auto_clean.draft.is_some()
             || self.mood_feuille.is_some()
             || self.apercu.is_some()
             || self.ouverts.dec.is_some()

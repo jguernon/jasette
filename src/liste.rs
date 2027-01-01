@@ -347,6 +347,9 @@ impl Jasette {
         }
         let trame = self.suivi_marques.recu(n, &mut b.copie);
         if b != avant {
+            if let Some(sheet) = &mut self.mood_feuille {
+                sheet.suivre_marques(&avant.copie.listes, &b.copie.listes);
+            }
             let presence = b.copie.listes.presence_cachee != avant.copie.listes.presence_cachee;
             let notes = b.copie.listes.notes_contacts_cachees != avant.copie.listes.notes_contacts_cachees;
             let stories = b.copie.listes.stories != avant.copie.listes.stories;
@@ -684,6 +687,9 @@ impl Jasette {
                     .gap(px(12.))
                     .pl(px(10.))
                     .rounded(rayon(mesure(16., 10.)))
+                    .when(expressive(), |d| {
+                        d.bg(th().carte).my(px(2.)).rounded(px(if choisie { 30. } else { 16. }))
+                    })
                     .cursor_pointer()
                     .when(choisie, |d| d.bg(th().choisi).shadow(ombre_flottante()))
                     .when(!choisie, |d| d.hover(|s| s.bg(th().survol)))
@@ -735,7 +741,7 @@ impl Jasette {
                             .py(px(10.))
                             .pr(px(10.))
                             // The line stays on a chosen row, invisible, so it keeps its height (no 1 px jump).
-                            .when(i + 1 < n, |d| d.border_b_1().border_color(if choisie { gpui::transparent_black() } else { th().trait_fin }))
+                            .when(i + 1 < n && !expressive(), |d| d.border_b_1().border_color(if choisie { gpui::transparent_black() } else { th().trait_fin }))
                             .child(
                                 div()
                                     .flex()

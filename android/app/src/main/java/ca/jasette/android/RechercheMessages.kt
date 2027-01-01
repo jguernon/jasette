@@ -21,6 +21,11 @@ object RechercheMessages {
     private var trouves by mutableStateOf<List<ResultatMessage>>(emptyList())
     var cible by mutableStateOf<Pair<ResultatMessage, String>?>(null)
 
+    fun forgetRemoved(conv: String, ids: Set<String>) {
+        trouves = trouves.filterNot { it.conv == conv && it.id in ids }
+        cible?.first?.let { if (it.conv == conv && it.id in ids) cible = null }
+    }
+
     fun effacer() {
         requete = ""
         trouves = emptyList()

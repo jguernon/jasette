@@ -651,7 +651,7 @@ impl Jasette {
                         .bg(mood.map(|m| m.envoye()).unwrap_or_else(degrade_accent))
                         .text_color(mood.map(|m| m.texte_envoye()).unwrap_or(blanc(1.)))
                         .shadow(ombre_flottante()),
-                    (false, false) => bulle.bg(fond_recu).border_color(th().surface_bord).text_color(th().texte_fort),
+                    (false, false) => bulle.bg(fond_recu).border_color(th().surface_bord).text_color(mood.map(|m|m.texte_recu()).unwrap_or(th().texte_fort)),
                 }
                 // Found by search: an outline; the current one: thicker, with a halo.
                 .when(trouve && !est_courant, |d| d.border_color(alpha(couleur_trouve(), 0.8)))

@@ -207,7 +207,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Membres" to "Members",
     "Ajouter une photo" to "Add a picture",
     "Suivant" to "Next",
-    "Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde." to "The mood and quick emoji are yours alone, in Jasette. The name belongs to the group, for everyone.",
+    "L’ambiance et l’emoji rapide sont visibles seulement pour toi dans Jasette. Tout le groupe voit le nom." to "The mood and quick emoji are yours alone, in Jasette. The name belongs to the group, for everyone.",
     "Visible seulement dans Jasette (le service ne permet pas de changer la photo du groupe)" to "Only visible in Jasette (the service doesn't let you change the group's picture)",
     "Membres du groupe" to "Group members",
     "Retirer la photo locale" to "Remove the local picture",
@@ -257,6 +257,9 @@ private val ANGLAIS: Map<String, String> = mapOf(
     // Settings → Appearance: themes and glass tints (as on desktop).
     "Verre" to "Glass",
     "EGA" to "EGA",
+    "Expressif noir" to "Expressive Black",
+    "Couleurs du système et formes arrondies." to "System colors and rounded shapes.",
+    "Violet, sélection menthe et formes arrondies." to "Violet, mint highlights and rounded shapes.",
     "Aplats gris et fil noir, bulles plates." to "Flat grays, black thread, flat bubbles.",
     "Verre clair sur halos pastel." to "Light glass over pastel halos.",
     "Seize couleurs et police IBM, comme un PC de 1984." to "Sixteen colors and the IBM font, like a 1984 PC.",
@@ -1021,7 +1024,7 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "%s n'est pas connecté pour l'instant." to "%s isn't connected right now.",
     "Tu peux fermer : l'envoi continue en arrière-plan." to "You can close this: sending continues in the background.",
     // A conversation's Mood (ui/Mood.kt); the mood names are in MOODS.
-    "Mood" to "Mood",
+    "Ambiance" to "Mood",
     "Appliquer" to "Apply",
     "Par défaut" to "Default",
     "Tu viens au chalet vendredi ?" to "Coming to the cabin on Friday?",

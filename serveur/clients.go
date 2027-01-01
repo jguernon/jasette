@@ -433,6 +433,12 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 		return
 	}
 	switch tete.Cmd {
+	case "auto_clean":
+		p.configureClean(c, brute, time.Now().UnixMilli())
+		return
+	case "auto_clean_run":
+		c.erreurSvc(svc, "commande réservée au serveur")
+		return
 	case "messages":
 		if tete.Conv == "" {
 			break

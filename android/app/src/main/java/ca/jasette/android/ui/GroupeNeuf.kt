@@ -211,7 +211,7 @@ fun EcranNouveauGroupe(
             // The Mood (not in EGA): a row of cards.
             if (!P.ega) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Titre(t("Mood"))
+                    Titre(t("Ambiance"))
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -226,7 +226,7 @@ fun EcranNouveauGroupe(
                 RangeeEmojiRapide(emoji, choisir = { emoji = it }, autre = { autreEmoji = true })
             }
             Text(
-                t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde."),
+                t("L’ambiance et l’emoji rapide sont visibles seulement pour toi dans Jasette. Tout le groupe voit le nom."),
                 color = P.textePale, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp),
             )
         }

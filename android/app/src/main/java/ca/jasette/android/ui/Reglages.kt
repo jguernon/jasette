@@ -1805,7 +1805,7 @@ private fun ChoixApercus() {
 }
 
 /**
- * Settings → Appearance: the desktop's three themes (`Section::Apparence`),
+ * Settings → Appearance: the desktop's themes (`Section::Apparence`),
  * each with its thumbnail, name and detail, a check mark on the chosen theme.
  */
 @Composable
@@ -1828,6 +1828,23 @@ private fun ChoixTheme() {
             ),
         ) {}
         androidx.compose.material3.HorizontalDivider(color = P.filet)
+        for (preview in Apparence.expressivePreviews) {
+            LigneTheme(
+                preview.theme, if (preview.clair) "Material 3 Expressive" else t("Expressif noir"),
+                if (android.os.Build.VERSION.SDK_INT >= 31) t("Couleurs du système et formes arrondies.")
+                else t("Violet, sélection menthe et formes arrondies."),
+                Modifier.border(1.dp, bordVignette, forme(14.dp)).background(preview.fond),
+            ) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Spacer(Modifier.size(38.dp, 14.dp).background(preview.accentPlein, CircleShape))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Spacer(Modifier.size(19.dp).background(preview.jourFond, CircleShape))
+                        Spacer(Modifier.size(15.dp, 19.dp).background(preview.selection, RoundedCornerShape(5.dp)))
+                    }
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(color = P.filet)
+        }
         LigneTheme(
             Theme.VERRE, t("Verre"), t("Verre clair sur halos pastel."),
             Modifier.border(1.dp, bordVignette, forme(14.dp)).background(

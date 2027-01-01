@@ -348,8 +348,11 @@ fun Modifier.verreClair(
 fun BoutonNouveau(onClick: () -> Unit) {
     // Live and Sirène: their own button (shiny blue, embossed green), see Retro.kt.
     if (P.retro) return BoutonNouveauRetro(onClick)
-    if (P.ega) {
-        FloatingActionButton(onClick = onClick, containerColor = P.accentPlein, contentColor = P.surAccent, shape = RectangleShape) {
+    if (P.ega || P.expressive) {
+        FloatingActionButton(
+            onClick = onClick, containerColor = P.accentPlein, contentColor = P.surAccent,
+            shape = if (P.ega) RectangleShape else RoundedCornerShape(20.dp),
+        ) {
             Icon(Icons.Filled.Add, t("Nouveau message"))
         }
         return

@@ -53,7 +53,7 @@ jobs:
       - name: Ponts (Signal utilise une bibliothèque native séparée)
         run: |
           for module in pont pont-*; do
-            if [[ "$module" != pont-signal ]]; then
+            if [[ "$module" != pont-signal && -f "$module/go.mod" ]]; then
               go -C "$module" test -mod=readonly -tags goolm .
             fi
           done

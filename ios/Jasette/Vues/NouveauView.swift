@@ -579,7 +579,7 @@ struct NouveauGroupeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Jasette's own Mood and quick emoji, put on the group as soon as it opens.
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Mood")).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).padding(.horizontal, 16)
+                    Text(t("Ambiance")).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort).padding(.horizontal, 16)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 4) {
                             ForEach([nil] + Mood.tous.map { Optional($0) }, id: \.?.id) { m in
@@ -590,7 +590,7 @@ struct NouveauGroupeView: View {
                     }
                 }
                 RangeeEmojiRapide(emoji: $emoji).padding(.horizontal, 16)
-                Text(t("Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom est celui du groupe, pour tout le monde."))
+                Text(t("L’ambiance et l’emoji rapide sont visibles seulement pour toi dans Jasette. Tout le groupe voit le nom."))
                     .font(Theme.police(12)).foregroundStyle(Theme.textePale).padding(.horizontal, 16)
             }
             .padding(.vertical, 12)

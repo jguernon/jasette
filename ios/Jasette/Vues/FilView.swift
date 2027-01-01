@@ -70,6 +70,7 @@ struct FilView: View {
     @State private var attendPlus = false
     @FocusState private var focusRecherche: Bool
     /// « Médias »: the gallery of the loaded messages' attachments.
+    @State private var cleanSheet = false
     @State private var galerie = false
     /// A long press on a message (AppuiLong.swift), and the « + » emoji grid it may open.
     @State private var appui: AppuiMsg?
@@ -291,6 +292,7 @@ struct FilView: View {
         .coordinateSpace(name: "fil")
         .enteteFloute(depot.mood(convId)?.haut) {
             if recherche { barreRecherche }
+            else { AutoCleanBanner(id: convId) { cleanSheet = true } }
             // Snapchat stopped (locked, log in again, unavailable): its text.
             if Service.de(convId) == .snapchat, let b = depot.blocageSnap {
                 VStack(alignment: .leading, spacing: 2) {
@@ -420,6 +422,9 @@ struct FilView: View {
         .confirmationSpam($spam)
         .fenetreSourdine($sourdine)
         .feuilleMood($demandeMood)
+        .sheet(isPresented: $cleanSheet) {
+            AutoCleanSheet(id: convId, name: conv.map { depot.nomAffiche($0) } ?? "")
+        }
         .sheet(isPresented: $galerie) { GalerieMedias(messages: messages) }
         .sheet(item: $grilleMsg) { m in
             GrilleEmojis { e in
@@ -805,7 +810,7 @@ struct FilView: View {
                     .frame(width: g.size.width)
                     .offset(y: a.cadre.minY - g.frame(in: .named("fil")).minY)
                     .allowsHitTesting(false)
-                if sv.accepte("react") && !m.local && m.systeme != "deleted" {
+                if (sv.accepte("react") || depot.autoClean[m.conv]?.supported == true) && !m.local && m.systeme != "deleted" {
                     let haut: CGFloat = 52
                     let y0 = a.cadre.minY - g.frame(in: .named("fil")).minY
                     let y = y0 - haut - 6 >= 0 ? y0 - haut - 6 : min(y0 + a.cadre.height + 6, g.size.height - haut)
@@ -817,6 +822,9 @@ struct FilView: View {
                         } plus: {
                             appui = nil
                             grilleMsg = m
+                        } flag: {
+                            appui = nil
+                            depot.toggleAutoCleanFlag(m)
                         }
                         if !m.fromMe { Spacer(minLength: 0) }
                     }
@@ -875,7 +883,9 @@ struct FilView: View {
 
     /// The menu's « Rechercher » / « Médias ».
     private func faire(_ action: String) {
-        if action == "medias" {
+        if action == "auto_clean" {
+            cleanSheet = true
+        } else if action == "medias" {
             galerie = true
         } else {
             recherche = true
@@ -1121,6 +1131,11 @@ struct Bulle: View {
                 if let c = cit?.0 {
                     Citee(m: m, c: c, nomConv: nomConv, groupe: groupe, avant: avant)
                 }
+                if depot.autoClean[m.conv]?.flags.contains(m.id) == true {
+                    Image(systemName: "flag.fill").font(.caption).foregroundStyle(Theme.accent)
+                        .padding(4).background(Theme.surface, in: Circle())
+                        .accessibilityLabel(Langue.partagee.anglais ? "Flagged message" : "Message marqué")
+                }
                 // The body (attachments and bubble), with the reactions chip straddling its bottom edge (Android's Reactions).
                 VStack(alignment: m.fromMe ? .trailing : .leading, spacing: 3) {
                     ForEach(Array(m.attachments.enumerated()), id: \.offset) { _, p in
@@ -1156,7 +1171,7 @@ struct Bulle: View {
                             texteAffiche
                                 .font(Theme.police(17 * Apparence.partagee.tailleMessages))
                                 .foregroundStyle(sans ? couleurTexteLigne(m.fromMe)
-                                    : m.fromMe ? (mood?.texteEnvoye ?? Color.white) : Theme.texteFort)
+                                    : m.fromMe ? (mood?.texteEnvoye ?? Color.white) : (mood?.texteRecu ?? Theme.texteFort))
                                 .frame(maxWidth: sans ? .infinity : nil, alignment: .leading)
                             if let a = apercuLien { CarteLien(a: a, deMoi: m.fromMe && !sans) }
                             if !sans || m.edited || m.local || m.status == "ÉCHEC" { pied }

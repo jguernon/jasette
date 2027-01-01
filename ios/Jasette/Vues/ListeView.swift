@@ -5,6 +5,7 @@
 import SwiftUI
 
 struct ListeView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Depot.self) private var depot
     @State private var chemin: [String] = []
     @State private var filtre: Depot.Filtre = .tout
@@ -591,6 +592,18 @@ struct ListeView: View {
         .frame(maxWidth: .infinity)
     }
 
+    @ViewBuilder private func rowBackground(selected: Bool) -> some View {
+        if Theme.expressive {
+            RoundedRectangle(cornerRadius: selected ? 30 : 16, style: .continuous)
+                .fill(selected ? Theme.choisi : Theme.liste)
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .background(Theme.fond)
+                .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.25), value: selected)
+        } else {
+            selected ? Theme.choisi : Theme.liste
+        }
+    }
+
     private func ligne(_ c: Conv, epinglee: Bool? = nil, pile: Int = 0) -> some View {
         Group {
             if volets {
@@ -606,7 +619,7 @@ struct ListeView: View {
                 }
             }
         }
-        .listRowBackground(volets && chemin.first == c.id ? Theme.choisi : Theme.liste)
+        .listRowBackground(rowBackground(selected: volets && chemin.first == c.id))
         .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
         .listRowSeparatorTint(Theme.traitFin)
         .contextMenu {
@@ -891,18 +904,23 @@ struct BandeAnnonce: View {
     }
 }
 
-/// The floating + (56 pt), exactly the ✨ button pressed: the glass tinted with the accent, a white icon.
+/// Floating + with the primary fill in Expressive and tinted glass in the other themes.
 struct BoutonNouveau: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "plus")
+            let plus = Image(systemName: "plus")
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 56, height: 56)
-                .verre(teinte: Theme.accent.opacity(0.35))
-                .shadow(color: .white.opacity(0.2), radius: 2)
+            if Theme.expressive {
+                plus.background(Theme.accentPlein, in: RoundedRectangle(cornerRadius: 20))
+                    .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+            } else {
+                plus.verre(teinte: Theme.accent.opacity(0.35))
+                    .shadow(color: .white.opacity(0.2), radius: 2)
+            }
         }
         .buttonStyle(StyleAppui())
         // Its touch is its own (the glass alone lets it through to the row below).

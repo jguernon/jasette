@@ -90,8 +90,11 @@ impl Jasette {
         // With a mood, the frost takes the color of the top of its background (and the
         // bottom one under the send bar).
         let mood = self.mood_fil();
-        let givre_haut = mood.map(|m| m.haut()).unwrap_or(th().givre_fil);
-        let givre_bas = mood.map(|m| m.bas()).unwrap_or(th().givre_fil);
+        // A wallpaper's black/white backing can be opposite to the active theme.
+        // Keep the title, navigation icons and composer on their matching surface.
+        let tint = mood.filter(|m| m.id != "custom");
+        let givre_haut = tint.map(|m| m.haut()).unwrap_or(th().givre_fil);
+        let givre_bas = tint.map(|m| m.bas()).unwrap_or(th().givre_fil);
         let givre = |a: f32| alpha(givre_haut, a);
         let r = (th().rayon_fil - 1.).max(0.);
         let haut_voile = HAUT_ENTETE + 26.;
@@ -246,7 +249,8 @@ impl Jasette {
                                                 // Muted (src/sourdine.rs): the crossed-out bell.
                                                 .when(self.en_sourdine(&conv.id), |d| d.child(Self::icone_sourdine(14., th().texte_pale))),
                                         )
-                                        .child(div().truncate().text_size(px(12.)).text_color(th().texte_pale).child(detail)),
+                                        .child(div().truncate().text_size(px(12.)).text_color(th().texte_pale).child(detail))
+                                        .children(self.clean_header(&conv.id, cx)),
                                 ),
                         )
                         .child(boutons_appel)
@@ -314,7 +318,7 @@ impl Jasette {
             // of the rounded corners (under the header and the send bar, opaque).
             .when_some(mood, |d, m| {
                 d.bg(m.fond()).child(
-                    div().absolute().top(px(th().rayon_fil)).bottom(px(th().rayon_fil)).left_0().right_0().child(m.taches(460.)),
+                    div().absolute().top(px(th().rayon_fil)).bottom(px(th().rayon_fil)).left_0().right_0().child(m.taches(460.)).children(self.wallpaper(false,cx)),
                 )
             })
             // The thread does not draw over the panel's rounded corners: it starts
@@ -573,6 +577,13 @@ impl Jasette {
             })
             .children(self.item_menu_prive(&id, cx))
             .children(self.item_menu_mood(&id, cx))
+            .child({
+                let conv = id.clone();
+                item("menu-auto-clean", "clock", "Auto-clean".into(), th().texte_fort, true).on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_clean(&conv);
+                    cx.notify();
+                }))
+            })
             .children(self.item_menu_quitter(&id, cx))
             .child(item("menu-rechercher", "search", t("Rechercher").into(), th().texte_fort, true).on_click(cx.listener(
                 |this, _, window, cx| {

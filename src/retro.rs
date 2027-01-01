@@ -795,7 +795,7 @@ impl Jasette {
                             cx.notify();
                         })),
                 )
-                .child(bouton_outil("mood-conv").child(icone_outil("palette")).child("Mood").on_click(cx.listener(
+                .child(bouton_outil("mood-conv").child(icone_outil("palette")).child(t("Ambiance")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.ouvrir_feuille_mood(&conv_mood);
                         cx.notify();
@@ -825,7 +825,7 @@ impl Jasette {
         let fil = self.fil(cx);
         let mut historique = div().relative().flex_1().min_w(px(0.)).h_full().overflow_hidden();
         historique = match (mood, live) {
-            (Some(m), _) => historique.bg(m.fond()),
+            (Some(m), _) => historique.bg(m.fond()).children(self.wallpaper(false,cx)),
             (None, true) => historique.bg(linear_gradient(180., linear_color_stop(c(0xeef6ff), 0.), linear_color_stop(c(0xffffff), 0.3))),
             (None, false) => historique.bg(c(0xffffff)),
         };

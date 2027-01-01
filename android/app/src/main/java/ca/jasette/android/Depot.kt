@@ -413,7 +413,10 @@ object Depot {
             for (f in fils) {
                 for ((k, v) in f.medias) if (!medias.containsKey(k)) medias[k] = v
                 val deja = messages[f.conv]
-                messages[f.conv] = if (deja == null) f.messages else ajouterAnciens(deja, f.messages)
+                val policy = AutoClean.states[f.conv]
+                val saved = if (policy == null) f.messages else f.messages.filter(policy::keep)
+                messages[f.conv] = if (deja == null) saved else ajouterAnciens(deja, saved)
+                if (saved.size != f.messages.size) CacheConvs.noterFil(f.conv)
                 if (!plusAnciens.containsKey(f.conv)) plusAnciens[f.conv] = f.plus
                 if (chargement == f.conv && messages[f.conv].orEmpty().isNotEmpty()) chargement = null
             }
@@ -476,6 +479,7 @@ object Depot {
     fun televerserPhotoPerso(local: java.io.File): String? = connexion?.televerserPhoto(local)
 
     fun arreter() {
+        AutoClean.clear()
         CacheConvs.ecrireMaintenant()
         enMarche = false
         generation++
@@ -676,7 +680,9 @@ object Depot {
             principal.post {
                 // A service the server no longer offers: its last news is ignored.
                 if (g == generation && ponts[service] === lui && (!service.serveurSeulement || service in services)) {
-                    if (service.meta) nouvelleMeta(v, service) else nouvelle(v, Service.GOOGLE)
+                    if (v.chaine("ev") == "auto_clean") {
+                        if (cx != null) AutoClean.receive(v, service)
+                    } else if (service.meta) nouvelleMeta(v, service) else nouvelle(v, Service.GOOGLE)
                 }
             }
         }
@@ -716,6 +722,15 @@ object Depot {
     fun commande(service: Service, v: JSONObject) {
         if (!service.accepte(v.optString("cmd"))) return
         ponts[service]?.envoyer(v)
+    }
+
+    // Always use the server currently serving this account. Like marks, never replay a
+    // destructive preference change queued while disconnected.
+    internal fun sendAutoClean(service: Service, frame: JSONObject): Boolean {
+        if (ponts[service] !is PontDistant) return false
+        val other = sources[service]
+        val server = if (other != null) connexionsAutres[other] else connexion
+        return server?.envoyerMarques(frame) == true
     }
 
     // ---- The Jasette server (settings and welcome) ----
@@ -1329,7 +1344,10 @@ object Depot {
             "messages" -> {
                 val conv = v.chaine("conv")
                 val arr = v.optJSONArray("items")
-                val items = (0 until (arr?.length() ?: 0)).map { Msg.de(arr!!.getJSONObject(it)) }
+                val policy = AutoClean.states[conv]
+                val items = (0 until (arr?.length() ?: 0)).mapNotNull { index ->
+                    Msg.de(arr!!.getJSONObject(index)).takeIf { policy?.keep(it) != false }
+                }
                 val older = v.optBoolean("older")
                 // The Jasette server first answers from its own cache (`cache:true`),
                 // then the service answers for real: both are merged the same way.
@@ -1411,6 +1429,7 @@ object Depot {
     }
 
     private fun recevoirMessage(m: Msg) {
+        if (AutoClean.states[m.conv]?.keep(m) == false) return
         if (m.tmpId.isNotEmpty()) envois.remove(m.tmpId)
         reactionsAvant.remove(m.id)
         val ouverteIci = ouverte == m.conv && visible
@@ -1563,6 +1582,7 @@ object Depot {
      * from [CacheMarques].
      */
     private fun oublier(service: Service) {
+        AutoClean.clear(service)
         if (convs.any { it.service == service }) remplacerConvs(convs.filter { it.service != service })
         if (archives.any { it.service == service }) remplacerArchives(archives.filter { it.service != service })
         archivesDemandees.remove(service)
@@ -1616,6 +1636,7 @@ object Depot {
      */
     fun ouvrir(id: String) {
         ouverte = id
+        AutoClean.request(id)
         val vide = messages[id].isNullOrEmpty()
         if (id !in fraiches) {
             if (vide) chargement = id

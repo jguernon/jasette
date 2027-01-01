@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +54,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import ca.jasette.android.Marques
+import ca.jasette.android.Depot
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import ca.jasette.android.t
 
 // ---- A conversation's "Mood": bubble colors and thread background ----
@@ -80,6 +86,7 @@ class Mood(
     val t1: Long,
     val t2: Long,
     val t3: Long,
+    val custom: CustomMood? = null,
 ) {
     val nom: String get() = if (ca.jasette.android.Langue.anglais) nomEn else nomFr
 
@@ -91,9 +98,9 @@ class Mood(
 
     /** The received bubble: a light tint of the mood. */
     fun recue(clair: Boolean): Color =
-        if (clair) mix(t1, 0xffffffL, 0.86f).copy(alpha = 0.85f) else mix(t1, 0x1c1c1eL, 0.80f)
+        if (custom != null) couleur(t1) else if (clair) mix(t1, 0xffffffL, 0.86f).copy(alpha = 0.85f) else mix(t1, 0x1c1c1eL, 0.80f)
     /** The text of a received bubble. */
-    fun texteRecu(clair: Boolean): Color = if (clair) P.texteFort else Color.White
+    fun texteRecu(clair: Boolean): Color = if (custom != null) couleur(CustomMood.ink(t1)) else if (clair) P.texteFort else Color.White
 
     /** The top and bottom of the background gradient. */
     fun haut(clair: Boolean): Color = if (clair) mix(t1, 0xffffffL, 0.80f) else mix(t1, 0x000000L, 0.84f)
@@ -116,7 +123,7 @@ val MOODS = listOf(
 )
 
 /** The mood for an id; null for « Par défaut », an unknown id, or in EGA. */
-fun moodDe(id: String?): Mood? = if (id == null || P.ega) null else MOODS.firstOrNull { it.id == id }
+fun moodDe(id: String?): Mood? = if (id == null || P.ega) null else MOODS.firstOrNull { it.id == id } ?: CustomMood.parse(id)?.mood()
 
 /** The mood of conversation [conv] (null in EGA or without a mood). */
 fun moodDeConv(conv: String): Mood? = moodDe(Marques.mood(conv))
@@ -142,7 +149,7 @@ fun mix(a: Long, b: Long, t: Float): Color {
  * (underneath): drawn by the thread, after it, it veiled it. Clipped to its box.
  */
 fun Modifier.fondMood(m: Mood, clair: Boolean, gauche: Dp = 0.dp): Modifier =
-    if (P.retro) fondMoodDiscret(m, gauche) else clipToBounds().drawBehind {
+    if (m.custom != null) this else if (P.retro) fondMoodDiscret(m, gauche) else clipToBounds().drawBehind {
     val gx = gauche.toPx().coerceIn(0f, size.width)
     val w = size.width - gx
     drawRect(Brush.verticalGradient(listOf(m.haut(clair), m.bas(clair))), topLeft = Offset(gx, 0f), size = Size(w, size.height))
@@ -195,19 +202,75 @@ val EMOJIS_RAPIDES = listOf("👍", "❤️", "😂", "😍", "🥰", "🔥", "�
 @Composable
 fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
     val actuel = Marques.mood(conv)
-    var choix by remember { mutableStateOf(actuel) }
+    val scope = rememberCoroutineScope()
+    var value by remember(conv) { mutableStateOf(CustomMood.parse(actuel) ?: CustomMood()) }
+    var photo by remember(conv) { mutableStateOf<java.io.File?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var choix by remember(conv) { mutableStateOf(if (CustomMood.parse(actuel) == null) actuel else "custom") }
+    var editing by remember(conv) { mutableStateOf(false) }
     var emoji by remember { mutableStateOf(Marques.emojiRapide(conv)) }
     var autre by remember { mutableStateOf(false) }
     val ega = P.ega
     val etat = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     fun appliquer(id: String?) {
-        if (!ega) Marques.choisirMood(conv, id)
+        if (busy) return
+        if (!ega && id == "custom") {
+            val local = photo
+            val target = value.id
+            if (local != null && Depot.avecServeur) {
+                busy = true
+                failed = false
+                scope.launch {
+                    val remote = withContext(Dispatchers.IO) { runCatching { Depot.televerserPhotoPerso(local) }.getOrNull() }
+                    busy = false
+                    if (remote == null) { failed = true; return@launch }
+                    Marques.choisirMood(conv, target, remote)
+                    Marques.choisirEmojiRapide(conv, emoji)
+                    fermer()
+                }
+                return
+            }
+            Marques.choisirMood(conv, target, local?.path)
+        } else if (!ega) Marques.choisirMood(conv, id)
         Marques.choisirEmojiRapide(conv, emoji)
         fermer()
     }
     if (autre) GrilleEmojis(fermer = { autre = false }) { e ->
         emoji = e
         autre = false
+    }
+    if (editing && !ega) {
+        // A separate dialog keeps Android's Back gesture and the header available at any scroll position.
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { if (!busy) editing = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(
+                Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(8.dp)
+                    .clip(forme(24.dp)).background(P.menu).padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(enabled = !busy, onClick = { editing = false }) {
+                        Text(t("Retour"), color = P.texteFort)
+                    }
+                    Text(moodText("Sur mesure", "Custom"), Modifier.weight(1f), color = P.texteFort, textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.boutonEnvoi().clickable(enabled = !busy) { appliquer("custom") }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(t("Appliquer"), color = P.surAccent, fontSize = 14.sp)
+                    }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Apercu(value.mood(), emoji, photo, compact = true)
+                    if (failed) Text(moodText("Lecture ou envoi impossible. Réessaie.", "Could not read or upload image. Try again."), color=P.texteFort)
+                    if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else CustomMoodControls(value, { value = it }, scope, { photo = it }, { busy = it }, { failed = it })
+                }
+            }
+        }
+        return
     }
     ModalBottomSheet(onDismissRequest = fermer, sheetState = etat, containerColor = P.menu) {
         Column(
@@ -217,7 +280,7 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (ega) t("Emoji rapide") else t("Mood"), color = P.texteFort, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(if (ega) t("Emoji rapide") else t("Ambiance"), color = P.texteFort, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                     if (nom.isNotEmpty()) {
                         Text(nom, color = P.textePale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -227,15 +290,19 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 ) { Text(t("Appliquer"), color = P.surAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
             }
-            Apercu(moodDe(choix), emoji)
-            // The grid: « Par défaut », then the moods, three per row.
-            val cases: List<Mood?> = if (ega) emptyList() else listOf<Mood?>(null) + MOODS
+            val custom = value.mood()
+            Apercu(if (choix == "custom") custom else moodDe(choix), emoji, if (choix == "custom") photo else null)
+            val cases: List<Mood?> = if (ega) emptyList() else listOf(null, custom) + MOODS
             for (rangee in cases.chunked(3)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (m in rangee) {
-                        CarteMood(m, choisi = m?.id == choix, Modifier.weight(1f)) {
+                        val tile = if (m?.custom != null) "custom" else m?.id
+                        CarteMood(m, choisi = tile == choix, Modifier.weight(1f), preview = photo) {
                             // Tapping the already chosen card: apply and close.
-                            if (m?.id == choix) appliquer(choix) else choix = m?.id
+                            if (tile == "custom") {
+                                choix = tile
+                                editing = true
+                            } else if (tile == choix) appliquer(choix) else choix = tile
                         }
                     }
                     repeat(3 - rangee.size) { Spacer(Modifier.weight(1f)) }
@@ -312,7 +379,7 @@ private fun MiniSaisie(emoji: String?) {
 
 /** The live preview: the mood's (or theme's) background, three sample bubbles and the input. */
 @Composable
-private fun Apercu(m: Mood?, emoji: String?) {
+private fun Apercu(m: Mood?, emoji: String?, preview: java.io.File?, compact: Boolean = false) {
     val clair = P.clair
     val forme = forme(22.dp)
     if (P.ega) {
@@ -320,7 +387,7 @@ private fun Apercu(m: Mood?, emoji: String?) {
         return
     }
     Box(
-        Modifier.fillMaxWidth().height(246.dp).clip(forme)
+        Modifier.fillMaxWidth().height(if (compact) 148.dp else 246.dp).clip(forme)
             .let { if (m != null) it.fondMood(m, clair) else it.background(if (clair && !P.retro) P.fond else P.fil) }
             .let {
                 when {
@@ -329,11 +396,19 @@ private fun Apercu(m: Mood?, emoji: String?) {
                     else -> it.border(1.dp, if (clair) Color.White.copy(alpha = 0.7f) else P.traitFin, forme)
                 }
             }
-            .padding(14.dp),
+
     ) {
+        MoodWallpaper(m?.custom, Modifier.matchParentSize(), preview)
+        if (compact) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BulleExemple(moodText("Salut !","Hi!"), false, m, 15.sp)
+                BulleExemple(moodText("Ça va ?","How are you?"), true, m, 15.sp)
+            }
+            return@Box
+        }
         if (P.retro) {
             // No bubbles, like the Live and Sirène thread.
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LigneExemple("Camille", moi = false, t("Tu viens au chalet vendredi ?"), 15.sp, "19:24")
                 LigneExemple(null, moi = true, t("Oui ! J'apporte les guimauves 🔥"), 15.sp, "19:25")
                 LigneExemple("Camille", moi = false, t("Parfait, on t'attend !"), 15.sp, "19:26")
@@ -342,7 +417,7 @@ private fun Apercu(m: Mood?, emoji: String?) {
             }
             return@Box
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BulleExemple(t("Tu viens au chalet vendredi ?"), moi = false, m, 15.sp)
             BulleExemple(t("Oui ! J'apporte les guimauves 🔥"), moi = true, m, 15.sp)
             BulleExemple(t("Parfait, on t'attend !"), moi = false, m, 15.sp)
@@ -394,7 +469,7 @@ private fun BulleExemple(texte: String, moi: Boolean, m: Mood?, taille: androidx
 
 /** A grid card: the background in miniature, a received and a sent bubble, the name below. */
 @Composable
-internal fun CarteMood(m: Mood?, choisi: Boolean, modifier: Modifier, toucher: () -> Unit) {
+internal fun CarteMood(m: Mood?, choisi: Boolean, modifier: Modifier, preview: java.io.File? = null, toucher: () -> Unit) {
     val clair = P.clair
     val forme = forme(18.dp)
     val bord by animateColorAsState(
@@ -404,16 +479,23 @@ internal fun CarteMood(m: Mood?, choisi: Boolean, modifier: Modifier, toucher: (
         Box(
             Modifier.fillMaxWidth().aspectRatio(0.82f).border(2.5.dp, bord, forme).padding(4.dp).clip(forme(14.dp))
                 .let { if (m != null) it.fondMood(m, clair) else it.background(if (clair && !P.retro) P.fond else P.fil) }
-                .let { if (m == null || P.retro) it.border(1.dp, P.traitFin, forme(14.dp)) else it }
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .let { if (m == null || P.retro) it.border(1.dp, P.traitFin, forme(14.dp)) else it },
         ) {
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            MoodWallpaper(m?.custom, Modifier.matchParentSize(), preview)
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 BulleExemple("", moi = false, m, 1.sp, petite = true)
                 BulleExemple("", moi = true, m, 1.sp, petite = true)
             }
+            if (m?.custom != null) {
+                Box(Modifier.align(Alignment.Center).size(38.dp).clip(CircleShape)
+                    .background(P.accentPlein).border(2.dp, P.menu, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Edit, null, tint = P.surAccent, modifier = Modifier.size(21.dp))
+                }
+            }
             if (choisi) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(P.accent),
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).clip(CircleShape).background(P.accent),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(13.dp)) }
             }

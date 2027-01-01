@@ -17,6 +17,8 @@ struct Mood: Identifiable, Equatable {
     let t1: UInt32
     let t2: UInt32
     let t3: UInt32
+    var custom: CustomMood? = nil
+    var texteRecu: Color { custom == nil ? Theme.texteFort : Color(hex: CustomMood.ink(t1)) }
 
     var nom: String { Langue.partagee.anglais ? nomEn : nomFr }
 
@@ -27,7 +29,7 @@ struct Mood: Identifiable, Equatable {
     var texteEnvoye: Color { Color(hex: texte) }
     var heureEnvoyee: Color { Color(hex: texte).opacity(0.7) }
     /// The received bubble: the mood's first color, darkened.
-    var recue: Color { Mood.mix(t1, 0x1c1c1e, 0.80) }
+    var recue: Color { custom != nil ? Color(hex: t1) : Mood.mix(t1, 0x1c1c1e, 0.80) }
     var haut: Color { Mood.mix(t1, 0x000000, 0.84) }
     var bas: Color { Mood.mix(t2, 0x000000, 0.88) }
 
@@ -53,7 +55,7 @@ struct Mood: Identifiable, Equatable {
         Mood(id: "coucher", nomFr: "Coucher de soleil", nomEn: "Sunset", envoyeA: 0xcc3f0c, envoyeB: 0xbe2a5a, texte: 0xffffff, t1: 0xff8a3d, t2: 0xff5e7e, t3: 0x8b5cf6),
     ]
 
-    static func de(_ id: String?) -> Mood? { id.flatMap { i in tous.first { $0.id == i } } }
+    static func de(_ id: String?) -> Mood? { CustomMood(id)?.mood ?? id.flatMap { i in tous.first { $0.id == i } } }
 
     /// The suggested quick emojis (« Aucun » before, « Autre… » after).
     static let emojis = ["👍", "❤️", "😂", "😍", "🥰", "🔥", "🎉", "😘", "🤗", "👋", "🌹", "✨", "🙏", "😎", "💯", "😊"]
@@ -71,8 +73,10 @@ extension EnvironmentValues {
 /// A mood's background: a soft vertical gradient, then three blurred blobs (Android's fondMood, Dark variant).
 struct FondMood: View {
     let m: Mood
+    var preview: UIImage? = nil
 
     var body: some View {
+        if let value = m.custom { MoodWallpaper(value: value, preview: preview) } else {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height, r = w * 0.75
             ZStack {
@@ -87,6 +91,7 @@ struct FondMood: View {
             }
         }
         .clipped()
+        }
     }
 }
 
@@ -108,9 +113,15 @@ extension Depot {
     func emojiRapide(_ id: String) -> String? { marques.emojis[id] }
 
     /// The Mood sheet's « Appliquer »: the mood (nil: « Par défaut ») and the quick emoji (nil: « Aucun »).
-    func poserMoodEtEmoji(_ id: String, mood: String?, emoji: String?) {
+    func poserMoodEtEmoji(_ id: String, mood: String?, emoji: String?, wallpaper: String? = nil) {
         guard marques.moods[id] != mood || marques.emojis[id] != emoji else { return }
-        changerMarques([.moods, .emojis]) { m in
+        let old = CustomMood(marques.moods[id])?.key
+        let new = CustomMood(mood)?.key
+        var fields: Set<Marques.Champ> = [.moods, .emojis]
+        if old != new || wallpaper != nil { fields.insert(.contactsPerso) }
+        changerMarques(fields) { m in
+            if let old, old != new { m.contactsPerso.removeValue(forKey: old) }
+            if let new, let wallpaper { m.contactsPerso[new] = ContactPerso(photo: wallpaper) }
             m.moods[id] = mood
             m.emojis[id] = emoji
         }
@@ -134,13 +145,19 @@ struct FeuilleMood: View {
     @State private var choix: String?
     @State private var emoji: String?
     @State private var pret = false
+    @State private var custom = CustomMood()
+    @State private var jpeg: Data?
+    @State private var preview: UIImage?
+    @State private var busy = false
+    @State private var failed = false
+    private var editing: Bool { choix == "custom" }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t("Mood")).font(Theme.police(22, .bold)).foregroundStyle(Theme.texteFort)
+                        Text(t("Ambiance")).font(Theme.police(22, .bold)).foregroundStyle(Theme.texteFort)
                         if !demande.nom.isEmpty {
                             Text(demande.nom).font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
                         }
@@ -153,9 +170,22 @@ struct FeuilleMood: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ApercuMood(m: Mood.de(choix), emoji: emoji)
+                ApercuMood(m: editing ? custom.mood : Mood.de(choix), emoji: emoji, preview: editing ? preview : nil)
+                if busy { ProgressView() }
+                if failed {
+                    Text(Langue.partagee.anglais ? "Could not load or upload the image. Try again." : "Lecture ou envoi de l’image impossible. Réessaie.").foregroundStyle(.red)
+                }
+                if editing {
+                    CustomMoodControls(value: $custom, jpeg: $jpeg, busy: $busy, failed: $failed)
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                    ForEach([nil] + Mood.tous.map { Optional($0) }, id: \.?.id) { m in
+                    CarteMood(m: nil, choisi: choix == nil) {
+                        if choix == nil { appliquer() } else { choix = nil }
+                    }
+                    CarteMood(m: custom.mood, choisi: editing, preview: preview) {
+                        choix = "custom"
+                    }
+                    ForEach(Mood.tous.map { Optional($0) }, id: \.?.id) { m in
                         CarteMood(m: m, choisi: m?.id == choix) {
                             if m?.id == choix { appliquer() } else { choix = m?.id }
                         }
@@ -166,6 +196,9 @@ struct FeuilleMood: View {
             .padding(18)
         }
         .background(FondTheme().ignoresSafeArea())
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
+        .onChange(of: jpeg) { _, data in preview = data.flatMap { UIImage(data: $0) } }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(Theme.schema)
@@ -173,12 +206,26 @@ struct FeuilleMood: View {
             guard !pret else { return }
             pret = true
             choix = depot.marques.moods[demande.id]
+            if let saved = CustomMood(choix) { custom = saved; choix = "custom" }
             emoji = depot.emojiRapide(demande.id)
         }
     }
 
     private func appliquer() {
-        depot.poserMoodEtEmoji(demande.id, mood: choix, emoji: emoji)
+        guard !busy else { return }
+        if editing, let jpeg {
+            busy = true; failed = false
+            Task {
+                defer { busy = false }
+                guard let remote = try? await depot.televerser(jpeg, nom: "wallpaper.jpg", garder: "contact") else {
+                    failed = true; return
+                }
+                depot.poserMoodEtEmoji(demande.id, mood: custom.id, emoji: emoji, wallpaper: remote)
+                fermer()
+            }
+            return
+        }
+        depot.poserMoodEtEmoji(demande.id, mood: editing ? custom.id : choix, emoji: emoji)
         fermer()
     }
 }
@@ -235,6 +282,7 @@ struct RangeeEmojiRapide: View {
 private struct ApercuMood: View {
     let m: Mood?
     let emoji: String?
+    let preview: UIImage?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -259,7 +307,7 @@ private struct ApercuMood: View {
         }
         .padding(14)
         .frame(height: 246)
-        .background { if let m { FondMood(m: m) } else { Theme.fil } }
+        .background { if let m { FondMood(m: m, preview: preview) } else { Theme.fil } }
         .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 22))
         .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 22).stroke(Theme.traitFin, lineWidth: 1))
     }
@@ -268,7 +316,7 @@ private struct ApercuMood: View {
         HStack {
             if moi { Spacer(minLength: 40) }
             Text(s).font(Theme.police(15))
-                .foregroundStyle(moi ? (m?.texteEnvoye ?? .white) : Theme.texteFort)
+                .foregroundStyle(moi ? (m?.texteEnvoye ?? .white) : (m?.texteRecu ?? Theme.texteFort))
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background {
                     if moi {
@@ -286,6 +334,7 @@ private struct ApercuMood: View {
 struct CarteMood: View {
     let m: Mood?
     let choisi: Bool
+    var preview: UIImage? = nil
     let action: () -> Void
 
     var body: some View {
@@ -313,8 +362,16 @@ struct CarteMood: View {
                     }
                 }
                 .aspectRatio(0.82, contentMode: .fit)
-                .background { if let m { FondMood(m: m) } else { Theme.fil } }
+                .background { if let m { FondMood(m: m, preview: preview) } else { Theme.fil } }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14))
+                .overlay {
+                    if m?.custom != nil {
+                        Image(systemName: "pencil").font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(Theme.surAccent).frame(width: 38, height: 38)
+                            .background(Theme.accentPlein, in: Circle())
+                            .overlay(Circle().stroke(Theme.fil, lineWidth: 2)).accessibilityHidden(true)
+                    }
+                }
                 .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 14).stroke(m == nil ? Theme.traitFin : Color.clear, lineWidth: 1))
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 18).stroke(choisi ? Theme.accent : Color.clear, lineWidth: 2.5))

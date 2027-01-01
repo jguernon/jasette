@@ -84,15 +84,18 @@ type Attachment struct {
 }
 
 type Cmd struct {
-	Cmd     string            `json:"cmd"`
-	Conv    string            `json:"conv"`
-	Text    string            `json:"text"`
-	Count   int64             `json:"count"`
-	Before  string            `json:"before"`      // id of the oldest message already shown
-	BeforeT int64             `json:"before_time"` // and its time (milliseconds)
-	Msg     string            `json:"msg"`
-	TmpID   string            `json:"tmp_id"`
-	Cookies map[string]string `json:"cookies"`
+	Run       int64             `json:"run"`
+	Until     int64             `json:"until"`
+	Protected []string          `json:"protected"`
+	Cmd       string            `json:"cmd"`
+	Conv      string            `json:"conv"`
+	Text      string            `json:"text"`
+	Count     int64             `json:"count"`
+	Before    string            `json:"before"`      // id of the oldest message already shown
+	BeforeT   int64             `json:"before_time"` // and its time (milliseconds)
+	Msg       string            `json:"msg"`
+	TmpID     string            `json:"tmp_id"`
+	Cookies   map[string]string `json:"cookies"`
 	// google: the login window's BotGuard token (botguard.go), if it made one.
 	BotGuard string `json:"botguard"`
 	MediaID  string `json:"media_id"`
@@ -1162,7 +1165,7 @@ func main() {
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
 	defer cancel()
 	p := newPont(ctx)
-	emit("hello", map[string]any{"version": 1})
+	emit("hello", map[string]any{"auto_clean": true, "version": 1})
 	go p.start()
 
 	in := bufio.NewScanner(os.Stdin)
@@ -1188,6 +1191,8 @@ func main() {
 			} else {
 				go p.listConversations(n)
 			}
+		case "auto_clean_run":
+			go p.autoClean(cmd)
 		case "messages":
 			go p.messages(cmd)
 		case "send":

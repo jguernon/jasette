@@ -150,24 +150,27 @@ type Reaction struct {
 }
 
 type Cmd struct {
-	Cmd      string `json:"cmd"`
-	Conv     string `json:"conv"`
-	Text     string `json:"text"`
-	Count    int64  `json:"count"`
-	Limit    int64  `json:"limit"` // search_messages: maximum number of results
-	Before   string `json:"before"`
-	BeforeT  int64  `json:"before_time"`
-	Msg      string `json:"msg"`
-	TmpID    string `json:"tmp_id"`
-	MediaID  string `json:"media_id"`
-	Path     string `json:"path"`
-	Number   string `json:"number"`
-	Folder   string `json:"folder"`
-	Key      []byte `json:"key"`
-	Mime     string `json:"mime"`
-	Archived bool   `json:"archived"`
-	On       bool   `json:"on"`
-	ReplyTo  string `json:"reply_to"`
+	Run       int64    `json:"run"`
+	Until     int64    `json:"until"`
+	Protected []string `json:"protected"`
+	Cmd       string   `json:"cmd"`
+	Conv      string   `json:"conv"`
+	Text      string   `json:"text"`
+	Count     int64    `json:"count"`
+	Limit     int64    `json:"limit"` // search_messages: maximum number of results
+	Before    string   `json:"before"`
+	BeforeT   int64    `json:"before_time"`
+	Msg       string   `json:"msg"`
+	TmpID     string   `json:"tmp_id"`
+	MediaID   string   `json:"media_id"`
+	Path      string   `json:"path"`
+	Number    string   `json:"number"`
+	Folder    string   `json:"folder"`
+	Key       []byte   `json:"key"`
+	Mime      string   `json:"mime"`
+	Archived  bool     `json:"archived"`
+	On        bool     `json:"on"`
+	ReplyTo   string   `json:"reply_to"`
 	// note_set: the source ("main" or "musique") and the request id
 	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`
@@ -322,7 +325,7 @@ func main() {
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
 	defer cancel()
 	p := newPont(ctx)
-	emit("hello", map[string]any{"version": 1, "service": serviceName()})
+	emit("hello", map[string]any{"auto_clean": true, "version": 1, "service": serviceName()})
 	if err := p.openStore(); err != nil {
 		log.Err(err).Msg("base de données")
 		emitErr("store", fmt.Errorf("base de données Telegram illisible : %w", err))
@@ -366,6 +369,8 @@ func main() {
 				n = 50
 			}
 			go p.listConversations(int(n), cmd.Folder == "archive")
+		case "auto_clean_run":
+			go p.autoClean(cmd)
 		case "messages":
 			go p.messages(cmd)
 		case "send":

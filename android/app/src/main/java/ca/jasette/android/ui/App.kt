@@ -235,7 +235,7 @@ fun App(activite: Activity, prive: Boolean = false) {
                           // (transparent), which stays sharp on top; the thread doesn't redraw it.
                           val mood = id?.let { moodDeConv(it) }
                           if (mood != null) {
-                              Box(Modifier.matchParentSize().fondMood(mood, P.clair, gauche = l + 1.dp).sourceFlou(flou, FLOU_MOOD, z = 0.5f))
+                              Box(Modifier.matchParentSize().fondMood(mood, P.clair, gauche = l + 1.dp).sourceFlou(flou, FLOU_MOOD, z = 0.5f)) { MoodWallpaper(mood.custom, Modifier.matchParentSize().padding(start = l + 1.dp)) }
                           }
                           Row(Modifier.fillMaxSize()) {
                             Box(Modifier.width(l).fillMaxHeight()) { liste() }

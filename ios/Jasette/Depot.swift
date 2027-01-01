@@ -79,6 +79,9 @@ final class Depot {
     var trouvesMessages: [ResultatMessage] = []
     var cibleRecherche: (id: ResultatMessage.Cle, texte: String)?
     private(set) var messages: [String: [Msg]] = [:]
+    private(set) var autoClean: [String: AutoCleanState] = [:]
+    var autoCleanErrors: [String: String] = [:]
+    var autoCleanPending: [String: UUID] = [:]
     private(set) var plusAnciens: [String: Bool] = [:]
     /// The conversation whose messages we are waiting for (loading indicator).
     private(set) var chargement: String?
@@ -276,6 +279,9 @@ final class Depot {
         medias = [:]
         echecsMedias = []
         demandesMedias = []
+        autoClean.removeAll()
+        autoCleanErrors.removeAll()
+        autoCleanPending.removeAll()
         marques = Marques()
         marquesServeur = Marques()
         versionMarques = 0
@@ -473,7 +479,7 @@ final class Depot {
             let src = source(s)
             if src != .principal || servicesPrincipal.contains(cle) {
                 connexion(src)?.rejouer(cle)
-                if let o = ouverte, Service.de(o) == s { demanderFil(o) }
+                if let o = ouverte, Service.de(o) == s { demanderFil(o); requestAutoClean(o) }
             }
         }
     }
@@ -489,6 +495,9 @@ final class Depot {
         comptes[cle] = nil
         adressesComptes[cle] = nil
         let du = { (id: String) in Service.de(id) == s }
+        autoClean = autoClean.filter { !du($0.key) }
+        autoCleanErrors = autoCleanErrors.filter { !du($0.key) }
+        autoCleanPending = autoCleanPending.filter { !du($0.key) }
         messages = messages.filter { !du($0.key) }
         plusAnciens = plusAnciens.filter { !du($0.key) }
         avatars = avatars.filter { !du($0.key) }
@@ -522,7 +531,7 @@ final class Depot {
             // The new extra servers waited for the main server's services to choose their routes.
             changerSupps { _ in }
             // Threads already loaded may have missed messages: the open conversation is requested again.
-            if let o = ouverte, source(Service.de(o)) == .principal { demanderFil(o) }
+            if let o = ouverte, source(Service.de(o)) == .principal { demanderFil(o); requestAutoClean(o) }
             // The deadlines are asked once per connection; then broadcast when they change.
             connexion?.contexte(["action": "echeances"])
             // The APNs token, at every connection (PROTOCOLE.md §11.1; nothing without a token).
@@ -557,7 +566,7 @@ final class Depot {
             changerSupps { l in
                 if let i = l.firstIndex(where: { $0.id == id }) { l[i].offerts = s }
             }
-            if let o = ouverte, source(Service.de(o)) == .supp(id) { demanderFil(o) }
+            if let o = ouverte, source(Service.de(o)) == .supp(id) { demanderFil(o); requestAutoClean(o) }
             // Its services' messages are pushed by it: it gets the token too (its answer is not shown).
             if let f = Push.partage.trame() { _ = connexionsSupp[id]?.envoyerDirect(["apns": f]) }
         case .erreur(let texte):
@@ -829,6 +838,20 @@ final class Depot {
                 medias[id] = Routage.etiqueter(path, src)
                 echecsMedias.remove(id)
             }
+        case "auto_clean":
+            let id = v.chaine("conv")
+            guard !id.isEmpty, Service.de(id) == service else { return }
+            let state = AutoCleanState(v, prefix: service.prefixe)
+            autoClean[id] = state
+            autoCleanErrors[id] = nil
+            autoCleanPending[id] = nil
+            if !state.removed.isEmpty {
+                messages[id]?.removeAll { !$0.local && state.removed.contains($0.id) }
+                trouvesMessages.removeAll { $0.id.conv == id && state.removed.contains($0.id.message) }
+                if let target = cibleRecherche?.id, target.conv == id && state.removed.contains(target.message) {
+                    cibleRecherche = nil
+                }
+            }
         case "messages":
             recevoirFil(v)
         case "message":
@@ -892,7 +915,8 @@ final class Depot {
     private func recevoirFil(_ v: [String: Any]) {
         let conv = v.chaine("conv")
         guard !conv.isEmpty else { return }
-        let items = v.objets("items").map(Msg.init)
+        let removed = autoClean[conv]?.removed ?? []
+        let items = v.objets("items").map(Msg.init).filter { $0.local || !removed.contains($0.id) }
         let liste = messages[conv] ?? []
         if v.booleen("older") {
             let ids = Set(liste.map(\.id))
@@ -912,6 +936,7 @@ final class Depot {
     }
 
     private func recevoirMessage(_ m: Msg) {
+        if !m.local && autoClean[m.conv]?.removed.contains(m.id) == true { return }
         if !m.tmpId.isEmpty {
             envois[m.tmpId] = nil
             envoisFichiers[m.tmpId] = nil
@@ -1167,6 +1192,11 @@ final class Depot {
 
     // MARK: - Commands
 
+    // Direct writes avoid replaying a schedule change after a disconnect.
+    func sendAutoClean(_ service: Service, command: [String: Any]) -> Bool {
+        connexion(source(service))?.envoyerDirect(["svc": service.cle, "cmd": command]) ?? false
+    }
+
     /// To the connection serving [s]; never a command its bridge does not take.
     func commande(_ s: Service, _ cmd: [String: Any]) {
         guard s.accepte(cmd["cmd"] as? String ?? "") else { return }
@@ -1181,6 +1211,7 @@ final class Depot {
     /// Opens a conversation: its messages are requested, it is marked read.
     func ouvrir(_ id: String) {
         ouverte = id
+        requestAutoClean(id)
         Notifs.partage.effacer(id)
         if messages[id] == nil { chargement = id }
         demanderFil(id)

@@ -598,8 +598,12 @@ object Marques {
     fun mood(id: String): String? = moods[id]
 
     /** Chooses the mood of [id]; null or empty removes it (« Par défaut »). */
-    fun choisirMood(id: String, mood: String?) {
+    fun choisirMood(id: String, mood: String?, wallpaper: String? = null) {
         if ((moods[id] ?: "") == (mood ?: "")) return
+        val old = ca.jasette.android.ui.CustomMood.parse(moods[id])?.key
+        val new = ca.jasette.android.ui.CustomMood.parse(mood)?.key
+        if (old != null && old != new) contactsPerso = contactsPerso - old
+        if (new != null && wallpaper != null) contactsPerso = ContactsPerso.poser(contactsPerso, new, "", wallpaper, false)
         if (mood.isNullOrEmpty()) moods.remove(id) else moods[id] = mood
         changement()
     }

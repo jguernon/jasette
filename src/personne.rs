@@ -517,7 +517,19 @@ impl Jasette {
                 continue;
             }
             let p = PathBuf::from(&c.photo);
-            let local = if p.is_file() { Some(p) } else { self.pont_distant().and_then(|x| x.photo_locale(&c.photo)) };
+            let local = if cle.starts_with("@mood/") && let Some(config) = serveur_actif(&self.reglages) {
+                let bridge = self.pont_distant();
+                let cached = bridge.and_then(|x| x.photo_locale(&c.photo))
+                    .or_else(|| pont::photo_en_cache(config, &c.photo));
+                if cached.is_none() && let Some(bridge) = bridge {
+                    bridge.prendre_photo(&c.photo);
+                }
+                cached
+            } else if p.is_file() {
+                Some(p)
+            } else {
+                self.pont_distant().and_then(|x| x.photo_locale(&c.photo))
+            };
             if let Some(l) = local {
                 r.insert(cle.clone(), l);
             }

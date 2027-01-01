@@ -45,6 +45,7 @@ mod resume;
 mod cache;
 mod pont;
 mod prive;
+mod auto_clean;
 mod mood;
 mod comptes;
 mod nouveau;
@@ -443,7 +444,7 @@ fn icone(nom: &str, taille: f32, couleur: Hsla) -> Svg {
     svg().path(format!("icons/{nom}.svg")).size(px(taille)).flex_none().text_color(couleur)
 }
 
-// ---- The three themes: « Sombre » (flat, Beeper-style), « Verre » and « EGA » ----
+// ---- Appearance themes ----
 
 /// The themes, stored in the `theme` setting by their id.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -460,12 +461,17 @@ enum Theme {
     /// The green messenger of the 2000s, Windows 2000 look (src/retro.rs):
     /// gray, bevels and insets, green title bar, square corners, thread without bubbles.
     Sirene,
+    /// Material 3 Expressive: tonal surfaces, violet actions and a mint selection.
+    Expressive,
+    ExpressiveDark,
 }
 
 impl Theme {
     fn id(self) -> &'static str {
         match self {
             Theme::Sombre => "sombre",
+            Theme::Expressive => "expressive",
+            Theme::ExpressiveDark => "expressive_dark",
             Theme::Verre => "verre",
             Theme::Ega => "ega",
             Theme::Live => "live",
@@ -475,6 +481,8 @@ impl Theme {
     /// The theme for a settings id; dark by default.
     fn depuis(id: &str) -> Self {
         match id {
+            "expressive" => Theme::Expressive,
+            "expressive_dark" => Theme::ExpressiveDark,
             "verre" => Theme::Verre,
             "ega" => Theme::Ega,
             "live" => Theme::Live,
@@ -487,8 +495,14 @@ impl Theme {
 /// The chosen theme (`Theme` as u8): dark by default.
 static THEME: AtomicU8 = AtomicU8::new(Theme::Sombre as u8);
 
+fn expressive() -> bool {
+    matches!(theme(), Theme::Expressive | Theme::ExpressiveDark)
+}
+
 fn theme() -> Theme {
     match THEME.load(Ordering::Relaxed) {
+        x if x == Theme::Expressive as u8 => Theme::Expressive,
+        x if x == Theme::ExpressiveDark as u8 => Theme::ExpressiveDark,
         x if x == Theme::Verre as u8 => Theme::Verre,
         x if x == Theme::Ega as u8 => Theme::Ega,
         x if x == Theme::Live as u8 => Theme::Live,
@@ -533,7 +547,13 @@ fn police() -> &'static str {
 
 /// A corner radius: the one requested, or a square corner in EGA and Sirène.
 fn rayon(r: f32) -> gpui::Pixels {
-    if th().ega || th().sirene { px(0.) } else { px(r) }
+    if th().ega || th().sirene {
+        px(0.)
+    } else if expressive() && (12.0..24.0).contains(&r) {
+        px(r + 5.)
+    } else {
+        px(r)
+    }
 }
 /// The glass theme tint (index in `TEINTES`, `teinte` setting).
 static TEINTE: AtomicUsize = AtomicUsize::new(0);
@@ -677,6 +697,92 @@ impl Palette {
             averti: c(AVERTI),
         }
     }
+    fn expressive() -> Self {
+        Palette {
+            sombre: false,
+            ega: false,
+            live: false,
+            sirene: false,
+            fond: c(0xf1eafa),
+            rail: c(0xe9dffd),
+            liste: c(0xf1eafa),
+            fil: c(0xf7f2ff),
+            rayon_rail: 28.,
+            rayon_liste: 28.,
+            rayon_fil: 32.,
+            marge: 10.,
+            ecart: 8.,
+            marge_fil: 0.,
+            givre_liste: c(0xf1eafa),
+            givre_fil: c(0xf7f2ff),
+            surface: c(0xe9dffd),
+            surface_bord: gpui::transparent_black(),
+            champ: c(0xe9dffd),
+            choisi: c(0xafeedd),
+            survol: c(0xd9f8ef),
+            trait_fin: c(0xdad1e6),
+            menu: c(0xfffaff),
+            menu_champ: c(0xe9dffd),
+            carte: c(0xfffaff),
+            texte_fort: c(0x241837),
+            texte: c(0x453955),
+            texte_pale: c(0x60556f),
+            apercu: c(0x544963),
+            icone: c(0x544963),
+            accent: c(0x5a2bb8),
+            expediteur: c(0x994059),
+            jour_fond: c(0xffdccc),
+            jour_texte: c(0x702b12),
+            heure_recue: c(0x60556f),
+            bord_avatar: c(0xfffaff),
+            danger: c(0xb3261e),
+            succes: c(0x00664e),
+            averti: c(0x904100),
+        }
+    }
+    fn expressive_dark() -> Self {
+        Palette {
+            sombre: true,
+            ega: false,
+            live: false,
+            sirene: false,
+            fond: c(0x000000),
+            rail: c(0x292338),
+            liste: c(0x000000),
+            fil: c(0x000000),
+            rayon_rail: 28.,
+            rayon_liste: 28.,
+            rayon_fil: 32.,
+            marge: 10.,
+            ecart: 8.,
+            marge_fil: 0.,
+            givre_liste: c(0x000000),
+            givre_fil: c(0x000000),
+            surface: c(0x292338),
+            surface_bord: gpui::transparent_black(),
+            champ: c(0x292338),
+            choisi: c(0x12483f),
+            survol: c(0x302744),
+            trait_fin: c(0x473e56),
+            menu: c(0x191520),
+            menu_champ: c(0x292338),
+            carte: c(0x191520),
+            texte_fort: c(0xfbf6ff),
+            texte: c(0xeae0f7),
+            texte_pale: c(0xc0b5d1),
+            apercu: c(0xd5c8e7),
+            icone: c(0xd5c8e7),
+            accent: c(0xccb4ff),
+            expediteur: c(0xffb2ca),
+            jour_fond: c(0x56311e),
+            jour_texte: c(0xffdcca),
+            heure_recue: c(0xc0b5d1),
+            bord_avatar: c(0x191520),
+            danger: c(0xffaba5),
+            succes: c(0x79e3c8),
+            averti: c(0xffb78b),
+        }
+    }
     fn sombre() -> Self {
         Palette {
             sombre: true,
@@ -772,12 +878,16 @@ impl Palette {
 /// The current theme's palette.
 fn th() -> &'static Palette {
     static VERRES: LazyLock<Vec<Palette>> = LazyLock::new(|| TEINTES.iter().map(Palette::verre).collect());
+    static EXPRESSIVE: LazyLock<Palette> = LazyLock::new(Palette::expressive);
+    static EXPRESSIVE_DARK: LazyLock<Palette> = LazyLock::new(Palette::expressive_dark);
     static SOMBRE: LazyLock<Palette> = LazyLock::new(Palette::sombre);
     static EGA: LazyLock<Palette> = LazyLock::new(Palette::ega);
     static LIVE: LazyLock<Palette> = LazyLock::new(Palette::live);
     static SIRENE: LazyLock<Palette> = LazyLock::new(Palette::sirene);
     match theme() {
         Theme::Sombre => &SOMBRE,
+        Theme::Expressive => &EXPRESSIVE,
+        Theme::ExpressiveDark => &EXPRESSIVE_DARK,
         Theme::Ega => &EGA,
         Theme::Live => &LIVE,
         Theme::Sirene => &SIRENE,
@@ -876,7 +986,7 @@ fn ombre_dure(decalage: f32) -> Vec<BoxShadow> {
 
 /// The blurred spot of a sent bubble, under the header: the middle of its gradient.
 fn tache_envoyee() -> Hsla {
-    if th().sombre {
+    if th().sombre || expressive() {
         return alpha(th().accent, 0.7);
     }
     let (a, b) = (teinte().accent, teinte().accent_2);
@@ -914,7 +1024,7 @@ fn panneau(fond: Hsla, r: f32) -> Div {
     }
     if th().ega {
         div().bg(fond).border_1().border_color(c(EGA_GRIS_CLAIR))
-    } else if th().sombre {
+    } else if th().sombre || expressive() {
         div().bg(fond).rounded(rayon(r))
     } else {
         div().bg(fond).border_1().border_color(blanc(0.75)).rounded(rayon(r)).shadow(ombre_verre())
@@ -957,7 +1067,7 @@ fn ombre_flottante() -> Vec<BoxShadow> {
     if th().ega {
         return ombre_dure(3.);
     }
-    if th().sombre || th().sirene {
+    if th().sombre || th().sirene || expressive() {
         return Vec::new();
     }
     vec![BoxShadow {
@@ -972,6 +1082,9 @@ fn ombre_flottante() -> Vec<BoxShadow> {
 /// In dark: a gray fill (`surface`), no border. In EGA: a black fill
 /// with a solid gray line, square corners.
 fn verre(opacite: f32, r: f32) -> Div {
+    if expressive() {
+        return div().bg(if opacite >= 0.9 { th().menu } else { th().champ }).rounded(rayon(r));
+    }
     // Live and Sirène: a menu or a window (opacity ≥ 0.9), otherwise a field.
     if th().live {
         return div().bg(if opacite >= 0.9 { th().menu } else { c(0xffffff) }).border_1().border_color(c(0x8fb4e2)).rounded(rayon(r.min(10.)));
@@ -1014,6 +1127,9 @@ fn champ_surface() -> Div {
 /// The glass blue-violet gradient; in dark, flat blue; in EGA, Claude's
 /// EGA blue (#0000AA) fills.
 fn degrade_accent() -> gpui::Background {
+    if expressive() {
+        return c(if th().sombre { 0x7041cc } else { 0x6638cb }).into();
+    }
     if th().ega {
         return c(EGA_BLEU).into();
     }
@@ -2284,7 +2400,7 @@ struct Reglages {
     /// disconnected, not ready or absent. Specific to this device.
     #[serde(default)]
     marques_cache: HashMap<String, ConvMarquee>,
-    /// The theme: "sombre" (or empty, the default) or "verre".
+    /// Theme id from Theme::id (empty selects the default dark theme).
     #[serde(default)]
     theme: String,
     /// The glass tint (id in `TEINTES`); empty = lavender.
@@ -3043,7 +3159,9 @@ struct Jasette {
     menu_conv: bool,
     /// The « Mood » sheet open: the conversation and the mood being tried (None: default).
     /// (And the quick emoji being tried; in EGA, the sheet has only that.)
+    auto_clean: auto_clean::AutoClean,
     mood_feuille: Option<mood::FeuilleMood>,
+    wallpapers: [std::cell::RefCell<mood::WallpaperCache>; 2],
     /// The right-click menu on a service icon, in the rail.
     menu_rail: Option<Service>,
     /// The rail's actual height at the last draw (0: not yet measured),
@@ -4268,6 +4386,7 @@ impl Jasette {
                             activer |= this.geste_notif(g);
                             change = true;
                         }
+                        if this.auto_clean.tick(this.choisie.as_deref()) { cx.notify(); }
                         if change {
                             this.demander_apercus();
                             cx.notify();
@@ -4373,7 +4492,9 @@ impl Jasette {
             emojis_ouverts: false,
             menu_avatar: false,
             menu_conv: false,
+            auto_clean: Default::default(),
             mood_feuille: None,
+            wallpapers: Default::default(),
             menu_rail: None,
             haut_rail: Rc::new(std::cell::Cell::new(0.)),
             modale_services: false,
@@ -4659,7 +4780,7 @@ impl Jasette {
                     } else if this.fiche.take().is_some() {
                         cx.stop_propagation();
                         cx.notify();
-                    } else if this.mood_feuille.take().is_some() {
+                    } else if this.auto_clean.draft.take().is_some() || this.mood_feuille.take().is_some() {
                         cx.stop_propagation();
                         cx.notify();
                     } else if this.options.transfert.take().is_some() || this.options.menu.take().is_some() {
@@ -4697,7 +4818,7 @@ impl Jasette {
             .text_size(px(if th().ega { 16. } else { 15. }))
             .text_color(th().texte_fort)
             // The glass theme's halos: blue at the top left, purple on the right, peach at the bottom.
-            .when(!th().sombre && !retro::retro(), |d| {
+            .when(theme() == Theme::Verre, |d| {
                 d.child(halo(teinte().accent, 0.42, -180., -220., 760.))
                     .child(halo(teinte().accent_2, 0.36, 760., -160., 720.))
                     .child(halo(teinte().halo, 0.40, 300., 520., 760.))
@@ -4762,6 +4883,7 @@ impl Jasette {
         .when(th().sirene, |d| d.child(self.barre_etat_sirene()))
         // The « Mood » sheet of the open conversation.
         .children(self.feuille_mood(cx))
+        .children(self.feuille_auto_clean(cx))
         // The rail's « ••• »: all services.
         .children(self.modale_services(cx))
         // « Classer… » from the right click on a conversation (src/boite_groupes.rs).
@@ -5381,11 +5503,12 @@ fn carte_section(titre: &'static str) -> Div {
 
 /// A rule between two rows, inset: it never touches the rounded corners.
 fn separateur() -> Div {
-    div().h(px(1.)).mx(px(16.)).bg(ton(blanc(0.65), th().trait_fin))
+    div().h(px(1.)).mx(px(16.)).bg(if expressive() { th().trait_fin } else { ton(blanc(0.65), th().trait_fin) })
 }
 
 fn groupe() -> Div {
     verre(0.72, 18.)
+        .when(expressive(), |d| d.bg(th().carte).rounded(px(24.)))
         .when(th().sombre, |d| d.bg(th().carte).rounded(rayon(12.)))
         .shadow(ombre_flottante())
         // Sirène: the sunken frame (the shadow above would have erased it).
@@ -5688,7 +5811,8 @@ fn t(fr: &'static str) -> &'static str {
         "Ajouter une photo" => "Add a picture",
         "Suivant" => "Next",
         "Créer un groupe avec cette personne (ou clic droit)" => "Create a group with this person (or right-click)",
-        "Le mood et l'emoji rapide sont à toi seul, dans Jasette. Le nom et la photo sont ceux du groupe, pour tout le monde." => {
+        "Ambiance" => "Mood",
+        "L’ambiance et l’emoji rapide sont visibles seulement pour toi dans Jasette. Tout le groupe voit le nom et la photo." => {
             "The mood and quick emoji are yours alone, in Jasette. The name and picture belong to the group, for everyone."
         }
         "Nom" => "Name",
@@ -5705,6 +5829,7 @@ fn t(fr: &'static str) -> &'static str {
         "Ajouter un compte" => "Add an account",
         "Annuler" => "Cancel",
         "Aperçu du message" => "Message preview",
+        "Violet éclatant, sélection menthe et formes arrondies." => "Vivid violet, mint highlights and rounded shapes.",
         "Aplats gris et fil noir, bulles plates." => "Flat grays, black thread, flat bubbles.",
         "Apparence" => "Appearance",
         "Aperçus des liens" => "Link previews",
@@ -6708,6 +6833,15 @@ mod essais_medias {
 #[cfg(test)]
 mod essais_reglages {
     use super::*;
+
+    #[test]
+    fn theme_ids_round_trip() {
+        for value in [Theme::Sombre, Theme::Expressive, Theme::ExpressiveDark, Theme::Verre, Theme::Ega, Theme::Live, Theme::Sirene] {
+            assert!(Theme::depuis(value.id()) == value);
+        }
+        assert!(Theme::depuis("unknown") == Theme::Sombre);
+        assert!(Theme::depuis("") == Theme::Sombre);
+    }
 
     /// The order of services: by default, the old one; a service missing from
     /// the list (added later) goes to the end; an unknown key is ignored.

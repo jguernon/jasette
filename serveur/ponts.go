@@ -34,10 +34,13 @@ import (
 )
 
 type Pont struct {
-	svc string
-	bin string
-	env []string
-	srv *Serveur
+	clean     map[string]cleanPlan // under srv.mu
+	cleanPath string
+	cleanCap  bool
+	svc       string
+	bin       string
+	env       []string
+	srv       *Serveur
 	// interne: the bridge runs inside the server (claude.go), not as a process.
 	interne bool
 	// demo: a simulated bridge (demo mode, demo_pont.go), also inside.
@@ -429,7 +432,28 @@ func (p *Pont) recu(ligne []byte) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	switch tete.Ev {
-	case "hello", "account", "comptes", "avatar_moi", "qr", "api", "note_moi", "reseaux", "chiffrement":
+	case "auto_clean_result":
+		var result struct {
+			Progress bool
+			Run      int64
+			OK       bool
+			Removed  []string
+		}
+		if json.Unmarshal(ligne, &result) == nil {
+			p.handleClean(tete.Conv, result.Run, result.OK, result.Progress, result.Removed, time.Now().UnixMilli())
+		}
+		return
+	case "hello":
+		var caps struct {
+			Auto bool `json:"auto_clean"`
+		}
+		_ = json.Unmarshal(ligne, &caps)
+		p.cleanCap = caps.Auto
+		for conv := range p.clean {
+			srv.diffuserVerrouille(p.cleanFrame(conv, ""))
+		}
+		p.dernier[tete.Ev] = trame
+	case "account", "comptes", "avatar_moi", "qr", "api", "note_moi", "reseaux", "chiffrement":
 		p.dernier[tete.Ev] = trame
 	case "login_step":
 		// Telegram: the expected code or password replaces the QR.
@@ -460,12 +484,14 @@ func (p *Pont) recu(ligne []byte) {
 			p.declencher()
 		}
 		if tete.State == "unpaired" {
+			p.forgetClean()
 			// No more account: its lists and messages go.
 			delete(p.dernier, "chiffrement")
 			p.cache.vider()
 			p.avatars = map[string][]byte{}
 		}
 	case "paired":
+		p.forgetClean()
 		delete(p.dernier, "qr")
 		delete(p.dernier, "pair_code")
 		delete(p.dernier, "login_step")
@@ -638,6 +664,7 @@ func (p *Pont) signalerArret() {
 	delete(p.dernier, "chiffrement")
 	p.dernier["state"] = trame
 	p.pret = false
+	p.stopClean()
 	p.demandes = map[string]demande{}
 	p.presence = map[string][]byte{}
 	p.notes = nil
@@ -657,6 +684,9 @@ func (p *Pont) rejeu() [][]byte {
 		if t, ok := p.dernier[s]; ok {
 			r = append(r, t)
 		}
+	}
+	for conv := range p.clean {
+		r = append(r, p.cleanFrame(conv, ""))
 	}
 	for _, l := range p.cache.listesRejeu() {
 		r = append(r, emballer(p.svc, l))
@@ -747,6 +777,7 @@ func (p *Pont) attendreUtilisateur() bool {
 	delete(p.dernier, "login_step")
 	delete(p.dernier, "history_pin")
 	p.pret = false
+	p.stopClean()
 	p.demandes = map[string]demande{}
 	p.presence = map[string][]byte{}
 	if p.precharge != "" {

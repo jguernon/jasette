@@ -2397,6 +2397,12 @@ fn dossier_cache(adresse: &str) -> PathBuf {
     d
 }
 
+/// A previously downloaded wallpaper can be displayed before any bridge reconnects.
+pub fn photo_en_cache(config: &ConfigServeur, distant: &str) -> Option<PathBuf> {
+    let path = dossier_cache(&config.adresse).join(nom_local(distant));
+    path.is_file().then_some(path)
+}
+
 /// Local name of a server file: SHA-256 of the path, plus its extension.
 fn nom_local(distant: &str) -> String {
     let h = hex(&digest::digest(&digest::SHA256, distant.as_bytes()).as_ref()[..16]);

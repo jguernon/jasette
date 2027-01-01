@@ -191,6 +191,9 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 			logf("%v : service ignoré", err)
 			continue
 		}
+		if !modeDemo {
+			p.initClean()
+		}
 		srv.ponts[svc] = p
 	}
 	if len(srv.ponts) == 0 {
@@ -211,6 +214,9 @@ func lancerServeur(adresse, services, binDir, hoteMCP string, portMCP int) error
 	for _, p := range srv.ponts {
 		go p.boucle()
 		go p.prechargeur()
+	}
+	if !modeDemo {
+		go srv.cleanLoop()
 	}
 	srv.mcp = nouveauServiceMCP(srv, hoteMCP, portMCP)
 	if modeDemo {

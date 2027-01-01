@@ -682,7 +682,7 @@ struct LibelleReglage: View {
     }
 }
 
-/// The five themes, each with its thumbnail, name and detail, a check mark on the chosen one.
+/// The themes, each with its thumbnail, name and detail, a check mark on the chosen one.
 private struct ChoixTheme: View {
     var body: some View {
         let ap = Apparence.partagee
@@ -707,6 +707,8 @@ private struct ChoixTheme: View {
     private func nom(_ th: ThemeApp) -> String {
         switch th {
         case .sombre: return t("Sombre")
+        case .expressiveDark: return Langue.partagee.anglais ? "Expressive Black" : "Expressif noir"
+        case .expressive: return "Material 3 Expressive"
         case .verre: return t("Verre")
         case .ega: return t("EGA")
         case .live: return "Live"
@@ -717,6 +719,8 @@ private struct ChoixTheme: View {
     private func detail(_ th: ThemeApp) -> String {
         switch th {
         case .sombre: return t("Aplats gris et fil noir, bulles plates.")
+        case .expressiveDark: return Langue.partagee.anglais ? "Black background, lavender accents and rounded shapes." : "Fond noir, accents lavande et formes arrondies."
+        case .expressive: return t("Violet éclatant, sélection menthe et formes arrondies.")
         case .verre: return t("Verre clair sur halos pastel.")
         case .ega: return t("Seize couleurs et police IBM, comme un PC de 1984.")
         case .live: return t("Bleu ciel brillant, photos au cadre vert, style messagerie rétro.")
@@ -728,6 +732,20 @@ private struct ChoixTheme: View {
         switch th {
         case .sombre:
             HStack(spacing: 0) { Color(hex: 0x252527); Color(hex: 0x000000) }
+        case .expressive:
+            ZStack(alignment: .topLeading) {
+                Color(hex: 0xf1eafa)
+                Capsule().fill(Color(hex: 0x6638cb)).frame(width: 38, height: 14).offset(x: 8, y: 8)
+                Circle().fill(Color(hex: 0xffb599)).frame(width: 19, height: 19).offset(x: 8, y: 27)
+                RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0xafeedd)).frame(width: 15, height: 19).offset(x: 31, y: 27)
+            }
+        case .expressiveDark:
+            ZStack(alignment: .topLeading) {
+                Color(hex: 0x000000)
+                Capsule().fill(Color(hex: 0x7041cc)).frame(width: 38, height: 14).offset(x: 8, y: 8)
+                Circle().fill(Color(hex: 0xffb599)).frame(width: 19, height: 19).offset(x: 8, y: 27)
+                RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0x12483f)).frame(width: 15, height: 19).offset(x: 31, y: 27)
+            }
         case .verre:
             LinearGradient(colors: [Color(hex: te.accent).opacity(0.5), Color(hex: te.halo).opacity(0.6)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)

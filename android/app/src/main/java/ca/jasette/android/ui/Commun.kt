@@ -436,6 +436,9 @@ object Icones {
         ImageVector.Builder(nom, 24.dp, 24.dp, 24f, 24f)
             .addPath(addPathNodes(chemin), fill = SolidColor(Color.Black)).build()
 
+    val flag by lazy {
+        icone("flag", "M4,3H14L15,5H21V16H13L12,14H6V22H4Z")
+    }
     val inbox by lazy {
         icone("inbox", "M19,3H4.99c-1.11,0 -1.98,0.89 -1.98,2L3,19c0,1.1 0.88,2 1.99,2H19c1.1,0 2,-0.9 2,-2V5C21,3.89 20.1,3 19,3zM19,15h-4c0,1.66 -1.35,3 -3,3s-3,-1.34 -3,-3H4.99V5H19V15z")
     }

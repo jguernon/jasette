@@ -58,6 +58,7 @@ enum Theme {
     /// EGA: the IBM VGA font.
     static var ega: Bool { p.ega }
     static var live: Bool { p.live }
+    static var expressive: Bool { p.theme == .expressive || p.theme == .expressiveDark }
     static var verre: Bool { p.theme == .verre }
     static var sirene: Bool { p.sirene }
     /// Live and Sirène (Retro.swift).
@@ -68,6 +69,9 @@ enum Theme {
     /// Every text of the app goes through it, so EGA's font is everywhere; it follows the system text size (Dynamic Type).
     static func police(_ taille: CGFloat, _ poids: Font.Weight = .regular) -> Font {
         let t = UIFontMetrics.default.scaledValue(for: taille)
+        if expressive {
+            return .system(size: t, weight: poids == .semibold ? .bold : poids, design: .rounded)
+        }
         return p.ega ? .custom(POLICE_IBM, size: t * 1.05) : .system(size: t, weight: poids)
     }
 }
@@ -114,8 +118,12 @@ struct FondBarre: View {
     var voile: Color?
 
     var body: some View {
-        Rectangle().fill(.ultraThinMaterial)
-            .overlay((voile ?? Theme.fond).opacity(0.3))
+        if Theme.expressive {
+            voile ?? Theme.liste
+        } else {
+            Rectangle().fill(.ultraThinMaterial)
+                .overlay((voile ?? Theme.fond).opacity(0.3))
+        }
     }
 }
 
@@ -269,6 +277,8 @@ extension View {
             background(Color.black, in: forme).overlay(forme.stroke(Theme.bordBulle, lineWidth: 1))
         } else if Theme.sirene {
             background(Color.white).relief(enfonce: true)
+        } else if Theme.expressive {
+            background(Theme.champ, in: RoundedRectangle(cornerRadius: min(28, rayon + 5), style: .continuous))
         } else if Theme.live {
             background(Color.white, in: forme).overlay(forme.stroke(Color(hex: 0x7aa6dc), lineWidth: 1))
         } else {

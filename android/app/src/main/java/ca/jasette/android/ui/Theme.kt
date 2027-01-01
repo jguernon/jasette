@@ -1,6 +1,7 @@
 package ca.jasette.android.ui
 
 import androidx.compose.foundation.layout.heightIn
+import android.os.Build
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
@@ -40,20 +44,24 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ca.jasette.android.R
 import kotlin.math.sqrt
 
-// ---- Themes: Dark, Glass and EGA (the desktop's, `enum Theme` in src/main.rs), Live and Sirène ----
+// ---- Themes: Dark, Material 3 Expressive, Glass and EGA (the desktop's, `enum Theme` in src/main.rs), Live and Sirène ----
 
 /** The themes, kept in the "theme" setting by their id. */
 enum class Theme(val id: String) {
     SOMBRE("sombre"),
+    EXPRESSIVE("expressive"),
+    EXPRESSIVE_DARK("expressive_dark"),
     VERRE("verre"),
     /** The 16-color screen of an 80s PC: EGA palette, IBM VGA 8x16 font, square corners. */
     EGA("ega"),
@@ -203,19 +211,20 @@ class Palette(
     val selection: Color = choisi,
     val surSelection: Color = texteFort,
 ) {
+    val expressive get() = theme == Theme.EXPRESSIVE || theme == Theme.EXPRESSIVE_DARK
     val ega get() = theme == Theme.EGA
     val live get() = theme == Theme.LIVE
     val sirene get() = theme == Theme.SIRENE
-    /** Light theme (Glass, Live, Sirène): dark icons in the system bars. */
-    val clair get() = theme == Theme.VERRE || live || sirene
+    /** Light theme (Expressive, Glass, Live, Sirène): dark icons in the system bars. */
+    val clair get() = theme == Theme.VERRE || theme == Theme.EXPRESSIVE || live || sirene
     /** Live or Sirène: drawn bars, thread without bubbles (« X dit (19:24) : »). */
     val retro get() = live || sirene
     /** Square corners: EGA and Sirène. */
     val carre get() = ega || sirene
     /** No smooth animation, everything changes at once: EGA and Sirène. */
     val sec get() = ega || sirene
-    /** No blur and no liquid glass: opaque bars (EGA, Live, Sirène). */
-    val plein get() = ega || live || sirene
+    /** No blur and no liquid glass: opaque bars (Expressive, EGA, Live, Sirène). */
+    val plein get() = ega || live || sirene || expressive
 }
 
 /** A glass halo, with the desktop's measurements (color, opacity, x, y, size, in a 1280 × 820 window). */
@@ -236,6 +245,79 @@ private fun sombre() = Palette(
     interrupteurEteint = c(0x48484a), trouve = c(0xffd60a),
     danger = c(0xff453a), succes = c(0x30d158), averti = c(0xd97706), avatarDefaut = c(ACCENT),
 )
+
+/** Both variants use the user's Android palette, independent of the system's day/night setting.
+ * The bundled colors also serve as a fallback before Android 12. */
+private fun expressiveColors(ctx: Context?, dark: Boolean): ColorScheme {
+    if (ctx != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val system = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        return if (dark) system.copy(background = Color.Black, surface = Color.Black) else system
+    }
+    return if (dark) darkColorScheme(
+        primary = c(0xd0bcff), onPrimary = c(0x33136b), primaryContainer = c(0x50299d),
+        secondary = c(0x89d5c3), secondaryContainer = c(0x14483f), onSecondaryContainer = c(0xafeedd),
+        tertiary = c(0xffb599), tertiaryContainer = c(0x702b12), onTertiaryContainer = c(0xffdccc),
+        background = Color.Black, surface = Color.Black, onSurface = c(0xf4ecff), onSurfaceVariant = c(0xd2c6e1),
+        surfaceContainer = c(0x1c1923), surfaceContainerHigh = c(0x292331), surfaceContainerLowest = Color.Black,
+        outline = c(0xb8abc9), outlineVariant = c(0x494252),
+    ) else lightColorScheme(
+        primary = c(0x6638cb), onPrimary = Color.White, primaryContainer = c(0xe9dffd),
+        secondary = c(0x00664e), secondaryContainer = c(0xafeedd), onSecondaryContainer = c(0x00382d),
+        tertiary = c(0x904100), tertiaryContainer = c(0xffdccc), onTertiaryContainer = c(0x702b12),
+        background = c(0xf1eafa), surface = c(0xfffaff), onSurface = c(0x241837), onSurfaceVariant = c(0x453955),
+        surfaceContainerLow = c(0xf7f2ff), surfaceContainer = c(0xf1eafa), surfaceContainerHigh = c(0xe9dffd),
+        outline = c(0x60556f), outlineVariant = c(0xdad1e6), error = c(0xb3261e),
+    )
+}
+
+// Jasette uses the same text and link colors on cards, selected rows and bubbles.
+// Adapt only tones that lack contrast on the least favorable of those surfaces.
+private fun Color.legibleOn(base: Color): Color {
+    val bg = base.luminance()
+    val toward = if (bg > 0.179f) Color.Black else Color.White
+    for (step in 0..19) {
+        val tone = if (step == 0) this else lerp(this, toward, step / 20f)
+        val fg = tone.luminance()
+        if ((maxOf(fg, bg) + 0.05f) >= 4.5f * (minOf(fg, bg) + 0.05f)) return tone
+    }
+    return toward
+}
+
+private fun expressivePalette(theme: Theme, s: ColorScheme): Palette {
+    val dark = theme == Theme.EXPRESSIVE_DARK
+    val background = if (dark) Color.Black else s.surfaceContainer
+    val card = if (dark) s.surfaceContainer else s.surface
+    val surface = s.surfaceContainerHigh
+    // With Android's higher contrast setting a container can invert polarity.
+    // These rows share ordinary labels and links, so tint the card in that case.
+    val selected = if (s.onSurface.legibleOn(s.secondaryContainer) == s.onSurface) s.secondaryContainer
+        else lerp(card, s.secondaryContainer, 0.35f)
+    val bases = listOf(background, card, surface, selected)
+    val base = if (dark) bases.maxBy { it.luminance() } else bases.minBy { it.luminance() }
+    val text = s.onSurfaceVariant.legibleOn(base)
+    val muted = s.outline.legibleOn(base)
+    val onPrimary = s.onPrimary.legibleOn(s.primary)
+    return Palette(
+        theme = theme, fond = background, ecran = background, barre = s.surface, liste = s.surface,
+        fil = if (dark) Color.Black else s.surfaceContainerLow,
+        surface = surface, bordBulle = TRANSPARENT, bordCarte = TRANSPARENT, filet = s.outlineVariant,
+        champ = surface, choisi = selected, survol = selected, traitFin = s.outlineVariant,
+        menu = card, carte = card, texteFort = s.onSurface, texte = text, textePale = muted,
+        apercu = text, icone = text, accent = s.primary.legibleOn(base), accentPlein = s.primary,
+        degrade = SolidColor(s.primary), surAccent = onPrimary, titre = s.onSurface, expediteur = s.tertiary.legibleOn(base),
+        jourFond = s.tertiaryContainer, jourTexte = s.onTertiaryContainer.legibleOn(s.tertiaryContainer),
+        heureRecue = muted, heureEnvoyee = onPrimary, luSurBulle = s.secondaryContainer.legibleOn(s.primary),
+        echecSurBulle = s.errorContainer.legibleOn(s.primary), interrupteurEteint = s.outline,
+        trouve = if (dark) s.tertiary else s.tertiaryContainer, danger = s.error, succes = s.secondary,
+        averti = s.tertiary, avatarDefaut = (if (dark) s.primaryContainer else s.primary).legibleOn(Color.White),
+        surSelection = s.onSecondaryContainer.legibleOn(selected),
+    )
+}
+
+private class ExpressiveStyle(ctx: Context?, theme: Theme) {
+    val colors = expressiveColors(ctx, theme == Theme.EXPRESSIVE_DARK)
+    val palette = expressivePalette(theme, colors)
+}
 
 private fun verre(t: Teinte) = Palette(
     theme = Theme.VERRE,
@@ -344,6 +426,18 @@ object Apparence {
         private set
 
     private val SOMBRE = sombre()
+    private var light by mutableStateOf(ExpressiveStyle(null, Theme.EXPRESSIVE))
+    private var black by mutableStateOf(ExpressiveStyle(null, Theme.EXPRESSIVE_DARK))
+    val expressiveScheme get() = if (theme == Theme.EXPRESSIVE_DARK) black.colors else light.colors
+    val expressivePreviews get() = listOf(light.palette, black.palette)
+
+    fun refreshColors(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            light = ExpressiveStyle(ctx, Theme.EXPRESSIVE)
+            black = ExpressiveStyle(ctx, Theme.EXPRESSIVE_DARK)
+        }
+    }
+
     private val EGA = egaPalette()
     private val LIVE = livePalette()
     private val SIRENE = sirenePalette()
@@ -352,6 +446,8 @@ object Apparence {
     /** The current theme's palette (reading [theme] and [teinte] subscribes the caller). */
     val palette: Palette get() = when (theme) {
         Theme.SOMBRE -> SOMBRE
+        Theme.EXPRESSIVE -> light.palette
+        Theme.EXPRESSIVE_DARK -> black.palette
         Theme.EGA -> EGA
         Theme.LIVE -> LIVE
         Theme.SIRENE -> SIRENE
@@ -359,6 +455,7 @@ object Apparence {
     }
 
     fun charger(ctx: Context) {
+        refreshColors(ctx)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         theme = Theme.depuis(p.getString("theme", null))
@@ -382,6 +479,7 @@ object Apparence {
  */
 object P {
     private val p get() = Apparence.palette
+    val expressive get() = p.expressive
     val ega get() = p.ega
     val live get() = p.live
     val sirene get() = p.sirene
@@ -448,10 +546,14 @@ private val POLICE_IBM = FontFamily(Font(R.font.pxplus_ibm_vga_8x16))
 // ---- Shapes: the desktop's `rayon()`, square corners in EGA ----
 
 /** A corner's radius: the one requested, or a square corner in EGA. */
-fun rayon(r: Dp): Dp = if (P.carre) 0.dp else r
+fun rayon(r: Dp): Dp = when {
+    P.carre -> 0.dp
+    P.expressive && r >= 12.dp && r < 24.dp -> r + 5.dp
+    else -> r
+}
 
 /** A rounded rectangle of radius [r] (square in EGA). */
-fun forme(r: Dp): Shape = if (P.carre) RectangleShape else RoundedCornerShape(r)
+fun forme(r: Dp): Shape = if (P.carre) RectangleShape else RoundedCornerShape(rayon(r))
 
 /** A circle (avatar, badge): square in EGA. */
 val formeRonde: Shape get() = if (P.carre) RectangleShape else CircleShape
@@ -460,7 +562,7 @@ val formePilule: Shape get() = if (P.carre) RectangleShape else RoundedCornerSha
 
 /** A bubble's four corners (square in EGA and Sirène). */
 fun formeBulle(hautGauche: Dp, hautDroit: Dp, basDroit: Dp, basGauche: Dp): Shape =
-    if (P.carre) RectangleShape else RoundedCornerShape(hautGauche, hautDroit, basDroit, basGauche)
+    if (P.carre) RectangleShape else RoundedCornerShape(rayon(hautGauche), rayon(hautDroit), rayon(basDroit), rayon(basGauche))
 
 /**
  * A card (the desktop's `verre()`): a flat fill, its border (translucent white on
@@ -494,9 +596,9 @@ fun Modifier.champRond(): Modifier = heightIn(min = HAUT_CHAMP).carte(RAYON_CHAM
  * tone and a border; Glass: the tinted background and a border. Live, Sirène and EGA
  * already set their fields apart (bordered white, sunken, gray border).
  */
-private val sombreSeul get() = !P.clair && !P.ega
-private val verreSeul get() = P.clair && !P.live && !P.sirene
-private val champAPart get() = sombreSeul || verreSeul
+private val sombreSeul get() = Apparence.theme == Theme.SOMBRE
+private val verreSeul get() = Apparence.theme == Theme.VERRE
+private val champAPart get() = sombreSeul || verreSeul || P.expressive
 val fondChampSurface: Color get() = when {
     sombreSeul -> c(0x3a3a3c)
     verreSeul -> P.fond
@@ -589,6 +691,10 @@ fun Interrupteur(actif: Boolean, changer: (Boolean) -> Unit) {
     val decalage by animateDpAsState(
         if (actif) 18.dp else 0.dp, if (P.sec) snap() else spring(), label = "interrupteur",
     )
+    val thumbSize = if (P.expressive) {
+        val size by animateDpAsState(if (actif) 20.dp else 14.dp, spring(dampingRatio = 0.7f), label = "switch thumb")
+        size
+    } else 20.dp
     Box(
         Modifier.size(44.dp, 26.dp).clip(formePilule)
             .let { if (actif) it.background(P.degrade) else it.background(P.interrupteurEteint) }
@@ -596,9 +702,9 @@ fun Interrupteur(actif: Boolean, changer: (Boolean) -> Unit) {
             .padding(3.dp),
     ) {
         Box(
-            Modifier.padding(start = decalage).size(20.dp)
+            Modifier.padding(start = decalage + (20.dp - thumbSize) / 2, top = (20.dp - thumbSize) / 2).size(thumbSize)
                 .let { if (P.carre) it else it.shadow(2.dp, CircleShape) }
-                .clip(formeRonde).background(if (P.sirene) c(GRIS_2000) else Color.White)
+                .clip(formeRonde).background(if (P.sirene) c(GRIS_2000) else if (P.expressive && actif) P.surAccent else Color.White)
                 .let { if (P.sirene) it.relief(enfonce = false, epaisseur = 1.5.dp) else it },
         )
     }
@@ -657,10 +763,29 @@ private val CARRE = RoundedCornerShape(0.dp)
 private val FORMES_EGA = Shapes(extraSmall = CARRE, small = CARRE, medium = CARRE, large = CARRE, extraLarge = CARRE)
 private val FORMES = Shapes()
 
+// Jasette's expressive shapes and weights, built from the stable Material 3 primitives.
+private val EXPRESSIVE_SHAPES = Shapes(
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
+private val EXPRESSIVE_TYPE = Typography(
+    headlineLarge = TYPO.headlineLarge.copy(fontWeight = FontWeight.Bold),
+    headlineMedium = TYPO.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    headlineSmall = TYPO.headlineSmall.copy(fontWeight = FontWeight.Bold),
+    titleLarge = TYPO.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = TYPO.titleMedium.copy(fontWeight = FontWeight.Bold),
+    titleSmall = TYPO.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = TYPO.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    labelMedium = TYPO.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+)
+
 @Composable
 fun JasetteTheme(contenu: @Composable () -> Unit) {
     BarresSysteme()
-    val couleurs = if (P.clair) {
+    val couleurs = if (P.expressive) {
+        Apparence.expressiveScheme
+    } else if (P.clair) {
         lightColorScheme(
             primary = P.accent, onPrimary = Color.White, secondary = P.expediteur,
             background = P.fond, onBackground = P.texteFort, surface = P.menu, onSurface = P.texteFort,
@@ -680,8 +805,16 @@ fun JasetteTheme(contenu: @Composable () -> Unit) {
     }
     MaterialTheme(
         colorScheme = couleurs,
-        typography = if (P.ega) TYPO_EGA else TYPO,
-        shapes = if (P.carre) FORMES_EGA else FORMES,
+        typography = when {
+            P.ega -> TYPO_EGA
+            P.expressive -> EXPRESSIVE_TYPE
+            else -> TYPO
+        },
+        shapes = when {
+            P.carre -> FORMES_EGA
+            P.expressive -> EXPRESSIVE_SHAPES
+            else -> FORMES
+        },
         content = contenu,
     )
 }

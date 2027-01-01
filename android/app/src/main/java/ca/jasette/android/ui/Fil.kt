@@ -9,6 +9,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import ca.jasette.android.AutoClean
 
 import androidx.compose.foundation.verticalScroll
 
@@ -175,6 +177,8 @@ fun Fil(
     reglages: () -> Unit = {},
 ) {
     val conv = Depot.conv(id)
+    var autoClean by remember(id) { mutableStateOf(false) }
+    if (autoClean && conv != null) AutoCleanSheet(id, nomAffiche(conv)) { autoClean = false }
     // What the header shows: the conversation, or its kept card if it is marked.
     val entete = conv ?: if (estMarquee(id)) convMarquee(id) else null
     val absente = absence(id)
@@ -336,7 +340,7 @@ fun Fil(
     val flou = LocalFlou.current
     Box(Modifier.fillMaxSize()) {
     // With two panes, App sets it under both the list and the thread (not here).
-    if (mood != null && !volet) Box(Modifier.matchParentSize().fondMood(mood, P.clair).sourceFlou(flou, FLOU_MOOD, z = 0.5f))
+    if (mood != null && !volet) Box(Modifier.matchParentSize().fondMood(mood, P.clair).sourceFlou(flou, FLOU_MOOD, z = 0.5f)) { MoodWallpaper(mood.custom, Modifier.matchParentSize()) }
     CompositionLocalProvider(LocalMood provides mood) {
     // Where the draft lands (Depose.kt): the middle of the input bar, in the root.
     var ciblePose by remember { mutableStateOf(0f) }
@@ -435,6 +439,7 @@ fun Fil(
                     },
                 )
             }
+            if (!recherche) AutoCleanBanner(id) { autoClean = true }
         } },
         // The input floats over the messages, as on desktop: no band, only
         // a gradient to the thread background under the chips (the bubbles fade
@@ -638,7 +643,7 @@ fun Fil(
             )
             val sv = Service.de(m.conv)
             // Only the reactions float over the thread; the other actions are at the bottom.
-            if (sv.reactions) {
+            if (sv.reactions || AutoClean.states[m.conv]?.flagAvailable == true) {
                 val ecart = with(LocalDensity.current) { 6.dp.roundToPx() }
                 Box(
                     Modifier.fillMaxSize().layout { mesurable, contraintes ->
@@ -663,8 +668,9 @@ fun Fil(
                 ) {
                     BarreReactions(
                         m,
-                        emojis = sv.emojisReaction ?: RAPIDES,
-                        tousEmojis = sv.emojisReaction == null,
+                        emojis = if (sv.reactions) sv.emojisReaction ?: RAPIDES else emptyList(),
+                        tousEmojis = sv.reactions && sv.emojisReaction == null,
+                        dismiss = { reaction = null },
                         choisir = { e ->
                             reaction = null
                             Depot.reagir(m.conv, m.id, e)
@@ -848,6 +854,10 @@ private fun Message(
         horizontalAlignment = alignement,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        if (AutoClean.states[m.conv]?.flags?.contains(m.id) == true) {
+            Icon(Icones.flag, if (ca.jasette.android.Langue.anglais) "Flagged" else "Message marqué",
+                tint = P.accent, modifier = Modifier.clip(formeRonde).background(P.menu).padding(3.dp).size(16.dp))
+        }
         if (ligne) {
             if (premier || details) {
                 val qui = when {
@@ -1207,6 +1217,7 @@ private fun BarreReactions(
     /** The quick reactions; GroupMe and Mastodon: ❤️ only, and no « + » ([tousEmojis] false). */
     emojis: List<String> = RAPIDES,
     tousEmojis: Boolean = true,
+    dismiss: () -> Unit,
 ) {
     val mienne = m.reactions.firstOrNull { it.fromMe }?.emoji
     Row(
@@ -1214,18 +1225,21 @@ private fun BarreReactions(
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (e in emojis) {
-            Box(
-                Modifier.size(42.dp).clip(formeRonde)
-                    .background(if (e == mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.35f)) else Color.Transparent)
-                    .clickable { choisir(e) },
-                contentAlignment = Alignment.Center,
-            ) { Text(e, fontSize = 24.sp) }
+        Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
+            for (e in emojis) {
+                Box(
+                    Modifier.size(42.dp).clip(formeRonde)
+                        .background(if (e == mienne) (if (P.ega) P.choisi else P.accent.copy(alpha = 0.35f)) else Color.Transparent)
+                        .clickable { choisir(e) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(e, fontSize = 24.sp) }
+            }
         }
         if (tousEmojis) Box(
             Modifier.size(38.dp).clip(formeRonde).background(P.choisi).clickable(onClick = plus),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Add, t("Plus de réactions"), tint = P.texteFort, modifier = Modifier.size(20.dp)) }
+        AutoCleanFlag(m, dismiss)
     }
 }
 

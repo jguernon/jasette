@@ -7,6 +7,7 @@ impl Jasette {
     pub(super) fn nouvelle(&mut self, v: Value) {
         let ev = v.get("ev").and_then(Value::as_str).unwrap_or_default();
         match ev {
+            "auto_clean" => self.clean_receive(v),
             "state" => {
                 let avant = self.etat;
                 self.etat = match v.get("state").and_then(Value::as_str).unwrap_or_default() {
@@ -210,7 +211,8 @@ impl Jasette {
             }
             "messages" => {
                 let conv = v.get("conv").and_then(Value::as_str).unwrap_or_default().to_string();
-                let items = lire_messages(&v["items"]);
+                let mut items = lire_messages(&v["items"]);
+                items.retain(|m| !self.auto_clean.removed(m));
                 let older = v.get("older").and_then(Value::as_bool).unwrap_or(false);
                 let more = v.get("more").and_then(Value::as_bool).unwrap_or(false);
                 // The Jasette server's copy (PROTOCOLE.md, §5.8), before the bridge's answer.
@@ -249,6 +251,7 @@ impl Jasette {
             }
             "message" => {
                 if let Ok(m) = serde_json::from_value::<Msg>(v["item"].clone()) {
+                    if self.auto_clean.removed(&m) { return; }
                     let ouverte = self.choisie.as_deref() == Some(m.conv.as_str());
                     let liste = self.messages.entry(m.conv.clone()).or_default();
                     let nouveau;
@@ -410,6 +413,7 @@ impl Jasette {
             && service_de(&id) == svc
             && (self.messages.contains_key(&id) || self.chargement.as_deref() == Some(id.as_str()))
         {
+            self.clean_query(&id);
             self.commande(json!({"cmd": "messages", "conv": id, "count": 60}));
         }
     }
@@ -448,6 +452,7 @@ impl Jasette {
             self.descendre = true;
             self.marquer_lu(&id);
         }
+        self.clean_query(&id);
         self.choisie = Some(id);
     }
 

@@ -14,6 +14,9 @@
 //   the ⋮ menu has the « Emoji rapide » item there, and the sheet has only that row.
 //   `emojis` mark (id → emoji, 32 bytes at most), like `moods`.
 use super::*;
+mod custom;
+pub(crate) use custom::WallpaperCache;
+use custom::{Custom,Editor};
 
 /// The open sheet's state: the conversation, the mood being tried, the quick
 /// emoji being tried (None: none) and whether the « Autre… » picker is expanded.
@@ -23,6 +26,28 @@ pub(crate) struct FeuilleMood {
     pub essai: Option<&'static str>,
     pub emoji: Option<String>,
     pub autre: bool,
+    editor: Editor,
+    session: String,
+}
+
+impl FeuilleMood {
+    /// Keep an untouched preview in sync without replacing a local edit or pending upload.
+    pub(crate) fn suivre_marques(&mut self, before: &pont::Marques, after: &pont::Marques) {
+        let old = before.moods.get(&self.id);
+        let new = after.moods.get(&self.id);
+        let original = old.and_then(|s| Custom::parse(s)).unwrap_or_default();
+        if old != new && !self.editor.busy && self.editor.path.is_none()
+            && self.essai == old.and_then(|s| mood(s)).map(|m| m.id)
+            && self.editor.value == original
+        {
+            self.essai = new.and_then(|s| mood(s)).map(|m| m.id);
+            self.editor.value = new.and_then(|s| Custom::parse(s)).unwrap_or_default();
+            self.editor.error = None;
+        }
+        if self.emoji.as_ref() == before.emojis.get(&self.id) {
+            self.emoji = after.emojis.get(&self.id).cloned();
+        }
+    }
 }
 
 /// The offered quick emojis (« Aucun » comes before, « Autre… » after).
@@ -31,6 +56,7 @@ pub(crate) const EMOJIS_RAPIDES: [&str; 16] =
 
 /// A mood: my bubbles (start → end gradient, and their text), then three
 /// color blobs, from which the thread background and received bubble come.
+#[derive(Clone, Copy)]
 pub(crate) struct Mood {
     pub id: &'static str,
     fr: &'static str,
@@ -65,11 +91,11 @@ fn tr(fr: &'static str, en: &'static str) -> &'static str {
 }
 
 /// The mood with this name; never in EGA.
-pub(crate) fn mood(nom: &str) -> Option<&'static Mood> {
+pub(crate) fn mood(nom: &str) -> Option<Mood> {
     if th().ega {
         return None;
     }
-    MOODS.iter().find(|m| m.id == nom)
+    MOODS.iter().find(|m| m.id == nom).copied().or_else(|| Custom::parse(nom).map(Custom::mood))
 }
 
 /// a → b, channel by channel (t = 0: a; t = 1: b).
@@ -88,9 +114,11 @@ impl Mood {
 
     /// The top and bottom of the background gradient (dark: deep; glass: pastel).
     pub(crate) fn haut(&self) -> Hsla {
+        if self.id=="custom" {return c(self.taches[1])}
         c(if th().sombre { mix(self.taches[0], 0, 0.84) } else { mix(self.taches[0], 0xffffff, 0.80) })
     }
     pub(crate) fn bas(&self) -> Hsla {
+        if self.id=="custom" {return c(self.taches[1])}
         c(if th().sombre { mix(self.taches[1], 0, 0.88) } else { mix(self.taches[1], 0xffffff, 0.84) })
     }
 
@@ -111,7 +139,11 @@ impl Mood {
     }
 
     /// Received bubbles: a light tint of the first blob.
+    pub(crate) fn texte_recu(&self) -> Hsla {
+        if self.id=="custom" { c(custom::ink(self.taches[0])) } else { th().texte_fort }
+    }
     pub(crate) fn recue(&self) -> Hsla {
+        if self.id=="custom" {return c(self.taches[0])}
         if th().sombre { c(mix(self.taches[0], 0x1c1c1e, 0.80)) } else { ca(mix(self.taches[0], 0xffffff, 0.86), 0.85) }
     }
 
@@ -119,6 +151,7 @@ impl Mood {
     /// of a blob (px). No fill: only the very blurred shadow draws.
     pub(crate) fn taches(&self, l: f32) -> Div {
         let mut d = div().absolute().top_0().left_0().right_0().bottom_0().overflow_hidden();
+        if self.id=="custom" {return d}
         for (i, (x, y, a_sombre, a_verre)) in PLACES.into_iter().enumerate() {
             let a = if th().sombre { a_sombre } else { a_verre };
             d = d.child(
@@ -160,7 +193,7 @@ pub(crate) fn emoji_centre(e: &str, taille: f32) -> Div {
 
 impl Jasette {
     /// The open conversation's mood (none in EGA).
-    pub(crate) fn mood_fil(&self) -> Option<&'static Mood> {
+    pub(crate) fn mood_fil(&self) -> Option<Mood> {
         let id = self.choisie.as_deref()?;
         mood(self.reglages.moods.get(id)?)
     }
@@ -235,11 +268,16 @@ impl Jasette {
         self.reaction_cible = None;
         let essai = self.reglages.moods.get(id).and_then(|n| mood(n)).map(|m| m.id);
         let emoji = self.reglages.emojis.get(id).cloned();
-        self.mood_feuille = Some(FeuilleMood { id: id.to_string(), essai, emoji, autre: false });
+        let value = self.reglages.moods.get(id).and_then(|s|Custom::parse(s)).unwrap_or_default();
+        self.mood_feuille = Some(FeuilleMood { id: id.to_string(), essai, emoji, autre: false, editor:Editor {value,..Default::default()},session:personne::nouvel_id() });
     }
 
     /// Applies what the sheet has tried, and closes it.
-    fn appliquer_feuille_mood(&mut self) {
+    fn appliquer_feuille_mood(&mut self, cx:&mut Context<Self>) {
+        if let Some(f)=self.mood_feuille.as_ref() {
+            if f.editor.busy{return}
+            if !th().ega && f.essai==Some("custom"){self.save_custom(f.clone(),cx);return}
+        }
         if let Some(f) = self.mood_feuille.take() {
             if !th().ega {
                 self.poser_mood(&f.id, f.essai);
@@ -294,7 +332,7 @@ impl Jasette {
                 .cursor_pointer()
                 .hover(|s| s.bg(th().survol))
                 .child(icone("palette", 16., th().texte_fort))
-                .child(div().flex_1().child("Mood"))
+                .child(div().flex_1().child(t("Ambiance")))
                 .when_some(emoji, |d, e| d.child(div().font_family(POLICE_EMOJI).text_size(px(13.)).child(e)))
                 .when_some(actuel, |d, m| {
                     d.child(div().size(px(14.)).rounded(coin(999.)).bg(m.envoye()).border_1().border_color(blanc(0.6)))
@@ -309,10 +347,14 @@ impl Jasette {
 
     /// Sets (or removes, with None) a conversation's mood: saved, then
     /// sent to the server with the other marks.
-    pub(crate) fn poser_mood(&mut self, id: &str, nom: Option<&'static str>) {
+    pub(crate) fn poser_mood(&mut self, id: &str, nom: Option<&str>) {
         let avant = self.reglages.moods.get(id).cloned();
         if avant.as_deref() == nom {
             return;
+        }
+        if let Some(k)=avant.as_deref().and_then(Custom::parse).and_then(Custom::key)
+            && nom.and_then(Custom::parse).and_then(Custom::key).as_ref()!=Some(&k) {
+            self.reglages.contacts_perso.remove(&k);
         }
         match nom {
             Some(n) => {
@@ -370,7 +412,7 @@ impl Jasette {
             .child(texte);
         match (m, moi) {
             (Some(m), true) => d.bg(m.envoye()).text_color(m.texte_envoye()).shadow(ombre_flottante()),
-            (Some(m), false) => d.bg(m.recue()).border_1().border_color(th().surface_bord).text_color(th().texte_fort),
+            (Some(m), false) => d.bg(m.recue()).border_1().border_color(th().surface_bord).text_color(m.texte_recu()),
             (None, true) => d.bg(degrade_accent()).text_color(blanc(1.)).shadow(ombre_flottante()),
             (None, false) => d.bg(th().surface).border_1().border_color(th().surface_bord).text_color(th().texte_fort),
         }
@@ -407,9 +449,10 @@ impl Jasette {
 
     /// A grid card: the mood in miniature (background, one received bubble,
     /// one sent), its name below.
-    fn carte_mood(&self, m: Option<&'static Mood>, choisi: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn carte_mood(&self, m: Option<&Mood>, choisi: bool, cx: &mut Context<Self>) -> AnyElement {
         let nom = m.map(|m| m.nom()).unwrap_or_else(|| tr("Par défaut", "Default"));
-        let cle = m.map(|m| m.id).unwrap_or("defaut");
+        let nouveau = m.map(|m| m.id);
+        let cle = nouveau.unwrap_or("defaut");
         let pastille = |moi: bool, w: f32| {
             if retro::retro() {
                 // In miniature: a line for the header (red or blue in Sirène), one for the text.
@@ -455,6 +498,13 @@ impl Jasette {
                 .child(div().flex().flex_row().child(pastille(false, 38.)))
                 .child(div().flex().flex_row().when(!retro::retro(), |d| d.justify_end()).child(pastille(true, 30.))),
         )
+        .when(cle == "custom", |d| {
+            d.child(div().absolute().inset_0().flex().items_center().justify_center().child(
+                div().size(px(36.)).rounded(px(18.)).border_2().border_color(th().menu)
+                    .bg(degrade_accent()).flex().items_center().justify_center()
+                    .child(icone("pencil", 19., blanc(1.))),
+            ))
+        })
         .when(m.is_none(), |d| {
             d.child(
                 div()
@@ -514,11 +564,10 @@ impl Jasette {
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                 if let Some(f) = this.mood_feuille.as_mut() {
                     // A double click (or a click on the already chosen card) applies.
-                    let nouveau = m.map(|m| m.id);
                     let appliquer = ev.click_count() >= 2 || f.essai == nouveau;
                     f.essai = nouveau;
                     if appliquer {
-                        this.appliquer_feuille_mood();
+                        this.appliquer_feuille_mood(cx);
                     }
                 }
                 cx.notify();
@@ -614,7 +663,9 @@ impl Jasette {
         let f = self.mood_feuille.clone()?;
         let (id, essai) = (f.id.clone(), f.essai);
         let ega = th().ega;
-        let m = essai.and_then(mood);
+        let custom = essai==Some("custom");
+        let preview=if custom{Some(f.editor.value.mood())}else{essai.and_then(mood)};
+        let m = preview.as_ref();
         let nom_conv = self.conv(&id).map(|c| self.nom_affiche(c)).unwrap_or_default();
         let titre = div()
             .flex()
@@ -641,7 +692,7 @@ impl Jasette {
                             .text_size(px(18.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(th().texte_fort)
-                            .child(if ega { tr("Emoji rapide", "Quick emoji") } else { "Mood" }),
+                            .child(if ega { tr("Emoji rapide", "Quick emoji") } else { t("Ambiance") }),
                     )
                     .child(
                         div().text_size(px(12.)).text_color(th().texte_pale).truncate().child(if ega {
@@ -713,6 +764,7 @@ impl Jasette {
             260.,
             18.,
         )
+        .children(self.wallpaper(true,cx))
         .child(
             div()
                 .absolute()
@@ -755,6 +807,7 @@ impl Jasette {
         };
         let mut grille = div().flex().flex_row().flex_wrap().gap_x(px(9.)).gap_y(px(14.)).justify_center();
         grille = grille.child(self.carte_mood(None, essai.is_none(), cx));
+        grille = grille.child(self.carte_mood(Some(&f.editor.value.mood()), custom, cx));
         for mo in MOODS.iter() {
             grille = grille.child(self.carte_mood(Some(mo), essai == Some(mo.id), cx));
         }
@@ -782,7 +835,7 @@ impl Jasette {
                 cx.notify();
             })))
             .child(bouton("mood-ok", tr("Appliquer", "Apply"), true).on_click(cx.listener(move |this, _, _, cx| {
-                this.appliquer_feuille_mood();
+                this.appliquer_feuille_mood(cx);
                 cx.notify();
             })));
         let emojis = self.rangee_emoji_rapide(&f, cx);
@@ -802,10 +855,12 @@ impl Jasette {
             .child(titre)
             // The sheet scrolls if the window is short: its parts keep their size.
             .child(apercu.flex_none())
+            .when(custom && !ega,|d|d.child(self.editor_controls(&f,cx).flex_none()))
             .when(!ega, |d| d.child(grille.flex_none()))
             .child(div().flex_none().child(emojis))
             .when(f.autre, |d| d.child(div().flex().flex_row().justify_center().child(self.panneau_emojis(cx))))
-            .child(boutons);
+            .child(boutons)
+            .when(f.editor.busy,|d|d.relative().child(div().id("wall-busy").absolute().inset_0().occlude().bg(blanc(0.15)).flex().items_center().justify_center().child("…")));
         Some(
             div()
                 .id("mood-voile")
@@ -833,4 +888,28 @@ impl Jasette {
 /// A corner of the Mood sheet: rounded, except in Sirène (square corners).
 fn coin(r: f32) -> gpui::Pixels {
     if th().sirene { px(0.) } else { px(r) }
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+
+    #[test]
+    fn open_sheet_follows_phone_until_edited() {
+        let mut sheet = FeuilleMood {
+            id: "100".into(), essai: None, emoji: None, autre: false,
+            editor: Editor::default(), session: "test".into(),
+        };
+        let before = pont::Marques::default();
+        let mut after = before.clone();
+        let phone = Custom { photo: Some(42), blur: 5, ..Default::default() };
+        after.moods.insert("100".into(), phone.encode());
+        sheet.suivre_marques(&before, &after);
+        assert_eq!(sheet.essai, Some("custom"));
+        assert_eq!(sheet.editor.value, phone);
+        sheet.editor.value.opacity = 28;
+        sheet.suivre_marques(&after, &before);
+        assert_eq!(sheet.editor.value.opacity, 28);
+        assert_eq!(sheet.editor.value.photo, Some(42));
+    }
 }

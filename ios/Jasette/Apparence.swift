@@ -1,5 +1,5 @@
 // Jasette iOS — Réglages > Apparence, like Android's (ui/Theme.kt, Marques,
-// Taille, Pastilles, Apercus): the five themes (Sombre, Verre and its tints,
+// Taille, Pastilles, Apercus): the themes (Sombre, Material 3 Expressive, Verre and its tints,
 // EGA, Live, Sirène), the Head grid, the message text size, the bigger list,
 // each message's time, the tab badges, link previews, two panes and the app
 // icon. All of it on this device only (UserDefaults), as on Android.
@@ -9,7 +9,7 @@ import UIKit
 
 /// The themes, kept by their id (Android's `Theme`).
 enum ThemeApp: String, CaseIterable, Identifiable {
-    case sombre, verre, ega, live, sirene
+    case sombre, expressive, expressiveDark = "expressive_dark", verre, ega, live, sirene
     var id: String { rawValue }
 }
 
@@ -74,7 +74,7 @@ struct Palette {
     /// Verre: the color halos under the glass (Android's `halos`, the desktop's `halo()`).
     var halos: [Halo] = []
 
-    var clair: Bool { theme == .verre || theme == .live || theme == .sirene }
+    var clair: Bool { theme == .verre || theme == .expressive || theme == .live || theme == .sirene }
     var ega: Bool { theme == .ega }
     var live: Bool { theme == .live }
     var sirene: Bool { theme == .sirene }
@@ -96,6 +96,25 @@ private let SOMBRE = Palette(
     expediteur: c(0xf08a6c), heureEnvoyee: .white.opacity(0.7), echecSurBulle: c(0xffb4ae),
     danger: c(0xff453a), succes: c(0x30d158), averti: c(0xd97706), avatarDefaut: c(0x3b82f6),
     accent2: c(0x2f6bff), surAccent: .white)
+
+/// Material 3 Expressive: tonal surfaces, violet actions and mint selection.
+private let EXPRESSIVE = Palette(
+    theme: .expressive, fond: c(0xf1eafa), liste: c(0xfffaff), fil: c(0xf7f2ff), surface: c(0xe9dffd),
+    champ: c(0xe9dffd), choisi: c(0xafeedd), traitFin: c(0xdad1e6),
+    texteFort: c(0x241837), texte: c(0x453955), textePale: c(0x60556f), apercu: c(0x544963),
+    accent: c(0x5a2bb8), accentPlein: c(0x6638cb), expediteur: c(0x994059),
+    heureEnvoyee: .white.opacity(0.9), echecSurBulle: c(0xffdfd7),
+    danger: c(0xb3261e), succes: c(0x00664e), averti: c(0x904100), avatarDefaut: c(0x6638cb),
+    accent2: c(0x6638cb), surAccent: .white)
+
+private let EXPRESSIVE_DARK = Palette(
+    theme: .expressiveDark, fond: c(0x000000), liste: c(0x191520), fil: c(0x000000), surface: c(0x292338),
+    champ: c(0x292338), choisi: c(0x12483f), traitFin: c(0x473e56),
+    texteFort: c(0xfbf6ff), texte: c(0xeae0f7), textePale: c(0xc0b5d1), apercu: c(0xd5c8e7),
+    accent: c(0xccb4ff), accentPlein: c(0x7041cc), expediteur: c(0xffb2ca),
+    heureEnvoyee: .white.opacity(0.9), echecSurBulle: c(0xffdfd7),
+    danger: c(0xffaba5), succes: c(0x79e3c8), averti: c(0xffb78b), avatarDefaut: c(0x7041cc),
+    accent2: c(0x7041cc), surAccent: .white)
 
 /// The glass background of a tint (lavender keeps its original background, --ss-well).
 private func fondVerre(_ t: Teinte) -> UInt32 {
@@ -205,7 +224,7 @@ final class Apparence {
         apercus = d.object(forKey: "apercus_liens") as? Bool ?? true
         deuxVolets = d.object(forKey: "deux_volets") as? Bool ?? true
         #if DEBUG
-        // `-essaiTheme verre|ega|live|sirene` (`-essaiTeinte menthe`): shown for this launch only, nothing saved.
+        // `-essaiTheme expressive|verre|ega|live|sirene` (`-essaiTeinte menthe`): shown for this launch only, nothing saved.
         if let e = Essai.valeur("essaiTheme"), let th = ThemeApp(rawValue: e) { theme = th }
         if let e = Essai.valeur("essaiTeinte"), let te = TEINTES.first(where: { $0.id == e }) { teinte = te }
         #endif
@@ -214,6 +233,8 @@ final class Apparence {
     var palette: Palette {
         switch theme {
         case .sombre: return SOMBRE
+        case .expressive: return EXPRESSIVE
+        case .expressiveDark: return EXPRESSIVE_DARK
         case .ega: return EGA
         case .live: return LIVE
         case .sirene: return SIRENE

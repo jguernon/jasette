@@ -1,9 +1,15 @@
 package ca.jasette.android
 
 import android.app.Application
+import android.content.res.Configuration
 
 /** The application: nothing but the entry point (state lives in [Depot]). */
 class JasetteApp : Application() {
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ca.jasette.android.ui.Apparence.refreshColors(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         Langue.charger(this)
