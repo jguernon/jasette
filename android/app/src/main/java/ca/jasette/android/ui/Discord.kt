@@ -53,7 +53,7 @@ import ca.jasette.android.t
 fun AssociationDiscord(fini: () -> Unit) {
     var parQr by rememberSaveable { mutableStateOf(false) }
     var jeton by rememberSaveable { mutableStateOf("") }
-    val etat = Depot.etat(Service.DISCORD)
+    val etat = Depot.etatConnexion(Service.DISCORD)
     LaunchedEffect(etat) { if (etat.associe) fini() }
 
     Scaffold(

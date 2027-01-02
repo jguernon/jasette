@@ -104,7 +104,7 @@ struct FichePersonneView: View {
         ForEach(lignes) { c in
             HStack(spacing: 6) {
                 Image(c.logoMarque).resizable().frame(width: 14, height: 14).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 4))
-                Text(Langue.partagee.anglais ? "“\(c.name)” on \(c.titreService)" : "« \(c.name) » sur \(c.titreService)")
+                Text(Langue.partagee.anglais ? "“\(c.name)” on \(depot.titreFil(c))" : "« \(c.name) » sur \(depot.titreFil(c))")
                     .font(Theme.police(13)).foregroundStyle(Theme.textePale).lineLimit(1)
             }
         }
@@ -282,7 +282,7 @@ private struct LigneFiche<Boutons: View>: View {
                     Text(c.name.isEmpty ? t("Sans nom") : c.name)
                         .font(.system(size: 15, weight: c.unread ? .bold : .semibold))
                         .foregroundStyle(Theme.texteFort).lineLimit(1)
-                    Text(c.titreService).font(.system(size: 12)).foregroundStyle(Theme.textePale).lineLimit(1)
+                    Text(depot.titreFil(c)).font(.system(size: 12)).foregroundStyle(Theme.textePale).lineLimit(1)
                     if active {
                         Text(t("Ici")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 6)
@@ -570,7 +570,7 @@ struct FicheGroupeView: View {
                     .multilineTextAlignment(.center).lineLimit(2)
                 HStack(spacing: 6) {
                     Image(conv.logoMarque).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
-                    Text(conv.titreService).font(.system(size: 14)).foregroundStyle(Theme.textePale)
+                    Text(depot.titreFil(conv)).font(.system(size: 14)).foregroundStyle(Theme.textePale)
                 }
                 Spacer().frame(height: 10)
                 // The members: me first, then the others.

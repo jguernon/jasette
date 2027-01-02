@@ -209,10 +209,21 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var choix by remember(conv) { mutableStateOf(if (CustomMood.parse(actuel) == null) actuel else "custom") }
     var editing by remember(conv) { mutableStateOf(false) }
-    var emoji by remember { mutableStateOf(Marques.emojiRapide(conv)) }
+    var emoji by remember(conv) { mutableStateOf(Marques.emojiRapide(conv)) }
+    var reaction by remember(conv) { mutableStateOf(Marques.reactionParDefaut(conv)) }
+    val sms = Depot.estSms(conv)
+    val contexte = androidx.compose.ui.platform.LocalContext.current
+    val prefsSms = remember(sms, contexte) { if (sms) contexte.preferencesReactionsSms() else null }
+    var autoSms by remember(conv, prefsSms) { mutableStateOf(prefsSms?.getBoolean("auto", false) == true) }
+    var autreReaction by remember(conv) { mutableStateOf(false) }
     var autre by remember { mutableStateOf(false) }
     val ega = P.ega
     val etat = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    fun enregistrerEmojis() {
+        Marques.choisirEmojiRapide(conv, emoji)
+        Marques.choisirReaction(conv, reaction)
+        if (!autoSms) prefsSms?.edit()?.remove("auto")?.apply()
+    }
     fun appliquer(id: String?) {
         if (busy) return
         if (!ega && id == "custom") {
@@ -226,15 +237,19 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
                     busy = false
                     if (remote == null) { failed = true; return@launch }
                     Marques.choisirMood(conv, target, remote)
-                    Marques.choisirEmojiRapide(conv, emoji)
+                    enregistrerEmojis()
                     fermer()
                 }
                 return
             }
             Marques.choisirMood(conv, target, local?.path)
         } else if (!ega) Marques.choisirMood(conv, id)
-        Marques.choisirEmojiRapide(conv, emoji)
+        enregistrerEmojis()
         fermer()
+    }
+    if (autreReaction) GrilleEmojis(fermer = { autreReaction = false }) { e ->
+        reaction = e
+        autreReaction = false
     }
     if (autre) GrilleEmojis(fermer = { autre = false }) { e ->
         emoji = e
@@ -274,7 +289,7 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
     }
     ModalBottomSheet(onDismissRequest = fermer, sheetState = etat, containerColor = P.menu) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().navigationBarsPadding()
                 .padding(horizontal = 18.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -290,25 +305,44 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 ) { Text(t("Appliquer"), color = P.surAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
             }
-            val custom = value.mood()
-            Apercu(if (choix == "custom") custom else moodDe(choix), emoji, if (choix == "custom") photo else null)
-            val cases: List<Mood?> = if (ega) emptyList() else listOf(null, custom) + MOODS
-            for (rangee in cases.chunked(3)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (m in rangee) {
-                        val tile = if (m?.custom != null) "custom" else m?.id
-                        CarteMood(m, choisi = tile == choix, Modifier.weight(1f), preview = photo) {
-                            // Tapping the already chosen card: apply and close.
-                            if (tile == "custom") {
-                                choix = tile
-                                editing = true
-                            } else if (tile == choix) appliquer(choix) else choix = tile
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val custom = value.mood()
+                Apercu(if (choix == "custom") custom else moodDe(choix), emoji, if (choix == "custom") photo else null)
+                val cases: List<Mood?> = if (ega) emptyList() else listOf(null, custom) + MOODS
+                for (rangee in cases.chunked(3)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (m in rangee) {
+                            val tile = if (m?.custom != null) "custom" else m?.id
+                            CarteMood(m, choisi = tile == choix, Modifier.weight(1f), preview = photo) {
+                                // Tapping the already chosen card: apply and close.
+                                if (tile == "custom") {
+                                    choix = tile
+                                    editing = true
+                                } else if (tile == choix) appliquer(choix) else choix = tile
+                            }
+                        }
+                        repeat(3 - rangee.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                RangeeEmojiRapide(emoji, choisir = { emoji = it }, autre = { autre = true })
+                if (Marques.reactionPossible(conv) && (!sms || ca.jasette.android.ReactionsSms.destinataire(Depot.conv(conv)) != null)) {
+                    RangeeEmojiRapide(reaction, choisir = { reaction = it }, autre = { autreReaction = true },
+                        reaction = true, limites = ca.jasette.android.Service.de(conv).emojisReaction)
+                    if (sms) {
+                        Text(t("Chaque ajout ou retrait envoie un SMS qui cite le message. Des frais peuvent s’appliquer."),
+                            color = P.texte, fontSize = 13.sp)
+                        if (prefsSms?.getBoolean("auto", false) == true) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(!autoSms, onCheckedChange = { autoSms = !it })
+                                Text(t("Redemander confirmation pour chaque réaction SMS sur ce téléphone"), color = P.texte)
+                            }
                         }
                     }
-                    repeat(3 - rangee.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            RangeeEmojiRapide(emoji, choisir = { emoji = it }, autre = { autre = true })
         }
     }
 }
@@ -316,11 +350,15 @@ fun FeuilleMood(conv: String, nom: String, fermer: () -> Unit) {
 /** The « Emoji rapide » row: None, the common emojis (and the one chosen elsewhere), Other…. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre: () -> Unit) {
+internal fun RangeeEmojiRapide(
+    emoji: String?, choisir: (String?) -> Unit, autre: () -> Unit,
+    reaction: Boolean = false, limites: List<String>? = null,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(t("Emoji rapide"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Text(if (reaction) t("Réaction par défaut") else t("Emoji rapide"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Text(
-            t("Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide."),
+            if (reaction) t("Touche deux fois un message pour ajouter ou retirer cette réaction.")
+            else t("Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide."),
             color = P.textePale, fontSize = 13.sp,
         )
         @Composable
@@ -336,7 +374,7 @@ internal fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre
                 contentAlignment = Alignment.Center,
             ) { contenu() }
         }
-        val liste = if (emoji != null && emoji !in EMOJIS_RAPIDES) EMOJIS_RAPIDES + emoji else EMOJIS_RAPIDES
+        val liste = limites ?: if (emoji != null && emoji !in EMOJIS_RAPIDES) EMOJIS_RAPIDES + emoji else EMOJIS_RAPIDES
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -345,7 +383,7 @@ internal fun RangeeEmojiRapide(emoji: String?, choisir: (String?) -> Unit, autre
                 Text(t("Aucun"), color = P.texteFort, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 8.dp))
             }
             for (e in liste) Pastille(emoji == e, { choisir(e) }) { EmojiCentre(e, 24f) }
-            Pastille(false, autre) {
+            if (limites == null) Pastille(false, autre) {
                 Text(t("Autre…"), color = P.texteFort, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 8.dp))
             }
         }

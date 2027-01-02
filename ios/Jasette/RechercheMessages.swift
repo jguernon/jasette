@@ -50,7 +50,7 @@ extension Depot {
         return Array(trouvesMessages.filter { r in
             let id = r.id.conv
             let service = Service.de(id)
-            if case .service(let s) = filtre, s != service { return false }
+            if !filtre.montre(id) { return false }
             guard services.contains(service.cle), !estPrivee(id), !estSpam(id) else { return false }
             if let c = conv(id) { return !enPoubelle(c) }
             return marques.poubelle[id] == nil

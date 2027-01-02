@@ -212,7 +212,11 @@ impl Jasette {
             "messages" => {
                 let conv = v.get("conv").and_then(Value::as_str).unwrap_or_default().to_string();
                 let mut items = lire_messages(&v["items"]);
-                items.retain(|m| !self.auto_clean.removed(m));
+                let removed: HashSet<_> = items.iter()
+                    .filter(|m| m.conv == conv && m.system == "deleted" && !m.id.is_empty())
+                    .map(|m| m.id.clone()).collect();
+                self.remove_copies(&conv, &removed);
+                items.retain(|m| m.system != "deleted" && !removed.contains(&m.id) && !self.auto_clean.removed(m));
                 let older = v.get("older").and_then(Value::as_bool).unwrap_or(false);
                 let more = v.get("more").and_then(Value::as_bool).unwrap_or(false);
                 // The Jasette server's copy (PROTOCOLE.md, §5.8), before the bridge's answer.
@@ -251,6 +255,10 @@ impl Jasette {
             }
             "message" => {
                 if let Ok(m) = serde_json::from_value::<Msg>(v["item"].clone()) {
+                    if m.system == "deleted" {
+                        if !m.id.is_empty() { self.remove_copies(&m.conv, &HashSet::from([m.id])); }
+                        return;
+                    }
                     if self.auto_clean.removed(&m) { return; }
                     let ouverte = self.choisie.as_deref() == Some(m.conv.as_str());
                     let liste = self.messages.entry(m.conv.clone()).or_default();

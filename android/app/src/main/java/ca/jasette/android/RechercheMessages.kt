@@ -21,6 +21,11 @@ object RechercheMessages {
     private var trouves by mutableStateOf<List<ResultatMessage>>(emptyList())
     var cible by mutableStateOf<Pair<ResultatMessage, String>?>(null)
 
+    fun oublierFil(conv: String) {
+        trouves = trouves.filterNot { it.conv == conv }
+        if (cible?.first?.conv == conv) cible = null
+    }
+
     fun forgetRemoved(conv: String, ids: Set<String>) {
         trouves = trouves.filterNot { it.conv == conv && it.id in ids }
         cible?.first?.let { if (it.conv == conv && it.id in ids) cible = null }
@@ -79,11 +84,11 @@ object RechercheMessages {
             .sortedByDescending { it.date }.distinctBy { it.conv to it.id }.take(150)
     }
 
-    fun visibles(q: String, service: Service?): List<ResultatMessage> {
+    fun visibles(q: String, service: Service?, compte: String? = null): List<ResultatMessage> {
         if (q.isEmpty() || requete != q) return emptyList()
         return trouves.filter {
             val s = Service.de(it.conv)
-            (service == null || service == s) && s in Depot.services &&
+            (service == null || service == s) && (compte == null || numeroCompte(it.conv) == compte) && s in Depot.services &&
                 !Marques.estPrivee(it.conv) && !Marques.estEcartee(it.conv)
         }.take(100)
     }

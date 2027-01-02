@@ -290,7 +290,7 @@ fun principalDe(personnes: List<Personne>, id: String): String? {
 /** The main conversation of [conv]'s person (never for a group). */
 fun principaleDe(conv: Conv): Conv? {
     if (conv.group || conv.large) return null
-    return principalDe(Marques.personnes, conv.id)?.let { Depot.conv(it) }?.takeIf { !it.group }
+    return principalDe(Marques.personnesAffichees, conv.id)?.let { Depot.conv(it) }?.takeIf { !it.group }
 }
 
 /**
@@ -300,7 +300,7 @@ fun principaleDe(conv: Conv): Conv? {
 fun contactPerso(conv: Conv): ContactPerso? = when {
     conv.large -> null
     conv.group -> Marques.contactsPerso[conv.id]?.takeIf { it.photo.isNotEmpty() }?.copy(nom = "")
-    else -> ContactsPerso.de(Marques.contactsPerso, Marques.personnes, conv.id)?.second
+    else -> ContactsPerso.de(Marques.contactsAffiches, Marques.personnesAffichees, conv.id)?.second
 }
 
 /** The photo chosen by hand for [conv] (a file readable here), if there is one. */
@@ -312,7 +312,7 @@ fun photoPerso(conv: Conv): String? = contactPerso(conv)?.photo?.let { ContactsP
  * if it has none). Search also finds the original name.
  */
 fun nomAffiche(conv: Conv): String =
-    contactPerso(conv)?.nom?.takeIf { it.isNotEmpty() } ?: principaleDe(conv)?.name?.trim()?.takeIf { it.isNotEmpty() } ?: conv.name
+    contactPerso(conv)?.nom?.takeIf { it.isNotEmpty() } ?: principaleDe(conv)?.let(Depot::nomService)?.trim()?.takeIf { it.isNotEmpty() } ?: Depot.nomService(conv)
 
 /** « Utiliser ce nom et cette photo »: [x] becomes the person's main name (created if needed). */
 fun choisirPrincipal(personnes: List<Personne>, groupe: List<String>, x: String, idNeuf: String): List<Personne> {

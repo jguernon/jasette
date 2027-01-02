@@ -123,7 +123,7 @@ class WidgetHead : AppWidgetProvider() {
         private fun ecrire() {
             val a = appli ?: return
             val liste = JSONArray()
-            for (id in Marques.head) {
+            for (id in Marques.headAffiche) {
                 if (Marques.estPrivee(id) || Marques.estEcartee(id) || ServicesCaches.cache(Service.de(id))) continue
                 val c = convMarquee(id)
                 val f = Raccourcis.fiche(c)
@@ -309,7 +309,9 @@ class WidgetHead : AppWidgetProvider() {
             // The service's logo, bottom right, as on the app's avatars (ui/Commun.kt: 0.36 of
             // the avatar, a rounded square with a white rim), pulled in a little from the edge.
             try {
-                val logo = androidx.core.content.ContextCompat.getDrawable(ctx, ca.jasette.android.ui.iconeConv(c.id, Service.de(c.id)))
+                val icone = ca.jasette.android.ui.iconeConv(c.id, Service.de(c.id))
+                val sms = ca.jasette.android.ui.logoSms(icone)
+                val logo = androidx.core.content.ContextCompat.getDrawable(ctx, icone)
                 if (logo != null) {
                     val b = cote * 0.36f
                     val g = cote - b - cote * 0.035f
@@ -320,6 +322,10 @@ class WidgetHead : AppWidgetProvider() {
                     val dedansLogo = RectF(g + bord, h + bord, g + b - bord, h + b - bord)
                     val couche = Bitmap.createBitmap(dedansLogo.width().toInt().coerceAtLeast(1), dedansLogo.height().toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                     val tl = Canvas(couche)
+                    if (sms) {
+                        val zoom = ca.jasette.android.ui.ZOOM_SMS
+                        tl.scale(zoom, zoom, couche.width / 2f, couche.height / 2f)
+                    }
                     logo.setBounds(0, 0, couche.width, couche.height)
                     logo.draw(tl)
                     // Clipped to its rounded square.

@@ -123,6 +123,9 @@ impl Service {
                 "archive" | "unarchive" | "delete" | "create_group" | "edit" | "retirer" | "unsend" | "typing" | "accept" | "ignore" | "note_set" | "note_clear"
             );
         }
+        if self == Service::Sms {
+            return matches!(cmd, "conversations" | "messages" | "send" | "read" | "new" | "send_media" | "download");
+        }
         // Claude (serveur/claude.go): only reading and replying.
         if self == Service::Claude {
             return matches!(cmd, "conversations" | "messages" | "send" | "read" | "download" | "assistant_add" | "dots_login" | "dots_logout");
@@ -150,7 +153,7 @@ impl Service {
 
     /// Can a reaction be sent from Jasette? (iMessage: shown only.)
     pub(super) fn reactions_envoyables(self) -> bool {
-        !matches!(self, Service::IMessage | Service::Snapchat | Service::Claude)
+        !matches!(self, Service::Sms | Service::IMessage | Service::Snapchat | Service::Claude)
     }
 }
 
@@ -515,6 +518,29 @@ impl Jasette {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn routage_sms_du_telephone() {
+        let mut ev = json!({"ev":"message","item":{"id":"sms.3","conv":"sms-1.abc","text":"test"}});
+        prefixer_meta(&mut ev, Service::Sms);
+        let msg: Msg = serde_json::from_value(ev["item"].clone()).unwrap();
+        assert!(service_de(&msg.conv) == Service::Sms);
+        assert_eq!(msg.id, "sms:sms.3");
+        let mut cmd = json!({"cmd":"send","conv":msg.conv,"text":"test","tmp_id":"jasette_12_1"});
+        assert!(deprefixer_meta(&mut cmd) == Some(Service::Sms));
+        assert_eq!(cmd["conv"], "sms-1.abc");
+        assert_eq!(cmd["tmp_id"], "jasette_12_1");
+        assert!(Service::Sms.accepte("send") && Service::Sms.accepte("messages"));
+        assert!(Service::Sms.accepte("send_media") && Service::Sms.accepte("download") && !Service::Sms.accepte("delete"));
+        let mut mms = json!({"ev":"message","item":{"id":"mms.9","conv":"sms-1.abc",
+            "attachments":[{"media_id":"sms-1.abc.9.12","mime":"video/mp4","name":"video.mp4"}]}});
+        prefixer_meta(&mut mms, Service::Sms);
+        let msg: Msg = serde_json::from_value(mms["item"].clone()).unwrap();
+        assert!(msg.attachments[0].est_video());
+        let mut cmd = json!({"cmd":"download","media_id":msg.attachments[0].media_id});
+        assert!(deprefixer_meta(&mut cmd) == Some(Service::Sms));
+        assert_eq!(cmd["media_id"], "sms-1.abc.9.12");
+    }
 
     fn annexe(empreinte: &str, offerts: &[&str], routes: &[&str]) -> ServeurAnnexe {
         ServeurAnnexe {

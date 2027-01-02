@@ -1,4 +1,6 @@
-A Jasette server is required (free, Linux, Mac or Windows): this app connects to it. Server and full version: jasette.net/downloads
+Choose Jasette as your default Android SMS app without a server. Send individual texts, receive SMS and download MMS on this phone. You can also delete messages from the phone’s SMS inbox after confirmation. Outgoing MMS, group sends and RCS are unsupported.
+
+For other messaging services, connect to a Jasette server. Download the free server for Linux, Mac or Windows at jasette.net/downloads.
 
 Jasette brings your conversations from Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP, Zulip and more together in a single inbox, sorted in the order they arrive. Up to 20 messaging services in one place, depending on what your Jasette server provides.
 

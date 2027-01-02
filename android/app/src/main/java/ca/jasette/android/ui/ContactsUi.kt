@@ -8,7 +8,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -183,19 +181,12 @@ private fun LigneInterrupteur(
 @Composable
 fun PhotoContact(photo: String?, taille: Dp) {
     if (photo == null) {
-        androidx.compose.foundation.Image(
-            painterResource(iconeService(Service.GOOGLE)), null,
-            Modifier.size(taille).clip(formeLogo(taille)),
-        )
+        LogoService(Service.GOOGLE, taille)
         return
     }
     Box(Modifier.size(taille)) {
         ImageFichier(photo, Modifier.cadreAvatar(taille).background(P.surface), cote = 256, pixels = if (P.retro) PIXELS_RETRO else 0)
         val b = taille * 0.36f
-        androidx.compose.foundation.Image(
-            painterResource(iconeService(Service.GOOGLE)), null,
-            Modifier.align(Alignment.BottomEnd).size(b).border(2.dp, P.fond, formeLogo(b))
-                .padding(1.dp).clip(formeLogo(b)),
-        )
+        BadgeAvatar(iconeService(Service.GOOGLE), b, Modifier.align(Alignment.BottomEnd))
     }
 }

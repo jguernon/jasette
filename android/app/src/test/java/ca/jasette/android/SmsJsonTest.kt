@@ -12,6 +12,21 @@ class SmsJsonTest {
         LigneSms(id = 42, thread = 7, adresse = "+15145551234", corps = corps, date = date, type = type, statut = statut)
 
     @Test
+    fun suppressionDansAppliParDefaut() {
+        val premier = Msg.de(SmsJson.msgSms(sms(1), "Camille")!!)
+        val dernier = premier.copy(id = "sms.43", time = premier.time + 1000)
+        val enCours = premier.copy(id = "tmp", tmpId = "tmp", fromMe = true)
+        val cache = listOf(premier, dernier, enCours)
+        fun actualiser(page: List<Msg>, fiable: Boolean = true, suite: Boolean = false) =
+            SmsJson.fusionnerPage(cache, page, fiable, suite).map { it.id }
+        assertEquals(listOf("sms.42", "tmp"), actualiser(listOf(premier)))
+        assertEquals(listOf("sms.43", "tmp"), actualiser(listOf(dernier)))
+        assertEquals(listOf("tmp"), actualiser(emptyList()))
+        assertEquals(cache.map { it.id }, actualiser(emptyList(), fiable = false))
+        assertEquals(cache.map { it.id }, actualiser(listOf(dernier), suite = true))
+    }
+
+    @Test
     fun smsRecu() {
         val o = SmsJson.msgSms(sms(1), "Camille")!!
         assertEquals("sms.42", o.getString("id"))

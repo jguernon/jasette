@@ -134,6 +134,10 @@
   </requires>
 
   <releases>
+    <release version="1.0.22" date="2027-01-02"><description>
+      <p>Connect multiple accounts through your Jasette server. Choose the sending account when searching or starting a group, double-click to react and relay SMS through a paired Android phone.</p>
+      <p xml:lang="fr">Connectez plusieurs comptes sur votre serveur Jasette. Choisissez le compte dans la recherche et la création de groupes, réagissez par double-clic et échangez des SMS via un téléphone Android jumelé.</p>
+    </description></release>
     <release version="1.0.21" date="2027-01-01"><description>
       <p>Customize each conversation with synced bubble colors and wallpaper. Try two Expressive themes and optionally schedule cleanup on supported services.</p>
       <p xml:lang="fr">Personnalisez vos conversations avec des couleurs et des fonds synchronisés. Essayez deux thèmes expressifs et programmez le nettoyage sur les services compatibles.</p>

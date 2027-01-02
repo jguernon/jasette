@@ -22,7 +22,7 @@ enum ActionGeste: String, CaseIterable, Identifiable {
         switch self {
         case .repondre: return t("Répondre")
         case .archiver: return t("Archiver")
-        case .supprimer: return t("Supprimer")
+        case .supprimer: return Langue.partagee.anglais ? "Hide in Jasette" : "Masquer dans Jasette"
         case .rien: return t("Rien")
         }
     }

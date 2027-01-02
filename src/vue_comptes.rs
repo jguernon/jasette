@@ -306,6 +306,8 @@ impl Jasette {
     /// « Dans la boîte de réception » (Settings → Accounts): one checkbox per
     /// service; unchecked, the service is hidden (like its right click in the rail).
     fn boite_services(&self, cx: &mut Context<Self>) -> Div {
+        const ICONE: f32 = 28.;
+        const ESPACE: f32 = 12.;
         let google = (self.etat != Etat::NonAssocie || self.reglages.mode_serveur == "client") && !self.google_absent;
         let services: Vec<Service> = self
             .reglages
@@ -334,21 +336,35 @@ impl Jasette {
                     .py(px(10.))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.reglages.montrer_service(svc, !montre);
-                        this.reglages.garder();
+                        this.montrer_service(svc, !montre);
                         cx.notify();
                     }))
-                    .child(logo_tuile(svc, 28., !montre))
                     .child(
                         div()
                             .flex_1()
                             .text_color(if montre { th().texte_fort } else { th().texte_pale })
                             .min_w_0()
                             .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(svc.court())
-                            .children(self.pastille_connexions_ia(svc)),
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(ESPACE))
+                                    .child(logo_tuile(svc, ICONE, !montre))
+                                    .child(div().flex().items_center().gap(px(6.)).child(svc.court()).children(self.pastille_connexions_ia(svc))),
+                            )
+                            .when(self.plusieurs_comptes(svc), |d| {
+                                d.children(self.comptes_de(svc).iter().map(|compte| {
+                                    div()
+                                        .ml(px(ICONE + ESPACE))
+                                        .truncate()
+                                        .text_size(px(13.))
+                                        .text_color(if montre { th().texte } else { th().texte_pale })
+                                        .child(compte.libelle())
+                                }))
+                            }),
                     )
                     .child(
                         Self::bouton_icone(SharedString::from(format!("boite-monte-{}", svc.cle())), "chevron-up", false).on_click(cx.listener(
@@ -397,7 +413,7 @@ impl Jasette {
             .child(div().px(px(4.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(t("Dans la boîte de réception")))
             .child(lignes)
             .child(div().px(px(4.)).text_size(px(12.)).text_color(th().texte_pale).child(t(
-                "Les services décochés sont cachés de la boîte de réception, des Head, des favoris et des archives. Rien n'est oublié : recochez-les pour les retrouver. Le clic droit sur l'icône d'un service fait la même chose.",
+                "Décochez un service pour le masquer dans la barre latérale, la boîte de réception, le Head, les favoris et les archives. Recochez-le ici pour le réafficher.",
             )))
     }
 
@@ -552,6 +568,9 @@ impl Jasette {
                         .gap(px(6.))
                         .px(px(16.))
                         .pb(px(13.))
+                        .when_some(self.rang_compte(svc, self.nip_messenger.as_ref().and_then(|id| id.parse().ok())), |d, n| {
+                            d.child(div().text_color(th().texte_fort).child(format!("Messenger ({n})")))
+                        })
                         .child(div().text_size(px(12.)).text_color(th().texte).child(t(
                             "Pour voir l'historique chiffré, entrez le NIP de Messenger (celui choisi dans l'app).",
                         )))

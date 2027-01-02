@@ -206,7 +206,7 @@ final class Connexion: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDel
     init(_ p: Profil) {
         self.p = p
         let config = WKWebViewConfiguration()
-        if p.genre == .tiktok {
+        if p.genre == .tiktok || ProcessInfo.processInfo.environment["JASETTE_META_EPHEMERE"] == "1" {
             config.websiteDataStore = .nonPersistent()
         } else if #available(macOS 14.0, *), let id = UUID(uuidString: p.magasin) {
             config.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)

@@ -1,5 +1,7 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.Ouverts
+
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -331,6 +333,7 @@ private fun Titre(texte: String) {
 private fun SectionComptes(connecter: (Service, String) -> Unit) {
     val ctx = LocalContext.current
     val demanderSms = rememberDemandeSms()
+    ChoixAppliSms()
     val cfg = Depot.serveur
     // A login that failed: said first, above the accounts (there can be twenty cards).
     Depot.erreur?.let { e ->
@@ -349,7 +352,7 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
         if (Depot.besoinNip) Nip()
         // Matrix and IRC on the server: the recovery key and the networks go through it.
         if (Service.MATRIX in Depot.services && Depot.etat(Service.MATRIX).associe && ca.jasette.android.Ouverts.matrixBesoinCle) CleMatrix()
-        for (s in Depot.services) if (Depot.etat(s).associe) ComptesService(s, connecter)
+        for (s in Depot.services) if (Depot.etat(s).associe && !(s == Service.GOOGLE && Depot.smsActif)) ComptesService(s, connecter)
         if (Service.IRC in Depot.services && ca.jasette.android.Ouverts.reseaux.isNotEmpty()) {
             ReseauxIrc(ajouter = { connecter(Service.IRC, "reseau") }, modifier = { connecter(Service.IRC, "reseau:$it") })
         }
@@ -357,7 +360,7 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
         if (Service.SNAPCHAT in Depot.services) CarteSnapchat()
     } else {
         // The « play » variant without a server: nothing runs on this device.
-        if (!Depot.autonomePossible) AutonomeIndisponible(Modifier.carte(16.dp).padding(16.dp))
+        if (!Depot.autonomePossible && !Depot.smsActif) AutonomeIndisponible(Modifier.carte(16.dp).padding(16.dp))
         // On this device: the bridges embedded in the APK (WhatsApp, Signal
         // and X only if their bridge was compiled, see Depot.services).
         for (s in Depot.services) {
@@ -368,9 +371,10 @@ private fun SectionComptes(connecter: (Service, String) -> Unit) {
                 null
             }
             Carte(s, noteSms) {
+                if (s == Service.GOOGLE && Depot.roleSms) return@Carte
                 val etat = Depot.etat(s)
                 if (etat.associe || etat == Etat.ASSOCIATION) {
-                    OutlinedButton(shape = formeBouton, onClick = { Depot.deconnecter(s) }) { Text(t("Déconnecter"), color = P.danger) }
+                    if (Ouverts.profils(s).isEmpty()) OutlinedButton(shape = formeBouton, onClick = { Depot.deconnecter(s) }) { Text(t("Déconnecter"), color = P.danger) }
                 } else {
                     when (s) {
                         Service.GOOGLE -> {
@@ -523,11 +527,21 @@ private fun ServicesDansLaBoite() {
                     .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LogoTuile(s, 30.dp, gris = !montre)
-                Spacer(Modifier.width(14.dp))
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(nomCompte(s), color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold)
-                    if (s == Service.CLAUDE) PastilleConnexionsIa()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LogoTuile(s, 30.dp, gris = !montre)
+                        Spacer(Modifier.width(14.dp))
+                        Text(if (Ouverts.profils(s).isEmpty()) nomCompte(s) else s.court,
+                            color = if (montre) P.texteFort else P.textePale, fontWeight = FontWeight.SemiBold)
+                        if (s == Service.CLAUDE) {
+                            Spacer(Modifier.width(6.dp))
+                            PastilleConnexionsIa()
+                        }
+                    }
+                    for (profil in Ouverts.profils(s)) {
+                        Text(profil.libelle, modifier = Modifier.padding(start = 44.dp), fontSize = 13.sp,
+                            color = if (montre) P.texte else P.textePale, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
                 // Move up or down one step (like favorites in Reorder
                 // mode): the order applies everywhere services are listed.
@@ -1484,7 +1498,7 @@ internal fun BoutonAccent(texte: String, onClick: () -> Unit) {
 @Composable
 private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> Unit) {
     val etat = Depot.etat(s)
-    // The phone's SMS shows as Google Messages (same logo), with its own state.
+    // The phone's SMS uses its own label while the local provider is active.
     val texteEtat = if (s == Service.GOOGLE && Depot.smsActif && etat.associe) t("SMS du téléphone") else etat.texte
     Column(
         Modifier.fillMaxWidth().carte(16.dp).padding(16.dp),
@@ -1514,12 +1528,13 @@ private fun Carte(s: Service, note: String? = null, boutons: @Composable () -> U
 /** The Messenger PIN (6 digits) to restore the encrypted history. */
 @Composable
 private fun Nip() {
-    var nip by remember { mutableStateOf("") }
+    val profil = Depot.compteNip
+    var nip by remember(profil?.id) { mutableStateOf("") }
     Column(
         Modifier.fillMaxWidth().carte(16.dp).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(t("Historique chiffré de Messenger"), color = P.texteFort, fontWeight = FontWeight.SemiBold)
+        Text(t("Historique chiffré de Messenger") + (Ouverts.rang(Service.MESSENGER, profil?.id)?.let { " ($it)" } ?: ""), color = P.texteFort, fontWeight = FontWeight.SemiBold)
         Text(
             t("Entre le NIP de 6 chiffres choisi dans Messenger pour restaurer tes anciennes conversations chiffrées."),
             color = P.texte, fontSize = 14.sp,
@@ -1549,9 +1564,13 @@ private fun Nip() {
 private const val LANCEUR_SOMBRE = "ca.jasette.android.LanceurSombre"
 private const val LANCEUR_BLANC = "ca.jasette.android.LanceurBlanc"
 
-private fun iconeBlanche(ctx: android.content.Context): Boolean =
-    ctx.packageManager.getComponentEnabledSetting(android.content.ComponentName(ctx, LANCEUR_BLANC)) ==
+internal var iconeAppBlanche by mutableStateOf(false)
+    private set
+
+internal fun chargerIconeApp(ctx: android.content.Context) {
+    iconeAppBlanche = ctx.packageManager.getComponentEnabledSetting(android.content.ComponentName(ctx, LANCEUR_BLANC)) ==
         android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+}
 
 /** Changes the launcher icon: enables one alias, disables the other (without closing the app). */
 private fun choisirIcone(ctx: android.content.Context, blanche: Boolean) {
@@ -1566,24 +1585,25 @@ private fun choisirIcone(ctx: android.content.Context, blanche: Boolean) {
     pm.setComponentEnabledSetting(
         android.content.ComponentName(ctx, if (blanche) LANCEUR_SOMBRE else LANCEUR_BLANC), desactiver, garder,
     )
+    chargerIconeApp(ctx)
+    ca.jasette.android.WidgetHead.redessiner()
 }
 
 @Composable
 private fun ChoixIcone() {
     val ctx = LocalContext.current
-    var blanche by remember { mutableStateOf(iconeBlanche(ctx)) }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 8.dp)) {
         for ((valeur, nom, res) in listOf(
             Triple(false, t("Sombre"), ca.jasette.android.R.mipmap.ic_launcher),
             Triple(true, t("Blanche"), ca.jasette.android.R.mipmap.ic_launcher_blanc),
         )) {
-            val choisie = blanche == valeur
+            val choisie = iconeAppBlanche == valeur
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(forme(16.dp))
                     .background(if (choisie) P.accent.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable { choisirIcone(ctx, valeur); blanche = valeur }
+                    .clickable { choisirIcone(ctx, valeur) }
                     .padding(12.dp),
             ) {
                 // The adaptive rendering doesn't go through painterResource: the image comes from the launcher.

@@ -50,7 +50,25 @@ extension Service {
  * chosen people (prefixed id, name). A group stays on one service, that of
  * the first person chosen. Android's ChoixNouveau.
  */
+func profilFil(_ id: String) -> String {
+    let brut = Service.de(id).sansPrefixe(id)
+    guard let fin = brut.firstIndex(of: "~"), let n = Int(brut[..<fin]), n > 1 else { return "1" }
+    return String(n)
+}
+
+private func idSansProfil(_ id: String) -> String {
+    let brut = Service.de(id).sansPrefixe(id)
+    let profil = profilFil(id)
+    return profil == "1" ? brut : String(brut.dropFirst(profil.count + 1))
+}
+
 struct ChoixNouveau: Equatable {
+    var compte: String?
+
+    func montreId(_ id: String) -> Bool {
+        montre(Service.de(id)) && (compte == nil || compte == profilFil(id))
+            && (choisis.first.map { profilFil($0.id) == profilFil(id) } ?? true)
+    }
     var filtre: Service?
     var groupe = false
     var choisis: [Trouve] = []
@@ -58,13 +76,16 @@ struct ChoixNouveau: Equatable {
     /// The group's service: that of the first person chosen.
     var verrou: Service? { choisis.first.map { Service.de($0.id) } }
 
-    func pucePermise(_ s: Service?) -> Bool { verrou == nil || s == verrou }
+    func pucePermise(_ s: Service?, _ n: String? = nil) -> Bool {
+        verrou == nil || (s == verrou && (n == nil || n == choisis.first.map { profilFil($0.id) }))
+    }
 
     /// A chip; « Tout » or a service without groups leaves group mode.
-    func avecFiltre(_ s: Service?) -> ChoixNouveau {
-        guard pucePermise(s) else { return self }
+    func avecFiltre(_ s: Service?, _ n: String? = nil) -> ChoixNouveau {
+        guard pucePermise(s, n) else { return self }
         var c = self
         c.filtre = s
+        c.compte = n
         if c.groupe && !c.groupeOffert {
             c.groupe = false
             c.choisis = []
@@ -96,7 +117,7 @@ struct ChoixNouveau: Equatable {
             return c
         }
         let s = Service.de(id)
-        if ChoixNouveau.idGroupe(id) || !s.creeGroupes || (verrou != nil && verrou != s) || choisis.count >= 50 { return self }
+        if !montreId(id) || ChoixNouveau.idGroupe(id) || !s.creeGroupes || (verrou != nil && verrou != s) || choisis.count >= 50 { return self }
         c.choisis.append(Trouve(id: id, nom: nom))
         c.filtre = s
         return c
@@ -110,6 +131,7 @@ struct ChoixNouveau: Equatable {
         var c = self
         c.groupe = true
         c.filtre = s
+        c.compte = profilFil(id)
         c.choisis = [Trouve(id: id, nom: nom)]
         return c
     }
@@ -132,7 +154,7 @@ struct ChoixNouveau: Equatable {
      */
     static func membreDeConv(_ c: Conv) -> String? {
         if c.group || c.large { return nil }
-        let brut = c.service.sansPrefixe(c.id)
+        let brut = idSansProfil(c.id)
         switch c.service {
         case .google:
             let n = c.number.trimmingCharacters(in: .whitespaces)
@@ -148,7 +170,7 @@ struct ChoixNouveau: Equatable {
     /// A result that is a group, not a person (it can't be a member).
     static func idGroupe(_ id: String) -> Bool {
         let s = Service.de(id)
-        let brut = s.sansPrefixe(id)
+        let brut = idSansProfil(id)
         switch s {
         case .whatsapp: return brut.hasSuffix("@g.us") || brut.hasSuffix("@newsletter") || brut.hasSuffix("@broadcast")
         case .signal: return brut.count == 44 && !brut.contains("-") && !brut.hasPrefix("+")
@@ -290,7 +312,7 @@ extension Depot {
         if let g = recherche.groupeAttendu, g.service == service, c.group, Date().timeIntervalSince(g.depuis) < 120 {
             recherche.groupeAttendu = nil
             if let p = g.photoLocale { poserPhotoLocaleGroupe(c.id, p) }
-            if g.mood != nil || g.emoji != nil { poserMoodEtEmoji(c.id, mood: g.mood, emoji: g.emoji) }
+            if g.mood != nil || g.emoji != nil { poserMoodEtEmoji(c.id, mood: g.mood, emoji: g.emoji, reaction: reactionParDefaut(c.id)) }
         }
         if !estPrivee(c.id) { aOuvrir = c.id }
     }

@@ -241,6 +241,11 @@ fun oublierSessionFenetre(service: Service) {
     val domaines = when (service) {
         Service.INSTAGRAM -> Pages.META_DOMAINES.getValue("instagram")
         Service.MESSENGER -> Pages.META_DOMAINES.getValue("messenger")
+        Service.X -> Pages.X_DOMAINES
+        Service.LINKEDIN -> Pages.LINKEDIN_DOMAINES
+        Service.SLACK -> Pages.SLACK_DOMAINES
+        Service.GROUPME -> Pages.GROUPME_DOMAINES
+        Service.REDDIT -> Pages.REDDIT_DOMAINES
         Service.THREADS -> Pages.THREADS_DOMAINES
         Service.TIKTOK -> Pages.TIKTOK_DOMAINES
         else -> return
@@ -328,6 +333,7 @@ internal fun idDeSessionInstagram(sessionid: String?): String? {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
+    val cible = plateforme.removePrefix("compte:").takeIf { plateforme.startsWith("compte:") }
     // X: once the cookies are read, the web window gives way to the X Chat code.
     var cookiesX by remember { mutableStateOf<Map<String, String>?>(null) }
     val c = cookiesX
@@ -492,7 +498,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
             manquantsMeta = if (session in c) requis.filter { it !in c }.sorted() else emptyList()
             if (c.keys.containsAll(requis)) {
                 etat.fini = true
-                Depot.connecterMeta(service, c, plat)
+                Depot.connecterMeta(service, c, plat, cible)
                 fini()
             }
         }
@@ -571,6 +577,8 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
+                // Only the sign-in WebView session. Active accounts live on the bridge.
+                if (cible != null) oublierSessionFenetre(service)
                 WebView(ctx).apply {
                     etat.vue = this
                     settings.javaScriptEnabled = true
@@ -602,7 +610,7 @@ fun Connexion(service: Service, plateforme: String, fini: () -> Unit) {
                             Service.LINKEDIN -> Pages.LINKEDIN_DEBUT
                             Service.SLACK -> Pages.SLACK_DEBUT
                             Service.GROUPME -> Pages.GROUPME_DEBUT
-                            else -> Pages.META_DEBUT.getValue(plateforme)
+                            else -> Pages.META_DEBUT.getValue(if (cible != null) service.cle else plateforme)
                         },
                     )
                 }

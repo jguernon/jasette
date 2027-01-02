@@ -89,7 +89,9 @@ data class FormReseau(
 }
 
 /** One account of a service that can have several (Matrix, Mastodon, XMPP, Zulip). */
-data class CompteServ(val id: String, val nom: String, val adresse: String, val etat: Etat, val besoinCle: Boolean) {
+data class CompteServ(val id: String, val nom: String, val adresse: String, val etat: Etat, val besoinCle: Boolean, val rang: String = id) {
+    val libelle get() = "$rang - ${adresse.trim().ifEmpty { nom.trim().ifEmpty { t("Compte") } }}"
+
     companion object {
         /** The items of the `comptes` event, their ids already prefixed or not. */
         fun lire(v: JSONObject, prefixe: String): List<CompteServ> {
@@ -102,7 +104,10 @@ data class CompteServ(val id: String, val nom: String, val adresse: String, val 
                     etat = Etat.de(it.chaine("state"), Etat.NON_ASSOCIE),
                     besoinCle = it.optBoolean("needs_key"),
                 )
-            }.filter { it.id.isNotEmpty() }
+            }.filter { it.id.toIntOrNull()?.let { n -> n > 0 && n.toString() == it.id } == true }.distinctBy { it.id }.mapIndexed { index, compte ->
+                // Presentation only: keep the original bridge id for every command.
+                compte.copy(rang = (index + 1).toString())
+            }
         }
     }
 }
@@ -112,6 +117,16 @@ object Ouverts {
 
     /** The known accounts of each service. Absent: a bridge from before, which has only one. */
     val comptes = mutableStateMapOf<Service, List<CompteServ>>()
+
+    fun profils(s: Service) = comptes[s].orEmpty().takeIf { it.size > 1 }.orEmpty()
+    fun numeros(s: Service): List<String?> = profils(s).map { it.id }.ifEmpty { listOf(null) }
+    fun rang(s: Service, compte: String?): String? =
+        if (compte == null) null else profils(s).firstOrNull { it.id == compte }?.rang
+    fun nomFil(id: String, nom: String): String {
+        val s = Service.de(id)
+        if (profils(s).isEmpty()) return nom
+        return rang(s, numeroCompte(id))?.let { "$nom ($it)" } ?: nom
+    }
 
     /** The open form adds an account (« nouveau ») or signs in again to one (its id); null: the first login. */
     var versCompte: String? = null
@@ -147,7 +162,13 @@ object Ouverts {
 
     /** [adresse] as seen by that account (« 2~@jo:matrix.org »; the first has no mark). */
     fun adressePour(c: CompteServ?, adresse: String): String =
-        if (c == null || c.id == "1") adresse else "${c.id}~$adresse"
+        adresseDuProfil(c?.id, adresse)
+
+    fun adresseDuService(service: Service, numero: String?, adresse: String) =
+        adresseDuProfil(numero ?: comptes[service]?.singleOrNull()?.id, adresse)
+
+    fun adresseDuProfil(numero: String?, adresse: String) =
+        if (numero == null || numero == "1") adresse else "$numero~$adresse"
 
     fun deconnecterCompte(service: Service, id: String) {
         Depot.commande(service, JSONObject().put("cmd", "unpair").put("compte", id))

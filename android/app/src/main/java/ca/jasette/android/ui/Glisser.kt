@@ -131,6 +131,16 @@ fun RangeeGlissable(
         scope.launch { etat.reset() }
     }
 
+    var suppressionSms by remember(c.id) { mutableStateOf(false) }
+    fun masquer(annonce: String) {
+        Marques.effacer(c.id)
+        retiree(c.id)
+        annoncer(annonce) { Marques.remettre(c.id) }
+    }
+    if (suppressionSms) SuppressionSms(c, fermer = { suppressionSms = false }) {
+        masquer(t("Conversation masquée dans Jasette"))
+    }
+
     fun agir(a: ActionGeste) {
         when (a) {
             ActionGeste.RIEN -> remettre()
@@ -156,12 +166,8 @@ fun RangeeGlissable(
             }
             // Into Jasette's trash (Réglages > Poubelle), never deleted at the service.
             ActionGeste.SUPPRIMER -> {
-                Marques.effacer(c.id)
-                retiree(c.id)
-                annoncer(t("Conversation effacée")) {
-                    // Undo: out of the trash.
-                    Marques.remettre(c.id)
-                }
+                if (Depot.estSms(c.id)) suppressionSms = true
+                else masquer(t("Conversation masquée dans Jasette"))
                 remettre()
             }
         }
@@ -335,6 +341,6 @@ fun GestesPointsIA() {
 private fun nomGeste(a: ActionGeste) = when (a) {
     ActionGeste.REPONDRE -> t("Répondre")
     ActionGeste.ARCHIVER -> t("Archiver")
-    ActionGeste.SUPPRIMER -> t("Supprimer")
+    ActionGeste.SUPPRIMER -> t("Masquer dans Jasette")
     ActionGeste.RIEN -> t("Rien")
 }

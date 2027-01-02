@@ -1,0 +1,1 @@
+Add multiple accounts per service on your Jasette server and identify them by number in search and chats. Set a reaction in Mood, then double-tap a message to use it. Jasette can now act as your default SMS app and relay SMS to your paired devices. Default SMS mode does not support RCS.

@@ -1,5 +1,7 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.Ouverts
+
 import ca.jasette.android.ligneApercu
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,7 +105,7 @@ private fun candidats(ancre: String): List<Candidat> {
     return (Depot.convs + Depot.archives).asSequence()
         .filter { !it.group && !it.large && Marques.estPrivee(it.id) == prive }
         .distinctBy { it.id }
-        .map { Candidat(it.id, it.name, numeroDe(it.id, it.number, it.members.firstOrNull(), it.name)) }
+        .map { Candidat(it.id, Depot.nomService(it), numeroDe(it.id, it.number, it.members.firstOrNull(), it.name)) }
         .toList()
 }
 
@@ -113,10 +114,10 @@ private fun contactsTel(): List<Pair<String, String>> =
     Contacts.liste.flatMap { c -> c.numeros.mapNotNull { n -> (n.e164?.let { e164(it) } ?: e164(n.brut))?.let { c.nom to it } } }
 
 fun groupePersonne(ancre: String): Groupe =
-    regrouper(ancre, candidats(ancre), Marques.personnes, Marques.personnesRefus, contactsTel())
+    regrouper(ancre, candidats(ancre), Marques.personnesAffichees, Marques.refusAffiches, contactsTel())
 
 /** The card's `contacts_perso` entry (one of its conversations), and its key. */
-private fun persoFiche(ids: List<String>) = ids.firstNotNullOfOrNull { ContactsPerso.de(Marques.contactsPerso, Marques.personnes, it) }
+private fun persoFiche(ids: List<String>) = ids.firstNotNullOfOrNull { ContactsPerso.de(Marques.contactsAffiches, Marques.personnesAffichees, it) }
 
 /** The person's name: the one chosen by hand, otherwise the main conversation's, otherwise the anchor's. */
 private fun nomPersonne(g: Groupe): String =
@@ -125,9 +126,9 @@ private fun nomPersonne(g: Groupe): String =
 /** The person's name according to the services (without the hand-chosen name). */
 private fun nomServicePersonne(g: Groupe): String {
     val ids = g.ids
-    val principal = Marques.personnes.firstOrNull { it.principal.isNotEmpty() && it.convs.any { c -> c in ids } }
+    val principal = Marques.personnesAffichees.firstOrNull { it.principal.isNotEmpty() && it.convs.any { c -> c in ids } }
         ?.principal?.takeIf { it in ids }
-    return Depot.conv(principal ?: ids.firstOrNull() ?: "")?.name?.takeIf { it.isNotEmpty() } ?: t("Sans nom")
+    return Depot.conv(principal ?: ids.firstOrNull() ?: "")?.let(Depot::nomService)?.takeIf { it.isNotEmpty() } ?: t("Sans nom")
 }
 
 /** The conversation with the best photo: a phone contact (large photo), otherwise a service avatar. */
@@ -153,6 +154,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
     val g = groupePersonne(ancre)
     val nom = nomPersonne(g)
     fun groupeIds() = groupePersonne(ancre).ids
+    fun identites() = groupeIds().map(Depot::identite).distinct()
     ModalBottomSheet(onDismissRequest = fermer, sheetState = etat, containerColor = P.menu) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
@@ -210,10 +212,10 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                 if (c.name.isEmpty() || m in vus) continue
                 vus.add(m)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(iconeConv(c.id, c.service)), null, Modifier.size(14.dp).clip(formeLogo(14.dp)))
+                    LogoConv(c.id, c.service, 14.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (Langue.anglais) "“${c.name}” on ${c.service.titre}" else "« ${c.name} » sur ${c.service.titre}",
+                        if (Langue.anglais) "“${c.name}” on ${Ouverts.nomFil(c.id, c.service.titre)}" else "« ${c.name} » sur ${Ouverts.nomFil(c.id, c.service.titre)}",
                         color = P.textePale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -222,7 +224,7 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (lierOuvert) {
                     ChoixLier(g.ids, retour = { lierOuvert = false }) { x ->
-                        val (p, r) = lier(Marques.personnes, Marques.personnesRefus, groupeIds(), x, Personnes.nouvelId())
+                        val (p, r) = lier(Marques.personnes, Marques.personnesRefus, identites(), Depot.identite(x), Personnes.nouvelId())
                         Marques.changerPersonnes(p, r)
                         lierOuvert = false
                     }
@@ -242,15 +244,15 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                         }, story = true) {
                             // Any line that isn't already the main one: even with the same
                             // name, the photo may differ.
-                            val estPrincipale = Marques.personnes.any { it.principal == id && id in it.convs }
+                            val estPrincipale = Marques.personnesAffichees.any { it.principal == id && id in it.convs }
                             if (!seule && !estPrincipale) {
                                 PetitBouton(t("Utiliser ce nom et cette photo"), false) {
-                                    Marques.changerPersonnes(choisirPrincipal(Marques.personnes, groupeIds(), id, Personnes.nouvelId()), Marques.personnesRefus)
+                                    Marques.changerPersonnes(choisirPrincipal(Marques.personnes, identites(), Depot.identite(id), Personnes.nouvelId()), Marques.personnesRefus)
                                 }
                             }
                             if (lien != LienFiche.ANCRE) {
                                 PetitBouton(t("Délier"), false) {
-                                    val (p, r) = delier(Marques.personnes, Marques.personnesRefus, groupeIds(), id)
+                                    val (p, r) = delier(Marques.personnes, Marques.personnesRefus, identites(), Depot.identite(id))
                                     Marques.changerPersonnes(p, r)
                                 }
                             }
@@ -271,11 +273,11 @@ fun FichePersonne(ancre: String, fermer: () -> Unit) {
                             Box(Modifier.fillMaxWidth().border(1.dp, P.traitFin, forme(14.dp))) {
                                 LigneConv(c, active = false, detail = pourquoi, toucher = null) {
                                     PetitBouton(t("Oui"), true) {
-                                        val (p, r) = lier(Marques.personnes, Marques.personnesRefus, groupeIds(), id, Personnes.nouvelId())
+                                        val (p, r) = lier(Marques.personnes, Marques.personnesRefus, identites(), Depot.identite(id), Personnes.nouvelId())
                                         Marques.changerPersonnes(p, r)
                                     }
                                     PetitBouton(t("Pas la même personne"), false) {
-                                        Marques.changerPersonnes(Marques.personnes, refuser(Marques.personnesRefus, groupeIds(), id))
+                                        Marques.changerPersonnes(Marques.personnes, refuser(Marques.personnesRefus, identites(), Depot.identite(id)))
                                     }
                                 }
                             }
@@ -335,12 +337,12 @@ private fun EditionPersonne(ancre: String, fermer: () -> Unit) {
     val ctx = LocalContext.current
     val portee = rememberCoroutineScope()
     val g = groupePersonne(ancre)
-    val ids = g.ids
-    val existante = persoFiche(ids)
+    val ids = g.ids.map(Depot::identite).distinct()
+    val existante = persoFiche(g.ids)
     var nom by remember { mutableStateOf(existante?.second?.nom ?: "") }
     var photo by remember { mutableStateOf<String?>(null) }
     var occupe by remember { mutableStateOf(false) }
-    val numeros = remember(ids) { ContactsGoogle.numeros(ids) { Depot.conv(it) } }
+    val numeros = remember(g.ids) { ContactsGoogle.numeros(g.ids) { Depot.conv(it) } }
     var google by remember { mutableStateOf(numeros.isNotEmpty() && ContactsGoogle.permis(ctx)) }
     var explication by remember { mutableStateOf(false) }
     var confirmer by remember { mutableStateOf<CibleContact?>(null) }
@@ -357,7 +359,7 @@ private fun EditionPersonne(ancre: String, fermer: () -> Unit) {
     /** The mark, then (if [cible]) the phone's address book. */
     fun enregistrer(cible: CibleContact?) {
         occupe = true
-        ca.jasette.android.RegroupementAuto.garderGroupes(ids)
+        ca.jasette.android.RegroupementAuto.garderGroupes(g.ids)
         val personnes = ContactsPerso.relierFiche(Marques.personnes, ids, Personnes.nouvelId())
         val cle = ContactsPerso.cle(Marques.contactsPerso, personnes, ids)
         val n = nom.trim()
@@ -589,11 +591,11 @@ private fun LigneConv(c: Conv, active: Boolean, detail: String?, toucher: (() ->
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    c.name.ifEmpty { t("Sans nom") }, color = P.texteFort, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Depot.nomService(c).ifEmpty { t("Sans nom") }, color = P.texteFort, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (c.unread) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(c.service.court, color = P.textePale, fontSize = 12.sp, maxLines = 1)
+                Text(Ouverts.nomFil(c.id, c.service.court), color = P.textePale, fontSize = 12.sp, maxLines = 1)
                 if (active) {
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -644,7 +646,7 @@ private fun ChoixLier(groupe: List<String>, retour: () -> Unit, choisir: (String
         Puce(filtre == null, true, { filtre = null }) { c -> Text(t("Tout"), color = c, fontSize = 14.sp) }
         for (s in services) {
             Puce(filtre == s, true, { filtre = s }) { c ->
-                Image(painterResource(iconeService(s)), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
+                LogoService(s, 18.dp)
                 if (filtre == s) Text(s.court, color = c, fontSize = 14.sp, maxLines = 1)
             }
         }

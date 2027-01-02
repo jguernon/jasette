@@ -701,6 +701,14 @@ impl Connexion {
     }
 
     fn envoyer(self: &Arc<Self>, svc: &str, commande: &Value) {
+        // Never replay a billable SMS after a network failure.
+        if svc == "sms" && commande["cmd"] == "send" {
+            if !self.envoyer_direct(&json!({"svc": svc, "cmd": commande}).to_string()) {
+                self.vers(svc, json!({"ev":"sent","ok":false,"tmp_id":commande["tmp_id"]}));
+                self.vers(svc, json!({"ev":"error","where":"send","text":"Serveur SMS hors ligne"}));
+            }
+            return;
+        }
         match commande.get("cmd").and_then(Value::as_str) {
             // The bridge belongs to the server.
             Some("quit") => {}
@@ -713,7 +721,13 @@ impl Connexion {
                     match cx.televerser(Path::new(&local)) {
                         Ok(chemin) => {
                             cmd["path"] = Value::String(chemin);
-                            cx.envoyer_ligne(json!({"svc": svc, "cmd": cmd}).to_string());
+                            let ligne = json!({"svc": svc, "cmd": cmd}).to_string();
+                            if svc != "sms" {
+                                cx.envoyer_ligne(ligne);
+                            } else if !cx.envoyer_direct(&ligne) {
+                                cx.vers(&svc, json!({"ev":"sent","ok":false,"tmp_id":cmd["tmp_id"]}));
+                                cx.vers(&svc, json!({"ev":"error","where":"send_media","text":"Serveur SMS hors ligne"}));
+                            }
                         }
                         Err(e) => {
                             eprintln!("jasette : téléversement : {e}");
@@ -799,6 +813,9 @@ impl Connexion {
                         std::mem::take(&mut l.1)
                     };
                     for svc in verrou(&self.abonnes).keys() {
+                        if svc == "sms" && services.iter().any(|s| s == svc) {
+                            let _ = canal.ecrire_ligne(r#"{"rejouer":"sms"}"#);
+                        }
                         if !services.iter().any(|s| s == svc) {
                             let _ = evs.send((
                                 svc.clone(),

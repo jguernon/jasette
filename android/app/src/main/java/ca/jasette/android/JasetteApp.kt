@@ -13,6 +13,7 @@ class JasetteApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Langue.charger(this)
+        ca.jasette.android.ui.chargerIconeApp(this)
         Raccourcis.initialiser(this)
         WidgetHead.initialiser(this)
         WidgetRappels.initialiser(this)

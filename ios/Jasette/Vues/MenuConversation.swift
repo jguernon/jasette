@@ -130,11 +130,16 @@ struct MenuConversation: View {
             Text(t("Archivée par le service : désarchive-la dans son app."))
         }
         Divider()
+        if chargee && [.google, .messenger, .instagram].contains(c.service) {
+            Button(role: .destructive) { depot.suppressionService = c } label: {
+                Label((Langue.partagee.anglais ? "Delete from " : "Supprimer sur ") + c.service.titre + "…", systemImage: "trash")
+            }
+        }
         Button(role: .destructive) {
             depot.effacer(id)
             retiree(id)
         } label: {
-            Label(t("Supprimer"), systemImage: "trash")
+            Label(Langue.partagee.anglais ? "Hide in Jasette" : "Masquer dans Jasette", systemImage: "eye.slash")
         }
     }
 }

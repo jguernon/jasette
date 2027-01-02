@@ -18,6 +18,17 @@ mod custom;
 pub(crate) use custom::WallpaperCache;
 use custom::{Custom,Editor};
 
+/// A separate, reserved key in the existing synced emoji map.
+pub(crate) fn cle_reaction(id: &str) -> String {
+    format!("@double:{id}")
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UsageEmoji {
+    Envoi,
+    Reaction,
+}
+
 /// The open sheet's state: the conversation, the mood being tried, the quick
 /// emoji being tried (None: none) and whether the « Autre… » picker is expanded.
 #[derive(Clone)]
@@ -25,12 +36,21 @@ pub(crate) struct FeuilleMood {
     pub id: String,
     pub essai: Option<&'static str>,
     pub emoji: Option<String>,
-    pub autre: bool,
+    pub reaction: Option<String>,
+    pub autre: Option<UsageEmoji>,
     editor: Editor,
     session: String,
 }
 
 impl FeuilleMood {
+    pub(crate) fn choisir_emoji(&mut self, usage: UsageEmoji, emoji: Option<String>) {
+        match usage {
+            UsageEmoji::Envoi => self.emoji = emoji,
+            UsageEmoji::Reaction => self.reaction = emoji,
+        }
+        self.autre = None;
+    }
+
     /// Keep an untouched preview in sync without replacing a local edit or pending upload.
     pub(crate) fn suivre_marques(&mut self, before: &pont::Marques, after: &pont::Marques) {
         let old = before.moods.get(&self.id);
@@ -43,6 +63,10 @@ impl FeuilleMood {
             self.essai = new.and_then(|s| mood(s)).map(|m| m.id);
             self.editor.value = new.and_then(|s| Custom::parse(s)).unwrap_or_default();
             self.editor.error = None;
+        }
+        let key = cle_reaction(&self.id);
+        if self.reaction.as_ref() == before.emojis.get(&key) {
+            self.reaction = after.emojis.get(&key).cloned();
         }
         if self.emoji.as_ref() == before.emojis.get(&self.id) {
             self.emoji = after.emojis.get(&self.id).cloned();
@@ -269,7 +293,8 @@ impl Jasette {
         let essai = self.reglages.moods.get(id).and_then(|n| mood(n)).map(|m| m.id);
         let emoji = self.reglages.emojis.get(id).cloned();
         let value = self.reglages.moods.get(id).and_then(|s|Custom::parse(s)).unwrap_or_default();
-        self.mood_feuille = Some(FeuilleMood { id: id.to_string(), essai, emoji, autre: false, editor:Editor {value,..Default::default()},session:personne::nouvel_id() });
+        let reaction = self.reglages.emojis.get(&cle_reaction(id)).cloned();
+        self.mood_feuille = Some(FeuilleMood { id: id.to_string(), essai, emoji, reaction, autre: None, editor:Editor {value,..Default::default()},session:personne::nouvel_id() });
     }
 
     /// Applies what the sheet has tried, and closes it.
@@ -283,6 +308,7 @@ impl Jasette {
                 self.poser_mood(&f.id, f.essai);
             }
             self.poser_emoji_rapide(&f.id, f.emoji);
+            self.poser_emoji_rapide(&cle_reaction(&f.id), f.reaction);
         }
     }
 
@@ -575,9 +601,11 @@ impl Jasette {
             .into_any_element()
     }
 
-    /// The sheet's « Emoji rapide » row: None, the common emojis,
-    /// the one chosen elsewhere if it is not there, and « Autre… » (the picker).
-    fn rangee_emoji_rapide(&self, f: &FeuilleMood, cx: &mut Context<Self>) -> AnyElement {
+    fn rangee_emoji(&self, f: &FeuilleMood, usage: UsageEmoji, cx: &mut Context<Self>) -> AnyElement {
+        let reaction = usage == UsageEmoji::Reaction;
+        let emoji = if reaction { &f.reaction } else { &f.emoji };
+        let prefixe = if reaction { "reaction-double" } else { "emoji-rapide" };
+        let limites = if reaction { service_de(&f.id).reactions_permises() } else { None };
         let pastille = |cle: SharedString, choisi: bool| {
             div()
                 .id(cle)
@@ -597,48 +625,59 @@ impl Jasette {
         let choisir = |e: Option<String>| {
             cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
                 if let Some(f) = this.mood_feuille.as_mut() {
-                    f.emoji = e.clone();
-                    f.autre = false;
+                    f.choisir_emoji(usage, e.clone());
                 }
                 cx.notify();
             })
         };
         let mut rangee = div().flex().flex_row().flex_wrap().items_center().gap(px(4.));
         rangee = rangee.child(
-            pastille("emoji-rapide-aucun".into(), f.emoji.is_none())
+            pastille(format!("{prefixe}-aucun").into(), emoji.is_none())
                 .px(px(12.))
                 .text_size(px(13.))
                 .text_color(th().texte_fort)
                 .on_click(choisir(None))
                 .child(tr("Aucun", "None")),
         );
-        let mut liste: Vec<String> = EMOJIS_RAPIDES.iter().map(|e| e.to_string()).collect();
-        if let Some(e) = &f.emoji
+        let mut liste: Vec<String> = limites.unwrap_or(&EMOJIS_RAPIDES).iter().map(|e| e.to_string()).collect();
+        if let Some(e) = emoji
+            && limites.is_none()
             && !liste.contains(e)
         {
             liste.push(e.clone());
         }
         for (i, e) in liste.into_iter().enumerate() {
-            let choisi = f.emoji.as_deref() == Some(e.as_str());
+            let choisi = emoji.as_deref() == Some(e.as_str());
             rangee = rangee.child(
-                pastille(format!("emoji-rapide-{i}").into(), choisi)
+                pastille(format!("{prefixe}-{i}").into(), choisi)
                     .on_click(choisir(Some(e.clone())))
                     .child(emoji_centre(&e, 21.)),
             );
         }
-        rangee = rangee.child(
-            pastille("emoji-rapide-autre".into(), f.autre)
-                .px(px(12.))
-                .text_size(px(13.))
-                .text_color(th().texte_fort)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(f) = this.mood_feuille.as_mut() {
-                        f.autre = !f.autre;
-                    }
-                    cx.notify();
-                }))
-                .child(tr("Autre…", "Other…")),
-        );
+        if limites.is_none() {
+            rangee = rangee.child(
+                pastille(format!("{prefixe}-autre").into(), f.autre == Some(usage))
+                    .px(px(12.))
+                    .text_size(px(13.))
+                    .text_color(th().texte_fort)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(f) = this.mood_feuille.as_mut() {
+                            f.autre = (f.autre != Some(usage)).then_some(usage);
+                        }
+                        cx.notify();
+                    }))
+                    .child(tr("Autre…", "Other…")),
+            );
+        }
+        let (titre, detail) = if reaction {
+            (tr("Réaction par défaut", "Default reaction"),
+             tr("Double-clique sur un message pour ajouter ou retirer cette réaction.",
+                "Double-click a message to add or remove this reaction."))
+        } else {
+            (tr("Emoji rapide", "Quick emoji"),
+             tr("Un bouton à droite de la zone d'écriture l'envoie d'un clic quand le champ est vide.",
+                "A button next to an empty message box sends it in one click."))
+        };
         div()
             .flex()
             .flex_col()
@@ -647,11 +686,8 @@ impl Jasette {
                 div()
                     .flex()
                     .flex_col()
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(tr("Emoji rapide", "Quick emoji")))
-                    .child(div().text_size(px(12.)).text_color(th().texte_pale).child(tr(
-                        "Un bouton à droite de la zone d'écriture l'envoie d'un clic quand le champ est vide.",
-                        "A button right of the message box sends it in one click when the box is empty.",
-                    ))),
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(titre))
+                    .child(div().text_size(px(12.)).text_color(th().texte_pale).child(detail)),
             )
             .child(rangee)
             .into_any_element()
@@ -838,7 +874,7 @@ impl Jasette {
                 this.appliquer_feuille_mood(cx);
                 cx.notify();
             })));
-        let emojis = self.rangee_emoji_rapide(&f, cx);
+        let emojis = self.rangee_emoji(&f, UsageEmoji::Envoi, cx);
         let feuille = verre(0.97, 26.)
             .when(th().sombre, |d| d.bg(th().menu).border_1().border_color(th().trait_fin))
             .shadow(ombre_verre())
@@ -858,7 +894,11 @@ impl Jasette {
             .when(custom && !ega,|d|d.child(self.editor_controls(&f,cx).flex_none()))
             .when(!ega, |d| d.child(grille.flex_none()))
             .child(div().flex_none().child(emojis))
-            .when(f.autre, |d| d.child(div().flex().flex_row().justify_center().child(self.panneau_emojis(cx))))
+            .when(f.autre == Some(UsageEmoji::Envoi), |d| d.child(div().flex().flex_row().justify_center().child(self.panneau_emojis(cx))))
+            .when(service_de(&f.id).reactions_envoyables(), |d| {
+                d.child(div().flex_none().child(self.rangee_emoji(&f, UsageEmoji::Reaction, cx)))
+            })
+            .when(f.autre == Some(UsageEmoji::Reaction), |d| d.child(div().flex().flex_row().justify_center().child(self.panneau_emojis(cx))))
             .child(boutons)
             .when(f.editor.busy,|d|d.relative().child(div().id("wall-busy").absolute().inset_0().occlude().bg(blanc(0.15)).flex().items_center().justify_center().child("…")));
         Some(
@@ -895,9 +935,28 @@ mod sync_tests {
     use super::*;
 
     #[test]
+    fn double_click_and_send_are_separate() {
+        let mut sheet = FeuilleMood {
+            id: "m:1".into(), essai: None, emoji: Some("👍".into()), reaction: None,
+            autre: None, editor: Editor::default(), session: "test".into(),
+        };
+        let before = pont::Marques::default();
+        let mut phone = before.clone();
+        phone.emojis.insert("@double:m:1".into(), "💜".into());
+        sheet.suivre_marques(&before, &phone);
+        assert_eq!(sheet.reaction.as_deref(), Some("💜"));
+        sheet.choisir_emoji(UsageEmoji::Reaction, Some("🔥".into()));
+        sheet.suivre_marques(&phone, &before);
+        assert_eq!(sheet.reaction.as_deref(), Some("🔥"));
+        sheet.choisir_emoji(UsageEmoji::Reaction, None);
+        assert!(sheet.reaction.is_none());
+        assert_eq!(sheet.emoji.as_deref(), Some("👍"));
+    }
+
+    #[test]
     fn open_sheet_follows_phone_until_edited() {
         let mut sheet = FeuilleMood {
-            id: "100".into(), essai: None, emoji: None, autre: false,
+            id: "100".into(), essai: None, emoji: None, reaction: None, autre: None,
             editor: Editor::default(), session: "test".into(),
         };
         let before = pont::Marques::default();

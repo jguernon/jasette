@@ -86,8 +86,12 @@ func garderResume(ctx context.Context, conv, dernier, langue string, garde bool,
 	resumeEtat.resumes[conv] = g
 	resumeEtat.mu.Unlock()
 
-	g.texte, g.erreur = calculer()
+	texte, err := calculer()
+	// Readers deciding whether to retry inspect g.erreur under this same lock.
+	resumeEtat.mu.Lock()
+	g.texte, g.erreur = texte, err
 	close(g.pret)
+	resumeEtat.mu.Unlock()
 	return g.texte, g.msg, g.erreur
 }
 

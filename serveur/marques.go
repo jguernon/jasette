@@ -718,6 +718,7 @@ func (s *Serveur) recevoirMarques(c *Client, brute json.RawMessage) {
 
 // The id prefix of a service, as clients see them.
 var prefixeService = map[string]string{
+	"sms":    "sms:",
 	"google": "", "messenger": "m:", "instagram": "i:", "whatsapp": "w:", "signal": "s:", "x": "x:", "telegram": "t:", "bluesky": "b:", "discord": "d:", "reddit": "r:", "tiktok": "o:", "linkedin": "l:", "imessage": "a:", "threads": "h:",
 	"slack": "k:", "groupme": "g:", "irc": "c:", "matrix": "e:", "mastodon": "f:", "xmpp": "j:", "zulip": "z:", "snapchat": "p:",
 	"claude": "y:",

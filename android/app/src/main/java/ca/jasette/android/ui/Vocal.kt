@@ -337,7 +337,7 @@ internal fun dureeVocale(secondes: Float): String {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PieceVocale(deMoi: Boolean, p: Piece, mood: Mood?, appuiLong: () -> Unit) {
+internal fun PieceVocale(deMoi: Boolean, p: Piece, mood: Mood?, appuiLong: () -> Unit, doubleToucher: (() -> Unit)?) {
     val id = p.mediaId
     val chemin = Depot.medias[id]?.takeIf { File(it).isFile }
     val attente = chemin == null && Depot.telechargements.containsKey(id)
@@ -398,6 +398,7 @@ internal fun PieceVocale(deMoi: Boolean, p: Piece, mood: Mood?, appuiLong: () ->
                     }
                 },
                 onLongClick = appuiLong,
+                onDoubleClick = doubleToucher,
             )
             .semantics { contentDescription = if (joue) t("Pause") else t("Écouter le message vocal") }
             .padding(start = 12.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),

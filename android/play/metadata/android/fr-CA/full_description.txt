@@ -1,4 +1,6 @@
-Un serveur Jasette est requis (gratuit, Linux, Mac ou Windows) : cette app s'y branche. Serveur et version complète : jasette.net/downloads
+Tu peux choisir Jasette comme appli SMS par défaut sur Android, sans serveur. Envoie des SMS individuels, reçois tes SMS et télécharge les MMS sur ce téléphone. Tu peux aussi effacer des messages de la boîte SMS du téléphone après confirmation. Jasette ne prend pas en charge l’envoi de MMS, les envois de groupe ni le RCS.
+
+Pour les autres messageries, branche l’app à un serveur Jasette. Le serveur est gratuit pour Linux, Mac et Windows sur jasette.net/downloads.
 
 Jasette réunit tes conversations de Telegram, Bluesky, IRC, Matrix, Mastodon, XMPP, Zulip et plus dans une seule boîte de réception, triées dans l'ordre où elles arrivent. Jusqu'à 20 messageries réunies, selon ce que fournit ton serveur Jasette.
 

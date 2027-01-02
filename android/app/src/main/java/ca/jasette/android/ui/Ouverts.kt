@@ -538,9 +538,9 @@ fun ComptesService(service: Service, connecter: (Service, String) -> Unit) {
                 PastilleEtat(c.etat)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    val nom = if (service == Service.CLAUDE && c.nom == service.titre) t("IA") else c.nom.ifEmpty { c.adresse }
+                    val nom = if (l.size > 1) c.libelle else if (service == Service.CLAUDE && c.nom == service.titre) t("IA") else c.nom.ifEmpty { c.adresse }
                     Text(nom, color = P.texteFort, fontSize = 15.sp)
-                    Text(listOf(c.adresse, c.etat.texte).filter { it.isNotEmpty() }.joinToString(" · "), color = P.textePale, fontSize = 13.sp)
+                    Text(listOf(c.adresse.takeUnless { l.size > 1 }.orEmpty(), c.etat.texte).filter { it.isNotEmpty() }.joinToString(" · "), color = P.textePale, fontSize = 13.sp)
                 }
                 if (c.etat == Etat.NON_ASSOCIE) {
                     TextButton(onClick = { connecter(service, "compte:${c.id}") }) { Text(t("Reconnecter"), color = P.accent) }
@@ -556,7 +556,7 @@ fun ComptesService(service: Service, connecter: (Service, String) -> Unit) {
             onDismissRequest = { aRetirer = null },
             containerColor = P.menu,
             title = { Text(t("Déconnecter ce compte ?"), color = P.texteFort) },
-            text = { Text(c.adresse.ifEmpty { c.nom }, color = P.texte) },
+            text = { Text(c.libelle, color = P.texte) },
             confirmButton = {
                 TextButton(shape = formeBouton, onClick = {
                     aRetirer = null

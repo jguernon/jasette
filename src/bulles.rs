@@ -588,6 +588,9 @@ impl Jasette {
         let (id_bas, id_haut, id_dehors, id_droit, id_clic) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
         let id_glisse = id.clone();
         let conv_appui = m.conv.clone();
+        let conv_clic = m.conv.clone();
+        let reaction_possible = m.system.is_empty() && m.kind != "admin" && !id.is_empty()
+            && service_de(&m.conv).reactions_envoyables();
         let mut boite = boite
             .id(SharedString::from(format!("bulle-{id}")))
             // Long press (450 ms): the reactions bar (the options menu where
@@ -665,7 +668,17 @@ impl Jasette {
                 }),
             )
             // A click on the bubble does not close its own bar (the long press ends with a click).
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
+                if ev.click_count() == 2 && reaction_possible
+                    && this.choisie.as_deref() == Some(conv_clic.as_str())
+                    && let Some(emoji) = this.reglages.emojis.get(&mood::cle_reaction(&conv_clic)).cloned()
+                    && !emoji.is_empty()
+                    && service_de(&conv_clic).reactions_permises().is_none_or(|list| list.contains(&emoji.as_str()))
+                {
+                    gpui_base::TextSelection::clear(window, cx);
+                    this.reagir(&id_clic, &emoji);
+                    cx.notify();
+                }
                 // Released before the long press. (The click stops propagation: the
                 // `on_mouse_up` above does not always see it, when an image
                 // slipped between the press and the release, as after the

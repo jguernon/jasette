@@ -187,13 +187,12 @@ That is normal, nothing to fix.
 
 ## 12. Sensitive permissions declaration
 
-### No SMS permission, no package installation
+### Default SMS handler
 
-The `play` variant (the AAB) declares **neither** `READ_SMS`, `SEND_SMS`,
-`RECEIVE_SMS`, `RECEIVE_MMS` **nor** `REQUEST_INSTALL_PACKAGES`: they are removed
-from its manifest (`app/src/play/AndroidManifest.xml`), checked in the merged
-manifest. So no « SMS and Call Log » declaration form, and Play handles the
-updates. (The website APK, `complet`, keeps them: see `SMS.md`.)
+Declare READ_SMS, SEND_SMS, RECEIVE_SMS, RECEIVE_MMS and RECEIVE_WAP_PUSH for
+the optional default SMS handler. The Android role picker is available before
+server pairing and from Settings → Accounts. Android grants and revokes access.
+Review [SMS.md](SMS.md) before submission. Play handles package updates.
 
 ### READ_CONTACTS (Contacts)
 

@@ -145,6 +145,7 @@ struct ConnexionService: View {
     @Environment(Depot.self) private var depot
     @Environment(\.openURL) private var ouvrirURL
     let service: Service
+    var ajout = false
 
     /// The chosen way: « qr », « telephone », « jeton », or a login window's platform.
     @State private var mode: String?
@@ -172,7 +173,7 @@ struct ConnexionService: View {
 
     var body: some View {
         Group {
-            if (associe || etat == "pairing" && mode == nil) && !essaiAffichage {
+            if !ajout && (associe || etat == "pairing" && mode == nil) && !essaiAffichage {
                 Section {
                     Button(t("Déconnecter"), role: .destructive) { deconnecter = true }
                 }
@@ -205,7 +206,7 @@ struct ConnexionService: View {
             Button(t("Annuler"), role: .cancel) {}
         }
         .fullScreenCover(item: Binding(get: { fenetre.map { FenetreChoisie(plateforme: $0) } }, set: { fenetre = $0?.plateforme })) { f in
-            FenetreConnexion(service: service, plateforme: f.plateforme) { fenetre = nil }
+            FenetreConnexion(service: service, plateforme: f.plateforme, autreCompte: ajout, cible: depot.cibleConnexion[service.cle]) { fenetre = nil }
                 .environment(depot)
         }
         .sheet(isPresented: $avertissementSnap) {
@@ -325,7 +326,7 @@ struct ConnexionService: View {
                     depot.connecterService(.telegram, ["cmd": "login_code", "code": net(code)])
                     code = ""
                 }
-                Button(t("Recommencer")) { depot.deconnecterService(.telegram) }.foregroundStyle(Theme.textePale)
+                Button(t("Recommencer")) { depot.finLiaison(.telegram) }.foregroundStyle(Theme.textePale)
             }
         } else if let e = depot.etapeTelegram, e.etape == "password" {
             Section {
@@ -336,14 +337,14 @@ struct ConnexionService: View {
                     depot.connecterService(.telegram, ["cmd": "login_password", "password": motDePasse])
                     motDePasse = ""
                 }
-                Button(t("Recommencer")) { depot.deconnecterService(.telegram) }.foregroundStyle(Theme.textePale)
+                Button(t("Recommencer")) { depot.finLiaison(.telegram) }.foregroundStyle(Theme.textePale)
             }
         } else if mode == "qr" {
             Section {
                 EtapeQR(service: .telegram)
                 Button(t("Se connecter plutôt avec mon numéro")) {
                     mode = nil
-                    depot.deconnecterService(.telegram)
+                    depot.finLiaison(.telegram)
                 }
             }
         } else {
@@ -490,6 +491,8 @@ struct FenetreConnexion: View {
     @Environment(Depot.self) private var depot
     let service: Service
     let plateforme: String
+    var autreCompte = false
+    var cible: String? = nil
     let fini: () -> Void
 
     @State private var modele = ModeleFenetre()
@@ -518,7 +521,7 @@ struct FenetreConnexion: View {
                                 .font(Theme.police(13)).foregroundStyle(modele.avisSlack != nil ? Theme.danger : Theme.texte)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8)
                         }
-                        VueWeb(modele: modele, depart: Pages.depart(service, plateforme), agent: Pages.agent(service))
+                        VueWeb(modele: modele, autreCompte: autreCompte, depart: Pages.depart(service, plateforme), agent: Pages.agent(service))
                     }
                 }
             }
@@ -541,6 +544,7 @@ struct FenetreConnexion: View {
         }
         .preferredColorScheme(Theme.schema)
         .onAppear {
+            depot.cibleConnexion[service.cle] = cible
             modele.service = service
             modele.plateforme = plateforme
             modele.envoyer = { c in
@@ -548,6 +552,7 @@ struct FenetreConnexion: View {
                     cookiesX = c
                     return
                 }
+                depot.cibleConnexion[service.cle] = cible
                 if service == .snapchat {
                     depot.connecterSnapchat(c)
                 } else {
@@ -816,7 +821,7 @@ final class ModeleFenetre {
     }
 
     private func cookies(_ f: @escaping ([HTTPCookie]) -> Void) {
-        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { l in
+        vue?.configuration.websiteDataStore.httpCookieStore.getAllCookies { l in
             DispatchQueue.main.async { f(l) }
         }
     }
@@ -1018,6 +1023,7 @@ final class ModeleFenetre {
 /// The WKWebView, with the default (persistent) web storage, like Android's WebView.
 private struct VueWeb: UIViewRepresentable {
     let modele: ModeleFenetre
+    let autreCompte: Bool
     let depart: URL
     let agent: String
 
@@ -1025,7 +1031,7 @@ private struct VueWeb: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let conf = WKWebViewConfiguration()
-        conf.websiteDataStore = .default()
+        conf.websiteDataStore = autreCompte ? .nonPersistent() : .default()
         let v = WKWebView(frame: .zero, configuration: conf)
         v.customUserAgent = agent
         v.navigationDelegate = context.coordinator

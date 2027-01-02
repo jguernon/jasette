@@ -89,10 +89,11 @@ const (
 
 // A kept message: the bridge's line as is, and what's needed to order it.
 type msgCache struct {
-	id   string
-	tmp  string
-	time int64
-	brut json.RawMessage
+	removed bool
+	id      string
+	tmp     string
+	time    int64
+	brut    json.RawMessage
 }
 
 type convCache struct {
@@ -131,10 +132,11 @@ type convFichier struct {
 
 // teteMsg: what's needed from a message to order it.
 type teteMsg struct {
-	ID    string `json:"id"`
-	TmpID string `json:"tmp_id"`
-	Conv  string `json:"conv"`
-	Time  int64  `json:"time"`
+	System string `json:"system,omitempty"`
+	ID     string `json:"id"`
+	TmpID  string `json:"tmp_id"`
+	Conv   string `json:"conv"`
+	Time   int64  `json:"time"`
 }
 
 func lireMsg(brut json.RawMessage) (msgCache, string, bool) {
@@ -142,7 +144,12 @@ func lireMsg(brut json.RawMessage) (msgCache, string, bool) {
 	if json.Unmarshal(brut, &t) != nil || t.ID == "" {
 		return msgCache{}, "", false
 	}
-	return msgCache{id: t.ID, tmp: t.TmpID, time: t.Time, brut: brut}, t.Conv, true
+	if t.System == "deleted" {
+		// Only keep the identity needed for reconciliation after a reconnect.
+		t.TmpID = ""
+		brut, _ = json.Marshal(t)
+	}
+	return msgCache{removed: t.System == "deleted", id: t.ID, tmp: t.TmpID, time: t.Time, brut: brut}, t.Conv, true
 }
 
 func cachePath(svc string) string { return filepath.Join(serveurDir(), "cache-"+svc+".json") }
@@ -348,7 +355,7 @@ func (c *Cache) page(ligne []byte) {
 	}
 	var nouveaux []msgCache
 	for _, b := range ev.Items {
-		if m, _, ok := lireMsg(b); ok {
+		if m, conv, ok := lireMsg(b); ok && (conv == "" || conv == ev.Conv) {
 			nouveaux = append(nouveaux, m)
 		}
 	}
@@ -384,9 +391,9 @@ func fusionnerPage(anc, page []msgCache) []msgCache {
 	if len(page) == 0 {
 		return nil
 	}
-	ids := make(map[string]bool, len(page))
-	for _, m := range page {
-		ids[m.id] = true
+	ids := make(map[string]int, len(page))
+	for i, m := range page {
+		ids[m.id] = i
 	}
 	premier, dernier := page[0], page[len(page)-1]
 	var avant, apres []msgCache
@@ -397,7 +404,10 @@ func fusionnerPage(anc, page []msgCache) []msgCache {
 		}
 	}
 	for _, m := range anc {
-		if ids[m.id] {
+		if i, found := ids[m.id]; found {
+			if m.removed {
+				page[i] = m
+			}
 			continue
 		}
 		switch {
@@ -437,6 +447,13 @@ func (c *Cache) message(ligne []byte) {
 	trouve := false
 	for i, x := range e.items {
 		if x.id == m.id || (m.tmp != "" && x.tmp == m.tmp) {
+			if x.removed {
+				return
+			}
+			if m.removed && m.time == 0 {
+				m.time = x.time
+				m.brut, _ = json.Marshal(teteMsg{System: "deleted", ID: m.id, Conv: conv, Time: m.time})
+			}
 			e.items[i] = m
 			trouve = true
 			break

@@ -316,15 +316,28 @@ device, the server log says so, one line per minute at most:
 (`@me:matrix.org`, `@me@mastodon.social`, a JID, Zulip's email and host,
 Slack's workspaces). Without it, a client shows an `id` that contains « @ ».
 
-**Several accounts** (Matrix, Mastodon, XMPP, Zulip). The bridge runs them
-side by side; the server only relays and replays. A client that knows
+**Several accounts**. Messenger, Matrix, Mastodon, XMPP and Zulip manage
+multiple accounts in their bridges. For Instagram, Threads, X, Reddit,
+TikTok, LinkedIn, Bluesky, Discord, WhatsApp, Signal, Telegram, GroupMe
+and Slack the server runs a separate bridge process per extra account,
+with its own data and media directories. The first account keeps its
+original storage and identifiers. A client that knows
 nothing of this keeps working: one inbox, `state` = the best of the accounts.
 `{"ev":"comptes","items":[{"id","name","address","state","needs_key","avatar"}]}`
 lists them (an empty list: none signed in, but the bridge supports it; no event
 at all: an older bridge, so don't offer « Add an account »).
 - `login` (and `login_code`) with `"compte":"nouveau"` adds an account; with
   `"compte":"2"`, signs in again to that one, whose `state` is `unpaired`.
+- For server-managed accounts, `pair`, `pair_phone`, `login_code` and
+  `login_password` accept the same target as `login`. The server emits
+  `compte_connecte` with the account ID on identification and clears
+  temporary pairing steps without resetting the whole service.
 - `unpair` with `"compte":"2"` removes that one; without `compte`, all of them.
+  Messenger and server-managed services require an explicit target for `unpair`, `logout` and `history_pin`
+  when multiple profiles are connected. An additional Messenger login updates
+  `comptes` without a service-wide `paired` event. The profile name is the
+  display fallback when no email address is available. Account IDs remain stable. The visible number is the current one-based
+  position in the list of profiles.
 - `cle_recuperation` takes `compte` too; without it, the account that waits for it.
 - `paired`, `login_step`, `error` and `cle_recuperation` events carry the
   `compte` they are about when it isn't the only one.
@@ -1258,7 +1271,10 @@ Three (optional) objects are added:
 - `moods`: each conversation's **Mood**, `{id: name}` (see « Mood
   rule » below);
 - `emojis`: each conversation's **quick emoji**, `{id: "👍"}` (see
-  « Quick emoji rule » below);
+  « Quick emoji rule » below). The reserved key `@double:<conversation id>`
+  holds the independent double-tap/double-click reaction. Missing means off.
+  The bridge receives the usual `react` command on the confirmed message.
+  Older clients retain these entries when syncing the map.
 - `groupes_auto`: the **manual correction of the inbox's automatic
   grouping**, `{id: "codes"|"promos"|"rdv"|"argent"|"avis"|"aucun"}` (see « Automatic
   grouping rule » below).
@@ -1821,11 +1837,14 @@ rule for `spam` (union by id).
 (`conv`: the id without prefix.)
 
 Offered by Google (`pont`), Messenger (`pont-meta`) and Instagram
-(`pont-ig`, and `pont-meta` when it serves Instagram). The client removes the
-conversation right away (list, archives, messages, marks).
+(`pont-ig`, and `pont-meta` when it serves Instagram). Clients request deletion
+after a separate confirmation and wait for the bridge to send `deleted`.
+Hiding the thread in Jasette is a separate trash mark and sends no delete command.
+See the [bridge audit](SUPPRESSIONS.md) for per-service limits.
 
-- **Google**: nothing special on success (the conversation
-  disappears from the following lists); failure: `{"ev":"error","where":"delete","text":"suppression : …"}`.
+- **Google** emits `{"ev":"deleted","conv":"<id>"}` on a successful delete
+  request or an explicit deleted/trash state from the phone. On failure it sends
+  `{"ev":"error","where":"delete","text":"suppression : …"}`.
 - **Messenger** (`DeleteThreadTask`, like mautrix-meta: `remove_type` 0,
   sync group 1; for an encrypted thread, the key of its original Facebook
   thread and group 95) and **Instagram** (instameow's
@@ -2848,8 +2867,8 @@ answer `edit` with an error, and have no `retirer`):
   `"edited":true` (also on received edits). Matrix (`m.replace`), XMPP
   (XEP-0308, last message only), Zulip (`PATCH /messages/{id}`), Mastodon
   (`PUT /api/v1/statuses/{id}`). IRC: `error` (`where: "edit"`).
-- `retirer` success: a `message` event with the same `id`, `system: "deleted"`
-  and the text « 🚫 Message retiré » (§5.14). Matrix (redaction), XMPP
+- On `retirer` success the message has the same `id` and `system: "deleted"`.
+  The optional display text is for older clients (§5.14). Matrix (redaction), XMPP
   (XEP-0424 retraction, when the server advertises it), Zulip
   (`DELETE /messages/{id}`, when the realm allows it), Mastodon
   (`DELETE /api/v1/statuses/{id}`). IRC: `error`.
@@ -2891,7 +2910,7 @@ client). `text` stays filled in, in French, for old clients.
 
 | `system` | French text | bridges |
 |---|---|---|
-| `deleted` | 🚫 Message retiré | all (X, Signal used to write « 🚫 Message supprimé », Reddit « Message retiré ») |
+| `deleted` | Remove this ID from the thread | Explicit deletion marker, including in history pages. Older clients may show a placeholder. |
 | `call` | 📞 Appel | Telegram |
 | `history_cleared` | Historique effacé | Telegram |
 | `safety_number_changed` | 🔐 Le numéro de sécurité de cette personne a changé | Signal |
@@ -3681,3 +3700,44 @@ A disconnected worker restores read-only mode. The server does not resend
 an ambiguous failure. Muse checks the outgoing bubble in its dedicated
 web page. Grok checks the delivery result from the SDK. See
 `pont-assistants/README.md` for installation and limitations.
+
+## 13. Android phone SMS relay
+
+The server advertises `sms` in the authenticated service list outside demo mode.
+The Android source must hold the system SMS role. The user enables the relay in
+Accounts for the primary pairing and can turn it off there. Every client paired
+with that server can then read SMS and MMS, including verification codes and media, and initiate
+billable sends. The connection uses the existing pinned TLS session. There is
+no public HTTP endpoint, MCP tool, or SMS provider running on the server.
+
+1. The phone sends `{"sms_phone":{"ev":"start","mms":true}}`. The server accepts one
+   authenticated source at a time, replying with `{"sms_phone":{"cmd":"active"}}`
+   or `{"sms_phone":{"cmd":"busy"}}`. Reconnecting with the same device token
+   supersedes the old socket. The server requests the conversation list.
+2. A desktop subscribes with `{"rejouer":"sms"}` on each connection. It gets
+   `state` events for `ready`, `phone_offline` or `unpaired` and uses the
+   normal `svc` / `cmd` and `svc` / `ev` envelopes. The desktop ID prefix is
+   `sms:`. The wire conversation ID contains an Android thread ID and a tag
+   bound to the relay activation and recipient. The phone recomputes the tag
+   before sending. Bare local Android thread IDs remain local.
+3. The server forwards `conversations`, `messages`, `read`, `new` and
+   `send` under `sms_phone`. The phone returns `conversations`, `conversation`,
+   `messages`, `message`, `sent` or `error` through that same envelope.
+   A new conversation takes a phone number. Sending takes a conversation ID,
+   text and a unique `tmp_id`. The phone resolves the number again from Android.
+   Short codes, groups and RCS sends are unavailable. RCS uses the Google bridge.
+   A phone advertising `mms` accepts `send_media` for one photo or short video,
+   with optional text, using a completed `put` from the same client. Android checks
+   the SIM limit and resizes images before submission. A `download` names a part
+   of a specific MMS in the tagged conversation. The phone rechecks membership
+   and returns `media` via a temporary upload. Only the requesting sockets get
+   a download grant for that file. The normal deposit cleanup still applies.
+4. The phone observes its SMS provider and publishes live updates. The server
+   keeps the latest list in memory for subscribers, and asks the phone for
+   history pages using `count` and `before_time`. The desktop keeps its usual
+   local cache. The server clears the relay on disconnect or explicit `stop`.
+5. Neither end queues SMS sends across an outage. The phone records the most
+   recent 256 request IDs before submission. A positive `sent` acknowledges
+   submission to Android. The provider row gives the subsequent status.
+   A disconnect or timeout before acknowledgement leaves delivery uncertain.
+   Check the phone before manually retrying.

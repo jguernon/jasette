@@ -80,7 +80,10 @@ struct CompteServiceView: View {
             }
             // The other ways in (QR, codes, login windows), or « Déconnecter » once connected.
             // Several accounts: each has its own « Déconnecter », above.
-            if comptes.count < 2 && versCompte == nil { ConnexionService(service: service) }
+            if (comptes.count < 2 && versCompte == nil) ||
+                (versCompte != nil && ![Service.matrix, .mastodon, .xmpp, .zulip].contains(service)) {
+                ConnexionService(service: service, ajout: versCompte != nil).id(versCompte)
+            }
 
             Section {
                 EmptyView()
@@ -96,7 +99,9 @@ struct CompteServiceView: View {
             depot.oublierErreurConnexion(service)
             if service == .irc { depot.demanderReseaux() }
         }
-        .onChange(of: depot.liaisonsReussies) { versCompte = nil }
+        .onChange(of: depot.liaisonsReussies[service.cle]) { ouvrirFormulaire(nil) }
+        .onDisappear { depot.cibleConnexion[service.cle] = nil }
+        .onAppear { depot.cibleConnexion[service.cle] = versCompte }
         .confirmationDialog(t("Déconnecter ce compte ?"), isPresented: Binding(get: { aDeconnecter != nil }, set: { if !$0 { aDeconnecter = nil } }),
                             titleVisibility: .visible, presenting: aDeconnecter) { c in
             Button(t("Déconnecter"), role: .destructive) { depot.deconnecterCompte(service, c.id) }
@@ -127,6 +132,7 @@ struct CompteServiceView: View {
         utilisateur = ""
         motDePasse = ""
         code = ""
+        depot.preparerCompte(service, vers)
         versCompte = vers
     }
 
@@ -136,8 +142,8 @@ struct CompteServiceView: View {
                 HStack(spacing: 10) {
                     Circle().fill(c.etat == "ready" ? Theme.succes : c.etat == "unpaired" ? Theme.danger : Theme.averti).frame(width: 8, height: 8)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(c.titre).font(Theme.police(17, .semibold)).lineLimit(1)
-                        Text([c.adresse, texteEtatService(c.etat)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text(depot.rang(service, c.id).map { "\($0) - \(c.etiquette)" } ?? c.titre).font(Theme.police(17, .semibold)).lineLimit(1)
+                        Text([comptes.count > 1 ? "" : c.adresse, texteEtatService(c.etat)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(Theme.police(12)).foregroundStyle(Theme.textePale).lineLimit(1)
                     }
                     Spacer()
@@ -413,7 +419,7 @@ struct CompteServiceView: View {
     // MARK: GroupMe
 
     @ViewBuilder private var groupme: some View {
-        if !pret {
+        if formulaire {
             Section {
                 SecureField(t("Jeton d'accès (dev.groupme.com)"), text: $code)
                     .textInputAutocapitalization(.never)

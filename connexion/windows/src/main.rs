@@ -422,7 +422,8 @@ fn main() {
         std::process::exit(2);
     };
     let donnees = dossier_donnees(svc.dossier);
-    if svc.genre == Genre::TikTok {
+    let autre_compte = std::env::var("JASETTE_META_EPHEMERE").as_deref() == Ok("1");
+    if svc.genre == Genre::TikTok && !autre_compte {
         let _ = std::fs::remove_dir_all(&donnees); // always a new login
     }
     let _ = std::fs::create_dir_all(&donnees);
@@ -444,6 +445,7 @@ fn main() {
     let p_charge = proxy.clone();
     let mut contexte = WebContext::new(Some(donnees));
     let mut constructeur = WebViewBuilder::new_with_web_context(&mut contexte)
+        .with_incognito(autre_compte)
         .with_url(svc.debut)
         .with_devtools(false)
         .with_on_page_load_handler(move |e, _url| {

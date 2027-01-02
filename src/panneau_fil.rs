@@ -185,11 +185,11 @@ impl Jasette {
                             // than an unknown number of participants.
                             groupes::detail_espace(&conv, service)
                         } else if conv.group {
-                            format!("{} participants · {}", conv.members.len() + 1, service.nom())
+                            format!("{} participants · {}", conv.members.len() + 1, self.nom_numero(&conv.id, service.nom()))
                         } else {
                             let qui = conv.members.first().filter(|m| **m != nom).cloned();
                             let ecrit = self.ecrit(&conv.id).map(|_| t("Écrit…").to_string());
-                            let nom_svc = self.nom_service_id(&conv.id);
+                            let nom_svc = self.nom_numero(&conv.id, self.nom_service_id(&conv.id));
                             match (ecrit.or_else(|| self.activite(&conv)), qui) {
                                 // « Actif il y a 12 min » (active 12 min ago) first (src/presence.rs).
                                 (Some(a), _) => format!("{a} · {nom_svc}"),
@@ -199,7 +199,7 @@ impl Jasette {
                         };
                         // Several accounts on this service: whose conversation it is.
                         // Never append the shared bridge account to an assistant’s name.
-                        let detail = if conv.id.starts_with("y:") || conv.account.is_empty() { detail } else { format!("{detail} · {}", conv.account) };
+                        let detail = if conv.id.starts_with("y:") || conv.account.is_empty() || self.plusieurs_comptes(service) { detail } else { format!("{detail} · {}", conv.account) };
                         let en_ligne = self.en_ligne(&conv);
                         // Touching the name or avatar opens the person's profile
                         // (src/personne.rs), or the group's card (src/fiche_groupe.rs).
@@ -230,7 +230,7 @@ impl Jasette {
                                         .relative()
                                         .child(self.avatar_affiche(&conv, 38.))
                                         .when(en_ligne, |d| d.child(presence::point_presence(38., givre_haut)))
-                                        .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.logo_de(&conv.id, 16.))),
+                                        .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.badge_avatar(&conv.id, 16.))),
                                 )
                                 .child(
                                     div()
@@ -257,8 +257,8 @@ impl Jasette {
                         .child(bouton_medias)
                         .child(bouton_info)
                         .child(bouton_options)
-                        // RCS / SMS: only for Google Messages.
-                        .when(service_de(&conv.id) == Service::GoogleMessages, |d| {
+                        // Only Google Messages can advertise RCS.
+                        .when(matches!(service_de(&conv.id), Service::GoogleMessages | Service::Sms), |d| {
                             d.child(
                                 div()
                                     .px(px(10.))
@@ -267,7 +267,7 @@ impl Jasette {
                                     .text_size(px(11.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .when(conv.rcs, |d| d.bg(alpha(th().accent, 0.12)).text_color(th().accent).child("RCS"))
-                                    .when(!conv.rcs, |d| d.bg(alpha(th().succes, 0.12)).text_color(th().succes).child("SMS")),
+                                    .when(!conv.rcs, |d| d.bg(alpha(th().succes, 0.12)).text_color(th().succes).child("SMS / MMS")),
                             )
                         })
                     },
@@ -470,8 +470,8 @@ impl Jasette {
         let id_m = id.clone();
         let id_a = id.clone();
         let id_f = id.clone();
-        let favori = self.reglages.head.contains(&id);
-        let etoile = self.reglages.etoiles.contains(&id);
+        let favori = self.liens_sms.position(&self.reglages.head, &id).is_some();
+        let etoile = self.liens_sms.position(&self.reglages.etoiles, &id).is_some();
         let id_t = id.clone();
         let epinglee = self.reglages.epingles.contains(&id);
         let id_e = id.clone();
@@ -496,7 +496,7 @@ impl Jasette {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let f = &mut this.reglages.head;
                     if favori {
-                        f.retain(|x| x != &id_f);
+                        this.liens_sms.retirer(f, &id_f);
                     } else {
                         f.push(id_f.clone());
                     }
@@ -516,7 +516,7 @@ impl Jasette {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let f = &mut this.reglages.etoiles;
                     if etoile {
-                        f.retain(|x| x != &id_t);
+                        this.liens_sms.retirer(f, &id_t);
                     } else {
                         f.push(id_t.clone());
                     }
@@ -619,11 +619,34 @@ impl Jasette {
         if let Some(note) = note {
             menu = menu.child(div().px(px(12.)).py(px(6.)).text_size(px(12.)).text_color(th().texte_pale).child(note));
         }
-        // « Supprimer »: into Jasette's trash (src/poubelle.rs, Réglages > Poubelle),
-        // never deleted at the service.
+        // A separate, explicit confirmation. The trash action remains reversible.
+        if matches!(svc, Service::GoogleMessages | Service::Messenger | Service::Instagram)
+            && self.convs.iter().chain(self.archives.iter()).any(|c| c.id == id)
+        {
+            let id_remote = id.clone();
+            let confirm = self.confirmer_suppression;
+            let label = if confirm {
+                crate::ouverts::tr("Confirmer la suppression sur", "Confirm deletion from")
+            } else {
+                crate::ouverts::tr("Supprimer sur", "Delete from")
+            };
+            let title = format!("{} {}{}", label, svc.nom(), if confirm { "" } else { "…" });
+            menu = menu.child(item("menu-delete-service", "trash", title, th().danger, true)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.choisie.as_deref() != Some(&id_remote) { return; }
+                    if confirm && this.confirmer_suppression {
+                        this.confirmer_suppression = false;
+                        this.menu_conv = false;
+                        this.supprimer_conversation(&id_remote);
+                    } else {
+                        this.confirmer_suppression = true;
+                    }
+                    cx.notify();
+                })));
+        }
         let id_s = id.clone();
         menu.child(div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(th().survol)).child(
-            item("menu-supprimer", "trash", t("Supprimer la conversation").into(), th().danger, true).on_click(cx.listener(move |this, _, _, cx| {
+            item("menu-supprimer", "trash", crate::ouverts::tr("Masquer dans Jasette", "Hide in Jasette").into(), th().danger, true).on_click(cx.listener(move |this, _, _, cx| {
                 this.menu_conv = false;
                 this.effacer_conv(&id_s);
                 cx.notify();

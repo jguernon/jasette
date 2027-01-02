@@ -454,8 +454,10 @@ func (p *Pont) onEvent(cli *whatsmeow.Client, raw any) {
 				c.MarkedUnread = true
 			}
 		})
+	case *events.DeleteForMe:
+		p.removeMessage(p.canon(cli, evt.ChatJID).String(), evt.MessageID)
 	case *events.DeleteChat:
-		p.setConvFlag(cli, evt.JID, func(c *convState) { c.Hidden = true })
+		p.removeThread(p.canon(cli, evt.JID).String(), evt.Timestamp.UnixMilli())
 	case *events.Contact:
 		go p.refreshName(cli, evt.JID)
 	case *events.PushName:

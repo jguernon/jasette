@@ -1026,6 +1026,7 @@ impl Jasette {
                                 Service::TikTok => ("TikTok", t("messagerie du site de TikTok (expérimental)")),
                                 Service::LinkedIn => ("LinkedIn", "linkedingo (mautrix-linkedin)"),
                                 Service::Snapchat => ("Snapchat", "snapcap-native (MIT), Node.js"),
+                                Service::Sms => (t("SMS du téléphone"), "Android"),
                                 Service::IMessage => ("iMessage", "Messages (macOS)"),
                                 Service::Slack => ("Slack", t("API web de Slack (comme app.slack.com)")),
                                 Service::GroupMe => ("GroupMe", t("API publique GroupMe v3, Faye")),

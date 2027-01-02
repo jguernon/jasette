@@ -1,0 +1,1 @@
+Ajoutez plusieurs comptes par service sur votre serveur Jasette et repérez-les grâce aux numéros dans la recherche et les conversations. Choisissez une réaction dans Ambiance et touchez deux fois un message pour l’appliquer. Jasette peut maintenant devenir votre appli SMS par défaut et relayer vos SMS aux appareils jumelés. Ce mode ne prend pas en charge le RCS.

@@ -118,6 +118,20 @@ func TestMoodsAncienFichier(t *testing.T) {
 
 // The quick emoji: set, kept by an old client, bounded to 32 bytes,
 // removed, protected from a lagging client, read back from disk.
+func TestReactionDouble(t *testing.T) {
+	s, c := serveurEssai(t)
+	s.recevoirMarques(c, json.RawMessage(`{"emojis":{"m:9":"👍","@double:m:9":"🔥"},"version":0}`))
+	tr := lireTrame(t, c)
+	if tr.Marques.Emojis["m:9"] != "👍" || tr.Marques.Emojis["@double:m:9"] != "🔥" {
+		t.Fatalf("envoi et réaction indépendants : %+v", tr.Marques.Emojis)
+	}
+	s.recevoirMarques(c, json.RawMessage(`{"emojis":{"m:9":"👍"},"version":1}`))
+	tr = lireTrame(t, c)
+	if len(tr.Marques.Emojis) != 1 || tr.Marques.Emojis["m:9"] != "👍" {
+		t.Fatalf("réaction désactivée : %+v", tr.Marques.Emojis)
+	}
+}
+
 func TestEmojis(t *testing.T) {
 	s, c := serveurEssai(t)
 

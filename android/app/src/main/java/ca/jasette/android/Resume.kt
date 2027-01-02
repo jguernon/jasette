@@ -282,7 +282,10 @@ fun Msg.apercuCanonique(): String =
     Resume.canonique(text, attachments.map { it.mime to it.name }, media, Service.de(conv) == Service.SNAPCHAT)
 
 /** This message as a notification or Android Auto shows it (never its bubble). */
-fun Msg.resume(): String = Resume.texte(apercuCanonique(), fromMe, kind == "admin")
+fun Msg.resume(): String {
+    if (SmsJson.threadDe(conv) != null && id.startsWith("sms.")) ReactionsSms.apercu(text)?.let { return it }
+    return Resume.texte(apercuCanonique(), fromMe, kind == "admin")
+}
 
 /**
  * A conversation's preview line, in the UI language, on one line: the friendly
@@ -300,5 +303,7 @@ fun Conv.ligneApercu(vousAvant: Boolean = true, vide: Boolean = false): String {
         if (vide) return ""
     }
     val vous = vousAvant && fromMe && preview.isNotBlank() && Resume.reconnaitre(preview) == null
-    return ((if (vous) t("Vous : ") else "") + Resume.conversation(preview, fromMe, Service.de(id) == Service.SNAPCHAT)).replace('\n', ' ')
+    val reaction = if (!group && SmsJson.threadDe(id) != null) ReactionsSms.apercu(preview) else null
+    val ligne = reaction ?: Resume.conversation(preview, fromMe, Service.de(id) == Service.SNAPCHAT)
+    return ((if (vous) t("Vous : ") else "") + ligne).replace('\n', ' ')
 }

@@ -176,13 +176,30 @@ fun Fil(
     retiree: (String) -> Unit = {},
     reglages: () -> Unit = {},
 ) {
+    // Never present a composer or an endless spinner for a mark from the other provider.
+    if (Depot.filIncompatible(id)) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(t("Aucun fil correspondant sur ce téléphone."), color = P.texte)
+            TextButton(onClick = retour) { Text(t("Retour"), color = P.accent) }
+        }
+        return
+    }
     val conv = Depot.conv(id)
     var autoClean by remember(id) { mutableStateOf(false) }
     if (autoClean && conv != null) AutoCleanSheet(id, nomAffiche(conv)) { autoClean = false }
     // What the header shows: the conversation, or its kept card if it is marked.
     val entete = conv ?: if (estMarquee(id)) convMarquee(id) else null
     val absente = absence(id)
-    val liste = Depot.messages[id].orEmpty()
+    val bruts = Depot.messages[id].orEmpty()
+    val sms = Depot.estSms(id)
+    val filSms = remember(bruts, sms, conv?.group) {
+        if (sms && conv?.group == false) ca.jasette.android.ReactionsSms.regrouper(bruts) else null
+    }
+    val liste = filSms?.messages ?: bruts
+    val numero = if (sms) ca.jasette.android.ReactionsSms.destinataire(conv) else null
+    val envoyerReaction = if (sms) envoiReactionSms(id, numero) else { m: Msg, emoji: String -> Depot.reagir(m.conv, m.id, emoji) }
+    fun peutReagir(m: Msg) = m.conv == id && (!sms || (numero != null && filSms?.cibles?.contains(m.id) == true))
     var plein by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     // The reactions bar: the message and its bubble, drawn on top of the thread
@@ -274,8 +291,9 @@ fun Fil(
             if (cible != null) cibleAbsente()
         }
     }
-    LaunchedEffect(cible, liste, Depot.chargement) {
-        val mid = cible ?: return@LaunchedEffect
+    LaunchedEffect(cible, liste, filSms, Depot.chargement) {
+        val demandeId = cible ?: return@LaunchedEffect
+        val mid = filSms?.originaux?.get(demandeId) ?: demandeId
         if (liste.any { it.id == mid }) {
             allerA(mid)
             cible = null
@@ -385,9 +403,9 @@ fun Fil(
                                 else conv?.let { Depot.presenceDe(it) }?.let { texteActivite(it, System.currentTimeMillis()) }
                             Text(
                                 (activite?.let { "$it · " } ?: "") +
-                                nomServiceConv(id, Service.de(id)) + (if (conv?.rcs == true) " · RCS" else "") +
+                                nomServiceConv(id, Service.de(id)) + (if (conv?.rcs == true) " · RCS" else if (sms && Depot.roleSms) " · MMS" else "") +
                                     // Several accounts: whose conversation it is. Grok's name is already the service.
-                                    (if (id.startsWith("y:")) "" else conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
+                                    (if (id.startsWith("y:") || ca.jasette.android.Ouverts.profils(Service.de(id)).isNotEmpty()) "" else conv?.account?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
                                     (absente.indication()?.let { " · $it" } ?: ""),
                                 fontSize = 12.sp, lineHeight = 15.sp, color = P.sousTitreBarre, style = androidx.compose.material3.LocalTextStyle.current.merge(TITRE_SERRE),
                             )
@@ -597,6 +615,7 @@ fun Fil(
                         m, groupe = conv?.group == true || conv?.large == true, nomConv = entete?.let { nomAffiche(it) } ?: "", premier = premier, dernier = dernier,
                         surligne = if (recherche) q else "", courant = m.id == courant,
                         // The reactions bar (if the service reacts) and the actions in place of the input.
+                        choisirReaction = envoyerReaction.takeIf { peutReagir(m) },
                         reagir = { coords ->
                             if (m.kind != "admin") reaction = m to coords
                         },
@@ -643,7 +662,7 @@ fun Fil(
             )
             val sv = Service.de(m.conv)
             // Only the reactions float over the thread; the other actions are at the bottom.
-            if (sv.reactions || AutoClean.states[m.conv]?.flagAvailable == true) {
+            if (peutReagir(m) && (sv.reactions || AutoClean.states[m.conv]?.flagAvailable == true)) {
                 val ecart = with(LocalDensity.current) { 6.dp.roundToPx() }
                 Box(
                     Modifier.fillMaxSize().layout { mesurable, contraintes ->
@@ -673,7 +692,7 @@ fun Fil(
                         dismiss = { reaction = null },
                         choisir = { e ->
                             reaction = null
-                            Depot.reagir(m.conv, m.id, e)
+                            if (peutReagir(m)) envoyerReaction(m, e)
                         },
                         plus = {
                             reaction = null
@@ -691,7 +710,7 @@ fun Fil(
     grilleMsg?.let { m ->
         GrilleEmojis(fermer = { grilleMsg = null }) { e ->
             grilleMsg = null
-            Depot.reagir(m.conv, m.id, e)
+            if (peutReagir(m)) envoyerReaction(m, e)
         }
     }
 
@@ -716,7 +735,9 @@ fun Fil(
         )
     }
     aRetirer?.let { m ->
-        androidx.compose.material3.AlertDialog(
+        if (ca.jasette.android.SmsJson.threadDe(m.conv) != null) {
+            ConfirmerEffacementSms(m.conv, m) { aRetirer = null }
+        } else androidx.compose.material3.AlertDialog(
             onDismissRequest = { aRetirer = null },
             containerColor = P.menu,
             title = { Text(t("Retirer le message ?"), color = P.texteFort) },
@@ -813,6 +834,7 @@ private fun Message(
     dernier: Boolean,
     surligne: String,
     courant: Boolean,
+    choisirReaction: ((Msg, String) -> Unit)?,
     reagir: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit,
     pop: Long? = null,
     agrandir: (String) -> Unit,
@@ -835,6 +857,10 @@ private fun Message(
             bulle?.let(reagir)
         }
     }
+    val doubleToucher: (() -> Unit)? = if (choisirReaction == null || m.local || m.kind == "admin" || echec || m.id.isBlank()) null
+        else Marques.reactionParDefaut(m.conv)?.let { emoji ->
+            { choisirReaction(m, emoji) }
+        }
     val reessayer = { Depot.reessayer(m.conv, m.tmpId) }
     val aReactions = m.reactions.isNotEmpty()
     // In a group or a space, in bubbles: the author's photo (§5.13) to the left
@@ -887,16 +913,16 @@ private fun Message(
                 val activiteDot = m.conv == Assistant.DOT.fil && !m.fromMe && m.kind == "dots_activity"
                 if (!activiteDot) for (p in m.attachments) {
                     if (p.estAudio) {
-                        PieceVocale(m.fromMe, p, LocalMood.current, appuiLong)
+                        PieceVocale(m.fromMe, p, LocalMood.current, appuiLong, doubleToucher)
                     } else if (p.estVideo) {
-                        PieceVideo(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong)
+                        PieceVideo(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong, doubleToucher = doubleToucher)
                     } else if (p.estImage || Depot.vignettes.containsKey(p.mediaId)) {
-                        PieceImage(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong, agrandir = agrandir)
+                        PieceImage(p, envoi = c == Coche.ENVOI && m.local, appuiLong = appuiLong, doubleToucher = doubleToucher, agrandir = agrandir)
                     } else {
-                        PieceAutre(p.name.ifEmpty { p.mime }, p, appuiLong)
+                        PieceAutre(p.name.ifEmpty { p.mime }, p, appuiLong, doubleToucher)
                     }
                 }
-                if (m.attachments.isEmpty() && m.media.isNotEmpty()) PieceAutre(ca.jasette.android.traduirePont(m.media), null, appuiLong, sansFichier = m)
+                if (m.attachments.isEmpty() && m.media.isNotEmpty()) PieceAutre(ca.jasette.android.traduirePont(m.media), null, appuiLong, doubleToucher, sansFichier = m)
                 // A card with a title and image already says where the link goes: the address
                 // leaves the text (and the bubble disappears if only it remained).
                 // Link previews (PROTOCOLE.md, §5.9) are asked when the message comes on screen,
@@ -935,7 +961,7 @@ private fun Message(
                     val taille = 15f * ca.jasette.android.Marques.tailleMessages * ECHELLE_EMOJI_SEUL
                     Box(
                         Modifier.let { if (courant) it.border(2.dp, P.trouve) else it }
-                            .combinedClickable(onClick = { if (echec) reessayer() }, onLongClick = appuiLong)
+                            .combinedClickable(onClick = { if (echec) reessayer() }, onDoubleClick = doubleToucher, onLongClick = appuiLong)
                             .padding(horizontal = 2.dp)
                             .popElastique(pop),
                     ) {
@@ -946,7 +972,7 @@ private fun Message(
                     val contexte = LocalContext.current
                     Row(
                         Modifier.let { if (courant) it.border(2.dp, P.trouve) else it }
-                            .combinedClickable(onClick = { if (echec) reessayer() }, onLongClick = appuiLong)
+                            .combinedClickable(onClick = { if (echec) reessayer() }, onDoubleClick = doubleToucher, onLongClick = appuiLong)
                             .padding(vertical = 1.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
@@ -962,7 +988,7 @@ private fun Message(
                             Box(Modifier.padding(bottom = 3.dp)) { IconeCoche(c, surBulle = false) }
                         }
                     }
-                    apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong) }
+                    apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong, doubleToucher) }
                 } else if (texteSansLien.isNotEmpty()) {
                     val rayon = 18.dp
                     val forme = if (m.fromMe) {
@@ -990,7 +1016,7 @@ private fun Message(
                                     else -> it
                                 }
                             }
-                            .combinedClickable(onClick = { if (echec) reessayer() }, onLongClick = appuiLong)
+                            .combinedClickable(onClick = { if (echec) reessayer() }, onDoubleClick = doubleToucher, onLongClick = appuiLong)
                             .padding(horizontal = 13.dp, vertical = 8.dp),
                     ) {
                         val contexte = LocalContext.current
@@ -1006,11 +1032,11 @@ private fun Message(
                             lineHeight = (20f * ca.jasette.android.Marques.tailleMessages).sp,
                         )
                     }
-                    apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong) }
+                    apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong, doubleToucher) }
                 } else {
                     // Only the address remained (an Instagram share, for example):
                     // the card alone, no empty bubble.
-                    apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong) }
+                    apercuLien?.let { (a, image) -> CarteApercu(a, image, appuiLong, doubleToucher) }
                 }
             }
             if (aReactions) {
@@ -1060,7 +1086,7 @@ private fun Message(
         }
     }
     }
-    if (qui) QuiAReagi(m) { qui = false }
+    if (qui) QuiAReagi(m, choisirReaction) { qui = false }
 }
 
 /**
@@ -1289,7 +1315,7 @@ internal fun GrilleEmojis(fermer: () -> Unit, choisir: (String) -> Unit) {
 /** Tapping the chip: who reacted with what. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuiAReagi(m: Msg, fermer: () -> Unit) {
+private fun QuiAReagi(m: Msg, choisirReaction: ((Msg, String) -> Unit)?, fermer: () -> Unit) {
     ModalBottomSheet(onDismissRequest = fermer, containerColor = P.menu) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Text(
@@ -1304,10 +1330,10 @@ private fun QuiAReagi(m: Msg, fermer: () -> Unit) {
                         if (r.fromMe) t("Vous") else r.sender.ifEmpty { t("Quelqu'un") },
                         color = P.texteFort, modifier = Modifier.weight(1f),
                     )
-                    if (r.fromMe && Service.de(m.conv).reactions) {
+                    if (r.fromMe && choisirReaction != null && Service.de(m.conv).reactions) {
                         TextButton(shape = formeBouton, onClick = {
                             fermer()
-                            Depot.reagir(m.conv, m.id, r.emoji)
+                            choisirReaction(m, r.emoji)
                         }) { Text(t("Retirer"), color = P.accent) }
                     }
                 }
@@ -1351,7 +1377,7 @@ private fun Reactions(m: Msg, modifier: Modifier, toucher: () -> Unit) {
 /** An image (or the thumbnail of a video being sent, with ▶). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir: (String) -> Unit) {
+private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, doubleToucher: (() -> Unit)?, agrandir: (String) -> Unit) {
     val vignette = Depot.vignettes[p.mediaId]
     val chemin = if (p.estImage) Depot.medias[p.mediaId] else vignette
     // On screen (the list only composes what is visible, or nearly): request it.
@@ -1362,10 +1388,10 @@ private fun PieceImage(p: Piece, envoi: Boolean, appuiLong: () -> Unit, agrandir
         if (chemin != null) {
             ImageFichier(
                 chemin,
-                cadre.combinedClickable(onClick = { if (p.estImage) agrandir(chemin) }, onLongClick = appuiLong),
+                cadre.combinedClickable(onClick = { if (p.estImage) agrandir(chemin) }, onDoubleClick = doubleToucher, onLongClick = appuiLong),
             )
         } else {
-            Box(cadre.combinedClickable(onClick = {}, onLongClick = appuiLong), contentAlignment = Alignment.Center) {
+            Box(cadre.combinedClickable(onClick = {}, onDoubleClick = doubleToucher, onLongClick = appuiLong), contentAlignment = Alignment.Center) {
                 if (Depot.echecs.containsKey(p.mediaId)) {
                     Text(t("Image indisponible"), color = P.textePale, fontSize = 12.sp)
                 } else {
@@ -1410,7 +1436,7 @@ private fun cadrePiece(ratio: Float): Modifier = Modifier.widthIn(max = 260.dp).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PieceVideo(p: Piece, envoi: Boolean, appuiLong: () -> Unit) {
+private fun PieceVideo(p: Piece, envoi: Boolean, appuiLong: () -> Unit, doubleToucher: (() -> Unit)?) {
     val id = p.mediaId
     val fichier = Depot.medias[id]
     val vignette = Depot.vignettes[id]
@@ -1435,7 +1461,7 @@ private fun PieceVideo(p: Piece, envoi: Boolean, appuiLong: () -> Unit) {
         else -> 16f / 9f
     }.coerceIn(0.5f, 2.5f)
     val cadre = cadrePiece(ratio).background(Color(0xFF1C1C1E))
-        .combinedClickable(onClick = { Depot.ouvrirPiece(p) }, onLongClick = appuiLong)
+        .combinedClickable(onClick = { Depot.ouvrirPiece(p) }, onDoubleClick = doubleToucher, onLongClick = appuiLong)
     Box(contentAlignment = Alignment.Center) {
         if (vignette != null) ImageFichier(vignette, cadre, cote = 480) else Box(cadre)
         when {
@@ -1470,14 +1496,14 @@ private fun PieceVideo(p: Piece, envoi: Boolean, appuiLong: () -> Unit) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}, sansFichier: Msg? = null) {
+private fun PieceAutre(nom: String, piece: Piece?, appuiLong: () -> Unit = {}, doubleToucher: (() -> Unit)? = null, sansFichier: Msg? = null) {
     val attente = piece != null && Depot.telechargements.containsKey(piece.mediaId)
     val echec = piece != null && !attente && Depot.echecs.containsKey(piece.mediaId)
     Row(
         Modifier.carte(16.dp)
             .combinedClickable(
                 onClick = { if (piece != null) Depot.ouvrirPiece(piece) else if (sansFichier != null) Depot.rechargerFil(sansFichier.conv) },
-                onLongClick = appuiLong,
+                onDoubleClick = doubleToucher, onLongClick = appuiLong,
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1664,12 +1690,9 @@ private fun Saisie(
                 // As on desktop: the + in a filled circle.
                 IconButton(
                     onClick = {
-                        // Phone SMS: MMS sending is not done.
-                        if (ca.jasette.android.Depot.estSms(conv)) {
-                            erreurEnvoi = t("Envoi de photos : pas encore en mode SMS")
-                        } else {
-                            choix = true
-                        }
+                        if (Depot.estSms(conv) && !Depot.roleSms) {
+                            erreurEnvoi = t("Envoi du MMS impossible. Vérifie la carte SIM et l’appli SMS par défaut.")
+                        } else choix = true
                     },
                     enabled = actif,
                     modifier = Modifier.size(HAUT_SAISIE).boutonTheme(HAUT_SAISIE / 2),
@@ -1714,7 +1737,7 @@ private fun Saisie(
                             }
                         },
                     )
-                    DropdownMenuItem(
+                    if (!Depot.estSms(conv)) DropdownMenuItem(
                         text = { Text(t("Fichier")) },
                         leadingIcon = { Icon(Icones.fichier, null) },
                         onClick = {
@@ -1933,14 +1956,17 @@ private fun actionsMessage(
         ActionMsg(icone, libelle, danger) { fermer(); f() }
     return buildList {
         // Google Messages: no reply to an SMS or MMS (RCS only, like its own app).
-        val smsGoogle = sv == Service.GOOGLE && (m.kind == "sms" || m.kind == "mms")
+        val smsGoogle = Depot.estSms(m.conv) || sv == Service.GOOGLE && (m.kind == "sms" || m.kind == "mms")
         if (sv.repondable && !m.local && !smsGoogle) add(action(Icones.repondre, t("Répondre")) { repondre(m) })
         if (Transfert.possible(m)) add(action(Icones.transferer, t("Transférer")) { transferer(m) })
         if (m.text.isNotEmpty()) add(action(Icones.copier, t("Copier")) { copier(m.text) })
         if (mien && sv.modifieMessages && m.text.isNotEmpty() && m.attachments.isEmpty()) {
             add(action(Icons.Filled.Edit, t("Modifier")) { modifier(m) })
         }
-        if (mien && sv.retireMessages) add(action(Icons.Filled.Delete, libelleEffacer(), danger = true) { retirer(m) })
+        if (Depot.roleSms && Depot.estSms(m.conv) && !m.local && m.status != "OUTGOING_SENDING" &&
+            (m.id.startsWith("sms.") || m.id.startsWith("mms."))) {
+            add(action(Icons.Filled.Delete, t("Effacer du téléphone"), danger = true) { retirer(m) })
+        } else if (mien && sv.retireMessages) add(action(Icons.Filled.Delete, libelleEffacer(), danger = true) { retirer(m) })
         // An image: « Enregistrer », last (on the right).
         if (ca.jasette.android.Enregistrer.images(m).isNotEmpty()) add(action(Icones.enregistrer, t("Enregistrer")) { enregistrer(m) })
         // « Se rappeler », the very last: the AI makes a point of this message.
@@ -2145,11 +2171,11 @@ private fun ouvrirLien(ctx: android.content.Context, u: String) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CarteApercu(a: ca.jasette.android.LienApercu, image: String?, appuiLong: () -> Unit) {
+private fun CarteApercu(a: ca.jasette.android.LienApercu, image: String?, appuiLong: () -> Unit, doubleToucher: (() -> Unit)?) {
     val contexte = LocalContext.current
     Column(
         Modifier.widthIn(max = 280.dp).fillMaxWidth(0.78f).carte(16.dp)
-            .combinedClickable(onClick = { ouvrirLien(contexte, a.url) }, onLongClick = appuiLong),
+            .combinedClickable(onClick = { ouvrirLien(contexte, a.url) }, onDoubleClick = doubleToucher, onLongClick = appuiLong),
     ) {
         if (image != null && java.io.File(image).isFile) {
             // Clipped to the card's top corners (otherwise the image overflows the rounded corners).
@@ -2406,7 +2432,7 @@ private fun GaleriePieces(
                             Text("$nom · ${jour(m.time)} · ${heure(m.time)}", fontSize = 12.sp, color = P.textePale,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (type == TypeMedia.Vocaux) PieceVocale(m.fromMe, p, null) {}
+                        if (type == TypeMedia.Vocaux) PieceVocale(m.fromMe, p, null, appuiLong = {}, doubleToucher = null)
                         else PieceAutre(p.name.ifEmpty { p.mime }, p)
                     }
                 }

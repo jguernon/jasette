@@ -3,6 +3,7 @@
      each URI is granted one by one): what the camera writes, and the
      attachments opened with another app (Fichiers.kt). -->
 <paths>
+    <files-path name="mms-reception" path="mms-reception/" />
     <cache-path name="capture" path="capture/" />
     <!-- My sends, copied before `send_media` (Envoi.kt). -->
     <cache-path name="envoi" path="envoi/" />

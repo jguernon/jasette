@@ -79,7 +79,7 @@ object RegroupementAuto {
      * Messages only shows a name for a phone contact.
      */
     fun contact(c: Conv): Boolean {
-        if (contactPerso(c) != null || Marques.personnes.any { c.id in it.convs }) return true
+        if (contactPerso(c) != null || Marques.personnesAffichees.any { c.id in it.convs }) return true
         if (c.service != Service.GOOGLE) return false
         if (c.number.isNotEmpty() && Contacts.connu(c.number)) return true
         return Contacts.cleDe(c.number).isNotEmpty() && c.name.any { it.isLetter() }

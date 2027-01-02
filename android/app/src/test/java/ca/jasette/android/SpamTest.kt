@@ -23,6 +23,31 @@ class SpamTest {
         large = large,
     )
 
+    @Test
+    fun smsLocauxExclusDuVidage() {
+        val local = conv("sms-42")
+        val distant = conv("123")
+        val (oui, non) = aViderSpam(listOf(local, distant))
+        assertEquals(listOf(distant), oui)
+        assertEquals(listOf(local), non)
+    }
+
+    @Test
+    fun ouvrirSmsSansEnvoyer() {
+        val c = conv("sms-42").copy(number = "+15145551234")
+        val paquet = "com.seca.messages"
+        val intent = checkNotNull(ca.jasette.android.ui.intentionSms(c, paquet))
+        assertEquals(android.content.Intent.ACTION_SENDTO, intent.action)
+        assertEquals(paquet, intent.getPackage())
+        assertEquals("smsto", intent.data?.scheme)
+        assertEquals(c.number, intent.data?.schemeSpecificPart)
+        assertTrue(intent.extras == null)
+        assertTrue(ca.jasette.android.ui.intentionSms(c.copy(group = true), paquet) == null)
+        for (numero in listOf("", "BANQUE", "123;456", "123?body=test")) {
+            assertTrue(ca.jasette.android.ui.intentionSms(c.copy(number = numero), paquet) == null)
+        }
+    }
+
     /** « Envoyer STOP »: only a one-to-one Google Messages conversation. */
     @Test
     fun stopSeulementGoogleADeux() {

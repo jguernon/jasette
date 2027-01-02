@@ -3,7 +3,6 @@ package ca.jasette.android.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,7 +123,7 @@ fun FicheGroupe(id: String, fermer: () -> Unit) {
                 fontSize = 22.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(iconeConv(conv.id, conv.service)), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
+                LogoConv(conv.id, conv.service, 18.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(nomServiceConv(conv.id, conv.service), color = P.textePale, fontSize = 14.sp)
             }

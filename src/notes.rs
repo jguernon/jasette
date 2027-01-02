@@ -482,33 +482,14 @@ impl Jasette {
                 .justify_center()
                 .when(!carre, |d| d.rounded(px(9.)))
                 .overflow_hidden()
-                // A flat fill in the theme's accent color (the blue of the « + »
-                // in dark…), halfway between pale and dark: pale and dark
-                // emojis both stay readable on it. A black accent becomes
-                // dark gray, a white accent light gray; in EGA, the palette's
-                // dark gray instead of black.
-                .bg(fond_pastille_note())
-                // The border in the background color sets the bubble apart from the avatar;
-                // in EGA, a solid light-gray line.
-                .border_2()
-                .border_color(if th().ega {
-                    th().texte_pale
-                } else if th().sombre || retro::retro() {
-                    alpha(th().rail, 1.)
-                } else {
-                    c(FOND)
-                })
+                .bg(blanc(1.))
+                .border_1()
+                .border_color(c(0xb9bbc2))
                 .when(!carre, |d| d.shadow(ombre_flottante()))
                 .text_size(px(12.))
                 .line_height(px(14.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(if th().ega {
-                    th().accent
-                } else if fond_pastille_note().l > 0.7 {
-                    c(0x1c1c1e)
-                } else {
-                    blanc(1.)
-                })
+                .text_color(c(0x1c1c1e))
                 .child(signe)
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(infobulle.clone()).build(w, cx)),
         )
@@ -970,22 +951,6 @@ impl Jasette {
             g = g.child(div().h(px(6.)));
         }
         g
-    }
-}
-
-/// The fill of my note's emoji badge: the theme's accent, except a
-/// near-black accent (dark gray) or near-white one (light gray).
-fn fond_pastille_note() -> Hsla {
-    if th().ega {
-        return c(0x555555);
-    }
-    let a = th().accent;
-    if a.l < 0.18 {
-        c(0x48484a)
-    } else if a.l > 0.88 {
-        c(0xc7c7cc)
-    } else {
-        hsla(a.h, a.s, a.l, 1.)
     }
 }
 

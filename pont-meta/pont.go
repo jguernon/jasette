@@ -1184,29 +1184,86 @@ func (p *Pont) sendCommon(cmd Cmd, text, path, mime string) {
 	p.echoSent(cmd.Conv, msgID, tmp, text, "messenger", atts)
 }
 
+// The encrypted channel uses the JID, while the inbox on Facebook uses
+// the hybrid thread key. Never submit a JID as the Facebook thread ID.
+// Called with p.mu held.
+func (p *Pont) tacheLecture(c *convState, ts int64) *socket.ThreadMarkReadTask {
+	key, group := c.Key, int64(1)
+	if c.Type.IsWhatsApp() {
+		key, group = p.fbKeyOf(c.Key), 95
+		if key == 0 {
+			return nil
+		}
+		// Encrypted message timestamps have only second precision.
+		if ts%1000 == 0 {
+			ts += 999
+		}
+	}
+	return &socket.ThreadMarkReadTask{ThreadId: key, LastReadWatermarkTs: ts, SyncGroup: group}
+}
+
 func (p *Pont) markRead(cmd Cmd) {
-	c := p.conv(cmd.Conv)
-	cli := p.client()
+	p.mu.Lock()
+	c, cli := p.convs[cmd.Conv], p.cli
 	if c == nil || cli == nil {
+		p.mu.Unlock()
 		return
 	}
+	snapshot := *c
+	p.mu.Unlock()
+
 	ts := time.Now().UnixMilli()
-	if r := p.getMsg(cmd.Msg); r != nil && r.Time > 0 {
-		ts = max(ts, r.Time)
+	if cmd.Msg != "" {
+		if r := p.getMsg(cmd.Msg); r != nil {
+			if r.Conv != cmd.Conv {
+				return
+			}
+			if r.Time > 0 {
+				ts = r.Time
+			}
+		}
 	}
 	p.mu.Lock()
-	c.ReadWM = max(c.ReadWM, ts)
-	p.saveConv(cmd.Conv, c)
+	task := p.tacheLecture(&snapshot, ts)
 	p.mu.Unlock()
-	var groupe int64 = 1
-	if c.Type.IsWhatsApp() {
-		groupe = 95
-		p.markReadE2EE(cmd.Conv, c, ts)
+
+	// Independent acknowledgements. A failed Facebook task should not
+	// prevent the encrypted receipt, or advance the Facebook watermark.
+	confirmed := false
+	if task != nil {
+		ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+		resp, err := cli.ExecuteTasks(ctx, task)
+		cancel()
+		if err != nil {
+			log.Warn().Err(err).Msg("lu")
+		} else if resp != nil && len(resp.LSHandleFailedTask) != 0 {
+			log.Warn().Msg("lecture refusée par Messenger")
+		} else {
+			confirmed = true
+			if resp != nil {
+				p.handleTable(resp, false)
+			}
+		}
 	}
-	ctx, annule := context.WithTimeout(p.ctx, 20*time.Second)
-	defer annule()
-	if _, err := cli.ExecuteTasks(ctx, &socket.ThreadMarkReadTask{ThreadId: c.Key, LastReadWatermarkTs: ts, SyncGroup: groupe}); err != nil {
-		log.Warn().Err(err).Msg("lu")
+	if snapshot.Type.IsWhatsApp() {
+		sent := p.markReadE2EE(cmd.Conv, &snapshot, ts)
+		if task == nil {
+			confirmed = sent
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cli != cli || p.convs[cmd.Conv] != c {
+		return
+	}
+	// Use the same precision as Facebook's inbox for the local badge.
+	if task != nil {
+		ts = task.LastReadWatermarkTs
+	}
+	if confirmed && ts > c.ReadWM {
+		c.ReadWM = ts
+		p.saveConv(cmd.Conv, c)
+		p.listDirty = true
 	}
 }
 

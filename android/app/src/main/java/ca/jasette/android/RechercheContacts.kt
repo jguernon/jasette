@@ -5,6 +5,7 @@ internal data class RechercheContacts(
     val texte: String,
     val services: Set<Service>,
     val attente: Set<Service> = services,
+    val compteFiltre: String? = null,
 ) {
     fun reponse(q: String, service: Service): RechercheContacts =
         if (q == texte && service in attente) copy(attente = attente - service) else this

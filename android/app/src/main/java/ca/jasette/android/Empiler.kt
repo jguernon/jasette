@@ -34,7 +34,7 @@ object Empiler {
     }
 
     /** At least one person linked by hand. */
-    fun liees(): Boolean = Marques.personnes.any { it.convs.size > 1 }
+    fun liees(): Boolean = Marques.personnesAffichees.any { it.convs.size > 1 }
 
     /**
      * One row per linked person: the head conversation stays at its place, the
@@ -42,7 +42,7 @@ object Empiler {
      * it hides (for the fake stack, 4 at most).
      */
     fun empiler(l: List<Conv>): Pair<List<Conv>, Map<String, Int>> {
-        val personnes = Marques.personnes.filter { it.convs.size > 1 }
+        val personnes = Marques.personnesAffichees.filter { it.convs.size > 1 }
         if (personnes.isEmpty()) return l to emptyMap()
         val parPersonne = HashMap<Int, MutableList<Conv>>()
         for (c in l) {

@@ -35,12 +35,32 @@ final class Depot {
     /// The known accounts of the services that may have several. Absent: a server from before.
     private(set) var comptesServices: [String: [CompteServ]] = [:]
     /// Goes up at each `paired`: the form that adds an account closes.
-    private(set) var liaisonsReussies = 0
+    private(set) var liaisonsReussies: [String: Int] = [:]
+    var cibleConnexion: [String: String] = [:]
+
+    func profils(_ s: Service) -> [String?] {
+        guard let l = comptesServices[s.cle], l.count > 1 else { return [nil] }
+        return l.map { $0.id }
+    }
+
+    func rang(_ s: Service, _ id: String?) -> Int? {
+        guard let id, let l = comptesServices[s.cle], l.count > 1,
+              let i = l.firstIndex(where: { $0.id == id }) else { return nil }
+        return i + 1
+    }
+
+    func titreProfil(_ s: Service, _ id: String?, _ titre: String) -> String {
+        rang(s, id).map { "\(titre) (\($0))" } ?? titre
+    }
+
+    func titreFil(_ c: Conv) -> String {
+        titreProfil(c.service, profilFil(c.id), c.titreService)
+    }
 
     /// The accounts that can write: nil alone when there is nothing to choose.
     func comptesPour(_ s: Service) -> [CompteServ?] {
         let l = (comptesServices[s.cle] ?? []).filter { $0.etat != "unpaired" }
-        return l.count > 1 ? l : [nil]
+        return l.isEmpty ? [nil] : l.map { Optional($0) }
     }
 
     func deconnecterCompte(_ s: Service, _ id: String) { commande(s, ["cmd": "unpair", "compte": id]) }
@@ -81,6 +101,7 @@ final class Depot {
     private(set) var messages: [String: [Msg]] = [:]
     private(set) var autoClean: [String: AutoCleanState] = [:]
     var autoCleanErrors: [String: String] = [:]
+    var suppressionService: Conv?
     var autoCleanPending: [String: UUID] = [:]
     private(set) var plusAnciens: [String: Bool] = [:]
     /// The conversation whose messages we are waiting for (loading indicator).
@@ -257,6 +278,7 @@ final class Depot {
         comptes = [:]
         adressesComptes = [:]
         comptesServices = [:]
+        cibleConnexion = [:]
         convs = [:]
         avatars = [:]
         mosaiques = [:]
@@ -281,6 +303,7 @@ final class Depot {
         demandesMedias = []
         autoClean.removeAll()
         autoCleanErrors.removeAll()
+        suppressionService = nil
         autoCleanPending.removeAll()
         marques = Marques()
         marquesServeur = Marques()
@@ -700,9 +723,24 @@ final class Depot {
                 finLiaison(service)
             }
         case "comptes":
-            comptesServices[svc] = v.objets("items").map { CompteServ($0, service) }.filter { !$0.id.isEmpty }
-        case "paired":
-            liaisonsReussies += 1
+            let avant = comptesServices[svc] ?? []
+            var vus = Set<String>()
+            let nouveaux = v.objets("items").map { CompteServ($0, service) }
+                .filter { (Int($0.id) ?? 0) > 0 && vus.insert($0.id).inserted }
+            comptesServices[svc] = nouveaux
+            if service == .messenger, let cible = cibleConnexion[svc],
+               nouveaux.contains(where: { c in
+                   c.etat == "ready" && (cible == "nouveau" || c.id == cible)
+                     && !avant.contains(where: { $0.id == c.id && (cible == "nouveau" || $0.etat == "ready") })
+               }) {
+                liaisonsReussies[svc, default: 0] += 1
+                connexionsEnCours.remove(svc)
+                erreursConnexion[svc] = nil
+                commande(service, ["cmd": "conversations", "count": 50])
+            }
+        case "paired", "compte_connecte":
+            liaisonsReussies[svc, default: 0] += 1
+            if v.chaine("ev") == "compte_connecte" { commande(service, ["cmd": "conversations", "count": 50]) }
             connexionsEnCours.remove(svc)
             erreursConnexion[svc] = nil
             urlsOAuth[svc] = nil
@@ -845,13 +883,7 @@ final class Depot {
             autoClean[id] = state
             autoCleanErrors[id] = nil
             autoCleanPending[id] = nil
-            if !state.removed.isEmpty {
-                messages[id]?.removeAll { !$0.local && state.removed.contains($0.id) }
-                trouvesMessages.removeAll { $0.id.conv == id && state.removed.contains($0.id.message) }
-                if let target = cibleRecherche?.id, target.conv == id && state.removed.contains(target.message) {
-                    cibleRecherche = nil
-                }
-            }
+            retirerCopies(id, state.removed)
         case "messages":
             recevoirFil(v)
         case "message":
@@ -861,6 +893,8 @@ final class Depot {
             let id = v.chaine("conv")
             convs[service]?.removeAll { $0.id == id }
             archivesServices[service]?.removeAll { $0.id == id }
+            trouvesMessages.removeAll { $0.id.conv == id }
+            if cibleRecherche?.id.conv == id { cibleRecherche = nil }
             messages[id] = nil
         case "sent":
             let tmp = v.chaine("tmp_id")
@@ -912,11 +946,31 @@ final class Depot {
         }
     }
 
+    private func retirerCopies(_ id: String, _ removed: Set<String>) {
+        guard !id.isEmpty, !removed.isEmpty else { return }
+        let dates = Set((messages[id] ?? []).filter { !$0.local && removed.contains($0.id) }.map(\.time))
+        let service = Service.de(id)
+        if let i = convs[service]?.firstIndex(where: { $0.id == id && dates.contains($0.time) }) {
+            convs[service]?[i].preview = ""
+        }
+        if let i = archivesServices[service]?.firstIndex(where: { $0.id == id && dates.contains($0.time) }) {
+            archivesServices[service]?[i].preview = ""
+        }
+        messages[id]?.removeAll { !$0.local && removed.contains($0.id) }
+        trouvesMessages.removeAll { $0.id.conv == id && removed.contains($0.id.message) }
+        if let target = cibleRecherche?.id, target.conv == id && removed.contains(target.message) {
+            cibleRecherche = nil
+        }
+    }
+
     private func recevoirFil(_ v: [String: Any]) {
         let conv = v.chaine("conv")
         guard !conv.isEmpty else { return }
-        let removed = autoClean[conv]?.removed ?? []
-        let items = v.objets("items").map(Msg.init).filter { $0.local || !removed.contains($0.id) }
+        let page = v.objets("items").map(Msg.init)
+        var removed = autoClean[conv]?.removed ?? []
+        removed.formUnion(page.filter { $0.conv == conv && $0.systeme == "deleted" && !$0.id.isEmpty }.map(\.id))
+        retirerCopies(conv, removed)
+        let items = page.filter { $0.systeme != "deleted" && ($0.local || !removed.contains($0.id)) }
         let liste = messages[conv] ?? []
         if v.booleen("older") {
             let ids = Set(liste.map(\.id))
@@ -936,6 +990,10 @@ final class Depot {
     }
 
     private func recevoirMessage(_ m: Msg) {
+        if m.systeme == "deleted" {
+            if !m.id.isEmpty { retirerCopies(m.conv, [m.id]) }
+            return
+        }
         if !m.local && autoClean[m.conv]?.removed.contains(m.id) == true { return }
         if !m.tmpId.isEmpty {
             envois[m.tmpId] = nil
@@ -990,7 +1048,12 @@ final class Depot {
 
     /// What the list shows (Android's `Vue`): Inbox, Favorites, Channels (large spaces), Archives, a service.
     enum Filtre: Hashable {
-        case tout, favoris, groupes, archives, service(Service)
+        case tout, favoris, groupes, archives, service(Service, String? = nil)
+
+        func montre(_ id: String) -> Bool {
+            guard case let .service(s, compte) = self else { return true }
+            return Service.de(id) == s && (compte == nil || profilFil(id) == compte)
+        }
     }
 
     /// The conversations of the inbox side: without Jasette's or the services' archives, private, spam or trash.
@@ -1032,8 +1095,8 @@ final class Depot {
             l = boite.filter { !$0.large && (anciennes || !tropAncienne($0)) && montre($0) }
         case .groupes:
             l = boite.filter(\.large)
-        case .service(let s):
-            l = boite.filter { $0.service == s && !$0.large }
+        case .service:
+            l = boite.filter { f.montre($0.id) && !$0.large }
         case .favoris:
             // All of them, loaded or not: an absent one comes from its card (CacheMarques.swift), in the favorites' order.
             return marques.favoris.filter { !estPrivee($0) }.map { convMarquee($0) }
@@ -1063,7 +1126,7 @@ final class Depot {
         let source: [Conv]
         switch f {
         case .tout, .groupes: source = liste(.tout, anciennes: true, caches: true) + boite.filter(\.large).sorted { $0.time > $1.time }
-        case .service(let s): source = boite.filter { $0.service == s }.sorted { $0.time > $1.time }
+        case .service: source = boite.filter { f.montre($0.id) }.sorted { $0.time > $1.time }
         default: source = liste(f, caches: true)
         }
         guard !pli.isEmpty else { return source }
@@ -1185,6 +1248,11 @@ final class Depot {
         let cx: ConnexionServeur? = if let s { connexion(source(s)) } else { connexion }
         guard let cx else { throw ErreurLien(texte: t("serveur injoignable")) }
         return try await cx.televerser(src, nom: nom, garder: garder)
+    }
+
+    func supprimerSurService(_ c: Conv) {
+        guard [.google, .messenger, .instagram].contains(c.service), conv(c.id) != nil else { return }
+        commande(["cmd": "delete", "conv": c.id])
     }
 
     /// Sends a text alone (« Marquer comme spam et envoyer STOP »), only on an explicit tap.
@@ -1385,10 +1453,20 @@ final class Depot {
         erreursConnexion[s.cle] = nil
         if cmd["cmd"] as? String == "cle_recuperation" { resultatCle = nil }
         connexionsEnCours.insert(s.cle)
-        commande(s, cmd)
+        var demande = cmd
+        if let cible = cibleConnexion[s.cle], ["login", "login_code", "login_password", "pair", "pair_phone"].contains(cmd["cmd"] as? String ?? "") {
+            demande["compte"] = cible
+        }
+        commande(s, demande)
     }
 
     func oublierErreurConnexion(_ s: Service) { erreursConnexion[s.cle] = nil }
+
+    func preparerCompte(_ s: Service, _ cible: String?) {
+        finLiaison(s)
+        connexionsEnCours.remove(s.cle)
+        cibleConnexion[s.cle] = cible
+    }
 
     /// IRC: asks for the networks list (`reseaux`, also replayed by the server).
     func demanderReseaux() { commande(.irc, ["cmd": "reseaux"]) }

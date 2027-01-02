@@ -1,6 +1,7 @@
 package ca.jasette.android.ui
 
-import androidx.compose.foundation.Image
+import ca.jasette.android.Ouverts
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,20 +70,20 @@ fun Puce(actif: Boolean, permise: Boolean, onClick: () -> Unit, contenu: @Compos
 
 /** The service chips: All (default), then each connected service. They scroll horizontally. */
 @Composable
-fun PucesServices(choix: ChoixNouveau, connectes: List<Service>, choisir: (Service?) -> Unit) {
+fun PucesServices(choix: ChoixNouveau, connectes: List<Service>, choisir: (Service?, String?) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Puce(choix.filtre == null, choix.pucePermise(null), { choisir(null) }) { c ->
+        Puce(choix.filtre == null, choix.pucePermise(null), { choisir(null, null) }) { c ->
             Text(t("Tout"), color = c, fontSize = 14.sp, fontWeight = if (choix.filtre == null) FontWeight.SemiBold else null)
         }
-        for (s in connectes) {
-            val actif = choix.filtre == s
-            Puce(actif, choix.pucePermise(s), { choisir(s) }) { c ->
-                Image(painterResource(iconeService(s)), null, Modifier.size(18.dp).clip(formeLogo(18.dp)))
-                Text(s.court, color = c, fontSize = 14.sp, fontWeight = if (actif) FontWeight.SemiBold else null, maxLines = 1)
+        for (s in connectes) for (numero in Ouverts.numeros(s)) {
+            val actif = choix.filtre == s && (numero == null || numero == choix.compte)
+            Puce(actif, choix.pucePermise(s, numero), { choisir(s, numero) }) { c ->
+                LogoService(s, 18.dp)
+                Text(Vue.DuService(s, numero).libelle, color = c, fontSize = 14.sp, fontWeight = if (actif) FontWeight.SemiBold else null, maxLines = 1)
             }
         }
     }

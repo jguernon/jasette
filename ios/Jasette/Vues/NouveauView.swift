@@ -127,11 +127,13 @@ struct NouveauView: View {
                     Text(t("Tout"))
                 }
                 ForEach(connectes) { s in
-                    puce(actif: choix.filtre == s, permise: choix.pucePermise(s), action: { choix = choix.avecFiltre(s) }) {
+                    ForEach(depot.profils(s), id: \.self) { n in
+                    puce(actif: choix.filtre == s && (n == nil || choix.compte == n), permise: choix.pucePermise(s, n), action: { choix = choix.avecFiltre(s, n) }) {
                         HStack(spacing: 6) {
                             Image(s.logo).resizable().frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: Theme.carre ? 0 : 5))
-                            Text(s.titre).lineLimit(1)
+                            Text(depot.titreProfil(s, n, s.titre)).lineLimit(1)
                         }
+                    }
                     }
                 }
             }
@@ -328,7 +330,7 @@ struct NouveauView: View {
             // no duplicate (by number) of a phone contact.
             let trouves = depot.recherche.resultats.filter { p in
                 let s = Service.de(p.id)
-                return s != .claude && choix.montre(s) && (groupe || depot.conv(p.id) == nil)
+                return s != .claude && choix.montreId(p.id) && (groupe || depot.conv(p.id) == nil)
                     && !(groupe && (ChoixNouveau.idGroupe(p.id) || membresExistants.contains(p.id)))
                     && !(s == .google && clesTel.contains(ContactsTel.cleDe(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))))
             }.prefix(groupe ? 12 : 8)
@@ -339,7 +341,7 @@ struct NouveauView: View {
             ForEach(Array(existantes)) { c in
                 let membre = ChoixNouveau.membreDeConv(c)
                 let nom = depot.nomAffiche(c).isEmpty ? t("Sans nom") : depot.nomAffiche(c)
-                Suggestion(nom: nom, detail: c.service.titre, service: c.service, conv: c, coche: coche(membre)) {
+                Suggestion(nom: nom, detail: depot.titreFil(c), service: c.service, conv: c, coche: coche(membre)) {
                     if groupe {
                         if let membre { basculer(membre, nom) }
                     } else {
@@ -363,7 +365,7 @@ struct NouveauView: View {
                 let s = Service.de(p.id)
                 let detail = groupe ? s.titre
                     : (s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : depot.recherche.comptes[p.id].map { "\(s.titre) · \($0)" } ?? s.nouvelleConversation)
-                Suggestion(nom: p.nom, detail: detail, service: s, conv: nil, coche: coche(p.id)) {
+                Suggestion(nom: p.nom, detail: depot.titreProfil(s, profilFil(p.id), detail), service: s, conv: nil, coche: coche(p.id)) {
                     if groupe {
                         basculer(p.id, p.nom)
                     } else {
@@ -385,7 +387,7 @@ struct NouveauView: View {
             }
             ForEach(adresses) { s in
                 // Several accounts: one row each, to choose which one writes (« 2~… »; the first has no mark).
-                ForEach(depot.comptesPour(s), id: \.?.id) { c in
+                ForEach(depot.comptesPour(s).filter { choix.compte == nil || $0?.id == choix.compte }, id: \.?.id) { c in
                     Suggestion(nom: n, detail: c.map { "\(s.titre) · \($0.etiquette)" } ?? s.nouvelleConversation, service: s, conv: nil, coche: nil) {
                         depot.nouvelleConversation(s, c.map { $0.id == "1" ? n : "\($0.id)~\(n)" } ?? n)
                         finir()
@@ -423,7 +425,7 @@ struct NouveauView: View {
         var l: [Conv] = []
         for s in depot.servicesMontres where choix.montre(s) && s != .claude {
             for c in (depot.convs[s] ?? []) + (depot.archivesServices[s] ?? []) {
-                if c.group || c.large || depot.estPrivee(c.id) { continue }
+                if !choix.montreId(c.id) || c.group || c.large || depot.estPrivee(c.id) { continue }
                 if groupe && ChoixNouveau.membreDeConv(c) == nil { continue }
                 let nom = plier(depot.nomAffiche(c))
                 let trouve = plier(c.name).contains(q) || nom.contains(q) || c.members.contains { plier($0).contains(q) }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -149,6 +150,43 @@ func TestCachePersistance(t *testing.T) {
 		}
 		if vide := lireCache(c.svc); len(vide.convs) != 0 || vide.sale {
 			t.Fatal("cache illisible ou incompatible accepté")
+		}
+	}
+}
+
+func TestDeletionRemovesCachedContent(t *testing.T) {
+	c := cacheEssai(t)
+	original := []byte(`{"conv":"a","items":[{"conv":"a","id":"1","time":100,"text":"keep"},{"conv":"a","id":"2","time":200,"text":"private"}]}`)
+	c.page(original)
+	c.message([]byte(`{"item":{"conv":"a","id":"2","system":"deleted","text":"secret","attachments":[{"name":"sensitive"}]}}`))
+	check := func() {
+		t.Helper()
+		var res struct{ Items []map[string]any }
+		if json.Unmarshal(c.reponse("a", 10), &res) != nil || len(res.Items) != 2 || res.Items[0]["text"] != "keep" || res.Items[1]["system"] != "deleted" || res.Items[1]["text"] != nil || res.Items[1]["attachments"] != nil || res.Items[1]["time"] != float64(200) {
+			t.Fatalf("stale data after deletion: %v", res)
+		}
+	}
+	check()
+	c.message([]byte(`{"item":{"conv":"a","id":"2","time":200,"text":"late receipt"}}`))
+	check()
+	c.page(original)
+	check()
+}
+
+func TestDeletionReconciledBeforeBroadcast(t *testing.T) {
+	c := cacheEssai(t)
+	c.page([]byte(`{"conv":"a","items":[{"id":"1","conv":"a","time":42,"system":"deleted"}]}`))
+	for _, kind := range []string{"message", "messages"} {
+		for _, conv := range []string{"a", "b"} {
+			item := fmt.Sprintf(`{"conv":"%s","id":"1","time":42,"text":"private"}`, conv)
+			event := `{"item":` + item + `}`
+			if kind == "messages" {
+				event = `{"items":[` + item + `]}`
+			}
+			out := string(c.reconcileRemovals([]byte(event), kind, conv))
+			if strings.Contains(out, "private") != (conv == "b") {
+				t.Fatal(out)
+			}
 		}
 	}
 }

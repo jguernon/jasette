@@ -341,6 +341,7 @@ impl Jasette {
         }
         self.poser_mood(&f.id, Some(&f.editor.value.encode()));
         self.poser_emoji_rapide(&f.id, f.emoji);
+        self.poser_emoji_rapide(&super::cle_reaction(&f.id), f.reaction);
     }
     pub(super) fn editor_controls(&self, f: &FeuilleMood, cx: &mut Context<Self>) -> Div {
         let value = f.editor.value;

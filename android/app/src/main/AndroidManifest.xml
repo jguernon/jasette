@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <package android:name="ai.x.grok.bot" />
         <package android:name="ai.x.grok" />
         <package android:name="com.openai.chatgpt" />
         <package android:name="com.facebook.aura" />
         <package android:name="com.facebook.stella" />
+        <intent>
+            <action android:name="android.provider.Telephony.SMS_DELIVER" />
+        </intent>
     </queries>
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
 
     <!-- The bridges talk to Google and Meta. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -43,6 +47,51 @@
         android:label="Jasette"
         android:supportsRtl="true"
         android:theme="@style/Theme.Jasette">
+        <provider android:name="com.klinker.android.send_message.MmsFileProvider" tools:node="remove" />
+        <uses-library android:name="org.apache.http.legacy" tools:node="remove" />
+        <receiver android:name=".ReceptionSms" android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ReceptionMms" android:exported="true"
+            android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ChangementSms" android:exported="false">
+            <intent-filter>
+                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ResultatMms" android:exported="false" />
+        <receiver android:name=".ResultatEnvoiMms" android:exported="false" />
+        <receiver android:name=".ResultatSms" android:exported="false" />
+        <activity android:name=".RedactionSms" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </activity>
+        <service android:name=".ReponseSms" android:exported="true"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
 
         <!-- « Partager ce que j'écoute sur Spotify » (Musique.kt): a notification
              listener, the only way to read Spotify's media session

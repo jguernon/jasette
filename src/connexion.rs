@@ -68,6 +68,7 @@ impl Jasette {
                 Service::TikTok => "choix-tiktok",
                 Service::LinkedIn => "choix-linkedin",
                 Service::Snapchat => "choix-snapchat",
+                Service::Sms => "choix-sms",
                 Service::IMessage => "choix-imessage",
                 Service::Slack => "choix-slack",
                 Service::GroupMe => "choix-groupme",
@@ -389,6 +390,9 @@ impl Jasette {
                         .child(t("Reddit n'a pas d'API officielle pour le chat : utilisez Jasette à vos risques. Jasette n'agit que sur vos actions.")),
                 );
             }
+            Service::Sms => {
+                carte = carte.child(texte(t("Sur Android, choisissez Jasette comme appli SMS par défaut, puis activez le relais SMS dans les comptes du même serveur.").into()));
+            }
             Service::IMessage => {
                 carte = carte.child(texte(t("iMessage passe par le serveur Jasette de votre Mac : ouvrez Messages sur ce Mac et connectez-vous avec votre identifiant Apple. Rien à faire ici.").into()));
             }
@@ -520,6 +524,7 @@ impl Jasette {
             );
         }
         carte = carte.child(lien_retour("ajout-retour").on_click(cx.listener(|this, _, _, cx| {
+            if let Some(svc) = this.ajout_service { this.cibles_connexion.remove(&svc); }
             this.ajout_service = None;
             this.cookies_x = None;
             this.erreur = None;
@@ -718,6 +723,7 @@ impl Jasette {
                         Service::TikTok => "accueil-tiktok",
                         Service::LinkedIn => "accueil-linkedin",
                         Service::Snapchat => "accueil-snapchat",
+                        Service::Sms => "accueil-sms",
                         Service::IMessage => "accueil-imessage",
                         Service::Slack => "accueil-slack",
                         Service::GroupMe => "accueil-groupme",

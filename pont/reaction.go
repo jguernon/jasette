@@ -28,7 +28,7 @@ type Reaction struct {
 
 // Keeps the last known state of a message (for « react »). Call with p.mu held.
 func (p *Pont) keepMsg(m *gmproto.Message) {
-	if m.GetMessageID() == "" {
+	if m.GetMessageID() == "" || removedMessage(m) {
 		return
 	}
 	if len(p.msgs) > 20000 {

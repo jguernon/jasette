@@ -54,7 +54,7 @@ import ca.jasette.android.t
 @Composable
 fun AssociationBluesky(fini: () -> Unit) {
     val ctx = LocalContext.current
-    val etat = Depot.etat(Service.BLUESKY)
+    val etat = Depot.etatConnexion(Service.BLUESKY)
     LaunchedEffect(etat) { if (etat.associe) fini() }
     var ident by rememberSaveable { mutableStateOf("") }
     var mdp by rememberSaveable { mutableStateOf("") }

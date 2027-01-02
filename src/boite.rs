@@ -2,7 +2,134 @@
 
 use super::*;
 
+/// One contact can have two distinct message histories. These maps are local
+/// and reversible. Never change a server mark just because a service is hidden.
+#[derive(Default)]
+pub(super) struct LiensSms {
+    autre: HashMap<String, String>,
+    affichage: HashMap<String, String>,
+    identites: HashMap<String, String>,
+}
+
+fn numero_google(c: &Conv) -> Option<String> {
+    if c.group || c.large || service_de(&c.id) != Service::GoogleMessages {
+        return None;
+    }
+    personne::numero_de(&c.id, &c.number, c.members.first().map(String::as_str), &c.name)
+}
+
+impl Reglages {
+    // Older linked conversations may be beyond the default 100 threads.
+    pub(super) fn chercher_liens_sms(&self) -> bool {
+        self.service_cache(Service::GoogleMessages) && !self.service_cache(Service::Sms)
+    }
+}
+
+impl LiensSms {
+    pub(super) fn calculer<'a>(r: &Reglages, fils: impl Iterator<Item = &'a Conv>) -> Self {
+        let mut numeros = HashMap::<String, [Option<&str>; 2]>::new();
+        let mut ambigus = HashSet::new();
+        for c in fils {
+            if c.group || c.large || c.archived || r.archivee_jasette(&c.id) || r.privees.contains(&c.id) {
+                continue;
+            }
+            let (index, numero) = match service_de(&c.id) {
+                Service::GoogleMessages => (0, numero_google(c)),
+                Service::Sms => (1, personne::cle_tel(&c.number)),
+                _ => continue,
+            };
+            let Some(numero) = numero else { continue };
+            let paire = numeros.entry(numero.clone()).or_default();
+            if paire[index].replace(&c.id).is_some() {
+                ambigus.insert(numero);
+            }
+        }
+        let mut liens = Self::default();
+        let google_cache = r.service_cache(Service::GoogleMessages);
+        let sms_cache = r.service_cache(Service::Sms);
+        let personne = |id: &str| r.personnes.iter().position(|p| p.convs.iter().any(|c| c == id));
+        for (numero, paire) in numeros {
+            let [Some(google), Some(sms)] = paire else { continue };
+            if ambigus.contains(&numero) { continue; }
+            let (pg, ps) = (personne(google), personne(sms));
+            if pg.is_some() && ps.is_some() && pg != ps { continue; }
+            let membre = |id: &str, fil: &str, p: Option<usize>| id == fil ||
+                p.is_some_and(|i| r.personnes[i].convs.iter().any(|c| c == id));
+            let conflit = |a: &str, b: &str| membre(a, google, pg) && membre(b, sms, ps);
+            if r.personnes_refus.iter().any(|(a,b)| conflit(a,b) || conflit(b,a)) { continue; }
+
+            liens.autre.insert(google.into(), sms.into());
+            liens.autre.insert(sms.into(), google.into());
+            if google_cache != sms_cache {
+                let (ancien, visible) = if google_cache { (google, sms) } else { (sms, google) };
+                liens.affichage.insert(ancien.into(), visible.into());
+            }
+            // Prefer the existing link. For new links, both services use the
+            // same stable key even after a change of visibility.
+            let sms_maitre = ps.is_some() && pg.is_none()
+                || (pg.is_none() && ps.is_none() && r.contacts_perso.contains_key(sms) && !r.contacts_perso.contains_key(google));
+            if pg.is_none() || ps.is_none() {
+                let (alias, origine) = if sms_maitre { (google, sms) } else { (sms, google) };
+                liens.identites.insert(alias.into(), origine.into());
+            }
+        }
+        liens
+    }
+
+    pub(super) fn autre(&self, id: &str) -> Option<&str> {
+        self.autre.get(id).map(String::as_str)
+    }
+
+    pub(super) fn identite<'a>(&'a self, id: &'a str) -> &'a str {
+        self.identites.get(id).map_or(id, String::as_str)
+    }
+
+    pub(super) fn cible<'a>(&'a self, id: &'a str) -> &'a str {
+        self.affichage.get(id).map_or(id, String::as_str)
+    }
+
+    pub(super) fn position(&self, liste: &[String], id: &str) -> Option<usize> {
+        if self.affichage.is_empty() {
+            return liste.iter().position(|x| x == id);
+        }
+        liste.iter().position(|x| self.cible(x) == id)
+    }
+
+    pub(super) fn retirer(&self, liste: &mut Vec<String>, id: &str) {
+        liste.retain(|x| self.cible(x) != id);
+    }
+
+    pub(super) fn uniques<'a>(&'a self, liste: &'a [String]) -> impl Iterator<Item = (usize, &'a str)> {
+        let mut vus = HashSet::new();
+        liste.iter().enumerate().filter_map(move |(i, x)| {
+            let id = self.cible(x);
+            vus.insert(id).then_some((i, id))
+        })
+    }
+}
+
 impl Jasette {
+    pub(super) fn montrer_service(&mut self, svc: Service, montre: bool) {
+        let avant = self.reglages.chercher_liens_sms();
+        self.reglages.montrer_service(svc, montre);
+        if !montre && matches!(self.vue, Vue::Service(s, _) if s == svc) {
+            self.vue = Vue::Tout;
+            self.groupe_ouvert = None;
+        }
+        self.reglages.garder();
+        if matches!(svc, Service::GoogleMessages | Service::Sms) {
+            self.actualiser_liens_sms();
+            if !avant && self.reglages.chercher_liens_sms() && self.etat_de(Service::Sms) == Etat::Pret {
+                self.demander_conversations(Service::Sms);
+            }
+        }
+    }
+
+    fn actualiser_liens_sms(&mut self) {
+        let fils = self.convs.iter().chain(&self.fantomes).filter(|c| !self.ecartee(&c.id));
+        self.liens_sms = LiensSms::calculer(&self.reglages, fils);
+    }
+
     pub(super) fn conv(&self, id: &str) -> Option<&Conv> {
         self.convs.iter().chain(self.archives.iter()).chain(self.fantomes.iter()).find(|c| c.id == id)
     }
@@ -33,6 +160,13 @@ impl Jasette {
                 ids.push(id.clone());
             }
         }
+        // Keep both phone identities across reconnects, including linked profiles.
+        for id in r.personnes.iter().flat_map(|p| &p.convs).chain(r.contacts_perso.keys()) {
+            if matches!(service_de(id), Service::GoogleMessages | Service::Sms) && !ids.contains(id)
+                && (self.conv(id).is_some() || r.marques_cache.contains_key(id)) && !self.ecartee(id) {
+                ids.push(id.clone());
+            }
+        }
         ids
     }
 
@@ -47,6 +181,15 @@ impl Jasette {
             let Some(c) = self.convs.iter().chain(self.archives.iter()).find(|c| &c.id == id) else { continue };
             let ancien = self.reglages.marques_cache.get(id).cloned().unwrap_or_default();
             let mut e = ConvMarquee {
+                numero_google: if !self.privee(id) {
+                    if service_de(&c.id) == Service::Sms && !c.group {
+                        personne::cle_tel(&c.number).unwrap_or_default()
+                    } else {
+                        numero_google(c).unwrap_or_default()
+                    }
+                } else {
+                    String::new()
+                },
                 nom: c.name.clone(),
                 service: service_de(id).cle().to_string(),
                 time: c.time,
@@ -97,7 +240,7 @@ impl Jasette {
             let e = self.reglages.marques_cache.get(id).cloned().unwrap_or_default();
             let etat = t(if self.service_en_route(svc) { "chargement…" } else { "déconnecté" });
             let apercu = if e.apercu.is_empty() { etat.to_string() } else { format!("{etat} · {}", e.apercu) };
-            let v = json!({"id": id, "name": e.nom, "preview": apercu, "time": e.time, "group": e.groupe, "color": e.color});
+            let v = json!({"id": id, "number": e.numero_google, "name": e.nom, "preview": apercu, "time": e.time, "group": e.groupe, "color": e.color});
             if let Ok(c) = serde_json::from_value::<Conv>(v) {
                 fantomes.push(c);
             }
@@ -109,6 +252,7 @@ impl Jasette {
             }
         }
         self.fantomes = fantomes;
+        self.actualiser_liens_sms();
     }
 
     /// Unread in the inbox (without Jasette archives or hidden services).
@@ -169,12 +313,12 @@ impl Jasette {
     }
 
     /// A service's unread (its rail icon, when it is hidden from the inbox).
-    pub(super) fn non_lus_service(&self, s: Service) -> usize {
+    pub(super) fn non_lus_service(&self, s: Service, numero: Option<u32>) -> usize {
         self.convs
             .iter()
             .filter(|c| {
                 c.unread
-                    && service_de(&c.id) == s
+                    && comptes::appartient(&c.id, s, numero)
                     && !self.reglages.archivee_jasette(&c.id)
                     && !self.privee(&c.id)
                     && !self.ecartee(&c.id)
@@ -195,7 +339,7 @@ impl Jasette {
             !r.archivee_jasette(&c.id)
                 && !self.privee(&c.id)
                 && !self.ecartee(&c.id)
-                && (r.epingles.contains(&c.id) || (self.vue == Vue::Favoris && r.etoiles.contains(&c.id)))
+                && (r.epingles.contains(&c.id) || (self.vue == Vue::Favoris && self.liens_sms.position(&r.etoiles, &c.id).is_some()))
         }));
         l
     }
@@ -277,21 +421,19 @@ impl Jasette {
         }
     }
 
-    /// « Supprimer la conversation » (Delete conversation) (Google, Messenger, Instagram: see
-    /// `Service::supprimable`), after confirmation: removed right away;
-    /// Messenger and Instagram confirm with "deleted", or report their
-    /// error (it then reappears). Also the Spam folder (src/spam.rs).
+    /// Wait for the bridge's deleted event before removing the conversation and its marks.
     pub(super) fn supprimer_conversation(&mut self, id: &str) {
         if !service_de(id).supprimable() {
             return;
         }
         self.commande(json!({"cmd": "delete", "conv": id}));
-        self.retirer_conversation(id);
     }
 
     /// A deleted conversation (here, elsewhere or in the service's app):
     /// removed from the lists, messages and marks.
     pub(super) fn retirer_conversation(&mut self, id: &str) {
+        self.cache_sale = true;
+        self.resultats_msgs.retain(|r| r.conv != id);
         self.convs.retain(|c| c.id != id);
         self.archives.retain(|c| c.id != id);
         self.messages.remove(id);
@@ -307,9 +449,71 @@ impl Jasette {
         r.epingles.retain(|x| x != id);
         r.archives.retain(|x| x != id);
         r.privees.retain(|x| x != id);
-        let mood = r.moods.remove(id).is_some() | r.emojis.remove(id).is_some();
+        let mood = r.moods.remove(id).is_some() | r.emojis.remove(id).is_some()
+            | r.emojis.remove(&mood::cle_reaction(id)).is_some();
         if mood || r.head.len() + r.etoiles.len() + r.epingles.len() + r.archives.len() + r.privees.len() != avant {
             self.marques_changees();
         }
+    }
+}
+
+#[cfg(test)]
+mod essais_liens_sms {
+    use super::*;
+
+    fn fil(id: &str, numero: &str) -> Conv {
+        serde_json::from_value(json!({"id":id, "number":numero, "name":"Alex"})).unwrap()
+    }
+
+    #[test]
+    fn favoris_et_head_suivent_la_visibilite_sans_modifier_la_synchro() {
+        let mut r = Reglages::default();
+        r.head = vec!["12".into(), "w:3".into(), "sms:1".into()];
+        r.etoiles = vec!["m:9".into(), "12".into()];
+        let original = r.bloc();
+        let fils = [fil("12", "(418) 555-0123"), fil("sms:1", "+14185550123")];
+        let calcul = |r: &Reglages| LiensSms::calculer(r, fils.iter());
+        assert_eq!(calcul(&r).cible("12"), "12");
+        assert!(!r.chercher_liens_sms());
+        r.montrer_service(Service::GoogleMessages, false);
+        assert!(r.chercher_liens_sms());
+        assert_eq!(LiensSms::calculer(&r, fils[..1].iter()).cible("12"), "12");
+        let liens = calcul(&r);
+        assert_eq!(liens.uniques(&r.head).collect::<Vec<_>>(), [(0, "sms:1"), (1, "w:3")]);
+        assert_eq!(liens.position(&r.etoiles, "sms:1"), Some(1));
+        assert_eq!(liens.position(&r.etoiles, "12"), None);
+        assert_eq!(r.bloc(), original);
+        r.montrer_service(Service::Sms, false);
+        assert_eq!(calcul(&r).cible("12"), "12");
+        r.montrer_service(Service::Sms, true);
+        r.montrer_service(Service::GoogleMessages, true);
+        assert_eq!(calcul(&r).cible("12"), "12");
+        liens.retirer(&mut r.head, "sms:1");
+        assert_eq!(r.head, ["w:3"]);
+    }
+
+    #[test]
+    fn aucun_raccourci_ambigu_prive_ou_de_groupe() {
+        let mut r = Reglages::default();
+        r.montrer_service(Service::GoogleMessages, false);
+        r.etoiles = vec!["12".into()];
+        let n = "+14185550123";
+        let mut fils = vec![fil("12", n), fil("sms:a", n), fil("sms:b", n)];
+        let aucun = |r: &Reglages, fils: &[Conv]| assert_eq!(LiensSms::calculer(r, fils.iter()).cible("12"), "12");
+        aucun(&r, &fils);
+        fils.pop();
+        fils[0].group = true;
+        aucun(&r, &fils);
+        fils[0].group = false;
+        for numero in ["", "12345", "+334185550123", "+14185550124"] {
+            fils[1].number = numero.to_string();
+            aucun(&r, &fils);
+        }
+        fils[1].number = n.into();
+        r.privees.push("sms:a".into());
+        aucun(&r, &fils);
+        r.privees.clear();
+        r.personnes_refus.push(("sms:a".into(), "12".into()));
+        aucun(&r, &fils);
     }
 }

@@ -132,7 +132,7 @@ impl Jasette {
             story_visible(s, self.reglages.stories_ouvertes.get(id).copied(), maintenant).then_some((k.as_str(), s))
         };
         let mut trouvees: Vec<(&str, &StoryContact)> = visible(&conv.id).into_iter().collect();
-        if let Some(p) = self.reglages.personnes.iter().find(|p| p.convs.iter().any(|c| *c == conv.id)) {
+        if let Some(p) = self.reglages.personnes.iter().find(|p| p.convs.iter().any(|c| c == self.liens_sms.identite(&conv.id))) {
             trouvees.extend(p.convs.iter().filter(|c| **c != conv.id).filter_map(|c| visible(c)));
         }
         trouvees.into_iter().min_by_key(|(_, s)| s.sorte != SorteStory::Instagram)

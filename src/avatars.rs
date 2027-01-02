@@ -76,12 +76,15 @@ impl Jasette {
     /// (Google one-to-one: same number; Messenger and Instagram, if chosen: same exact
     /// folded name), otherwise the service's. Groups keep theirs.
     pub(super) fn photo_propre(&self, conv: &Conv) -> Option<&PathBuf> {
-        let service = self.avatars.get(&conv.id);
+        let service = self.avatars.get(&conv.id).or_else(|| {
+            let autre = self.liens_sms.autre(&conv.id)?;
+            self.avatars.get(autre).or_else(|| self.reglages.marques_cache.get(autre)?.avatar.as_ref().filter(|p| p.is_file()))
+        });
         if conv.group || !self.reglages.photos_contacts {
             return service;
         }
         let contact = match service_de(&conv.id) {
-            Service::GoogleMessages => {
+            Service::GoogleMessages | Service::Sms => {
                 let numero = if conv.number.is_empty() { conv.members.first().map(String::as_str).unwrap_or("") } else { &conv.number };
                 cle_numero(numero).and_then(|k| self.photos_numeros.get(&k))
             }
@@ -218,7 +221,7 @@ impl Jasette {
                 .relative()
                 .flex_none()
                 .child(photo)
-                .child(div().absolute().right(px(-3.)).bottom(px(-3.)).child(logo(s, 15.)))
+                .child(div().absolute().right(px(-3.)).bottom(px(-3.)).child(badge_service(s, 15.)))
                 .into_any_element()
         };
         let google_dispo = self.avatar_google.is_some();

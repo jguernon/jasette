@@ -147,7 +147,7 @@ impl Jasette {
     /// A contact: name or photo picked by hand, person card, or
     /// (Google) a real number the phone names from its contacts.
     fn est_contact(&self, c: &Conv) -> bool {
-        if self.contact_perso(c).is_some() || personne::principal_de(&self.reglages.personnes, &c.id).is_some() {
+        if self.contact_perso(c).is_some() || personne::principal_de(&self.reglages.personnes, self.liens_sms.identite(&c.id)).is_some() {
             return true;
         }
         if service_de(&c.id) == Service::GoogleMessages
@@ -201,7 +201,9 @@ impl Jasette {
     /// pinned, groups, big spaces, private and spam.
     pub(crate) fn hors_classement(&self, c: &Conv) -> bool {
         let r = &self.reglages;
-        c.group || c.large || self.privee(&c.id) || self.ecartee(&c.id) || r.head.contains(&c.id) || r.etoiles.contains(&c.id) || r.epingles.contains(&c.id)
+        c.group || c.large || self.privee(&c.id) || self.ecartee(&c.id) || r.epingles.contains(&c.id)
+            || self.liens_sms.position(&r.head, &c.id).is_some()
+            || self.liens_sms.position(&r.etoiles, &c.id).is_some()
     }
 
     /// A conversation's group, its box checked or not: the manual correction
@@ -604,7 +606,7 @@ impl Jasette {
         ));
         // « Supprimer » (src/poubelle.rs), last: into Jasette's trash, never at the service.
         let id_p = m.id.clone();
-        let effacer = ligne("menu-groupe-effacer", icone("trash", 16., th().danger).into_any_element(), crate::ouverts::tr("Supprimer", "Delete")).on_click(
+        let effacer = ligne("menu-groupe-effacer", icone("trash", 16., th().danger).into_any_element(), crate::ouverts::tr("Masquer dans Jasette", "Hide in Jasette")).on_click(
             cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.menu_groupe = None;

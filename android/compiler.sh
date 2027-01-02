@@ -2,7 +2,7 @@
 # Jasette Android — builds the APK and copies it into ../.cache/.
 # Two variants (Gradle flavors, app/build.gradle.kts): « complet » (website,
 # GitHub: embedded bridges, standalone mode, phone SMS, in-app update) and
-# « play » (Google Play: client mode only, no bridge, no SMS, no self-update).
+# « play » (Google Play, optional default SMS handler and server-based chat bridges).
 #   ./compiler.sh             debug APK, complet  → ../.cache/jasette-debug.apk
 #   ./compiler.sh --release   release APK, complet, signed with ../signing/jasette-release.properties
 #                             → ../.cache/jasette-<version>-release.apk

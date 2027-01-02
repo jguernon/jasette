@@ -1168,6 +1168,7 @@ enum Service {
     Snapchat,
     /// Only through a Jasette server running on a Mac (no local bridge).
     IMessage,
+    Sms,
     // The bridges of src/ouverts.rs (pont-slack, pont-groupme, pont-irc…).
     Slack,
     GroupMe,
@@ -1199,6 +1200,7 @@ impl Service {
             Service::LinkedIn => "LinkedIn",
             Service::Snapchat => "Snapchat",
             Service::IMessage => "iMessage",
+            Service::Sms => t("SMS du téléphone"),
             Service::Slack => "Slack",
             Service::GroupMe => "GroupMe",
             Service::Irc => "IRC",
@@ -1228,6 +1230,7 @@ impl Service {
             Service::LinkedIn => "LinkedIn",
             Service::Snapchat => "Snapchat",
             Service::IMessage => "iMessage",
+            Service::Sms => t("SMS du téléphone"),
             Service::Slack => "Slack",
             Service::GroupMe => "GroupMe",
             Service::Irc => "IRC",
@@ -1257,6 +1260,7 @@ impl Service {
             Service::LinkedIn => "l:",
             Service::Snapchat => "p:",
             Service::IMessage => "a:",
+            Service::Sms => "sms:",
             Service::Slack => "k:",
             Service::GroupMe => "g:",
             Service::Irc => "c:",
@@ -1298,6 +1302,7 @@ impl Service {
             Service::LinkedIn => "linkedin",
             Service::Snapchat => "snapchat",
             Service::IMessage => "imessage",
+            Service::Sms => "sms",
             Service::Slack => "slack",
             Service::GroupMe => "groupme",
             Service::Irc => "irc",
@@ -1312,7 +1317,7 @@ impl Service {
     /// An optional service: its bridge only exists if its binary is present
     /// (or if the Jasette server offers it); otherwise it's absent from the interface.
     fn facultatif(self) -> bool {
-        matches!(self, Service::Threads | Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Claude) || self.ouvert()
+        matches!(self, Service::Threads | Service::WhatsApp | Service::Signal | Service::X | Service::Telegram | Service::Bluesky | Service::Discord | Service::Reddit | Service::TikTok | Service::LinkedIn | Service::Snapchat | Service::IMessage | Service::Sms | Service::Claude) || self.ouvert()
     }
 
     /// Element ids specific to this service (sidebar, badges).
@@ -1333,6 +1338,7 @@ impl Service {
             Service::LinkedIn => "r-linkedin",
             Service::Snapchat => "r-snapchat",
             Service::IMessage => "r-imessage",
+            Service::Sms => "r-sms",
             Service::Slack => "r-slack",
             Service::GroupMe => "r-groupme",
             Service::Irc => "r-irc",
@@ -1361,6 +1367,7 @@ impl Service {
             Service::LinkedIn => "chargement-linkedin",
             Service::Snapchat => "chargement-snapchat",
             Service::IMessage => "chargement-imessage",
+            Service::Sms => "chargement-sms",
             Service::Slack => "chargement-slack",
             Service::GroupMe => "chargement-groupme",
             Service::Irc => "chargement-irc",
@@ -1415,7 +1422,7 @@ fn lancer_pont(r: &Reglages, svc: Service) -> Result<Pont, String> {
 /// Services other than Google, all handled like a Meta account: the Meta
 /// bridge (one copy per service) for Messenger and Instagram, one bridge each
 /// (same protocol) for Threads, WhatsApp, Signal, X, Telegram, Bluesky, Discord, Reddit, TikTok and LinkedIn.
-const SERVICES_META: [Service; 22] = [
+const SERVICES_META: [Service; 23] = [
     Service::Messenger,
     Service::Instagram,
     Service::Threads,
@@ -1429,6 +1436,7 @@ const SERVICES_META: [Service; 22] = [
     Service::TikTok,
     Service::LinkedIn,
     Service::IMessage,
+    Service::Sms,
     Service::Slack,
     Service::GroupMe,
     Service::Irc,
@@ -1585,6 +1593,7 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<(u8, usize), Arc<gpui::Image>>>> = std::sync::OnceLock::new();
     let (cle, liste) = match s {
         Service::GoogleMessages => (0u8, variantes!("google-messages")),
+        Service::Sms => return image_service_svg(s, taille),
         Service::Messenger => (1u8, variantes!("messenger")),
         Service::Instagram => (2u8, variantes!("instagram")),
         // EGA, Live and Sirène: the mark in pixels, white on black.
@@ -1641,29 +1650,29 @@ fn image_service(s: Service, taille: f32) -> Arc<gpui::Image> {
         .clone()
 }
 
-/// The X logo: a simple SVG drawn for Jasette.
-/// GPUI draws an SVG at its own size (×2): each display size therefore has
-/// its own copy, with `width` and `height` at that size. X is black, white
-/// in the dark theme (its color is replaced in the SVG text).
+// The launcher has its own margin and squircle. Give GPUI a full square
+// so the same image corner mask as Google Messages defines the entire edge.
+fn svg_sms(blanche: bool, cote: u32) -> String {
+    let source = if blanche { include_str!("../assets/jasette-blanc.svg") } else { include_str!("../assets/jasette.svg") };
+    source.replace(r#"viewBox="0 0 512 512" width="512" height="512""#,
+                   &format!(r#"viewBox="40 40 432 432" width="{cote}" height="{cote}""#))
+        .replace(r##"<use href="#tuile""##, r#"<rect x="40" y="40" width="432" height="432""#)
+}
+
+/// GPUI rasterizes SVGs at their declared size (×2).
 fn image_service_svg(s: Service, taille: f32) -> Arc<gpui::Image> {
-    static CACHE: std::sync::OnceLock<Mutex<HashMap<(u8, u32, bool), Arc<gpui::Image>>>> = std::sync::OnceLock::new();
-    let (cle, source) = match s {
-        _ => (2u8, include_str!("../assets/services/x.svg")),
-    };
-    // The black X square keeps its colors in all themes.
-    let blanc = false;
+    static CACHE: std::sync::OnceLock<Mutex<HashMap<(u8, u32), Arc<gpui::Image>>>> = std::sync::OnceLock::new();
+    let cle = if s == Service::Sms { ICONE_EST_BLANCHE.load(Ordering::Relaxed) as u8 } else { 2 };
     let cote = taille.ceil().max(1.) as u32;
     let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    cache
-        .entry((cle, cote, blanc))
-        .or_insert_with(|| {
-            let mut texte = source.replacen("<svg ", &format!("<svg width=\"{cote}\" height=\"{cote}\" "), 1);
-            if blanc {
-                texte = texte.replace("#000000", "#ffffff");
-            }
-            Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, texte.into_bytes()))
-        })
-        .clone()
+    cache.entry((cle, cote)).or_insert_with(|| {
+        let texte = if s == Service::Sms {
+            svg_sms(cle == 1, cote)
+        } else {
+            include_str!("../assets/services/x.svg").replacen("<svg ", &format!(r#"<svg width="{cote}" height="{cote}" "#), 1)
+        };
+        Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, texte.into_bytes()))
+    }).clone()
 }
 
 /// A service tile: its official icon on a rounded white square,
@@ -1673,7 +1682,7 @@ fn image_service_svg(s: Service, taille: f32) -> Arc<gpui::Image> {
 /// others behind it towards the left (newest closest), each showing a part.
 fn logos_empiles(principal: Service, autres: &[Service], taille: f32) -> AnyElement {
     if autres.is_empty() {
-        return logo(principal, taille).into_any_element();
+        return badge_service(principal, taille).into_any_element();
     }
     // At most 5 logos in all, tight enough to leave the online dot (bottom
     // left of the avatar) uncovered.
@@ -1698,17 +1707,22 @@ fn logos_empiles(principal: Service, autres: &[Service], taille: f32) -> AnyElem
                 .border_color(th().liste),
         );
     }
-    pile.child(div().absolute().top(px(0.)).right(px(0.)).child(logo(principal, taille))).into_any_element()
+    pile.child(div().absolute().top(px(0.)).right(px(0.)).child(badge_service(principal, taille))).into_any_element()
+}
+
+fn badge_service(s: Service, taille: f32) -> Div {
+    logo_image(image_service(s, taille), taille, false)
 }
 
 fn logo(s: Service, taille: f32) -> Div {
-    logo_image(image_service(s, taille), taille, false)
+    logo_gris(s, taille, false)
 }
 
 /// The logo of a service hidden from the inbox (`gris`): desaturated, at
 /// 40 % opacity; in EGA, gray and opaque, on the dark gray fill.
 fn logo_gris(s: Service, taille: f32, gris: bool) -> Div {
-    logo_image(image_service(s, taille), taille, gris)
+    // Small standalone SMS icons (e.g. the composer) have no avatar rim.
+    tuile_image(image_service(s, taille), taille, gris, s != Service::Sms)
 }
 
 impl Jasette {
@@ -1725,6 +1739,14 @@ impl Jasette {
             self.source_ia(id).map_or_else(|| t("IA"), ia::Ia::nom)
         } else {
             service_de(id).nom()
+        }
+    }
+
+    fn badge_avatar(&self, id: &str, taille: f32) -> Div {
+        if id.starts_with("y:") {
+            self.logo_de(id, taille)
+        } else {
+            badge_service(service_de(id), taille)
         }
     }
 
@@ -1802,6 +1824,10 @@ fn logo_ia(i: ia::Ia, taille: f32) -> Div {
 }
 
 fn logo_image(image: Arc<gpui::Image>, taille: f32, gris: bool) -> Div {
+    tuile_image(image, taille, gris, true)
+}
+
+fn tuile_image(image: Arc<gpui::Image>, taille: f32, gris: bool, contour: bool) -> Div {
     let rayon = px(taille * 0.3);
     // EGA: no transparency; an EGA gray square, the desaturated logo inset in the center.
     if gris && th().ega {
@@ -1822,7 +1848,7 @@ fn logo_image(image: Arc<gpui::Image>, taille: f32, gris: bool) -> Div {
         .rounded(rayon)
         // Dark, as on Android: the logo alone, without white background or rule;
         // as a badge on an avatar (small size), a dark ring sets it apart.
-        .when(th().sombre && taille <= 20., |d| d.border_2().border_color(th().liste))
+        .when(contour && th().sombre && taille <= 20., |d| d.border_2().border_color(th().liste))
         .when(!th().sombre, |d| {
             d.bg(blanc(1.)).border_1().border_color(ton(rgba(0x0000001a).into(), hsla(0., 0., 0., 0.)))
         })
@@ -2205,7 +2231,7 @@ enum Vue {
     Privees,
     /// The Spam folder (src/spam.rs), opened from Settings > Spam.
     Spam,
-    Service(Service),
+    Service(Service, Option<u32>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2440,7 +2466,7 @@ struct Reglages {
     #[serde(default = "vrai")]
     apercus_liens: bool,
     /// The hidden services (their keys: « google », « messenger »…): their
-    /// conversations leave the inbox, the Head, favorites and
+    /// tiles leave the rail and conversations leave the inbox, Head, favorites and
     /// archives, without any mark being removed (a display
     /// filter). The service view and search still show them;
     /// notifications continue. Specific to this device, never synced.
@@ -2483,6 +2509,9 @@ struct Reglages {
 /// A marked conversation, as last seen (`marques_cache`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct ConvMarquee {
+    // Local only: match either phone service while the other one reconnects.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    numero_google: String,
     #[serde(default)]
     nom: String,
     /// The service key (« google », « messenger »…).
@@ -2816,7 +2845,15 @@ impl Reglages {
 
     /// All services (Google included), in the user's order.
     fn services_ordonnes(&self) -> Vec<Service> {
-        ordonner_services(&self.ordre_services)
+        let mut services = ordonner_services(&self.ordre_services);
+        // Orders saved before the phone relay would hide SMS in the overflow.
+        // Keep both phone services together until the user places SMS explicitly.
+        if !self.ordre_services.iter().any(|key| key == Service::Sms.cle()) {
+            services.retain(|s| *s != Service::Sms);
+            let google = services.iter().position(|s| *s == Service::GoogleMessages).unwrap_or(0);
+            services.insert(google, Service::Sms);
+        }
+        services
     }
 
     /// Swaps two services' positions in the user's order.
@@ -3003,6 +3040,7 @@ struct Jasette {
     /// Snapchat (experimental): warning sheet and blocking state (src/snapchat.rs).
     snap: snapchat::EtatSnap,
     imessage: CompteMeta,
+    sms: CompteMeta,
     /// serveur/claude.go: through a Jasette server only.
     claude: CompteMeta,
     slack: CompteMeta,
@@ -3025,6 +3063,8 @@ struct Jasette {
     cookies_x: Option<Value>,
     /// Messenger: the next login window opens facebook.com (« Avec Facebook »).
     messenger_par_facebook: bool,
+    cibles_connexion: HashMap<Service, String>,
+    nip_messenger: Option<String>,
     code_x: Entity<InputState>,
     /// Telegram: the login step (« code », « password »), the password
     /// hint, the configured application (api_id, api_hash: `ev api`)
@@ -3163,7 +3203,7 @@ struct Jasette {
     mood_feuille: Option<mood::FeuilleMood>,
     wallpapers: [std::cell::RefCell<mood::WallpaperCache>; 2],
     /// The right-click menu on a service icon, in the rail.
-    menu_rail: Option<Service>,
+    menu_rail: Option<(Service, Option<u32>)>,
     /// The rail's actual height at the last draw (0: not yet measured),
     /// to know how many services fit (`tuiles_rail`).
     haut_rail: Rc<std::cell::Cell<f32>>,
@@ -3254,6 +3294,7 @@ struct Jasette {
     /// Conversations marked missing (service disconnected, not ready or
     /// absent), rebuilt from `marques_cache`: shown greyed out.
     fantomes: Vec<Conv>,
+    liens_sms: boite::LiensSms,
     /// Large spaces where I was mentioned, or replied to, since the
     /// last read: the "@" badge on the Groups tab (they never
     /// come back into the inbox).
@@ -3424,12 +3465,16 @@ fn icone_variante(blanche: bool, taille: u32) -> Arc<gpui::Image> {
 static ICONE_EST_BLANCHE: AtomicBool = AtomicBool::new(false);
 
 /// Jasette's icon: small for the title bar, large for the home screen.
+fn icone_app_taille(taille: u32) -> Arc<gpui::Image> {
+    icone_variante(ICONE_EST_BLANCHE.load(Ordering::Relaxed), taille)
+}
+
 fn icone_app() -> Arc<gpui::Image> {
-    icone_variante(ICONE_EST_BLANCHE.load(Ordering::Relaxed), 48)
+    icone_app_taille(48)
 }
 
 fn icone_app_grande() -> Arc<gpui::Image> {
-    icone_variante(ICONE_EST_BLANCHE.load(Ordering::Relaxed), 256)
+    icone_app_taille(256)
 }
 
 /// Installs the chosen icon into the user's icon theme
@@ -3896,7 +3941,7 @@ fn adresse_appel(conv: &Conv) -> Option<String> {
     let svc = service_de(&conv.id);
     let id = &conv.id[svc.prefixe().len()..];
     match svc {
-        Service::GoogleMessages => (!conv.number.is_empty()).then(|| format!("tel:{}", conv.number.replace(' ', ""))),
+        Service::GoogleMessages | Service::Sms => (!conv.number.is_empty()).then(|| format!("tel:{}", conv.number.replace(' ', ""))),
         Service::Messenger if conv.e2ee => Some(format!("https://www.messenger.com/e2ee/t/{id}")),
         Service::Messenger => Some(format!("https://www.messenger.com/t/{id}")),
         Service::Instagram => Some(format!("https://www.instagram.com/direct/t/{id}/")),
@@ -4040,7 +4085,9 @@ impl Jasette {
         cx.subscribe_in(&nip, window, |this, state, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 let pin = state.read(cx).value().trim().to_string();
-                this.commande_meta(json!({"cmd": "history_pin", "pin": pin}));
+                let mut cmd = json!({"cmd": "history_pin", "pin": pin});
+                if let Some(n) = &this.nip_messenger { cmd["compte"] = json!(n); }
+                this.commande_meta(cmd);
                 this.nip.update(cx, |s, cx| s.set_value("", window, cx));
                 cx.notify();
             }
@@ -4285,7 +4332,16 @@ impl Jasette {
                             let retour = this.meta(svc).connexion.lock().ok().and_then(|mut r| r.take());
                             if let Some(r) = retour {
                                 this.meta_mut(svc).connexion_ouverte = false;
+                                let cible = this.cibles_connexion.get(&svc).cloned();
                                 match r {
+                                    Ok(v) if cible.is_some() && svc != Service::X => {
+                                        this.commande_svc(svc, json!({
+                                            "cmd": "login", "compte": cible, "cookies": v["cookies"], "platform": v["platform"]
+                                        }));
+                                        if this.ajout_service != Some(svc) {
+                                            this.cibles_connexion.remove(&svc);
+                                        }
+                                    }
                                     Ok(v) if svc == Service::Claude => {
                                         if this.meta(svc).etat == Etat::Pret && serveur_actif(&this.reglages).is_some_and(|cfg| v["cible"] == cfg.empreinte)
                                             && annexes::annexe_de(&this.reglages.serveurs_annexes, svc.cle()).is_none() {
@@ -4310,6 +4366,9 @@ impl Jasette {
                                         }));
                                     }
                                     Err(e) => {
+                                        if this.ajout_service != Some(svc) {
+                                            this.cibles_connexion.remove(&svc);
+                                        }
                                         if svc == Service::Snapchat {
                                             this.snap.risque_accepte = false;
                                         }
@@ -4424,6 +4483,7 @@ impl Jasette {
             linkedin: CompteMeta::lancer(Service::LinkedIn, &reglages),
             snapchat: CompteMeta::lancer(Service::Snapchat, &reglages),
             snap: Default::default(),
+            sms: CompteMeta::lancer(Service::Sms, &reglages),
             imessage: CompteMeta::lancer(Service::IMessage, &reglages),
             claude: CompteMeta::lancer(Service::Claude, &reglages),
             slack: CompteMeta::lancer(Service::Slack, &reglages),
@@ -4438,6 +4498,8 @@ impl Jasette {
             telephone_wa,
             cookies_x: None,
             messenger_par_facebook: false,
+            cibles_connexion: HashMap::new(),
+            nip_messenger: None,
             code_x,
             etape_tg: None,
             indice_tg: None,
@@ -4548,6 +4610,7 @@ impl Jasette {
             avatars: cache.avatars,
             auteurs: HashMap::new(),
             fantomes: Vec::new(),
+            liens_sms: Default::default(),
             attention: HashSet::new(),
             confirmer_tout_lu: None,
             serveur_ouvert: None,
@@ -6144,8 +6207,7 @@ fn t(fr: &'static str) -> &'static str {
         "Grille du Head" => "Head grid",
         "Grosseur du texte des messages" => "Message text size",
         "Liste des conversations plus grosse" => "Larger conversation list",
-        "Montrer dans la boîte de réception" => "Show in the inbox",
-        "Cacher de la boîte de réception" => "Hide from the inbox",
+        "Masquer ce service" => "Hide this service",
         "Dans la boîte de réception" => "In the inbox",
         // Automatic grouping (src/boite_groupes.rs).
         "Regrouper automatiquement" => "Group automatically",
@@ -6194,7 +6256,7 @@ fn t(fr: &'static str) -> &'static str {
         "Ce n'est pas un code" => "Not a code",
         "Ce n'est pas une promo" => "Not a promotion",
         "Ce n'est pas un avis" => "Not a notice",
-        "Les services décochés sont cachés de la boîte de réception, des Head, des favoris et des archives. Rien n'est oublié : recochez-les pour les retrouver. Le clic droit sur l'icône d'un service fait la même chose." => "Unchecked services are hidden from the inbox, the Head, favorites and archives. Nothing is forgotten: check them again to bring them back. Right-clicking a service's icon does the same.",
+        "Décochez un service pour le masquer dans la barre latérale, la boîte de réception, le Head, les favoris et les archives. Recochez-le ici pour le réafficher." => "Uncheck a service to hide it from the sidebar, inbox, Head, favorites and archives. Check it here to show it again.",
         "Noms, aperçus, heures et titres des Head un peu plus gros." => "Slightly larger names, previews, times and Head titles.",
         "Texte des messages :" => "Message text:",
         "On se voit au chalet vendredi ?" => "See you at the cabin Friday?",
@@ -6206,6 +6268,9 @@ fn t(fr: &'static str) -> &'static str {
         "Tous les Head sont montrés : la grille prend autant de rangées qu'il faut." => "Every Head is shown: the grid takes as many rows as needed.",
         "Nom ou numéro de téléphone" => "Name or phone number",
         "Nouvelle conversation Messenger" => "New Messenger chat",
+        "SMS du téléphone" => "Phone SMS",
+        "Nouveau SMS via le téléphone" => "New SMS via phone",
+        "Sur Android, choisissez Jasette comme appli SMS par défaut, puis activez le relais SMS dans les comptes du même serveur." => "On Android, set Jasette as the default SMS app, then enable SMS relay in Accounts on the same server.",
         "Nouveau message par Google Messages" => "New message via Google Messages",
         "Photos et vidéos" => "Photos & videos",
         "Vocaux" => "Voice",
@@ -6835,6 +6900,22 @@ mod essais_reglages {
     use super::*;
 
     #[test]
+    fn badge_sms_sans_marge() {
+        // No transparent edge or corner before the shared GPUI mask.
+        for cote in [12, 14, 16, 18, 20, 24, 32, 40, 48] {
+            for blanche in [false, true] {
+                let arbre = resvg::usvg::Tree::from_str(&svg_sms(blanche, cote), &Default::default()).unwrap();
+                assert_eq!(arbre.size().width(), cote as f32);
+                let mut pix = resvg::tiny_skia::Pixmap::new(cote, cote).unwrap();
+                resvg::render(&arbre, Default::default(), &mut pix.as_mut());
+                assert!(pix.pixels().iter().all(|p| p.alpha() >= 250), "{cote}px");
+                assert_eq!(pix.pixels()[0].red() > 200, blanche);
+                assert!(pix.pixels().iter().any(|p| p.blue() > 230 && p.red() < 100));
+            }
+        }
+    }
+
+    #[test]
     fn theme_ids_round_trip() {
         for value in [Theme::Sombre, Theme::Expressive, Theme::ExpressiveDark, Theme::Verre, Theme::Ega, Theme::Live, Theme::Sirene] {
             assert!(Theme::depuis(value.id()) == value);
@@ -6852,7 +6933,7 @@ mod essais_reglages {
         assert_eq!(cles(&ordonner_services(&[])), cles(&defaut));
         let ordre: Vec<String> = ["signal", "inconnu", "google", "signal", "x"].iter().map(|s| s.to_string()).collect();
         let l = ordonner_services(&ordre);
-        assert_eq!(l.len(), 23);
+        assert_eq!(l.len(), 24);
         assert_eq!(cles(&l[..4]), ["signal", "google", "x", "messenger"]);
         assert!(*l.last().unwrap() == Service::Claude);
         // A full order saved before Zulip: Zulip goes to the end.
@@ -6863,11 +6944,17 @@ mod essais_reglages {
         // Saved before the new bridges: they come after, in the default order.
         let ancien: Vec<String> = defaut.iter().take(14).map(|s| s.cle().to_string()).collect();
         let l = ordonner_services(&ancien);
-        assert_eq!(cles(&l[14..]), ["slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
+        assert_eq!(cles(&l[14..]), ["sms", "slack", "groupme", "irc", "matrix", "mastodon", "xmpp", "zulip", "snapchat", "claude"]);
+        // Existing installations have no SMS key. Keep it visible next to Google.
+        let mut migrated = Reglages::default();
+        migrated.ordre_services = ["google", "messenger", "instagram", "whatsapp"].map(String::from).to_vec();
+        assert_eq!(cles(&migrated.services_ordonnes()[..4]), ["sms", "google", "messenger", "instagram"]);
+        migrated.echanger_services(Service::Sms, Service::Instagram);
+        assert_eq!(cles(&migrated.services_ordonnes()[..4]), ["instagram", "google", "messenger", "sms"]);
         // Swapping two services keeps the others in place.
         let mut r = Reglages::default();
         r.echanger_services(Service::GoogleMessages, Service::Messenger);
-        assert_eq!(cles(&r.services_ordonnes()[..3]), ["messenger", "google", "instagram"]);
+        assert_eq!(cles(&r.services_ordonnes()[..4]), ["sms", "messenger", "google", "instagram"]);
         // The order is a mark: it goes through the marks block (and the server).
         assert_eq!(r.bloc().copie.listes.ordre_services, r.ordre_services);
         let mut b = r.bloc();

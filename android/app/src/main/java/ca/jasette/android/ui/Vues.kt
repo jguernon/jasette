@@ -1,5 +1,7 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.Ouverts
+
 import ca.jasette.android.ligneApercu
 import ca.jasette.android.nomAffiche
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -86,6 +89,7 @@ import ca.jasette.android.Marques
 import ca.jasette.android.Service
 import ca.jasette.android.t
 import ca.jasette.android.peutArchiver
+import ca.jasette.android.peutSupprimer
 import ca.jasette.android.refusArchiverSupprimer
 
 /**
@@ -118,12 +122,12 @@ fun nonLus(v: Vue): Int = when (v) {
     // The Inbox only counts what it shows (not the large spaces kept in Groups).
     // Grouped promotions (RegroupementAuto.kt) don't count.
     Vue.Tout -> Depot.inbox.count { it.unread && !ServicesCaches.cache(it.service) && !ca.jasette.android.RegroupementAuto.promo(it) }
-    Vue.Favoris -> Marques.favoris.count { id ->
+    Vue.Favoris -> Marques.favorisAffiches.count { id ->
         !Marques.estPrivee(id) && !Marques.estEcartee(id) && !ServicesCaches.cache(Service.de(id)) && Depot.conv(id)?.unread == true
     }
     // « Pastille sur l'onglet Archives » / « … Canaux » unchecked (Settings → Appearance): none.
     Vue.Archives -> if (!Pastilles.archives) 0 else Depot.toutesArchives.count { it.unread && !ServicesCaches.cache(it.service) }
-    is Vue.DuService -> Depot.inbox.count { it.service == v.service && it.unread }
+    is Vue.DuService -> Depot.inbox.count { v.contient(it.id) && it.unread }
     // Groups: unread large spaces (PROTOCOLE.md §5.13).
     Vue.Groupes -> if (!Pastilles.canaux) 0 else Depot.groupes.count { it.unread }
     Vue.Privees -> Depot.privees.count { it.unread }
@@ -131,6 +135,20 @@ fun nonLus(v: Vue): Int = when (v) {
 
 /** The connected services, in the desktop rail's order. */
 fun servicesConnectes(): List<Service> = Depot.services.filter { Depot.etat(it).associe }
+
+internal fun vuesServices() = servicesConnectes().flatMap { s ->
+    Ouverts.numeros(s).map { Vue.DuService(s, it) }
+}
+
+@Composable
+private fun LogoProfil(v: Vue.DuService, taille: androidx.compose.ui.unit.Dp) {
+    Box {
+        LogoTuile(v.service, taille, gris = ServicesCaches.cache(v.service))
+        Ouverts.rang(v.service, v.compte)?.let { n ->
+            Box(Modifier.align(Alignment.TopStart).offset((-5).dp, (-5).dp)) { Pastille(n) }
+        }
+    }
+}
 
 /** An icon with the unread count badge. */
 @Composable
@@ -209,9 +227,10 @@ fun LogoService(s: Service, taille: androidx.compose.ui.unit.Dp, modifier: Modif
     } else {
         null
     }
+    val icone = iconeService(s)
     Image(
-        painterResource(iconeService(s)), s.court,
-        modifier.size(taille).clip(formeLogo(taille)).let { if (gris && !P.ega) it.alpha(0.4f) else it },
+        painterResource(icone), s.court,
+        modifier.size(taille).clip(formeLogo(taille)).remplirLogo(icone).let { if (gris && !P.ega) it.alpha(0.4f) else it },
         colorFilter = filtre,
     )
 }
@@ -250,7 +269,7 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
         // folded or unfolded), the gear and my avatar always visible at the bottom, no
         // scrolling. When not everything fits, the last ones give their place to
         // "•••", which opens the list of all services (RailTuiles.kt).
-        val services = servicesConnectes()
+        val services = vuesServices()
         var feuilleServices by remember { mutableStateOf(false) }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val calcul = tuilesRail(services.size, maxHeight.value, TUILE_RAIL, MARGE_RAIL)
@@ -259,14 +278,13 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                for (s in services.take(calcul.montres)) {
-                    val v = Vue.DuService(s)
+                for (v in services.take(calcul.montres)) {
                     NavigationRailItem(
                         selected = !enReglages && vue == v,
                         onClick = { choisir(v) },
                         icon = {
                             IconeNav(!enReglages && vue == v) {
-                                AvecPastille(nonLus(v)) { LogoTuile(s, 30.dp, gris = ServicesCaches.cache(s)) }
+                                AvecPastille(nonLus(v)) { LogoProfil(v, 30.dp) }
                             }
                         },
                         colors = couleurs,
@@ -275,13 +293,13 @@ fun Rail(vue: Vue, enReglages: Boolean, choisir: (Vue) -> Unit, reglages: () -> 
                 if (calcul.plus) {
                     val caches = services.drop(calcul.montres)
                     // A hidden service's view is open: the "•••" is selected.
-                    val choisi = !enReglages && caches.any { vue == Vue.DuService(it) }
+                    val choisi = !enReglages && caches.any { vue == it }
                     NavigationRailItem(
                         selected = choisi,
                         onClick = { feuilleServices = true },
                         icon = {
                             IconeNav(choisi) {
-                                AvecPastille(nonLusCaches(services.map { nonLus(Vue.DuService(it)) }, calcul.montres)) {
+                                AvecPastille(nonLusCaches(services.map { nonLus(it) }, calcul.montres)) {
                                     TuilePlus(30.dp)
                                 }
                             }
@@ -342,19 +360,20 @@ private fun FeuilleServices(vue: Vue?, choisir: (Vue) -> Unit, fermer: () -> Uni
                 t("Services"), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
-            for (s in servicesConnectes()) {
-                val v = Vue.DuService(s)
-                val etat = Depot.etat(s)
+            for (v in vuesServices()) {
+                val s = v.service
+                val profil = Ouverts.profils(s).firstOrNull { it.id == v.compte }
+                val etat = profil?.etat ?: Depot.etat(s)
                 Row(
                     Modifier.fillMaxWidth().background(if (vue == v) P.choisi else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable { choisir(v) }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LogoTuile(s, 40.dp, gris = ServicesCaches.cache(s))
+                    LogoProfil(v, 40.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(nomTuile(s), color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Depot.noms[s]?.let { Text(it, color = P.texte, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Text(v.libelle, color = P.texteFort, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        (profil?.libelle ?: Depot.noms[s])?.let { Text(it, color = P.texte, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PastilleEtat(etat)
                             Spacer(Modifier.width(6.dp))
@@ -430,7 +449,7 @@ fun BarreBas(vue: Vue, choisir: (Vue) -> Unit) {
  */
 @Composable
 fun PucesInbox(vue: Vue, choisir: (Vue) -> Unit) {
-    val liste = servicesConnectes()
+    val liste = vuesServices()
     Row(
         Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -440,12 +459,12 @@ fun PucesInbox(vue: Vue, choisir: (Vue) -> Unit) {
         Puce(vue == Vue.Tout, true, { choisir(Vue.Tout) }) { c ->
             Text(t("Tout"), color = c, fontSize = 14.sp, fontWeight = if (vue == Vue.Tout) FontWeight.SemiBold else null)
         }
-        for (s in liste) {
-            val v = Vue.DuService(s)
+        for (v in liste) {
+            val s = v.service
             val actif = vue == v
             Puce(actif, true, { choisir(if (actif) Vue.Tout else v) }) { c ->
                 LogoTuile(s, 18.dp, gris = ServicesCaches.cache(s))
-                Text(nomTuile(s), color = c, fontSize = 14.sp, fontWeight = if (actif) FontWeight.SemiBold else null, maxLines = 1)
+                Text(v.libelle, color = c, fontSize = 14.sp, fontWeight = if (actif) FontWeight.SemiBold else null, maxLines = 1)
                 val n = nonLus(v)
                 if (n > 0) Pastille(if (n > 99) "99+" else "$n")
             }
@@ -676,14 +695,14 @@ fun Rangee(
             }
             if (reorganiser) {
                 // Reorder favorites: move up or down one step.
-                val i = Marques.favoris.indexOf(c.id)
+                val i = Marques.favorisAffiches.indexOf(c.id)
                 IconButton(onClick = { Marques.deplacerFavori(c.id, -1) }, enabled = i > 0) {
                     Icon(Icons.Filled.KeyboardArrowUp, t("Monter"), tint = if (i > 0) P.texteFort else P.choisi)
                 }
-                IconButton(onClick = { Marques.deplacerFavori(c.id, 1) }, enabled = i < Marques.favoris.size - 1) {
+                IconButton(onClick = { Marques.deplacerFavori(c.id, 1) }, enabled = i < Marques.favorisAffiches.size - 1) {
                     Icon(
                         Icons.Filled.KeyboardArrowDown, t("Descendre"),
-                        tint = if (i < Marques.favoris.size - 1) P.texteFort else P.choisi,
+                        tint = if (i < Marques.favorisAffiches.size - 1) P.texteFort else P.choisi,
                     )
                 }
             }
@@ -709,6 +728,8 @@ fun MenuConversation(
     rechercher: () -> Unit,
 ) {
     var feuilleMood by remember { mutableStateOf(false) }
+    var suppressionService by remember(c.id) { mutableStateOf(false) }
+    var suppressionSms by remember(c.id) { mutableStateOf(false) }
     var autoClean by remember(c.id) { mutableStateOf(false) }
     var classer by remember { mutableStateOf(false) }
     var sourdine by remember { mutableStateOf(false) }
@@ -778,7 +799,7 @@ fun MenuConversation(
                 retiree(c.id)
             }
         }
-        if (chargee) Item("Auto-clean", Icones.calendrier) { autoClean = true }
+        if (chargee && !Depot.estSms(c.id)) Item("Auto-clean", Icones.calendrier) { autoClean = true }
         // The Mood (bubble colors and thread background, and the quick emoji); EGA
         // has no mood: its item only chooses the quick emoji.
         if (P.ega) Item(t("Emoji rapide"), Icones.sourire) { feuilleMood = true }
@@ -804,13 +825,27 @@ fun MenuConversation(
             )
         }
         HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = P.traitFin)
-        // « Supprimer »: into Jasette's trash (Poubelle.kt, Réglages > Poubelle), never deleted at the service.
-        Item(t("Supprimer"), Icons.Filled.Delete, couleur = P.danger) {
-            Marques.effacer(c.id)
-            retiree(c.id)
+        if (chargee && c.peutSupprimer) {
+            Item(t("Supprimer sur %s…").format(c.service.titre), Icons.Filled.Delete, couleur = P.danger) {
+                suppressionService = true
+            }
+        }
+        Item(if (Depot.estSms(c.id)) t("Supprimer") else t("Masquer dans Jasette"), Icons.Filled.Delete, couleur = P.danger) {
+            if (Depot.estSms(c.id)) suppressionSms = true
+            else {
+                Marques.effacer(c.id)
+                retiree(c.id)
+            }
         }
     }
 
+    if (suppressionService && chargee && c.peutSupprimer) {
+        ConfirmerSuppressionService(c) { suppressionService = false }
+    }
+    if (suppressionSms) SuppressionSms(c, fermer = { suppressionSms = false }) {
+        Marques.effacer(c.id)
+        retiree(c.id)
+    }
     if (autoClean) AutoCleanSheet(c.id, nomAffiche(c)) { autoClean = false }
     if (feuilleMood) FeuilleMood(c.id, nomAffiche(c)) { feuilleMood = false }
     if (classer) FenetreClasser(c) { classer = false }

@@ -118,6 +118,7 @@ impl Jasette {
     /// the message it replies to, if any.
     pub(super) fn envoyer_fichier_vers(&mut self, conv: &str, chemin: PathBuf, mime: Option<&str>, reponse: Option<String>) {
         let conv = conv.to_string();
+        let mms = service_de(&conv) == Service::Sms;
         // Snapchat (experimental): JPEG or PNG photos only.
         if service_de(&conv) == Service::Snapchat && !snapchat::image_permise(mime.unwrap_or_default(), &chemin) {
             self.erreur = Some(ouverts::tr("Snapchat : photos JPEG ou PNG seulement.", "Snapchat: JPEG or PNG photos only.").into());
@@ -147,6 +148,15 @@ impl Jasette {
         // The local preview: the attachment points to the file until the phone confirms.
         let id_local = format!("local:{}", chemin.display());
         let taille_fichier = std::fs::metadata(&chemin).map(|m| m.len() as i64).unwrap_or(0);
+        let mime_local = if mms { mime_regulier(&mime_local, &nom) } else { mime_local };
+        if mms && (!(1..=32 * 1024 * 1024).contains(&taille_fichier)
+            || !matches!(mime_local.as_str(), "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/heic" | "video/mp4" | "video/3gpp"))
+        {
+            self.erreur = Some(ouverts::tr("Choisis une photo ou une courte vidéo MP4 ou 3GP de 32 Mo maximum. La limite MMS de ton opérateur s’applique.",
+                "Choose a photo or short MP4 or 3GP video up to 32 MB. Your carrier’s MMS limit applies.").into());
+            return;
+        }
+        let mime_envoi = if mms { mime_local.clone() } else { mime.unwrap_or_default().to_string() };
         let piece = Piece {
             media_id: id_local.clone(),
             key: String::new(),
@@ -163,7 +173,7 @@ impl Jasette {
         let tmp = self.en_attente(&conv, String::new(), String::new(), vec![piece]);
         self.son_envoi(&conv, false);
         let mut cmd = json!({
-            "cmd": "send_media", "conv": conv, "path": chemin, "tmp_id": tmp, "mime": mime.unwrap_or_default()
+            "cmd": "send_media", "conv": conv, "path": chemin, "tmp_id": tmp, "mime": mime_envoi
         });
         if let Some(r) = reponse {
             cmd["reply_to"] = json!(r);

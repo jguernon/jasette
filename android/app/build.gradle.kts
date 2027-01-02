@@ -58,8 +58,8 @@ android {
     // Two distributions, same code, same applicationId (ca.jasette):
     // - « complet »: the website and GitHub APK, as before (the embedded Go
     //   bridges for standalone mode, phone SMS, in-app update by APK);
-    // - « play »: Google Play. No embedded bridge (client mode only, the
-    //   bridges run on the user's Jasette server), no SMS permission, no
+    // - « play »: Google Play. Native SMS only when chosen as default.
+    //   The other bridges run on the user's Jasette server. No
     //   REQUEST_INSTALL_PACKAGES: Play handles updates. See play/RISQUES.md.
     flavorDimensions += "distribution"
     productFlavors {
@@ -156,6 +156,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.webkit:webkit:1.14.0")
+    // MMS PDU codec and Telephony persistence only. Transport is Android's SmsManager.
+    implementation("com.klinkerapps:android-smsmms:5.2.6") {
+        exclude(group = "com.squareup.okhttp")
+    }
     // Android Auto: the Jasette screen (Voiture.kt), messaging category.
     // Android Auto screen (Voiture.kt): website APK only, see src/complet.
     "completImplementation"("androidx.car.app:app:1.7.0")

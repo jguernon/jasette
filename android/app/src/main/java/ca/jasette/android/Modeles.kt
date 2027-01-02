@@ -18,7 +18,7 @@ import org.json.JSONObject
  * on the phone (« Sur cet appareil » mode) when the APK embeds them
  * (see [serveurSeulement] and Depot.services).
  */
-enum class Service(val titre: String, val court: String, val prefixe: String, val cle: String) {
+enum class Service(private val titreService: String, private val nomCourt: String, val prefixe: String, val cle: String) {
     GOOGLE("Google Messages", "Google Messages", "", "google"),
     MESSENGER("Facebook Messenger", "Messenger", "m:", "messenger"),
     INSTAGRAM("Instagram", "Instagram", "i:", "instagram"),
@@ -63,6 +63,11 @@ enum class Service(val titre: String, val court: String, val prefixe: String, va
      * no login; one reads and replies. Last, as in the server's ordreServices.
      */
     CLAUDE("Claude", "Claude", "y:", "claude");
+
+    // The local provider occupies the Google route, but has its own visual identity.
+    val smsLocal get() = this == GOOGLE && Depot.smsActif
+    val titre get() = if (smsLocal) t("SMS du téléphone") else titreService
+    val court get() = if (smsLocal) "SMS" else nomCourt
 
     /** Marked « Expérimental » (Snapchat, TikTok). */
     val experimental get() = this == SNAPCHAT || this == TIKTOK

@@ -91,7 +91,7 @@ struct FilView: View {
     private func sousTitre(_ c: Conv, _ activite: String?) -> String {
         var l: [String] = []
         if let activite { l.append(activite) }
-        l.append(c.titreService)
+        l.append(depot.titreFil(c))
         if !c.topic.isEmpty { l.append(c.topic) }
         if c.service != .claude, !c.account.isEmpty { l.append(c.account) }
         if let a = depot.absence(convId)?.indication { l.append(a) }
@@ -1208,6 +1208,11 @@ struct Bulle: View {
             .contentShape(Rectangle())
             .modifier(MenuEchec(actif: echec && !apercu) { menuEchec })
             .onLongPressGesture(minimumDuration: 0.4) { appuyer() }
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                guard !apercu, !m.local, m.kind != "admin", m.systeme.isEmpty,
+                      let emoji = depot.reactionParDefaut(m.conv) else { return }
+                depot.reagir(m, emoji)
+            })
             if !m.fromMe || sans { Spacer(minLength: sans ? 0 : 50) }
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("fil")) }) { if !apercu { cadre.r = $0 } }

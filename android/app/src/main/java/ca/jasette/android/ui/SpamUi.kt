@@ -205,22 +205,7 @@ fun SectionSpam(ouvrir: (String) -> Unit) {
         )
     }
 
-    // The same confirmation as « Supprimer la conversation » (MenuConversation).
-    aSupprimer?.let { c ->
-        AlertDialog(
-            onDismissRequest = { aSupprimer = null },
-            containerColor = P.menu,
-            title = { Text(t("Supprimer la conversation ?"), color = P.texteFort) },
-            text = { Text(c.texteSuppression, color = P.texte) },
-            confirmButton = {
-                TextButton(shape = formeBouton, onClick = {
-                    aSupprimer = null
-                    ca.jasette.android.Depot.supprimer(c.id)
-                }) { Text(t("Supprimer"), color = P.danger) }
-            },
-            dismissButton = { TextButton(shape = formeBouton, onClick = { aSupprimer = null }) { Text(t("Annuler"), color = P.texte) } },
-        )
-    }
+    aSupprimer?.let { c -> ConfirmerSuppressionService(c) { aSupprimer = null } }
     if (vider) {
         AlertDialog(
             onDismissRequest = { vider = false },
@@ -252,4 +237,21 @@ fun SectionSpam(ouvrir: (String) -> Unit) {
             dismissButton = { TextButton(shape = formeBouton, onClick = { vider = false }) { Text(t("Annuler"), color = P.texte) } },
         )
     }
+}
+
+@Composable
+internal fun ConfirmerSuppressionService(c: Conv, fermer: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = fermer,
+        containerColor = P.menu,
+        title = { Text(t("Supprimer sur %s…").format(c.service.titre), color = P.texteFort) },
+        text = { Text(c.texteSuppression, color = P.texte) },
+        confirmButton = {
+            TextButton(shape = formeBouton, onClick = {
+                fermer()
+                ca.jasette.android.Depot.supprimer(c.id)
+            }) { Text(t("Supprimer"), color = P.danger) }
+        },
+        dismissButton = { TextButton(shape = formeBouton, onClick = fermer) { Text(t("Annuler"), color = P.texte) } },
+    )
 }

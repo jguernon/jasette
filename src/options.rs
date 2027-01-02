@@ -541,7 +541,7 @@ impl Jasette {
                             .relative()
                             .flex_none()
                             .child(avatar(&nom, &c.color, c.group, self.photo_conv(c), 36.))
-                            .child(div().absolute().right(px(-3.)).bottom(px(-3.)).child(logo(s, 15.))),
+                            .child(div().absolute().right(px(-3.)).bottom(px(-3.)).child(badge_service(s, 15.))),
                     )
                     .child(
                         div()

@@ -84,12 +84,14 @@ object Gestes {
  */
 val Conv.peutArchiver: Boolean get() = service.archiveNatif || !archived
 val Conv.peutSupprimer: Boolean
-    get() = service == Service.GOOGLE || service == Service.MESSENGER || service == Service.INSTAGRAM
+    get() = (service == Service.GOOGLE && SmsJson.threadDe(id) == null) ||
+        service == Service.MESSENGER || service == Service.INSTAGRAM
 
 /** Why archiving or deleting isn't offered for this conversation (null if both are). */
 val Conv.refusArchiverSupprimer: String?
     get() = when {
         !peutArchiver -> t("Archivée par le service : désarchive-la dans son app.")
+        SmsJson.threadDe(id) != null -> null // The SMS dialog explains both choices.
         !peutSupprimer -> t("Supprimer : pas encore pour ce service.")
         else -> null
     }

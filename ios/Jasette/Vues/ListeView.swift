@@ -157,6 +157,11 @@ struct ListeView: View {
         .confirmationSpam($spam)
         .fenetreSourdine($sourdine)
         .feuilleMood($mood)
+        .onChange(of: depot.comptesServices) {
+            if case let .service(s, n) = filtre, !depot.profils(s).contains(n) {
+                filtre = .service(s, depot.profils(s).first ?? nil)
+            }
+        }
         .onChange(of: filtre) {
             groupeOuvert = nil
             reorganiser = false
@@ -209,7 +214,7 @@ struct ListeView: View {
         case .favoris: return t("Favoris")
         case .groupes: return t("Canaux")
         case .archives: return t("Archives")
-        case .service(let s): return s.titreTuile
+        case .service(let s, let n): return depot.titreProfil(s, n, s.titreTuile)
         }
     }
 
@@ -238,11 +243,16 @@ struct ListeView: View {
     /// The service chips (Inbox and a service's view), like Android's PucesInbox.
     @ViewBuilder private var filtres: some View {
         let services = depot.servicesMontres.filter { s in depot.convs[s]?.isEmpty == false }
-        if services.count > 1 || filtre != .tout {
+        if services.count > 1 || services.contains(where: { depot.profils($0).count > 1 }) || filtre != .tout {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     puce(t("Tout"), image: nil, .tout, nonLus: 0)
-                    ForEach(services) { s in puce(s.titreTuile, image: s.logoTuile, .service(s), nonLus: depot.nonLus(.service(s))) }
+                    ForEach(services) { s in
+                        ForEach(depot.profils(s), id: \.self) { n in
+                            let f = Depot.Filtre.service(s, n)
+                            puce(depot.titreProfil(s, n, s.titreTuile), image: s.logoTuile, f, nonLus: depot.nonLus(f))
+                        }
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -364,11 +374,11 @@ struct ListeView: View {
         let q = recherche.trimmingCharacters(in: .whitespaces)
         let l = depot.chercher(filtre, q)
         let messages = depot.resultatsMessages(filtre, q)
-        let tel = q.count >= 2 ? contactsTelephone(q) : []
+        let tel = q.count >= 2 && filtre.montre("+1") ? contactsTelephone(q) : []
         let clesTel = Set(tel.map(\.cle))
         let trouves = q.count >= 2 ? depot.recherche.resultats.filter { p in
             let s = Service.de(p.id)
-            return s != .claude && depot.conv(p.id) == nil && !depot.estPrivee(p.id)
+            return filtre.montre(p.id) && s != .claude && depot.conv(p.id) == nil && !depot.estPrivee(p.id)
                 && !(s == .google && clesTel.contains(ContactsTel.cleDe(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))))
         } : []
         return List {
@@ -384,7 +394,7 @@ struct ListeView: View {
                     let service = Service.de(r.id.conv)
                     let c = depot.conv(r.id.conv)
                     let nom = c.map { depot.nomAffiche($0) } ?? t("Sans nom")
-                    Suggestion(nom: service.titreTuile + " · " + nom, detail: r.extrait(q),
+                    Suggestion(nom: depot.titreProfil(service, profilFil(r.id.conv), service.titreTuile) + " · " + nom, detail: r.extrait(q),
                                service: service, conv: c, coche: nil) {
                         depot.cibleRecherche = (r.id, q)
                         chemin = [r.id.conv]
@@ -409,7 +419,7 @@ struct ListeView: View {
                 ForEach(trouves) { p in
                     let s = Service.de(p.id)
                     let detail = s == .google ? "\(t("Contact")) · \(depot.recherche.numeros[p.id] ?? s.sansPrefixe(p.id))" : depot.recherche.comptes[p.id].map { "\(s.titre) · \($0)" } ?? s.nouvelleConversation
-                    Suggestion(nom: p.nom, detail: detail, service: s, conv: nil, coche: nil) {
+                    Suggestion(nom: p.nom, detail: depot.titreProfil(s, profilFil(p.id), detail), service: s, conv: nil, coche: nil) {
                         recherche = ""
                         depot.nouvelleConversation(s, p.id)
                     } appuiLong: {}
@@ -673,7 +683,7 @@ struct ListeView: View {
         case .supprimer:
             // Into Jasette's trash (Réglages > Poubelle), never deleted at the service.
             depot.effacer(id)
-            annoncer(t("Conversation effacée")) { depot.remettre(id) }
+            annoncer(Langue.partagee.anglais ? "Conversation hidden in Jasette" : "Conversation masquée dans Jasette") { depot.remettre(id) }
         }
     }
 
@@ -859,7 +869,7 @@ struct LigneConv: View {
                     Spacer(minLength: 6)
                     // Several accounts on this service: whose conversation it is.
                     if conv.service == .claude || !conv.account.isEmpty {
-                        Text(conv.service == .claude ? conv.titreService : conv.account).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
+                        Text(conv.service == .claude ? conv.titreService : depot.titreProfil(conv.service, profilFil(conv.id), conv.account)).font(Theme.police(Apparence.partagee.liste(12))).foregroundStyle(Theme.textePale)
                             .lineLimit(1).frame(maxWidth: 130, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
                     }
                     if conv.unread || conv.mentions > 0 {

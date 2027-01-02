@@ -60,8 +60,7 @@ func (p *Pont) onEvent(raw eventAny) bool {
 	case *events.ACIFound:
 		p.handleACIFound(evt)
 	case *events.DeleteForMe:
-		// Deletion of a message or thread on another device: we
-		// keep the local copy (Jasette deletes nothing unless asked).
+		p.deleteForMe(evt)
 	case *events.MessageRequestResponse, *events.ViewOnceOpen, *events.PrimaryDeviceSeen:
 	case *events.QueueEmpty:
 		log.Info().Msg("file d'attente de Signal vidée")
@@ -94,7 +93,7 @@ func (p *Pont) handleChat(evt *events.ChatEvent) {
 	case *signalpb.EditMessage:
 		dm := content.GetDataMessage()
 		target := p.getMsg(msgID(evt.Info.Sender, content.GetTargetSentTimestamp()))
-		if target == nil || dm == nil {
+		if target == nil || target.Conv != conv || target.System == "deleted" || dm == nil {
 			return
 		}
 		nr := p.convertData(conv, evt.Info.Sender, dm)
@@ -155,8 +154,15 @@ func (p *Pont) handleData(evt *events.ChatEvent, conv string, dm *signalpb.DataM
 
 // A live message: stored, then announced to the UI.
 func (p *Pont) liveMessage(conv string, r *msgRow) {
+	if old := p.getMsg(r.ID); old != nil && old.System == "deleted" {
+		return
+	}
 	p.mu.Lock()
 	c := p.getOrMakeConv(conv)
+	if c.RemovedThrough > 0 && r.Time <= c.RemovedThrough {
+		p.mu.Unlock()
+		return
+	}
 	c.LastActivity = max(c.LastActivity, r.Time)
 	c.Hidden = false
 	if r.FromMe {
@@ -398,15 +404,16 @@ func (p *Pont) handleReaction(conv string, sender uuid.UUID, re *signalpb.DataMe
 // A message deleted for everyone by its author.
 func (p *Pont) handleDelete(conv, id string) {
 	target := p.getMsg(id)
-	if target == nil {
+	if target == nil || target.Conv != conv || target.System == "deleted" {
 		return
 	}
-	target.Text, target.System = "🚫 Message supprimé", "deleted"
+	target.Message = Message{ID: id, Conv: conv, Time: target.Time, FromMe: target.FromMe, Text: "🚫 Message supprimé", System: "deleted"}
+	target.Readers = nil
 	target.QuoteAuthor, target.QuoteText = "", ""
 	target.Attachments, target.Media, target.Reactions = nil, "", nil
 	p.putMsg(target)
 	p.noteLastIfLatest(conv, target)
-	p.emitMsg(target, false)
+	emit("message", map[string]any{"item": target.Message})
 }
 
 // "Is typing": turns itself off after 15 s (like Signal).

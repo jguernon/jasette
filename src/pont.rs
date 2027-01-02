@@ -112,6 +112,7 @@ impl Pont {
             "xmpp" => return Self::lancer_nomme("jasette-xmpp", "JASETTE_XMPP", None),
             "zulip" => return Self::lancer_nomme("jasette-zulip", "JASETTE_ZULIP", None),
             // iMessage has no local bridge: only a Jasette server on a Mac offers it.
+            "sms" => return Err("SMS : seulement par un serveur Jasette".into()),
             "imessage" => return Err("iMessage : seulement par un serveur Jasette sur Mac".into()),
             // Snapchat (experimental): only through a Jasette server, always on,
             // which keeps the session alive; never a local bridge (any system).

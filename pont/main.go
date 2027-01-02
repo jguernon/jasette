@@ -57,6 +57,7 @@ type Conversation struct {
 }
 
 type Message struct {
+	System string `json:"system,omitempty"`
 	ID     string `json:"id"`
 	Conv   string `json:"conv"`
 	Text   string `json:"text"`
@@ -720,13 +721,24 @@ func (p *Pont) onEvent(raw any) {
 	case *events.GaiaLoggedOut:
 		emit("state", map[string]any{"state": "unpaired"})
 	case *gmproto.Conversation:
+		if removedConversation(evt) {
+			p.forgetThread(evt.GetConversationID())
+			return
+		}
 		p.remember(evt)
 		emit("conversation", map[string]any{"item": convOut(evt)})
 	case *libgm.WrappedMessage:
 		if evt.IsOld {
 			return
 		}
-		emit("message", map[string]any{"item": p.msgOut(evt.Message)})
+		out := p.msgOut(evt.Message)
+		if out.ID == "" || out.Conv == "" {
+			return
+		}
+		emit("message", map[string]any{"item": out})
+		if out.System == "deleted" {
+			return
+		}
 		p.attendreMedia(evt.Message)
 	case *gmproto.TypingData:
 		emit("typing", map[string]any{"conv": evt.GetConversationID(), "on": evt.GetType() == gmproto.TypingTypes_STARTED_TYPING})
@@ -790,6 +802,9 @@ func convOut(c *gmproto.Conversation) Conversation {
 }
 
 func (p *Pont) msgOut(m *gmproto.Message) Message {
+	if removedMessage(m) {
+		return p.tombstone(m)
+	}
 	p.mu.Lock()
 	conv := p.convs[m.GetConversationID()]
 	names := p.names[m.GetConversationID()]
@@ -854,6 +869,10 @@ func (p *Pont) listArchive(count int64) {
 	items := []Conversation{}
 	vues := map[string]bool{}
 	for _, c := range resp.GetConversations() {
+		if removedConversation(c) {
+			p.forgetThread(c.GetConversationID())
+			continue
+		}
 		if vues[c.GetConversationID()] {
 			continue
 		}
@@ -887,6 +906,10 @@ func (p *Pont) listConversations(count int64) bool {
 	var pourAvatars []*gmproto.Conversation
 	vues := map[string]bool{}
 	for _, c := range resp.GetConversations() {
+		if removedConversation(c) {
+			p.forgetThread(c.GetConversationID())
+			continue
+		}
 		if vues[c.GetConversationID()] {
 			continue
 		}
@@ -928,8 +951,14 @@ func (p *Pont) messages(cmd Cmd) {
 	p.mu.Unlock()
 	items := []Message{}
 	for _, m := range resp.GetMessages() {
-		items = append(items, p.msgOut(m))
-		p.attendreMedia(m)
+		out := p.msgOut(m)
+		if out.System == "deleted" && out.Conv == "" {
+			out.Conv = cmd.Conv
+		}
+		items = append(items, out)
+		if out.System != "deleted" {
+			p.attendreMedia(m)
+		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Time < items[j].Time })
 	emit("messages", map[string]any{
@@ -1142,6 +1171,10 @@ func (p *Pont) deleteConv(cmd Cmd) {
 	defer annule()
 	if err := cli.DeleteConversation(ctx, cmd.Conv, ""); err != nil {
 		emitErr("delete", fmt.Errorf("suppression : %w", err))
+		return
+	}
+	if p.client() == cli {
+		p.forgetThread(cmd.Conv)
 	}
 }
 

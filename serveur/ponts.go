@@ -110,7 +110,7 @@ type demande struct {
 // « login_step » is also Mastodon's OAuth step (the authorize URL);
 // « reseaux »: IRC's networks (and their state); « chiffrement »: Matrix's
 // end-to-end encryption state (recovery key needed or not).
-// « comptes »: the accounts of Matrix, Mastodon, XMPP and Zulip (comptes.go).
+// « comptes »: the profiles of a multi-account service.
 var sortesRejouees = []string{"hello", "state", "account", "comptes", "avatar_moi", "note_moi", "api", "qr", "pair_code", "login_step", "history_pin", "reseaux", "chiffrement"}
 
 // All known services, in the order they are presented to clients.
@@ -369,6 +369,7 @@ func (p *Pont) executer() error {
 		return err
 	}
 	logf("[%s] pont lancé (%s, pid %d)", p.svc, filepath.Base(p.bin), cmd.Process.Pid)
+	entree, recevoir, attendre := p.mcBrancher(cmd, entree)
 	p.muEntree.Lock()
 	p.entree = entree
 	premiere := p.premiere
@@ -392,7 +393,7 @@ func (p *Pont) executer() error {
 	for {
 		ligne, err := lu.ReadBytes('\n')
 		if len(ligne) > 0 {
-			p.recu(ligne)
+			recevoir(ligne)
 		}
 		if err != nil {
 			break
@@ -402,6 +403,7 @@ func (p *Pont) executer() error {
 	p.entree = nil
 	p.muEntree.Unlock()
 	_ = entree.Close()
+	attendre()
 	return cmd.Wait()
 }
 
@@ -427,10 +429,13 @@ func (p *Pont) recu(ligne []byte) {
 		logf("[%s] ligne illisible du pont : %v", p.svc, err)
 		return
 	}
-	trame := emballer(p.svc, ligne)
 	srv := p.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
+	if tete.Ev == "message" || tete.Ev == "messages" {
+		ligne = p.cache.reconcileRemovals(ligne, tete.Ev, tete.Conv)
+	}
+	trame := emballer(p.svc, ligne)
 	switch tete.Ev {
 	case "auto_clean_result":
 		var result struct {
@@ -492,6 +497,8 @@ func (p *Pont) recu(ligne []byte) {
 		}
 	case "paired":
 		p.forgetClean()
+		fallthrough
+	case "compte_connecte":
 		delete(p.dernier, "qr")
 		delete(p.dernier, "pair_code")
 		delete(p.dernier, "login_step")
@@ -502,6 +509,12 @@ func (p *Pont) recu(ligne []byte) {
 			delete(p.dernier, "history_pin")
 		}
 	case "message":
+		// A retraction must not notify, unarchive, or create a reminder.
+		var update struct{ Item struct{ System string } }
+		if json.Unmarshal(ligne, &update) == nil && update.Item.System == "deleted" {
+			p.cache.message(ligne)
+			break
+		}
 		// Jasette archives: a received message brings the conversation back to
 		// the Inbox (the marks go out before the message).
 		srv.desarchiverSiRecu(p.svc, ligne)

@@ -77,7 +77,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 @Composable
 fun Association(service: Service, mode: String, fini: () -> Unit) {
     var parQr by rememberSaveable { mutableStateOf(service == Service.SIGNAL || mode == "qr") }
-    val etat = Depot.etat(service)
+    val etat = Depot.etatConnexion(service)
 
     // Paired: the bridge goes to `paired` then `ready`, we return to settings.
     LaunchedEffect(etat) { if (etat.associe) fini() }

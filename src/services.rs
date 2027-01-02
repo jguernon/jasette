@@ -13,15 +13,25 @@ impl Jasette {
     }
 
     /// A command for a specific service's bridge (ids already unprefixed).
-    pub(super) fn commande_svc(&self, svc: Service, v: Value) {
+    pub(super) fn commande_svc(&self, svc: Service, mut v: Value) {
         let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or_default();
         if !svc.accepte(cmd) || !svc.ouvert_accepte(cmd) {
             return;
+        }
+        if matches!(cmd, "login" | "login_code" | "login_password" | "pair" | "pair_phone")
+            && let Some(cible) = self.cibles_connexion.get(&svc)
+        {
+            v["compte"] = json!(cible);
         }
         let pont = if svc == Service::GoogleMessages { self.pont.as_ref() } else { self.meta(svc).pont.as_ref() };
         if let Some(p) = pont {
             p.envoyer(&v);
         }
+    }
+
+    pub(super) fn demander_conversations(&self, svc: Service) {
+        let count = if svc == Service::Sms && self.reglages.chercher_liens_sms() { 250 } else { 50 };
+        self.commande_svc(svc, json!({"cmd": "conversations", "count": count}));
     }
 
     pub(super) fn commande_meta(&self, v: Value) {
@@ -44,6 +54,7 @@ impl Jasette {
             Service::LinkedIn => &self.linkedin,
             Service::Snapchat => &self.snapchat,
             Service::IMessage => &self.imessage,
+            Service::Sms => &self.sms,
             Service::Claude => &self.claude,
             Service::Slack => &self.slack,
             Service::GroupMe => &self.groupme,
@@ -71,6 +82,7 @@ impl Jasette {
             Service::LinkedIn => &mut self.linkedin,
             Service::Snapchat => &mut self.snapchat,
             Service::IMessage => &mut self.imessage,
+            Service::Sms => &mut self.sms,
             Service::Claude => &mut self.claude,
             Service::Slack => &mut self.slack,
             Service::GroupMe => &mut self.groupme,
@@ -182,6 +194,27 @@ impl Jasette {
         } else {
             v
         };
+        if v["ev"] == "compte_connecte" {
+            self.cibles_connexion.remove(&svc);
+            if self.ajout_service == Some(svc) {
+                self.ajout_service = None;
+                self.ajout_compte = false;
+                self.etape_tg = None;
+                self.cookies_x = None;
+                self.erreur = None;
+            }
+            self.meta_mut(svc).qr = None;
+            self.meta_mut(svc).code = None;
+            self.demander_conversations(svc);
+            return;
+        }
+        if v["ev"] == "comptes" {
+            self.comptes_recus(svc, &v);
+            if svc != Service::Messenger { return; }
+            self.nip_messenger = self.comptes_de(svc).iter().find(|c| c.besoin_cle).map(|c| c.id.clone());
+            self.besoin_nip = self.nip_messenger.is_some();
+            return;
+        }
         // Networks, encryption, OAuth, the channel directory (src/ouverts.rs).
         if (svc.ouvert() || svc.annuaire()) && self.ouverts_evenement(svc, &v) {
             return;
@@ -195,12 +228,12 @@ impl Jasette {
                     "connecting" => Etat::Connexion,
                     "ready" => {
                         if avant != Etat::Pret {
-                            self.commande_svc(svc, json!({"cmd": "conversations", "count": 50}));
+                            self.demander_conversations(svc);
                             self.service_pret(svc);
                         }
                         self.ajout_compte = false;
                         // Not the form of one more account: it closes by itself.
-                        if self.ajout_service == Some(svc) && self.ouverts.ajout_vers.is_none() {
+                        if self.ajout_service == Some(svc) && self.ouverts.ajout_vers.is_none() && !self.cibles_connexion.contains_key(&svc) {
                             self.ajout_service = None;
                         }
                         if svc == Service::X {
@@ -209,6 +242,13 @@ impl Jasette {
                         Etat::Pret
                     }
                     "reconnecting" => Etat::Reconnexion,
+                    "phone_offline" if svc == Service::Sms => {
+                        if self.services_connus.contains(&svc) || self.convs.iter().any(|c| service_de(&c.id) == svc) {
+                            Etat::TelephoneHorsLigne
+                        } else {
+                            Etat::NonAssocie
+                        }
+                    }
                     // iMessage: a macOS permission is missing on the Mac (Full Disk Access…).
                     "permission" => {
                         let cle = if anglais() { "text_en" } else { "text" };
@@ -296,6 +336,7 @@ impl Jasette {
             "avatar_moi" => self.meta_mut(svc).avatar = v.get("path").and_then(Value::as_str).map(|p| carre(PathBuf::from(p))),
             "history_pin" => {
                 if v.get("needed").and_then(Value::as_bool) == Some(true) {
+                    self.nip_messenger = v["compte"].as_str().map(str::to_owned);
                     self.besoin_nip = true;
                 } else if v.get("ok").and_then(Value::as_bool) == Some(true) {
                     self.besoin_nip = false;
@@ -366,6 +407,7 @@ impl Jasette {
                 }
             }
             "error" => {
+                if self.ajout_service != Some(svc) { self.cibles_connexion.remove(&svc); }
                 if let Some(texte) = v.get("text").and_then(Value::as_str) {
                     // No red error for a service never connected, except
                     // while it's being linked (add screen or window open).
@@ -415,7 +457,7 @@ impl Jasette {
         // Telegram, Bluesky and Discord: their screen (number and code, QR code,
         // handle and app password, or token); nothing is sent yet.
         // iMessage: signed in on the Mac running its Jasette server; nothing to do here.
-        if svc == Service::IMessage {
+        if matches!(svc, Service::IMessage | Service::Sms) {
             self.erreur = None;
             self.ajout_service = Some(svc);
             self.section = Some(Section::Comptes);
@@ -463,6 +505,7 @@ impl Jasette {
             self.ajout_service = Some(svc);
             self.section = Some(Section::Comptes);
         }
+        let compte_separe = self.cibles_connexion.contains_key(&svc);
         let (nom, option) = match svc {
             Service::Claude => ("jasette-connexion-dots.py", "--dots"),
             Service::Instagram => ("jasette-connexion-meta.py", "--instagram"),
@@ -491,8 +534,9 @@ impl Jasette {
             return;
         }
         std::thread::spawn(move || {
-            let res = commande_fenetre_connexion()
-                .arg(&script)
+            let mut fenetre = commande_fenetre_connexion();
+            if compte_separe { fenetre.env("JASETTE_META_EPHEMERE", "1"); }
+            let res = fenetre.arg(&script)
                 .arg(option)
                 .stdin(std::process::Stdio::null())
                 .stderr(std::process::Stdio::inherit())
@@ -537,7 +581,7 @@ impl Jasette {
         }
         self.erreur = None;
         self.mdp_bs.update(cx, |s, cx| s.set_value("", window, cx));
-        self.bluesky.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::Bluesky) { self.bluesky.etat = Etat::Association; }
         self.commande_svc(Service::Bluesky, json!({"cmd": "login", "number": ident, "password": mdp}));
     }
 
@@ -547,7 +591,7 @@ impl Jasette {
         self.erreur = None;
         self.qr_lu_dc = None;
         self.discord.qr = None;
-        self.discord.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::Discord) { self.discord.etat = Etat::Association; }
         self.commande_svc(Service::Discord, json!({"cmd": "pair"}));
     }
 
@@ -562,7 +606,7 @@ impl Jasette {
         self.erreur = None;
         self.jeton_dc.update(cx, |s, cx| s.set_value("", window, cx));
         self.discord.qr = None;
-        self.discord.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::Discord) { self.discord.etat = Etat::Association; }
         self.commande_svc(Service::Discord, json!({"cmd": "login", "token": jeton}));
     }
 
@@ -576,7 +620,7 @@ impl Jasette {
         }
         self.erreur = None;
         self.telegram.qr = None;
-        self.telegram.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::Telegram) { self.telegram.etat = Etat::Association; }
         self.commande_svc(Service::Telegram, json!({"cmd": "login", "number": format!("+{chiffres}")}));
     }
 
@@ -609,7 +653,7 @@ impl Jasette {
     pub(super) fn tg_qr(&mut self) {
         self.erreur = None;
         self.etape_tg = None;
-        self.telegram.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::Telegram) { self.telegram.etat = Etat::Association; }
         self.commande_svc(Service::Telegram, json!({"cmd": "pair"}));
     }
 
@@ -689,7 +733,7 @@ impl Jasette {
         let Some(cookies) = self.cookies_x.take() else { return };
         self.erreur = None;
         self.code_x.update(cx, |s, cx| s.set_value("", window, cx));
-        self.x.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::X) { self.x.etat = Etat::Association; }
         self.commande_svc(Service::X, json!({"cmd": "login", "cookies": cookies, "pin": code}));
     }
 

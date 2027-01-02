@@ -140,6 +140,29 @@ impl Jasette {
         }
     }
 
+    pub(super) fn remove_copies(&mut self, conv: &str, removed: &HashSet<String>) {
+        if conv.is_empty() || removed.is_empty() { return; }
+        self.resultats_msgs.retain(|r| r.conv != conv || !removed.contains(&r.id));
+        if let Some(items) = self.messages.get_mut(conv) {
+            let before = items.len();
+            for c in self.convs.iter_mut().chain(self.archives.iter_mut()).filter(|c| c.id == conv) {
+                if items.iter().any(|m| m.time == c.time && removed.contains(&m.id)) {
+                    c.preview.clear();
+                }
+            }
+            items.retain(|m| !removed.contains(&m.id));
+            if before != items.len() {
+                self.cache_sale = true;
+                if self.choisie.as_deref() == Some(conv) {
+                    self.galerie = None;
+                    self.fil_trouves.clear();
+                    self.fil_courant = None;
+                    self.options.reponse = None;
+                }
+            }
+        }
+    }
+
     pub(super) fn clean_receive(&mut self, v: Value) {
         let Some(conv) = v["conv"].as_str().map(str::to_owned) else {
             return;
@@ -151,19 +174,7 @@ impl Jasette {
         for set in [&mut plan.flags, &mut plan.removed] {
             *set = set.drain().map(|id| format!("{prefix}{id}")).collect();
         }
-        if let Some(items) = self.messages.get_mut(&conv) {
-            let before = items.len();
-            items.retain(|m| !plan.removed.contains(&m.id));
-            if before != items.len() {
-                self.cache_sale = true;
-                if self.choisie.as_ref() == Some(&conv) {
-                    self.galerie = None;
-                    self.fil_trouves.clear();
-                    self.fil_courant = None;
-                    self.options.reponse = None;
-                }
-            }
-        }
+        self.remove_copies(&conv, &plan.removed);
         if let Some(draft) = self.auto_clean.draft.as_mut()
             && draft.conv == conv
             && !self.auto_clean.plans.contains_key(&conv)

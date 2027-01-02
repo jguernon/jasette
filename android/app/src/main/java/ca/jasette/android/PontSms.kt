@@ -26,7 +26,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * « SMS du téléphone » (phone SMS): Google Messages replaced, in standalone mode, by the
+ * « SMS du téléphone » (phone SMS): Google Messages replaced by the
  * device's own SMS and MMS (`Telephony.Sms` and
  * `Telephony.Mms` providers), without a Google account. It speaks the same protocol as the
  * Go bridges (one JSON command, one JSON news item; serveur/PROTOCOLE.md):
@@ -45,17 +45,15 @@ import java.util.concurrent.Executors
  *   no row matches it, Jasette keeps its own copy (in memory and
  *   in filesDir/sms/envoyes.json) and shows it in the thread. These copies are
  *   then only visible in Jasette, not in the Messages app.
- * - MMS: received text and attachments (images downloaded and shown); sending
- *   MMS (photos, groups) is not done.
+ * - One-to-one MMS photos and short videos via the default SIM.
  * - RCS ("chat") messages don't go through these providers: they
  *   stay in Google's Messages app.
- * - Mark read: kept by Jasette only (the provider can only be modified
- *   by the default SMS app). Reactions and deletion: refused.
+ * - As default, persist sends and read state. Device deletion requires a separate local confirmation.
  *
  * All the work is done on a single thread ([travail]); nothing personal
  * (number, text) is written to the logs.
  */
-class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pont {
+class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit, private val exigeRole: Boolean = true) : Pont {
     override val nom = "sms"
     private val appli = ctx.applicationContext
     private val cr = appli.contentResolver
@@ -94,7 +92,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         if (arrete) return
         try {
             travail.execute {
-                if (arrete) return@execute
+                if (arrete || (exigeRole && !RoleSms.actif(appli))) return@execute
                 try {
                     f()
                 } catch (e: Exception) {
@@ -134,6 +132,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
             } catch (e: Exception) {
                 Log.w("jasette-sms", "observateur : ${e.message}")
             }
+            if (exigeRole) return@post // Manifest callbacks persist multipart results across process death.
             val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
                     val tmp = i.getStringExtra(EXTRA_TMP) ?: return
@@ -189,16 +188,24 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
                 }
             }
             "messages" -> messages(c.chaine("conv"), c.optInt("count", 60), c.optLong("before_time"))
-            "send" -> envoyerSms(c.chaine("conv"), c.chaine("text"), c.chaine("tmp_id"))
+            "send" -> envoyerSms(c.chaine("conv"), c.chaine("text"), c.chaine("tmp_id"), c.chaine("reaction_to"))
             "send_media" -> {
-                emettre(JSONObject().put("ev", "sent").put("ok", false).put("tmp_id", c.chaine("tmp_id")))
-                erreur("send_media", "Envoi de photos : pas encore en mode SMS")
+                try {
+                    val thread = requireNotNull(SmsJson.threadDe(c.chaine("conv")))
+                    val numero = requireNotNull(destinatairesDe(thread).singleOrNull()?.let(RelaisSms::numero))
+                    envoyerMms(c, numero, File(c.chaine("path"))) {
+                        adresses.clear()
+                        destinatairesDe(thread).singleOrNull()?.let(RelaisSms::numero) == numero
+                    }
+                } catch (e: Exception) {
+                    emettre(JSONObject().put("ev", "sent").put("ok", false).put("tmp_id", c.chaine("tmp_id")))
+                    erreur("send_media", (e as? EnvoiMms.Refus)?.raison ?: t("Envoi du MMS impossible. Vérifie la carte SIM et l’appli SMS par défaut."))
+                }
             }
             "download" -> telecharger(c.chaine("media_id"), c.chaine("mime"))
             "read" -> marquerLu(c.chaine("conv"))
             "search" -> chercher(c.chaine("text"))
             "new" -> nouvelleConv(c.chaine("number"))
-            "react" -> erreur("react", "Réactions : pas en mode SMS")
             "delete" -> {
                 erreur("delete", "Supprimer : seulement dans l'app SMS par défaut")
                 emettre(JSONObject().put("ev", "conversations").put("items", JSONArray(listeConvs(50))))
@@ -237,7 +244,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
 
     /** The threads, most recent first. */
     private fun listeConvs(count: Int): List<JSONObject> {
-        val max = count.coerceAtLeast(100)
+        val max = count.coerceAtLeast(250) // Match the relay window, including older favorites.
         val sortie = ArrayList<JSONObject>()
         requete(uriFils, null, null, null, "date DESC")?.use { c ->
             while (c.moveToNext() && sortie.size < max) {
@@ -370,10 +377,13 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
 
     /** `messages`: the [count] last messages of the thread (before [avant], in ms, if > 0), oldest to newest. */
     private fun messages(conv: String, count: Int, avant: Long) {
+        emettre(historique(conv, count, avant))
+    }
+
+    private fun historique(conv: String, count: Int, avant: Long, distant: Boolean = false): JSONObject {
         val thread = SmsJson.threadDe(conv)
         if (thread == null) {
-            emettre(JSONObject().put("ev", "messages").put("conv", conv).put("items", JSONArray()).put("more", false))
-            return
+            return JSONObject().put("ev", "messages").put("conv", conv).put("items", JSONArray()).put("more", false)
         }
         val n = count.coerceIn(1, 500)
         val lignes = ArrayList<Pair<Long, () -> JSONObject?>>()
@@ -384,7 +394,8 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
             sel += " AND date<?"
             args += avant.toString()
         }
-        requete(Telephony.Sms.CONTENT_URI, colonnesSms, sel, args, "date DESC")?.use { c ->
+        val curseurSms = requete(Telephony.Sms.CONTENT_URI, colonnesSms, sel, args, "date DESC")
+        curseurSms?.use { c ->
             while (c.moveToNext() && smsVus.size <= n) {
                 val l = lireSms(c)
                 smsVus.add(l)
@@ -398,7 +409,8 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
             argsM += (avant / 1000).toString()
         }
         var nMms = 0
-        requete(Telephony.Mms.CONTENT_URI, colonnesMms, selM, argsM, "date DESC")?.use { c ->
+        val curseurMms = requete(Telephony.Mms.CONTENT_URI, colonnesMms, selM, argsM, "date DESC")
+        curseurMms?.use { c ->
             while (c.moveToNext() && nMms <= n) {
                 nMms++
                 val id = c.long("_id")
@@ -417,16 +429,18 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         val items = ArrayList<JSONObject>()
         for ((_, f) in gardees) f()?.let { items.add(it) }
         // Sends kept by Jasette in the same period (those Android ended up writing are dropped).
-        nettoyerLocaux(thread, smsVus)
-        for (l in locaux) {
+        if (!distant) nettoyerLocaux(thread, smsVus)
+        if (!distant) for (l in locaux) {
             if (l.optLong("thread") != thread) continue
             val t = l.optLong("time")
             if (t >= debut && (avant <= 0 || t < avant)) items.add(JSONObject(l.toString()).apply { remove("thread") })
         }
         items.sortBy { it.optLong("time") }
         val v = JSONObject().put("ev", "messages").put("conv", conv).put("items", JSONArray(items)).put("more", plus)
+        // A failed query must never be treated as proof that a message was deleted.
+        v.put("sms_snapshot", curseurSms != null && curseurMms != null)
         if (avant > 0) v.put("older", true)
-        emettre(v)
+        return v
     }
 
     // ---- New items (observer) ----
@@ -434,6 +448,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
     /** Rereads recent messages; emits what is new or changed, otherwise the list (read elsewhere, deleted…). */
     private fun changement() {
         if (!scanner(emettre = true)) {
+            relais?.let { runCatching { it.liste(100) } }
             emettre(JSONObject().put("ev", "conversations").put("items", JSONArray(listeConvs(50))))
         }
     }
@@ -457,6 +472,7 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
                 val m = SmsJson.msgSms(l, nomDe(l.adresse)) ?: continue
                 if (SmsJson.smsDeMoi(l.type)) associerEnvoi(id, l)?.let { m.put("tmp_id", it) }
                 nouveaux.add(m)
+                relais?.let { runCatching { it.changement(l, m) } }
                 fils.add(l.thread)
                 // Android wrote this send: Jasette's copy is no longer needed.
                 nettoyerLocaux(l.thread, listOf(l))
@@ -475,6 +491,8 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
                 val thread = c.long("thread_id")
                 val l = lireMms(idMms, thread, c.long("date"), boite)
                 val m = SmsJson.msgMms(l, nomDe(l.de)) ?: continue
+                tmpDe[id]?.let { m.put("tmp_id", it) }
+                relais?.let { runCatching { it.changementMms(l, m) } }
                 nouveaux.add(m)
                 fils.add(thread)
             }
@@ -492,9 +510,220 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         return true
     }
 
+    // The phone remains the source of truth. The normal provider observer
+    // supplies live changes. Remote reads never open a chat on the phone.
+    @Volatile private var relais: Relais? = null
+
+    internal fun couperRelais() { relais = null }
+
+    internal fun ouvrirRelais(cle: String, cx: ConnexionServeur, publier: (JSONObject) -> Unit) {
+        if (exigeRole) relais = Relais(cle, cx, publier)
+    }
+
+    internal fun commandeRelais(cmd: JSONObject) {
+        val r = relais ?: return
+        executer {
+            if (!r.actif()) return@executer
+            try {
+                r.traiter(cmd)
+            } catch (e: Exception) {
+                if (cmd.chaine("cmd") == "download") {
+                    r.transmettre(JSONObject().put("ev", "media").put("media_id", cmd.chaine("media_id")))
+                    return@executer
+                }
+                if (cmd.chaine("cmd") in setOf("send", "send_media")) r.accuse(cmd.chaine("tmp_id"), false)
+                r.transmettre(JSONObject().put("ev", "error").put("where", cmd.chaine("cmd"))
+                    .put("text", (e as? EnvoiMms.Refus)?.raison ?: "Commande SMS/MMS refusée ou téléphone indisponible"))
+            }
+        }
+    }
+
+    private inner class Relais(val cle: String, val cx: ConnexionServeur, val publier: (JSONObject) -> Unit) {
+        fun actif() = relais === this && !arrete && exigeRole && RoleSms.actif(appli) && RelaisSms.cle(appli) == cle
+
+        fun transmettre(ev: JSONObject) {
+            if (actif() && ev.toString().toByteArray().size < 3_900_000) publier(ev)
+        }
+
+        fun accuse(tmp: String, ok: Boolean) =
+            transmettre(JSONObject().put("ev", "sent").put("tmp_id", tmp).put("ok", ok))
+
+        private fun adresseFil(thread: Long): String? = destinatairesDe(thread).singleOrNull()?.takeIf { it.isNotBlank() }
+        private fun id(thread: Long, adresse: String) = RelaisSms.id(cle, thread, adresse)
+
+        private fun fiche(thread: Long, adresse: String, l: LigneSms?, nonLu: Boolean): JSONObject {
+            val nom = nomDe(adresse)
+            return JSONObject().put("id", id(thread, adresse)).put("name", nom.ifEmpty { adresse })
+                .put("number", adresse).put("time", l?.date ?: System.currentTimeMillis())
+                .put("preview", l?.corps.orEmpty().take(512)).put("from_me", l != null && SmsJson.smsDeMoi(l.type))
+                .put("unread", nonLu).put("read_only", RelaisSms.numero(adresse) == null)
+        }
+
+        fun liste(count: Int) {
+            val items = JSONArray()
+            for (c in listeConvs(count)) {
+                if (items.length() >= count.coerceIn(100, 250)) break
+                val thread = SmsJson.threadDe(c.chaine("id")) ?: continue
+                val adresse = adresseFil(thread) ?: continue
+                if (c.optBoolean("group")) continue
+                items.put(c.put("id", id(thread, adresse)).put("read_only", RelaisSms.numero(adresse) == null)
+                    .put("preview", c.chaine("preview").take(512)))
+            }
+            transmettre(JSONObject().put("ev", "conversations").put("items", items))
+        }
+
+        fun changement(l: LigneSms, m: JSONObject) {
+            if (!actif()) return
+            val adresse = adresseFil(l.thread) ?: return
+            val fiche = fiche(l.thread, adresse, l, l.type == 1)
+            transmettre(JSONObject().put("ev", "conversation").put("item", fiche))
+            val item = JSONObject(m.toString()).put("conv", fiche.getString("id"))
+            transmettre(JSONObject().put("ev", "message").put("item", item))
+        }
+
+        // Bind each attachment to the phone, recipient, message and part.
+        private fun distant(m: JSONObject, conv: String): JSONObject {
+            val msg = JSONObject(m.toString()).put("conv", conv)
+            tmpDe[msg.chaine("id")]?.let { msg.put("tmp_id", it) }
+            val pieces = msg.optJSONArray("attachments") ?: return msg
+            val liste = JSONArray()
+            for (i in 0 until minOf(32, pieces.length())) {
+                val p = pieces.getJSONObject(i)
+                val part = SmsJson.pieceDe(p.chaine("media_id")) ?: continue
+                if (p.chaine("mime") !in EnvoiMms.types) continue
+                val mid = msg.chaine("id").removePrefix("mms.")
+                liste.put(p.put("media_id", "$conv.$mid.$part"))
+            }
+            return msg.put("attachments", liste)
+        }
+
+        fun changementMms(l: LigneMms, m: JSONObject) {
+            if (!actif()) return
+            val adresse = adresseFil(l.thread) ?: return
+            val conv = id(l.thread, adresse)
+            val fiche = convPour(l.thread) ?: return
+            transmettre(JSONObject().put("ev", "conversation").put("item", fiche.put("id", conv)))
+            transmettre(JSONObject().put("ev", "message").put("item", distant(m, conv)))
+        }
+
+        private fun page(conv: String, thread: Long, count: Int, avant: Long) {
+            val v = historique(SmsJson.idConv(thread), count.coerceIn(1, 100), avant, distant = true)
+            val lignes = v.getJSONArray("items")
+            val items = mutableListOf<JSONObject>()
+            var taille = 0
+            for (i in lignes.length() - 1 downTo 0) {
+                val m = distant(lignes.getJSONObject(i), conv)
+                taille += m.toString().toByteArray().size
+                if (taille > 3_500_000) { v.put("more", true); break }
+                items.add(m)
+            }
+            transmettre(v.put("conv", conv).put("items", JSONArray(items.asReversed())))
+        }
+
+        private fun piece(media: String) {
+            val morceaux = media.split('.')
+            require(morceaux.size == 4)
+            val thread = requireNotNull(SmsJson.threadDe(morceaux[0]))
+            val mid = morceaux[2].toLong()
+            val part = morceaux[3].toLong()
+            adresses.clear()
+            val adresse = requireNotNull(adresseFil(thread))
+            require(media == "${id(thread, adresse)}.$mid.$part")
+            checkNotNull(requete(Telephony.Mms.CONTENT_URI, arrayOf("_id"),
+                "_id=? AND thread_id=? AND msg_box<>3", arrayOf(mid.toString(), thread.toString()), null)).use {
+                require(it.moveToFirst())
+            }
+            val p = lireMms(mid, thread, 0, 1, false).pieces.single { it.id == part && it.mime in EnvoiMms.types }
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(p.mime) ?: "bin"
+            val f = File.createTempFile("mms-", ".$ext", appli.cacheDir)
+            try {
+                checkNotNull(cr.openInputStream(Uri.parse("content://mms/part/$part"))).use { entree ->
+                    f.outputStream().use { sortie ->
+                        val tampon = ByteArray(65536)
+                        var taille = 0L
+                        while (true) {
+                            val n = entree.read(tampon)
+                            if (n < 0) break
+                            taille += n
+                            require(taille <= EnvoiMms.MAX)
+                            sortie.write(tampon, 0, n)
+                        }
+                    }
+                }
+                check(actif())
+                val path = cx.deposerMms(f)
+                transmettre(JSONObject().put("ev", "media").put("media_id", media).put("path", path))
+            } finally { f.delete() }
+        }
+
+        fun traiter(c: JSONObject) {
+            val cmd = c.chaine("cmd")
+            when (cmd) {
+                "conversations" -> return liste(c.optInt("count", 100))
+                "new" -> {
+                    val num = requireNotNull(RelaisSms.numero(c.chaine("number")))
+                    val thread = Telephony.Threads.getOrCreateThreadId(appli, num)
+                    val adresse = requireNotNull(adresseFil(thread))
+                    transmettre(JSONObject().put("ev", "conversation").put("item", fiche(thread, adresse, null, false)).put("open", true))
+                    return
+                }
+                "download" -> return piece(c.chaine("media_id"))
+                "send", "send_media", "messages", "read" -> Unit
+                else -> return
+            }
+            val conv = c.chaine("conv")
+            val thread = requireNotNull(SmsJson.threadDe(conv.substringBefore('.')))
+            // Re-read the recipient instead of trusting a cached Android address.
+            if (cmd == "send" || cmd == "send_media") adresses.clear()
+            val adresse = requireNotNull(adresseFil(thread))
+            require(id(thread, adresse) == conv)
+            when (cmd) {
+                "messages" -> page(conv, thread, c.optInt("count", 60), c.optLong("before_time"))
+                "read" -> {
+                    val valeurs = android.content.ContentValues().apply { put("read", 1); put("seen", 1) }
+                    cr.update(Telephony.Sms.CONTENT_URI, valeurs, "thread_id=? AND read=0", arrayOf(thread.toString()))
+                    cr.update(Telephony.Mms.CONTENT_URI, valeurs, "thread_id=? AND read=0", arrayOf(thread.toString()))
+                    convPour(thread)?.let { emettre(JSONObject().put("ev", "conversation").put("item", it)) }
+                }
+                "send_media" -> {
+                    val tmp = c.chaine("tmp_id")
+                    val f = cx.recevoirMms(c.chaine("path"))
+                    try {
+                        envoyerMms(c, requireNotNull(RelaisSms.numero(adresse)), f) {
+                            adresses.clear()
+                            actif() && adresseFil(thread) == adresse && RelaisSms.reserver(RelaisSms.prefs(appli), tmp)
+                        }
+                        accuse(tmp, true)
+                    } finally { f.delete() }
+                }
+                "send" -> {
+                    val tmp = c.chaine("tmp_id")
+                    val texte = c.chaine("text")
+                    val numero = requireNotNull(RelaisSms.numero(adresse))
+                    require(texte.isNotBlank() && texte.length <= 1600 && permis(Manifest.permission.SEND_SMS))
+                    require(RelaisSms.reserver(RelaisSms.prefs(appli), tmp) && actif())
+                    val mid = SmsJson.idSms(EnvoiTelephone.envoyer(appli, numero, texte))
+                    tmpDe[mid] = tmp
+                    if (tmpDe.size > 200) tmpDe.remove(tmpDe.keys.first())
+                    accuse(tmp, true)
+                    // The outbox row is authoritative. A failed refresh cannot undo submission.
+                    runCatching { scanner(emettre = true) }.onFailure { planifier(700) }
+                }
+            }
+        }
+    }
+
     // ---- Sending ----
 
-    private fun envoyerSms(conv: String, texte: String, tmp: String) {
+    private fun envoyerMms(c: JSONObject, numero: String, f: File, autorise: () -> Boolean) {
+        check(exigeRole && permis(Manifest.permission.SEND_SMS))
+        val id = EnvoiMms.envoyer(appli, numero, f, c.chaine("mime"), c.chaine("text"), autorise)
+        tmpDe[SmsJson.idMms(id)] = c.chaine("tmp_id")
+        if (tmpDe.size > 200) tmpDe.remove(tmpDe.keys.first())
+        runCatching { scanner(emettre = true) }.onFailure { planifier(700) }
+    }
+
+    private fun envoyerSms(conv: String, texte: String, tmp: String, destinataireReaction: String) {
         fun echec(raison: String) {
             emettre(JSONObject().put("ev", "sent").put("ok", false).put("tmp_id", tmp))
             erreur("send", raison)
@@ -504,7 +733,17 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         if (!permis(Manifest.permission.SEND_SMS)) return echec("SMS : l'envoi n'est pas permis. Touche « Utiliser les SMS du téléphone » dans les réglages.")
         val dest = destinatairesDe(thread)
         if (dest.size != 1) return echec("Envoi aux groupes : pas encore en mode SMS")
+        if (destinataireReaction.isNotEmpty() && numeroSms(dest.single()) != destinataireReaction) {
+            return echec("Le destinataire du SMS a changé.")
+        }
         try {
+            if (exigeRole) {
+                val id = SmsJson.idSms(EnvoiTelephone.envoyer(appli, dest.single(), texte))
+                tmpDe[id] = tmp
+                if (tmpDe.size > 200) tmpDe.remove(tmpDe.keys.first())
+                scanner(emettre = true)
+                return
+            }
             val sm = if (Build.VERSION.SDK_INT >= 31) appli.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
             val parties = sm.divideMessage(texte)
             envois[tmp] = Envoi(tmp, thread, texte, System.currentTimeMillis(), parties.size)
@@ -624,9 +863,15 @@ class PontSms(ctx: Context, private val surNouvelle: (JSONObject) -> Unit) : Pon
         }
     }
 
-    /** `read`: read for Jasette only (the provider can only be modified by the default app). */
+    /** Only the default app also updates the shared read state. */
     private fun marquerLu(conv: String) {
         val thread = SmsJson.threadDe(conv) ?: return
+        if (exigeRole && RoleSms.actif(appli)) {
+            val valeurs = android.content.ContentValues().apply { put("read", 1); put("seen", 1) }
+            for (uri in listOf(Telephony.Sms.CONTENT_URI, Telephony.Mms.CONTENT_URI)) {
+                cr.update(uri, valeurs, "thread_id=? AND read=0", arrayOf(thread.toString()))
+            }
+        }
         lus.edit().putLong(thread.toString(), System.currentTimeMillis()).apply()
         convPour(thread)?.let { emettre(JSONObject().put("ev", "conversation").put("item", it)) }
     }

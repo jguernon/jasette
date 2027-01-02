@@ -459,6 +459,7 @@ impl Service {
                 | Service::TikTok
                 | Service::LinkedIn
                 | Service::Snapchat
+                | Service::Sms
                 | Service::IMessage
                 | Service::Claude
                 | Service::Slack
@@ -480,7 +481,7 @@ impl Service {
 /// person: it can't be a member of a new group.
 pub(super) fn id_groupe(id: &str) -> bool {
     let svc = service_de(id);
-    let brut = &id[svc.prefixe().len()..];
+    let (_, brut) = comptes::separer(&id[svc.prefixe().len()..]);
     match svc {
         Service::WhatsApp => brut.ends_with("@g.us") || brut.ends_with("@newsletter") || brut.ends_with("@broadcast"),
         // A Signal group: its base64 identifier (44 characters), never a UUID.
@@ -521,7 +522,7 @@ pub(super) fn membre_de_conv(c: &Conv) -> Option<String> {
         return None;
     }
     let svc = service_de(&c.id);
-    let brut = &c.id[svc.prefixe().len()..];
+    let (_, brut) = comptes::separer(&c.id[svc.prefixe().len()..]);
     match svc {
         Service::GoogleMessages => Some(c.number.trim().to_string()).filter(|n| !n.is_empty()),
         Service::Messenger => (!brut.is_empty() && brut.bytes().all(|b| b.is_ascii_digit())).then(|| c.id.clone()),
@@ -538,6 +539,7 @@ pub(super) fn membre_de_conv(c: &Conv) -> Option<String> {
 #[derive(Default)]
 pub(super) struct ChoixNouveau {
     pub filtre: Option<Service>,
+    pub compte: Option<u32>,
     pub groupe: bool,
     pub catalogue: bool,
     pub choisis: Vec<(String, String)>,
@@ -558,11 +560,20 @@ impl ChoixNouveau {
     /// Picks a chip; true if the filter changed. A chip without groups
     /// (or « Tout ») leaves group mode.
     pub fn choisir_filtre(&mut self, s: Option<Service>) -> bool {
-        if !self.puce_permise(s) || self.filtre == s {
+        self.choisir_compte(s, None)
+    }
+
+    fn compte_permis(&self, s: Option<Service>, n: Option<u32>) -> bool {
+        self.puce_permise(s) && self.choisis.first().is_none_or(|(id, _)| n.is_none_or(|n| n == comptes::numero_id(id)))
+    }
+
+    fn choisir_compte(&mut self, s: Option<Service>, n: Option<u32>) -> bool {
+        if !self.compte_permis(s, n) || (self.filtre, self.compte) == (s, n) {
             return false;
         }
         self.catalogue = false;
         self.filtre = s;
+        self.compte = n;
         if self.groupe && !self.groupe_offert() {
             self.groupe = false;
             self.choisis.clear();
@@ -599,7 +610,7 @@ impl ChoixNouveau {
             return true;
         }
         let svc = service_de(id);
-        if id_groupe(id) || !svc.cree_groupes() || self.verrou().is_some_and(|v| v != svc) || self.choisis.len() >= 50 {
+        if !self.montre_id(id) || !groupable(id) || self.choisis.len() >= 50 {
             return false;
         }
         self.choisis.push((id.to_string(), nom.to_string()));
@@ -621,6 +632,7 @@ impl ChoixNouveau {
         }
         self.groupe = true;
         self.filtre = Some(svc);
+        self.compte = None;
         self.choisis = vec![(id.to_string(), nom.to_string())];
         true
     }
@@ -628,6 +640,12 @@ impl ChoixNouveau {
     /// Are this service's results (and bridge search) shown?
     pub fn montre(&self, svc: Service) -> bool {
         self.filtre.is_none_or(|f| f == svc) && (!self.groupe || svc.cree_groupes())
+    }
+
+    fn montre_id(&self, id: &str) -> bool {
+        let svc = service_de(id);
+        self.montre(svc) && self.compte_permis(Some(svc), Some(comptes::numero_id(id)))
+            && self.compte.is_none_or(|n| n == comptes::numero_id(id))
     }
 
     /// The members for `create_group`: ids without the service prefix.
@@ -656,6 +674,7 @@ pub(super) struct GroupeNeuf {
 /// when the bridge opens it (`conversation`, `open`), within 2 minutes.
 pub(super) struct GroupeAttendu {
     pub service: Service,
+    pub compte: Option<u32>,
     pub mood: Option<&'static str>,
     pub emoji: Option<String>,
     /// A photo the service can't take: seen only in Jasette (src/fiche_groupe.rs).
@@ -678,12 +697,14 @@ fn largeur_texte(texte: &str) -> f32 {
 /// The number of lines of service chips (they wrap):
 /// « Tout » with its text, services as round icons, the chosen
 /// service with its name. Used for the header height.
-fn lignes_puces(filtre: Option<Service>, services: &[Service], largeur: f32) -> usize {
+fn lignes_puces(filtre: Option<Service>, services: &[(Service, Option<u32>)], largeur: f32) -> usize {
     let tout = 20. + largeur_texte(t("Tout"));
     let mut lignes = 1;
     let mut x = tout;
-    for s in services {
-        let l = if filtre == Some(*s) { 20. + LOGO_PUCE + 6. + largeur_texte(s.court()) } else { HAUT_PUCE };
+    for &(s, n) in services {
+        let l = if n.is_some() || filtre == Some(s) {
+            20. + LOGO_PUCE + 6. + largeur_texte(&comptes::nom_numero(s.court(), n))
+        } else { HAUT_PUCE };
         if x + ECART_PUCES + l > largeur {
             lignes += 1;
             x = l;
@@ -724,13 +745,16 @@ pub(super) fn puce(id: impl Into<gpui::ElementId>, actif: bool, permise: bool) -
 }
 
 impl Jasette {
-    /// Opens (or closes) « Nouveau message »: always on « Tout », no group.
+    /// Opens « Nouveau message » on the current account, otherwise « Tout ».
     pub(super) fn basculer_nouveau(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.nouveau_ouvert = !self.nouveau_ouvert;
         self.choix_nouveau = ChoixNouveau::default();
         self.groupe_neuf = GroupeNeuf::default();
         self.nom_groupe.update(cx, |s, cx| s.set_value("", window, cx));
         if self.nouveau_ouvert {
+            if let Vue::Service(s, Some(n)) = self.vue {
+                self.choix_nouveau.choisir_compte(Some(s), Some(n));
+            }
             self.numero.update(cx, |s, cx| s.focus(window, cx));
         }
         self.chercher_nouveau();
@@ -765,7 +789,11 @@ impl Jasette {
         }
         for svc in self.reglages.services_ordonnes() {
             if self.choix_nouveau.montre(svc) && self.service_cherche(svc) {
-                self.commande_svc(svc, json!({"cmd": "search", "text": texte}));
+                let mut cmd = json!({"cmd": "search", "text": texte});
+                if let Some(n) = self.choix_nouveau.compte {
+                    cmd["compte"] = json!(n.to_string());
+                }
+                self.commande_svc(svc, cmd);
             }
         }
     }
@@ -785,7 +813,7 @@ impl Jasette {
         let (mood, emoji) = (self.groupe_neuf.mood, self.groupe_neuf.emoji.clone());
         let photo_locale = self.groupe_neuf.photo.clone().filter(|_| !PHOTO_GROUPE.contains(&svc));
         self.groupe_attendu = (mood.is_some() || emoji.is_some() || photo_locale.is_some())
-            .then(|| GroupeAttendu { service: svc, mood, emoji, photo_locale, depuis: Instant::now() });
+            .then(|| GroupeAttendu { service: svc, compte: self.choix_nouveau.compte, mood, emoji, photo_locale, depuis: Instant::now() });
         self.commande_svc(svc, cmd);
         self.fermer_nouveau(window, cx);
     }
@@ -798,7 +826,7 @@ impl Jasette {
             self.groupe_attendu = None;
             return;
         }
-        if service_de(id) != g.service || !self.conv(id).is_some_and(|c| c.group) {
+        if !comptes::appartient(id, g.service, g.compte) || !self.conv(id).is_some_and(|c| c.group) {
             return;
         }
         let Some(g) = self.groupe_attendu.take() else { return };
@@ -851,9 +879,10 @@ impl Jasette {
         // round icons; the chosen chip also shows its name. They wrap
         // rather than scroll (narrow panel, many services).
         // Not Claude: one never starts a conversation with it (serveur/claude.go).
-        let services: Vec<Service> =
-            self.reglages.services_ordonnes().into_iter().filter(|s| *s != Service::Claude && self.service_connecte(*s)).collect();
-        let lignes = lignes_puces(choix.filtre, &services, LARGEUR_PUCES);
+        let services = self.par_compte(self.reglages.services_ordonnes().into_iter()
+            .filter(|s| *s != Service::Claude && self.service_connecte(*s)));
+        let libelles: Vec<_> = services.iter().map(|&(s, n)| (s, self.rang_compte(s, n))).collect();
+        let lignes = lignes_puces(choix.filtre, &libelles, LARGEUR_PUCES);
         let mut rangee = div()
             .id("nv-services")
             .flex()
@@ -872,22 +901,18 @@ impl Jasette {
                     },
                 )),
             );
-        for s in services {
-            let choisie = choix.filtre == Some(s);
-            let nom = s.court();
+        for (s, numero) in services {
+            let choisie = choix.filtre == Some(s) && (numero.is_none() || choix.compte == numero);
+            let nom = comptes::nom_numero(s.court(), self.rang_compte(s, numero));
+            let etiquette = self.compte_numero(s, numero).map(|c| c.libelle()).unwrap_or_else(|| nom.clone());
             rangee = rangee.child(
-                puce(SharedString::from(format!("nv-{}", s.cle())), choisie, choix.puce_permise(Some(s)))
+                puce(SharedString::from(format!("nv-{}-{}", s.cle(), numero.unwrap_or(0))), choisie, choix.compte_permis(Some(s), numero))
                     .child(logo(s, LOGO_PUCE))
-                    // The others: the icon alone, round, the name in the tooltip.
-                    .when(choisie, |d| d.child(nom))
-                    .when(!choisie, |d| {
-                        d.w(px(HAUT_PUCE))
-                            .px(px(0.))
-                            .justify_center()
-                            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(nom).build(w, cx))
-                    })
+                    .when(choisie || numero.is_some(), |d| d.child(nom))
+                    .when(!choisie && numero.is_none(), |d| d.w(px(HAUT_PUCE)).px(px(0.)).justify_center())
+                    .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(etiquette.clone()).build(w, cx))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if this.choix_nouveau.choisir_filtre(Some(s)) {
+                        if this.choix_nouveau.choisir_compte(Some(s), numero) {
                             this.chercher_nouveau();
                         }
                         cx.notify();
@@ -897,7 +922,9 @@ impl Jasette {
         col = col.child(rangee);
         haut += 8. + lignes as f32 * HAUT_PUCE + (lignes - 1) as f32 * ECART_PUCES;
         // A short explanation when chips are disabled.
-        let explication = choix.verrou().is_some().then(|| t("Un groupe reste sur un seul service").to_string());
+        let explication = choix.verrou().map(|s| if self.plusieurs_comptes(s) {
+            ouverts::tr("Un groupe reste sur un seul compte", "A group stays on one account").to_owned()
+        } else { t("Un groupe reste sur un seul service").to_owned() });
         // « Créer un groupe »: a row that toggles group mode.
         let offert = choix.groupe_offert();
         // Only on the chip of a service that can create groups.
@@ -1075,7 +1102,7 @@ impl Jasette {
                     div()
                         .relative()
                         .child(photo_el.unwrap_or_else(|| avatar(&nom, "", false, photo, 36.)))
-                        .child(div().absolute().right(px(-3.)).bottom(px(-3.)).child(logo(service, 15.))),
+                        .child(div().absolute().right(px(-3.)).bottom(px(-3.)).child(badge_service(service, 15.))),
                 )
                 .child(
                     div()
@@ -1101,7 +1128,7 @@ impl Jasette {
                     !c.group
                         && !c.large
                         && service_de(&c.id) != Service::Claude
-                        && choix.montre(service_de(&c.id))
+                        && choix.montre_id(&c.id)
                         && !self.privee(&c.id)
                         && (!groupe || membre_de_conv(c).is_some_and(|m| groupable(&m) || service_de(&c.id) == Service::GoogleMessages))
                         && (plier(&c.name).contains(&q) || plier(&self.nom_affiche(c)).contains(&q) || c.members.iter().any(|m| plier(m).contains(&q)))
@@ -1126,7 +1153,7 @@ impl Jasette {
                 let membre_d = membre.clone();
                 let nom_d = nom.clone();
                 boite = boite.child(
-                    ligne(SharedString::from(format!("sugg-{}", c.id)), nom.clone(), s.nom().into(), s, self.photo_conv(c), choisi, rond, photo_el)
+                    ligne(SharedString::from(format!("sugg-{}", c.id)), nom.clone(), self.nom_numero(&c.id, s.nom()), s, self.photo_conv(c), choisi, rond, photo_el)
                         .when_some(membre.clone(), |d, m| {
                             let nom_c = nom.clone();
                             d.on_mouse_down(MouseButton::Right, cx.listener(move |this, _, window, cx| {
@@ -1156,7 +1183,7 @@ impl Jasette {
             .resultats_meta
             .iter()
             .filter(|(id, _)| {
-                choix.montre(service_de(id))
+                choix.montre_id(id)
                     && !(groupe && id_groupe(id))
                     && (groupe || self.conv(id).is_none())
                     && !membres_vus.contains(id)
@@ -1180,6 +1207,7 @@ impl Jasette {
                 Service::Threads => t("Nouvelle conversation Threads").to_string(),
                 Service::TikTok => t("Nouvelle conversation TikTok").to_string(),
                 Service::LinkedIn => t("Nouvelle conversation LinkedIn").to_string(),
+                Service::Sms => t("Nouveau SMS via le téléphone").to_string(),
                 Service::IMessage => t("Nouvelle conversation iMessage").to_string(),
                 Service::Messenger => t("Nouvelle conversation Messenger").to_string(),
                 _ => format!("{} · {}", crate::ouverts::tr("Nouvelle conversation", "New conversation"), svc.court()),
@@ -1187,6 +1215,7 @@ impl Jasette {
             let detail = if groupe { svc.court().to_string() } else { detail };
             // Several accounts: the one that would write.
             let detail = match self.resultats_compte.get(id) {
+                _ if self.plusieurs_comptes(svc) => self.nom_numero(id, svc.court()),
                 Some(a) => format!("{} · {a}", svc.court()),
                 None => detail,
             };
@@ -1221,20 +1250,28 @@ impl Jasette {
         }
         // A number (with the country code for WhatsApp and Signal): Google, WhatsApp, Signal.
         if est_numero(&self.nouveau_texte) {
-            for svc in [Service::GoogleMessages, Service::WhatsApp, Service::Signal] {
+            for (svc, compte) in self.par_compte([Service::GoogleMessages, Service::Sms, Service::WhatsApp, Service::Signal]) {
                 let dispo = if svc == Service::GoogleMessages { self.etat.associe() } else { self.meta(svc).etat == Etat::Pret };
                 if !dispo || !choix.montre(svc) {
                     continue;
                 }
                 let numero = self.nouveau_texte.clone();
                 let (id, texte) = match svc {
+                    Service::Sms => ("sugg-phone-sms", t("Nouveau SMS via le téléphone")),
                     Service::GoogleMessages => ("sugg-sms", t("Nouveau message par Google Messages")),
                     Service::WhatsApp => ("sugg-wa", t("Nouveau message par WhatsApp")),
                     _ => ("sugg-signal", t("Nouveau message par Signal")),
                 };
-                let cle = format!("{}{numero}", svc.prefixe());
+                let cible = compte.or_else(|| self.comptes_de(svc).first().map(comptes::CompteServ::numero));
+                let adresse = match cible {
+                    Some(n) if n > 1 => format!("{n}~{numero}"),
+                    _ => numero.clone(),
+                };
+                let cle = format!("{}{adresse}", svc.prefixe());
+                if !choix.montre_id(&cle) { continue; }
+                let id = format!("{id}-{}", compte.unwrap_or_default());
                 let choisi = groupe && choix.est_choisi(&cle);
-                let detail = if groupe { svc.court().to_string() } else { texte.to_string() };
+                let detail = self.nom_numero(&cle, if groupe { svc.court() } else { texte });
                 let rond = groupable(&cle).then(|| self.rond_coche(format!("coche-{id}"), cle.clone(), numero.clone(), cx));
                 let (cle_d, nom_d) = (cle.clone(), numero.clone());
                 boite = boite.child(ligne(id.into(), numero.clone(), detail, svc, None, choisi, rond, None)
@@ -1249,7 +1286,7 @@ impl Jasette {
                         if this.choix_nouveau.groupe {
                             Self::choisir_membre(this, &cle, &numero, window, cx);
                         } else {
-                            this.commande_svc(svc, json!({"cmd": "new", "number": numero}));
+                            this.commande_svc(svc, json!({"cmd": "new", "number": adresse}));
                             this.fermer_nouveau(window, cx);
                         }
                         cx.notify();
@@ -1314,7 +1351,10 @@ impl Jasette {
                             cx.notify();
                         })),
                 )
-                .child(div().flex_1().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(th().texte_fort).child(t("Nouveau groupe")))
+                .child(div().flex_1().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(th().texte_fort).child(match self.rang_compte(svc, choix.compte) {
+                    Some(n) => format!("{} · {} ({n})", t("Nouveau groupe"), svc.court()),
+                    None => t("Nouveau groupe").to_owned(),
+                }))
                 .child(logo(svc, 20.)),
         );
         haut += 32. + 12.;
@@ -1531,7 +1571,11 @@ impl Jasette {
         let avant = this.choix_nouveau.filtre;
         let n = this.choix_nouveau.choisis.len();
         let neuf = !this.choix_nouveau.groupe || this.choix_nouveau.verrou().is_some_and(|v| v != service_de(id));
-        if this.choix_nouveau.commencer(id, nom) && (neuf || this.choix_nouveau.choisis.len() > n) {
+        let ajoute = this.choix_nouveau.commencer(id, nom);
+        if ajoute && this.plusieurs_comptes(service_de(id)) {
+            this.choix_nouveau.compte = Some(comptes::numero_id(id));
+        }
+        if ajoute && (neuf || this.choix_nouveau.choisis.len() > n) {
             this.numero.update(cx, |s, cx| {
                 s.set_value("", window, cx);
                 s.focus(window, cx);
@@ -1644,8 +1688,8 @@ mod essais {
     fn puces_compactes() {
         // Nine services as icons, « Tout » chosen: a single line; all twenty
         // (up to Slack, GroupMe and the open protocols) wrap, without scrolling.
-        let tous: Vec<Service> = ordonner_services(&[]);
-        assert_eq!(tous.len(), 23);
+        let tous: Vec<_> = ordonner_services(&[]).into_iter().map(|s| (s, None)).collect();
+        assert_eq!(tous.len(), 24);
         assert_eq!(lignes_puces(None, &tous[..9], LARGEUR_PUCES), 1);
         assert_eq!(lignes_puces(None, &tous[..12], LARGEUR_PUCES), 2);
         assert!((2..=3).contains(&lignes_puces(None, &tous, LARGEUR_PUCES)));
@@ -1653,6 +1697,43 @@ mod essais {
         assert!((2..=3).contains(&lignes_puces(Some(Service::GoogleMessages), &tous, LARGEUR_PUCES)));
         // Seven services, Signal chosen: everything fits.
         assert_eq!(lignes_puces(Some(Service::Signal), &tous[..7], LARGEUR_PUCES), 1);
+    }
+
+    #[test]
+    fn profils_numeros_et_groupes() {
+        for (service, premier, autre, suivant) in [
+            (Service::WhatsApp, "w:17@s.whatsapp.net", "w:3~17@s.whatsapp.net", "w:3~18@s.whatsapp.net"),
+            (Service::Signal, "s:+15550101", "s:3~+15550101", "s:3~+15550102"),
+            (Service::Telegram, "t:u17", "t:3~u17", "t:3~u18"),
+        ] {
+            let mut choix = ChoixNouveau::default();
+            assert!(choix.choisir_compte(Some(service), Some(3)));
+            assert!(choix.montre_id(autre));
+            assert!(!choix.montre_id(premier));
+            choix.basculer_groupe();
+            assert!(choix.basculer(autre, "A"));
+            assert!(!choix.basculer(premier, "B"));
+            assert!(choix.basculer(suivant, "B"));
+            assert!(choix.membres().iter().all(|id| id.starts_with("3~")));
+        }
+        assert!(id_groupe("t:3~g17"));
+    }
+
+    #[test]
+    fn messenger_compte_distinct() {
+        let mut choix = ChoixNouveau::default();
+        let service = Some(Service::Messenger);
+        assert!(choix.choisir_compte(service, Some(2)));
+        assert!(!choix.montre_id("m:17"));
+        assert!(choix.montre_id("m:2~17"));
+        assert!(!choix.montre_id("i:2~17"));
+        choix.basculer_groupe();
+        assert!(choix.basculer("m:2~17", "A"));
+        assert!(!choix.choisir_compte(service, Some(1)));
+        assert!(!choix.basculer("m:18", "B"));
+        assert!(choix.basculer("m:2~18", "B"));
+        assert_eq!(choix.membres(), ["2~17", "2~18"]);
+        assert!(choix.pret());
     }
 
     #[test]

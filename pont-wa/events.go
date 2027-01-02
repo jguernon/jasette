@@ -70,7 +70,9 @@ func (p *Pont) handleHistory(cli *whatsmeow.Client, evt *events.HistorySync) {
 			(onDemand && len(msgs) == 0) {
 			c.NoMore = true
 		}
-		c.Hidden = false
+		if c.RemovedThrough == 0 || c.LastActivity > c.RemovedThrough {
+			c.Hidden = false
+		}
 		p.saveConv(id, c)
 		p.listDirty = true
 		p.mu.Unlock()
@@ -159,15 +161,9 @@ func (p *Pont) handleMessage(cli *whatsmeow.Client, evt *events.Message, live bo
 	if pm := m.GetProtocolMessage(); pm != nil {
 		switch pm.GetType() {
 		case waE2E.ProtocolMessage_REVOKE:
-			if r := p.getMsg(pm.GetKey().GetID()); r != nil {
-				r.Text, r.Body, r.Media, r.Attachments, r.ReplyTo, r.ReplyText = "🚫 Message retiré", "🚫 Message retiré", "", nil, "", ""
-				r.System = "deleted"
-				p.putMsg(r)
-				p.noteLastIfLatest(r.Conv, r)
-				p.emitMsg(r, false)
-			}
+			p.removeMessage(conv, pm.GetKey().GetID())
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
-			if r := p.getMsg(pm.GetKey().GetID()); r != nil {
+			if r := p.getMsg(pm.GetKey().GetID()); r != nil && r.Conv == conv && r.System != "deleted" {
 				if body := plainText(pm.GetEditedMessage()); body != "" {
 					r.Body = body
 					r.Text = body
@@ -188,6 +184,10 @@ func (p *Pont) handleMessage(cli *whatsmeow.Client, evt *events.Message, live bo
 	}
 	p.mu.Lock()
 	id, c := p.getOrMakeConv(chat)
+	if c.RemovedThrough > 0 && r.Time <= c.RemovedThrough {
+		p.mu.Unlock()
+		return
+	}
 	c.LastActivity = max(c.LastActivity, r.Time)
 	c.Hidden = false
 	if r.FromMe {
@@ -282,6 +282,10 @@ func (p *Pont) handleUndecryptable(cli *whatsmeow.Client, evt *events.Undecrypta
 	}
 	p.mu.Lock()
 	id, c := p.getOrMakeConv(chat)
+	if c.RemovedThrough > 0 && r.Time <= c.RemovedThrough {
+		p.mu.Unlock()
+		return
+	}
 	c.LastActivity = max(c.LastActivity, r.Time)
 	p.saveConv(id, c)
 	p.mu.Unlock()
@@ -739,6 +743,9 @@ func setReaction(l []Reaction, actor string, emoji string, fromMe bool) []Reacti
 // Stores a message. True if it is new or changed (to show live).
 func (p *Pont) storeRow(r *msgRow) bool {
 	old := p.getMsg(r.ID)
+	if old != nil && old.System == "deleted" {
+		return false
+	}
 	if old != nil {
 		if old.TmpID != "" && r.TmpID == "" {
 			r.TmpID = old.TmpID

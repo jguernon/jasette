@@ -55,7 +55,7 @@ impl Service {
     /// The only reactions the service takes, if limited (GroupMe: a like, ❤️).
     pub(super) fn reactions_permises(self) -> Option<&'static [&'static str]> {
         match self {
-            Service::GroupMe => Some(&["❤️"]),
+            Service::GroupMe | Service::Mastodon => Some(&["❤️"]),
             _ => None,
         }
     }
@@ -626,9 +626,11 @@ impl Jasette {
         };
         self.meta_mut(svc).connexion_ouverte = true;
         let retour = self.meta(svc).connexion.clone();
+        let separe = self.cibles_connexion.contains_key(&svc);
         std::thread::spawn(move || {
-            let res = commande_fenetre_connexion()
-                .arg(&script)
+            let mut fenetre = commande_fenetre_connexion();
+            if separe { fenetre.env("JASETTE_META_EPHEMERE", "1"); }
+            let res = fenetre.arg(&script)
                 .args(&args)
                 .stdin(std::process::Stdio::null())
                 .stderr(std::process::Stdio::inherit())
@@ -678,7 +680,7 @@ impl Jasette {
         }
         self.erreur = None;
         Self::vider(&self.ouverts.gm_jeton.clone(), window, cx);
-        self.groupme.etat = Etat::Association;
+        if !self.cibles_connexion.contains_key(&Service::GroupMe) { self.groupme.etat = Etat::Association; }
         self.commande_svc(Service::GroupMe, json!({"cmd": "login", "token": jeton}));
     }
 

@@ -40,6 +40,7 @@ type racine struct {
 }
 
 type Serveur struct {
+	sms     relaisSMS // guarded by mu
 	mu      sync.Mutex
 	clients map[*Client]struct{}
 	ponts   map[string]*Pont
@@ -58,11 +59,14 @@ type Serveur struct {
 }
 
 type Client struct {
-	srv     *Serveur
-	conn    net.Conn // *tls.Conn; another connection in tests
-	nom     string
-	hachage string
-	adresse string
+	smsAbonne   bool                  // under srv.mu
+	deposesMMS  map[string]fichierMMS // reader only
+	lecturesMMS map[string]fichierMMS // under srv.mu
+	srv         *Serveur
+	conn        net.Conn // *tls.Conn; another connection in tests
+	nom         string
+	hachage     string
+	adresse     string
 
 	// The send queues (envoi.go): evs and reponses go before fichiers.
 	evs      chan []byte // broadcast events: never blocking
@@ -115,6 +119,10 @@ func (s *Serveur) inscrire(c *Client) {
 func (s *Serveur) rejouer(c *Client, svc string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if svc == "sms" && !modeDemo {
+		s.abonnerSMS(c)
+		return
+	}
 	if p := s.ponts[svc]; p != nil {
 		for _, t := range p.rejeu() {
 			select {
@@ -128,6 +136,9 @@ func (s *Serveur) rejouer(c *Client, svc string) {
 func (s *Serveur) desinscrire(c *Client) {
 	s.mu.Lock()
 	delete(s.clients, c)
+	if s.sms.tel == c {
+		s.arreterSMS(false)
+	}
 	s.mu.Unlock()
 }
 
@@ -265,6 +276,9 @@ func (s *Serveur) servir(brute net.Conn) {
 		c := nouveauClient(s, conn, nom, hacherJeton(a.Auth.Jeton), adresse)
 		reglerTampon(conn)
 		services := s.servicesTries()
+		if !modeDemo {
+			services = append(services, "sms")
+		}
 		if ecrireJSON(conn, map[string]any{"auth": "ok", "nom": nom, "services": services}) != nil {
 			return
 		}
@@ -334,13 +348,14 @@ func (c *Client) envoyerA(v any) {
 }
 
 type trame struct {
-	Svc     string          `json:"svc"`
-	Cmd     json.RawMessage `json:"cmd"`
-	Ping    json.RawMessage `json:"ping"`
-	Pong    json.RawMessage `json:"pong"`
-	Rejouer string          `json:"rejouer"`
-	Marques json.RawMessage `json:"marques"`
-	Mcp     *struct {
+	Telephone json.RawMessage `json:"sms_phone"`
+	Svc       string          `json:"svc"`
+	Cmd       json.RawMessage `json:"cmd"`
+	Ping      json.RawMessage `json:"ping"`
+	Pong      json.RawMessage `json:"pong"`
+	Rejouer   string          `json:"rejouer"`
+	Marques   json.RawMessage `json:"marques"`
+	Mcp       *struct {
 		ID     int64  `json:"id"`
 		Action string `json:"action"`
 		Envoi  *bool  `json:"envoi"`
@@ -379,6 +394,8 @@ func (c *Client) trame(ligne []byte) {
 		return
 	}
 	switch {
+	case t.Telephone != nil && !modeDemo:
+		c.telephoneSMS(t.Telephone)
 	case t.Cmd != nil:
 		c.commande(t.Svc, t.Cmd)
 	case t.Ping != nil:
@@ -415,6 +432,10 @@ func (c *Client) erreurSvc(svc, texte string) {
 }
 
 func (c *Client) commande(svc string, brute json.RawMessage) {
+	if svc == "sms" && !modeDemo {
+		c.commandeSMS(brute)
+		return
+	}
 	p := c.srv.ponts[svc]
 	if p == nil {
 		c.erreurSvc(svc, "service non offert par ce serveur : "+svc)
@@ -576,6 +597,9 @@ func (c *Client) servirFichier(id int64, demande, shaConnu string) {
 		c.envoyerA(map[string]any{"fichier": map[string]any{"id": id, "erreur": texte, "fin": true}})
 	}
 	reel, err := c.srv.cheminPermis(demande)
+	if err != nil && c.lectureMMS(demande) {
+		reel, err = demande, nil
+	}
 	if err != nil {
 		echec(err.Error())
 		return
@@ -692,6 +716,7 @@ func (c *Client) deposer(id int64, nom, donnees string, fin bool, garder string)
 			c.envoyerA(map[string]any{"depose": map[string]any{"id": id, "chemin": garde, "taille": d.taille}})
 			return
 		}
+		noterMMS(&c.deposesMMS, d.chemin, d.taille)
 		c.envoyerA(map[string]any{"depose": map[string]any{"id": id, "chemin": d.chemin, "taille": d.taille}})
 	}
 }

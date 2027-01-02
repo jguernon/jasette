@@ -50,6 +50,15 @@ object SmsJson {
     const val PREFIXE_PIECE = "mmspart-"
     const val PREFIXE_LOCAL = "smsloc-"
 
+    // A fresh phone query covers both ends of the thread unless there is another
+    // page. The generic bridge merge only removes messages between two timestamps.
+    internal fun fusionnerPage(avant: List<Msg>, page: List<Msg>, fiable: Boolean, suite: Boolean): List<Msg> {
+        if (!fiable) return fusionner(avant, page, autorite = false)
+        val debut = page.minOfOrNull { it.time } ?: Long.MAX_VALUE
+        val conserver = avant.filter { it.local || (suite && it.time <= debut) }
+        return fusionner(conserver, page, autorite = false)
+    }
+
     fun idConv(thread: Long) = "$PREFIXE_CONV$thread"
 
     /** The thread_id of an SMS conversation, or null. */

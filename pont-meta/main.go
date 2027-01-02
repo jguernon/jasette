@@ -282,6 +282,12 @@ func main() {
 
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
 	defer cancel()
+	entree := bufio.NewScanner(os.Stdin)
+	if serviceName() == "messenger" {
+		lecteur, sortie := mcDemarrer(serviceName(), dataDir(), mediaDir())
+		entree = bufio.NewScanner(lecteur)
+		out = json.NewEncoder(sortie)
+	}
 	p := newPont(ctx)
 	emit("hello", map[string]any{"version": 1, "service": serviceName()})
 	if err := p.openStore(); err != nil {
@@ -292,7 +298,7 @@ func main() {
 		go p.start()
 	}
 
-	in := bufio.NewScanner(os.Stdin)
+	in := entree
 	in.Buffer(make([]byte, 1<<20), 1<<20)
 	for in.Scan() {
 		var cmd Cmd

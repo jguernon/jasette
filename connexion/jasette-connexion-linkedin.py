@@ -87,11 +87,15 @@ class Connexion(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Connexion à LinkedIn — Jasette")
         self.set_default_size(520, 760)
-        DONNEES.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(DONNEES, 0o700)
-        session = WebKit.NetworkSession.new(str(DONNEES / "donnees"), str(DONNEES / "cache"))
-        cookies = session.get_cookie_manager()
-        cookies.set_persistent_storage(str(DONNEES / "cookies.sqlite"), WebKit.CookiePersistentStorage.SQLITE)
+        if os.environ.get("JASETTE_META_EPHEMERE") == "1":
+            session = WebKit.NetworkSession.new_ephemeral()
+            cookies = session.get_cookie_manager()
+        else:
+            DONNEES.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(DONNEES, 0o700)
+            session = WebKit.NetworkSession.new(str(DONNEES / "donnees"), str(DONNEES / "cache"))
+            cookies = session.get_cookie_manager()
+            cookies.set_persistent_storage(str(DONNEES / "cookies.sqlite"), WebKit.CookiePersistentStorage.SQLITE)
         cookies.set_accept_policy(WebKit.CookieAcceptPolicy.ALWAYS)
         self.cookies = cookies
         self.fini = False

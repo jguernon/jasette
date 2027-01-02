@@ -1,45 +1,38 @@
-# Phone SMS and Google Play
+# Android default SMS app
 
-> **Done (December 3, 2026): option 1.** The `play` flavor removes the four SMS
-> permissions (`app/src/play/AndroidManifest.xml`) and `Depot.smsActif` stays
-> false there. The website APK (`complet`) keeps the feature.
+Both distributions expose the Android SMS role. Choose **Set Jasette as default SMS app**
+on the welcome screen or in **Settings → Accounts**. Android owns the choice.
+**Change SMS app** opens Android settings. The choice applies to this Android
+profile only.
 
-Notes for later (Google Play publication on hold since November 25, 2026).
+## Scope
 
-## What was added
+- Phone SMS works without a Jasette server. When paired, local SMS takes the
+  Google Messages slot on this device. Other routes stay connected. Changing
+  the default app releases that slot without unpairing the server.
+- Jasette receives and sends individual SMS, accepts SMS links as drafts and
+  handles Android's protected quick replies. It stores sends in Android's
+  outbox and updates their status after the multipart callbacks.
+- Incoming MMS require a tap on the download notification or on the pending
+  MMS button under Accounts. The carrier may require mobile data. Outgoing
+  MMS, group sends and RCS are unsupported.
+- Deletion requires confirmation and affects the shared phone provider. Drafts,
+  locked messages, pending sends and later arrivals are excluded. Other apps
+  can maintain private copies. Recipients keep their messages.
+- The website APK also retains its optional standalone access without the role.
+  Only the role holder can edit the shared message store.
 
-In standalone mode, Settings → Google Messages offers « Utiliser les SMS du
-téléphone » (`PontSms.kt`): Jasette reads and sends the device's SMS and MMS,
-without a Google account. The manifest therefore requests:
+## Play submission checklist
 
-- `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS` (SMS group);
-- `READ_CONTACTS` (already there, for names);
-- `android.hardware.telephony` is declared optional.
+The Play app requests SMS access only after Android confirms the role. The
+merged manifest contains READ_SMS, SEND_SMS, RECEIVE_SMS, RECEIVE_MMS and
+RECEIVE_WAP_PUSH. Complete the Play Console permissions declaration for
+**Default SMS handler** before publishing. Review the store listing, privacy
+policy, Data safety answers and the applicable
+[Google Play policy](https://support.google.com/googleplay/android-developer/answer/10208820).
+Google reviews eligibility independently.
 
-## The problem with Google Play
-
-Play's « Use of SMS or Call Log permission groups » policy
-reserves these permissions for apps **chosen as the default SMS
-handler** (or a few listed exceptions: backup, security, etc.).
-Jasette does not declare itself a default SMS app (it would need an
-`SMS_DELIVER` `SmsReceiver`, a `WAP_PUSH_DELIVER` `MmsReceiver`, a
-`RESPOND_VIA_MESSAGE` service and a `SENDTO` activity, and to handle all of the
-phone's SMS/MMS messaging itself). An AAB containing these permissions would
-therefore be rejected at review, unless a declaration is accepted in the Play Console
-(« Sensitive permissions » form), which is unlikely here.
-
-It is not blocking today: the APK is distributed through the website
-(jonathanguernon.net/jasette).
-
-## Options the day Play resumes
-
-1. **A Play variant without SMS** (the simplest): a `play` Gradle flavor
-   whose manifest removes the four SMS permissions
-   (`tools:node="remove"`), and `Depot.smsActif` always false (the button
-   does not appear). The website APK keeps the feature.
-2. **Become the default SMS app**: a lot of work (receiving, MMS,
-   carrier notifications, quick replies), plus the Play declaration.
-3. Remove the feature from all versions.
-
-Recommendation: option 1. Then add a line in `RISQUES.md` and the
-permission declaration form (`FORMULAIRES.md`).
+Test granting and declining the role, revocation, cold start, SMS delivery and
+outbox status, SENDTO, call replies, MMS downloads with a carrier SIM, and
+deletion on a test handset. Include the Android role picker and message flow
+in the review instructions. Never use customer conversations as test data.

@@ -79,6 +79,7 @@ pub(crate) fn numero_de(id: &str, numero: &str, membre: Option<&str>, nom: &str)
         Service::GoogleMessages => cle_tel(numero)
             .or_else(|| membre.filter(|m| est_numero(m)).and_then(cle_tel))
             .or_else(|| est_numero(nom).then(|| cle_tel(nom)).flatten()),
+        Service::Sms => cle_tel(numero),
         Service::WhatsApp => brut.strip_suffix("@s.whatsapp.net").and_then(|n| cle_tel(&format!("+{n}"))),
         Service::Signal => cle_tel(numero).or_else(|| brut.starts_with('+').then(|| cle_tel(brut)).flatten()),
         Service::Telegram => cle_tel(numero),
@@ -194,7 +195,35 @@ pub(crate) struct Groupe {
     pub suggestions: Vec<(String, Raison)>,
 }
 
+fn service_fiche(s: Service) -> &'static str {
+    if s == Service::Sms { "SMS" } else { s.nom() }
+}
+
 impl Groupe {
+    /// Project only the navigation rows. Edits still address the original
+    /// person, so changing providers never rewrites the synchronized links.
+    fn affiche(&self, ancre: &str, liens: &boite::LiensSms, r: &Reglages) -> Self {
+        let mut resultat = Self::default();
+        let mut vus = HashSet::new();
+        let visible = |id: &str| !r.service_cache(service_de(id));
+        for (id, lien) in &self.membres {
+            let premier = if *lien == Lien::Ancre { ancre } else { id };
+            for cible in std::iter::once(premier).chain(liens.autre(premier)) {
+                if visible(cible) && vus.insert(cible.to_string()) {
+                    let raison = if cible != premier && visible(premier) { Lien::Numero } else { *lien };
+                    resultat.membres.push((cible.to_string(), raison));
+                }
+            }
+        }
+        for (id, raison) in &self.suggestions {
+            let cible = liens.cible(id);
+            if visible(cible) && vus.insert(cible.to_string()) {
+                resultat.suggestions.push((cible.to_string(), *raison));
+            }
+        }
+        resultat
+    }
+
     pub fn ids(&self) -> Vec<String> {
         self.membres.iter().map(|(id, _)| id.clone()).collect()
     }
@@ -478,7 +507,8 @@ impl Jasette {
         if conv.group || conv.large {
             return None;
         }
-        let x = principal_de(&self.reglages.personnes, &conv.id)?;
+        let cle = self.liens_sms.identite(&conv.id);
+        let x = principal_de(&self.reglages.personnes, cle).or_else(|| (cle != conv.id).then_some(cle))?;
         self.conv(x).filter(|c| !c.group)
     }
 
@@ -488,6 +518,7 @@ impl Jasette {
             return None;
         }
         contact_perso_de(&self.reglages.contacts_perso, &self.reglages.personnes, &conv.id)
+            .or_else(|| contact_perso_de(&self.reglages.contacts_perso, &self.reglages.personnes, self.liens_sms.autre(&conv.id)?))
     }
 
     /// The photo chosen by hand for `conv` (its local copy), if there is one.
@@ -545,7 +576,22 @@ impl Jasette {
             return c.nom.clone();
         }
         let principal = self.principale_de(conv).map(|p| p.name.trim()).filter(|n| !n.is_empty());
-        let nom = principal.unwrap_or(conv.name.trim());
+        let mut nom = principal.unwrap_or(conv.name.trim());
+        if matches!(service_de(&conv.id), Service::Sms | Service::GoogleMessages) && !conv.group
+            && (nom.is_empty() || est_numero(nom))
+        {
+            if let Some(n) = std::iter::once(conv)
+                .chain(self.liens_sms.autre(&conv.id).and_then(|id| self.conv(id)))
+                .map(|c| c.name.trim()).find(|n| !n.is_empty() && !est_numero(n))
+            {
+                nom = n;
+            } else if let Some(tel) = cle_tel(&conv.number) {
+                let mut noms = self.contacts_tel.iter().filter(|(_, n)| *n == tel).map(|(n, _)| n.as_str());
+                if let Some(n) = noms.next() && noms.all(|autre| autre == n) {
+                    nom = n;
+                }
+            }
+        }
         if nom.is_empty() { t("Sans nom").to_string() } else { nom.to_string() }
     }
 
@@ -577,7 +623,16 @@ impl Jasette {
 
     /// The person of this conversation.
     pub(crate) fn groupe_personne(&self, ancre: &str) -> Groupe {
-        regrouper(ancre, &self.candidats_personne(), &self.reglages.personnes, &self.reglages.personnes_refus, &self.contacts_tel)
+        let ancre = self.liens_sms.identite(ancre);
+        let mut cands = self.candidats_personne();
+        cands.retain(|c| self.liens_sms.identite(&c.id) == c.id);
+        // Unmatched or ambiguous SMS threads must not join a profile by number.
+        for c in &mut cands {
+            if service_de(&c.id) == Service::Sms && self.liens_sms.autre(&c.id).is_none() {
+                c.numero = None;
+            }
+        }
+        regrouper(ancre, &cands, &self.reglages.personnes, &self.reglages.personnes_refus, &self.contacts_tel)
     }
 
     /// Opens the profile (one-on-one conversation only).
@@ -594,6 +649,7 @@ impl Jasette {
     }
 
     fn fiche_lier(&mut self, x: &str) {
+        let x = self.liens_sms.identite(x);
         let Some(f) = self.fiche.as_ref() else { return };
         let groupe = self.groupe_personne(&f.ancre).ids();
         lier(&mut self.reglages.personnes, &mut self.reglages.personnes_refus, &groupe, x, nouvel_id());
@@ -604,6 +660,7 @@ impl Jasette {
     }
 
     fn fiche_delier(&mut self, x: &str) {
+        let x = self.liens_sms.identite(x);
         let Some(f) = self.fiche.as_ref() else { return };
         let groupe = self.groupe_personne(&f.ancre).ids();
         delier(&mut self.reglages.personnes, &mut self.reglages.personnes_refus, &groupe, x);
@@ -611,6 +668,7 @@ impl Jasette {
     }
 
     fn fiche_refuser(&mut self, x: &str) {
+        let x = self.liens_sms.identite(x);
         let Some(f) = self.fiche.as_ref() else { return };
         let groupe = self.groupe_personne(&f.ancre).ids();
         refuser(&mut self.reglages.personnes_refus, &groupe, x);
@@ -618,6 +676,7 @@ impl Jasette {
     }
 
     fn fiche_principal(&mut self, x: &str) {
+        let x = self.liens_sms.identite(x);
         let Some(f) = self.fiche.as_ref() else { return };
         let groupe = self.groupe_personne(&f.ancre).ids();
         choisir_principal(&mut self.reglages.personnes, &groupe, x, nouvel_id());
@@ -1006,9 +1065,10 @@ impl Jasette {
     pub(crate) fn fiche_vue(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.fiche.clone()?;
         let ancre = self.conv(&f.ancre)?.clone();
-        let groupe = self.groupe_personne(&f.ancre);
-        let nom = self.nom_personne(&groupe);
-        let photo = self.meilleure_photo(&groupe);
+        let origine = self.groupe_personne(&f.ancre);
+        let nom = self.nom_personne(&origine);
+        let photo = self.meilleure_photo(&origine);
+        let groupe = origine.affiche(&f.ancre, &self.liens_sms, &self.reglages);
         let en_ligne = groupe.membres.iter().any(|(id, _)| self.conv(id).is_some_and(|c| self.en_ligne(c)));
         let fond_feuille = if th().sombre || retro::retro() || th().ega { th().menu } else { blanc(0.97) };
 
@@ -1110,6 +1170,7 @@ impl Jasette {
         for (id, _) in &groupe.membres {
             if let Some(c) = self.conv(id)
                 && !c.name.is_empty()
+                && !(service_de(id) == Service::Sms && est_numero(&c.name))
                 && mots(&c.name) != nom_plie
                 && !autres_noms.iter().any(|(_, n)| mots(n) == mots(&c.name))
             {
@@ -1127,7 +1188,7 @@ impl Jasette {
                     .text_color(th().texte_pale)
                     .child(self.logo_de(id, 14.))
                     .child(texte_emoji(
-                        if anglais() { format!("“{n}” on {}", self.nom_service_id(id)) } else { format!("« {n} » sur {}", self.nom_service_id(id)) },
+                        if anglais() { format!("“{n}” on {}", self.nom_numero(id, self.nom_service_id(id))) } else { format!("« {n} » sur {}", self.nom_numero(id, self.nom_service_id(id))) },
                         th().texte_pale,
                         None,
                     )),
@@ -1154,7 +1215,7 @@ impl Jasette {
             }
         }
         for (n, svcs) in numeros {
-            let noms = svcs.iter().map(|s| s.nom()).collect::<Vec<_>>().join(", ");
+            let noms = svcs.iter().map(|s| service_fiche(*s)).collect::<Vec<_>>().join(", ");
             let joli = numero_lisible(&n);
             haut = haut.child(
                 div()
@@ -1210,7 +1271,7 @@ impl Jasette {
                     cx.notify();
                 }))
                 .child(feuille)
-                .children(f.edition.as_ref().map(|e| self.fenetre_edition(&groupe, &ancre, e, cx)))
+                .children(f.edition.as_ref().map(|e| self.fenetre_edition(&origine, &ancre, e, cx)))
                 .into_any_element(),
         )
     }
@@ -1224,10 +1285,13 @@ impl Jasette {
     /// avatar and service badge, name, last message and date, unread, presence.
     fn ligne_conv_fiche(&self, conv: &Conv, active: bool, detail: Option<String>, boutons: Option<Div>) -> Div {
         let svc = service_de(&conv.id);
-        let nom = if conv.name.is_empty() { t("Sans nom").to_string() } else { conv.name.clone() };
+        let nom = if svc == Service::Sms {
+            self.nom_affiche(conv)
+        } else if conv.name.is_empty() { t("Sans nom").to_string() } else { conv.name.clone() };
         let fond = if active { th().choisi } else if th().sombre || retro::retro() || th().ega { th().menu } else { blanc(0.97) };
         let apercu = match self.activite(conv) {
             Some(a) => a,
+            None if conv.preview.is_empty() && svc == Service::Sms => "SMS".to_string(),
             None if conv.preview.is_empty() => self.nom_service_id(&conv.id).to_string(),
             None => self.apercu_conv(conv).replace('\n', " "),
         };
@@ -1250,7 +1314,7 @@ impl Jasette {
                         None => avatar(&nom, &conv.color, false, self.photo_propre(conv), 40.),
                     })
                     .when(self.en_ligne(conv), |d| d.child(presence::point_presence(40., fond)))
-                    .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.logo_de(&conv.id, 16.))),
+                    .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.badge_avatar(&conv.id, 16.))),
             )
             .child(
                 div()
@@ -1272,7 +1336,7 @@ impl Jasette {
                                     .text_color(th().texte_fort)
                                     .child(texte_emoji(nom, th().texte_fort, None)),
                             )
-                            .child(div().flex_none().text_size(px(11.5)).text_color(th().texte_pale).child(if svc == Service::Claude { self.nom_service_id(&conv.id) } else { svc.court() }))
+                            .child(div().flex_none().text_size(px(11.5)).text_color(th().texte_pale).child(self.nom_numero(&conv.id, if svc == Service::Claude { self.nom_service_id(&conv.id) } else if svc == Service::Sms { "SMS" } else { svc.court() })))
                             .when(active, |d| {
                                 d.child(
                                     div()
@@ -1332,7 +1396,8 @@ impl Jasette {
             let mut des_boutons = false;
             // Offered on every row that is not already the main one: even with a
             // similar name (« Genevieve » / « Geneviève »), the photo may differ.
-            let est_principale = self.reglages.personnes.iter().any(|p| p.principal == *id && p.convs.iter().any(|c| c == id));
+            let cle = self.liens_sms.identite(id);
+            let est_principale = self.reglages.personnes.iter().any(|p| p.principal == cle && p.convs.iter().any(|c| c == cle));
             if !seule && !est_principale {
                 des_boutons = true;
                 boutons = boutons.child(Self::bouton_fiche(SharedString::from(format!("fiche-nom-{i}")), tr("Utiliser ce nom et cette photo", "Use this name & picture"), false).on_click(
@@ -1491,7 +1556,7 @@ impl Jasette {
         let mut vus = HashSet::new();
         let prive = self.vue_privee();
         for c in self.convs.iter().chain(self.archives.iter()).chain(self.fantomes.iter()) {
-            if c.group || c.large || ids.contains(&c.id) || !vus.insert(c.id.as_str()) || (!prive && self.privee(&c.id)) {
+            if c.group || c.large || self.reglages.service_cache(service_de(&c.id)) || ids.contains(&c.id) || !vus.insert(c.id.as_str()) || (!prive && self.privee(&c.id)) {
                 continue;
             }
             cands.push(c);
@@ -1609,6 +1674,35 @@ fn texto_emoji(texte: String) -> gpui::StyledText {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn fiche_telephone_reversible_sans_perdre_la_personne() {
+        let mut r = Reglages::default();
+        let fils: [Conv; 2] = ["14", "sms:7"].map(|id| serde_json::from_value(
+            json!({"id":id, "number":"+14185550101", "name":"Alex"})
+        ).unwrap());
+        for (origine, cible, service) in [("14", "sms:7", Service::GoogleMessages), ("sms:7", "14", Service::Sms)] {
+            r.personnes = vec![Personne { id:"p1".into(), convs:vec!["i:99".into(), origine.into(), "m:4".into()], principal:origine.into() }];
+            r.contacts_perso.insert(origine.into(), ContactPerso { nom:"Alex Test".into(), photo:"photo.jpg".into(), google:false });
+            r.head = vec![origine.into()];
+            r.etoiles = r.head.clone();
+            r.services_caches.clear();
+            r.montrer_service(service, false);
+            let liens = boite::LiensSms::calculer(&r, fils.iter());
+            assert_eq!(liens.identite(cible), origine);
+            assert_eq!(liens.autre(cible), Some(origine));
+            assert_eq!(liens.position(&r.head, cible), Some(0));
+            assert_eq!(liens.position(&r.etoiles, cible), Some(0));
+            let c = contact_perso_de(&r.contacts_perso, &r.personnes, liens.identite(cible)).unwrap().1;
+            assert_eq!((&*c.nom, &*c.photo), ("Alex Test", "photo.jpg"));
+            let brut = Groupe { membres: vec![("i:99".into(), Lien::Ancre), (origine.into(), Lien::Main), ("m:4".into(), Lien::Main)], suggestions: vec![] };
+            let fiche = brut.affiche("i:99", &liens, &r);
+            assert_eq!(fiche.ids(), ["i:99", cible, "m:4"]);
+            assert_eq!(fiche.membres[1].1, Lien::Main);
+            assert_eq!(r.personnes[0].principal, origine);
+            r.contacts_perso.clear();
+        }
+    }
 
     #[test]
     fn numeros_quebecois() {

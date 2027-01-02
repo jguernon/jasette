@@ -112,9 +112,16 @@ extension Depot {
 
     func emojiRapide(_ id: String) -> String? { marques.emojis[id] }
 
+    func reactionParDefaut(_ id: String) -> String? {
+        let service = Service.de(id)
+        guard service.accepte("react"), let emoji = marques.emojis["@double:" + id],
+              service.reactions.isEmpty || service.reactions.contains(emoji) else { return nil }
+        return emoji
+    }
+
     /// The Mood sheet's « Appliquer »: the mood (nil: « Par défaut ») and the quick emoji (nil: « Aucun »).
-    func poserMoodEtEmoji(_ id: String, mood: String?, emoji: String?, wallpaper: String? = nil) {
-        guard marques.moods[id] != mood || marques.emojis[id] != emoji else { return }
+    func poserMoodEtEmoji(_ id: String, mood: String?, emoji: String?, reaction: String?, wallpaper: String? = nil) {
+        guard marques.moods[id] != mood || marques.emojis[id] != emoji || marques.emojis["@double:" + id] != reaction else { return }
         let old = CustomMood(marques.moods[id])?.key
         let new = CustomMood(mood)?.key
         var fields: Set<Marques.Champ> = [.moods, .emojis]
@@ -124,6 +131,7 @@ extension Depot {
             if let new, let wallpaper { m.contactsPerso[new] = ContactPerso(photo: wallpaper) }
             m.moods[id] = mood
             m.emojis[id] = emoji
+            m.emojis["@double:" + id] = reaction
         }
     }
 }
@@ -144,6 +152,7 @@ struct FeuilleMood: View {
     let demande: DemandeMood
     @State private var choix: String?
     @State private var emoji: String?
+    @State private var reaction: String?
     @State private var pret = false
     @State private var custom = CustomMood()
     @State private var jpeg: Data?
@@ -192,6 +201,9 @@ struct FeuilleMood: View {
                     }
                 }
                 RangeeEmojiRapide(emoji: $emoji)
+                if Service.de(demande.id).accepte("react") {
+                    RangeeEmojiRapide(emoji: $reaction, service: Service.de(demande.id))
+                }
             }
             .padding(18)
         }
@@ -208,6 +220,7 @@ struct FeuilleMood: View {
             choix = depot.marques.moods[demande.id]
             if let saved = CustomMood(choix) { custom = saved; choix = "custom" }
             emoji = depot.emojiRapide(demande.id)
+            reaction = depot.reactionParDefaut(demande.id)
         }
     }
 
@@ -220,12 +233,12 @@ struct FeuilleMood: View {
                 guard let remote = try? await depot.televerser(jpeg, nom: "wallpaper.jpg", garder: "contact") else {
                     failed = true; return
                 }
-                depot.poserMoodEtEmoji(demande.id, mood: custom.id, emoji: emoji, wallpaper: remote)
+                depot.poserMoodEtEmoji(demande.id, mood: custom.id, emoji: emoji, reaction: reaction, wallpaper: remote)
                 fermer()
             }
             return
         }
-        depot.poserMoodEtEmoji(demande.id, mood: editing ? custom.id : choix, emoji: emoji)
+        depot.poserMoodEtEmoji(demande.id, mood: editing ? custom.id : choix, emoji: emoji, reaction: reaction)
         fermer()
     }
 }
@@ -233,14 +246,17 @@ struct FeuilleMood: View {
 /// The « Emoji rapide » row: Aucun, the common emojis (and the one chosen elsewhere), Autre….
 struct RangeeEmojiRapide: View {
     @Binding var emoji: String?
+    var service: Service? = nil
     @State private var autre = false
     @State private var saisi = ""
 
     var body: some View {
-        let liste = emoji.map { Mood.emojis.contains($0) ? Mood.emojis : Mood.emojis + [$0] } ?? Mood.emojis
+        let titre = service == nil ? t("Emoji rapide") : t("Réaction par défaut")
+        let limites = service?.reactions ?? []
+        let liste = !limites.isEmpty ? limites : emoji.map { Mood.emojis.contains($0) ? Mood.emojis : Mood.emojis + [$0] } ?? Mood.emojis
         VStack(alignment: .leading, spacing: 8) {
-            Text(t("Emoji rapide")).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
-            Text(t("Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide."))
+            Text(titre).font(Theme.police(17, .semibold)).foregroundStyle(Theme.texteFort)
+            Text(service != nil ? t("Touche deux fois un message pour ajouter ou retirer cette réaction.") : t("Un bouton à droite de la zone d'écriture l'envoie d'un appui quand le champ est vide."))
                 .font(Theme.police(13)).foregroundStyle(Theme.textePale)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], alignment: .leading, spacing: 4) {
                 pastille(emoji == nil) { emoji = nil } contenu: { Text(t("Aucun")).font(Theme.police(15)).fixedSize() }
@@ -248,11 +264,13 @@ struct RangeeEmojiRapide: View {
                 ForEach(liste, id: \.self) { e in
                     pastille(emoji == e) { emoji = e } contenu: { Text(e).font(.system(size: 24)) }
                 }
-                pastille(false) { saisi = ""; autre = true } contenu: { Text(t("Autre…")).font(Theme.police(15)).fixedSize() }
-                    .gridCellColumns(2)
+                if limites.isEmpty {
+                    pastille(false) { saisi = ""; autre = true } contenu: { Text(t("Autre…")).font(Theme.police(15)).fixedSize() }
+                        .gridCellColumns(2)
+                }
             }
         }
-        .alert(t("Emoji rapide"), isPresented: $autre) {
+        .alert(titre, isPresented: $autre) {
             TextField("🙂", text: $saisi)
             Button(t("OK")) {
                 // One grapheme (👍, ❤️, 👨‍👩‍👧…), 32 bytes at most like the server.

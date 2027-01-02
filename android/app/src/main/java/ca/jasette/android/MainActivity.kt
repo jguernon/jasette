@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Depot.actualiserRoleSms()
         Depot.visible = true
         // Back after « Quitter » in the service's notification: the activity
         // was kept, but the service and the store are stopped. Started again.

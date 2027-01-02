@@ -215,6 +215,7 @@ object CacheConvs {
             val convs = Depot.convs.toList()
             val archives = Depot.archives.toList()
             for (s in Depot.services) {
+                if (Depot.smsActif && s == Service.GOOGLE) continue
                 val c = convs.filter { it.service == s }.take(MAX_CONVS)
                 val a = archives.filter { it.service == s }.take(MAX_CONVS)
                 if (c.isEmpty() && a.isEmpty()) continue
@@ -238,6 +239,7 @@ object CacheConvs {
         val gardes = convsGardees()
         val filsAEcrire = ArrayList<Pair<String, JSONObject?>>()
         for (conv in filsSales) {
+            if (SmsJson.threadDe(conv) != null) continue
             val msgs = Depot.messages[conv].orEmpty().filter { !it.local }.takeLast(MAX_MSGS)
             if (msgs.isEmpty() || (gardes != null && conv !in gardes)) {
                 filsAEcrire.add(nomFil(conv) to null)

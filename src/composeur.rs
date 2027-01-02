@@ -134,6 +134,7 @@ impl Jasette {
         let bandeau = self.bandeau_edition(cx).or_else(|| self.bandeau_reponse(cx));
         let bandeau_snap = self.snap_bandeau(cx);
         // Snapchat and TikTok take photos only: no voice notes.
+        let sms = self.choisie.as_deref().map(service_de) == Some(Service::Sms);
         let snap = matches!(self.choisie.as_deref().map(service_de), Some(Service::Snapchat | Service::TikTok));
         let rangee = div()
             .flex()
@@ -171,7 +172,7 @@ impl Jasette {
                             }))
                             .child(icone("face-slightly-smiling", 21., if self.emojis_ouverts { th().accent } else { th().icone })),
                     )
-                    .when(!snap, |d| d.child(
+                    .when(!snap && !sms, |d| d.child(
                         div()
                             .id("micro")
                             .cursor_pointer()
@@ -294,12 +295,11 @@ impl Jasette {
                     .cursor_pointer()
                     .hover(|s| s.bg(ton(blanc(0.95), th().menu_champ)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        // Opened by « Autre… » of the Mood sheet: it's the quick emoji being tried.
+                        // Opened by « Autre… » of the Mood sheet: update only the requested row.
                         if let Some(f) = this.mood_feuille.as_mut()
-                            && f.autre
+                            && let Some(usage) = f.autre
                         {
-                            f.emoji = Some(e.to_string());
-                            f.autre = false;
+                            f.choisir_emoji(usage, Some(e.to_string()));
                             cx.notify();
                             return;
                         }

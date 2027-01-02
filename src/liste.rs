@@ -29,16 +29,16 @@ impl Jasette {
         {
             return false;
         }
-        if let Vue::Service(s) = self.vue
-            && service_de(&conv.id) != s
+        if let Vue::Service(s, numero) = self.vue
+            && !comptes::appartient(&conv.id, s, numero)
         {
             return false;
         }
         // Large spaces live in the Groups tab (§5.13).
-        if matches!(self.vue, Vue::Tout | Vue::Service(_)) && self.hors_boite(conv) {
+        if matches!(self.vue, Vue::Tout | Vue::Service(..)) && self.hors_boite(conv) {
             return false;
         }
-        if self.vue == Vue::Favoris && !self.reglages.etoiles.contains(&conv.id) {
+        if self.vue == Vue::Favoris && self.liens_sms.position(&self.reglages.etoiles, &conv.id).is_none() {
             return false;
         }
         if self.filtre.is_empty() {
@@ -73,8 +73,12 @@ impl Jasette {
             Vue::Archives => "Archives",
             Vue::Privees => "Privées",
             Vue::Spam => "Spam",
-            Vue::Service(s) => nom_tuile(s),
+            Vue::Service(s, _) => nom_tuile(s),
         });
+        let titre = match self.vue {
+            Vue::Service(s, n) => comptes::nom_numero(titre, self.rang_compte(s, n)),
+            _ => titre.to_string(),
+        };
         // The floating header's height: title row, fields, banner.
         let mut haut = 58.;
         let mut col = div()
@@ -385,13 +389,14 @@ impl Jasette {
 
     /// Moves a favorite up (-1) or down (+1) one step, and keeps the order.
     fn deplacer_favori(&mut self, id: &str, sens: i32) {
-        let f = &mut self.reglages.etoiles;
-        if let Some(i) = f.iter().position(|x| x == id) {
-            let j = i as i32 + sens;
-            if j >= 0 && (j as usize) < f.len() {
-                f.swap(i, j as usize);
-                self.marques_changees();
-            }
+        let visibles: Vec<_> = self.liens_sms.uniques(&self.reglages.etoiles)
+            .filter(|(_, x)| self.conv(x).is_some_and(|c| self.correspond(c)))
+            .map(|(i, x)| (i, x == id)).collect();
+        if let Some(i) = visibles.iter().position(|(_, choisi)| *choisi)
+            && let Some(&(j, _)) = visibles.get((i as i32 + sens) as usize)
+        {
+            self.reglages.etoiles.swap(visibles[i].0, j);
+            self.marques_changees();
         }
     }
 
@@ -404,7 +409,7 @@ impl Jasette {
         if !self.filtre.is_empty() || self.non_lus_seulement || self.vue != Vue::Tout {
             return None;
         }
-        let tous: Vec<&Conv> = self.reglages.head.iter().filter_map(|id| self.conv(id)).filter(|c| self.correspond(c)).collect();
+        let tous: Vec<&Conv> = self.liens_sms.uniques(&self.reglages.head).filter_map(|(_, id)| self.conv(id)).filter(|c| self.correspond(c)).collect();
         if tous.is_empty() {
             return None;
         }
@@ -457,7 +462,7 @@ impl Jasette {
                                     .absolute()
                                     .right(px(0.))
                                     .bottom(px(0.))
-                                    .child(self.logo_de(&conv.id, (mesures.avatar * 0.36).round().max(12.))),
+                                    .child(self.badge_avatar(&conv.id, (mesures.avatar * 0.36).round().max(12.))),
                             )
                             // A near or past deadline (§10 bis): ✨ top right, as in the list
                             // (the unread dot then moves top left).
@@ -520,7 +525,7 @@ impl Jasette {
     /// (at its place), the others leave the list; `piles` gets, for that row,
     /// the services of the others, newest first (one logo per service).
     fn empiler<'a>(&self, visibles: Vec<&'a Conv>, piles: &mut HashMap<String, Vec<Service>>) -> Vec<&'a Conv> {
-        let personne = |id: &str| self.reglages.personnes.iter().position(|p| p.convs.len() > 1 && p.convs.iter().any(|c| c == id));
+        let personne = |id: &str| self.reglages.personnes.iter().position(|p| p.convs.len() > 1 && p.convs.iter().any(|c| c == self.liens_sms.identite(id)));
         let mut par_personne: HashMap<usize, Vec<&Conv>> = HashMap::new();
         for c in &visibles {
             if let Some(i) = personne(&c.id) {
@@ -543,8 +548,8 @@ impl Jasette {
             // device's list holds): the same stack on every device.
             let mut services = vec![service_de(&tete.id)];
             for id in &self.reglages.personnes[*i].convs {
-                let s = service_de(id);
-                if !services.contains(&s) {
+                let s = service_de(self.liens_sms.cible(id));
+                if !self.reglages.service_cache(s) && !services.contains(&s) {
                     services.push(s);
                 }
             }
@@ -567,7 +572,7 @@ impl Jasette {
             Vue::Spam => self.liste_spam(),
             _ => self.boite(),
         };
-        let badge = matches!(self.vue, Vue::Tout | Vue::Archives | Vue::Privees | Vue::Spam);
+        let badge = matches!(self.vue, Vue::Tout | Vue::Favoris | Vue::Archives | Vue::Privees | Vue::Spam);
         let mut col =
             div().id("convs").flex().flex_col().size_full().overflow_y_scroll().track_scroll(&self.defil_liste).px(px(8.)).pt(px(haut)).pb(px(18.));
         let mut visibles: Vec<&Conv> = source.iter().copied().filter(|c| self.correspond(c)).collect();
@@ -592,7 +597,7 @@ impl Jasette {
         let rang = |c: &Conv| self.reglages.epingles.iter().position(|x| x == &c.id).unwrap_or(usize::MAX);
         visibles.sort_by_key(|c| rang(c));
         if self.vue == Vue::Favoris {
-            let ordre = |c: &Conv| self.reglages.etoiles.iter().position(|x| x == &c.id).unwrap_or(usize::MAX);
+            let ordre = |c: &Conv| self.liens_sms.position(&self.reglages.etoiles, &c.id).unwrap_or(usize::MAX);
             visibles.sort_by_key(|c| ordre(c));
         }
         let reorganiser = self.vue == Vue::Favoris && self.reorganiser;
@@ -892,7 +897,7 @@ impl Jasette {
             .resultats_msgs
             .iter()
             .filter(|r| match self.vue {
-                Vue::Service(s) => service_de(&r.conv) == s && !self.ecartee(&r.conv),
+                Vue::Service(s, numero) => comptes::appartient(&r.conv, s, numero) && !self.privee(&r.conv) && !self.ecartee(&r.conv),
                 _ => !self.privee(&r.conv) && !self.ecartee(&r.conv),
             })
             .take(100)
@@ -949,7 +954,7 @@ impl Jasette {
                             .relative()
                             .flex_none()
                             .child(photo)
-                            .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.logo_de(&r.conv, 16.))),
+                            .child(div().absolute().right(px(-3.)).bottom(px(-2.)).child(self.badge_avatar(&r.conv, 16.))),
                     )
                     .child(
                         div()

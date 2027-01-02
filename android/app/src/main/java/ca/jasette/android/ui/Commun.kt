@@ -1,5 +1,7 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.Ouverts
+
 import ca.jasette.android.t
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,8 +47,15 @@ import java.util.Locale
  * Google, Messenger and Instagram; our own vector drawings for
  * WhatsApp, Signal and X (res/drawable/service_*.xml).
  */
+private fun iconeSms() = if (iconeAppBlanche) R.drawable.service_sms_blanc else R.drawable.service_sms
+
+// The original 512 px launcher artwork has 40 transparent pixels on every side.
+internal const val ZOOM_SMS = 512f / 432f
+internal fun logoSms(icone: Int) = icone == R.drawable.service_sms || icone == R.drawable.service_sms_blanc
+internal fun Modifier.remplirLogo(icone: Int) = if (logoSms(icone)) scale(ZOOM_SMS) else this
+
 fun iconeService(s: Service) = when (s) {
-    Service.GOOGLE -> R.drawable.service_google
+    Service.GOOGLE -> if (s.smsLocal) iconeSms() else R.drawable.service_google
     Service.MESSENGER -> R.drawable.service_messenger
     Service.INSTAGRAM -> R.drawable.service_instagram
     Service.THREADS -> R.drawable.service_threads
@@ -123,10 +133,12 @@ fun sourceIa(id: String): Ia? {
 }
 
 fun iconeConv(id: String, s: Service) =
-    if (s == Service.CLAUDE) Assistant.profil(id)?.logo ?: sourceIa(id)?.icone ?: R.drawable.service_ia else iconeService(s)
+    if (ca.jasette.android.SmsJson.threadDe(id) != null) iconeSms()
+    else if (s == Service.CLAUDE) Assistant.profil(id)?.logo ?: sourceIa(id)?.icone ?: R.drawable.service_ia else iconeService(s)
 
 fun nomServiceConv(id: String, s: Service) =
-    if (s == Service.CLAUDE) sourceIa(id)?.nom ?: t("IA") else s.court
+    if (ca.jasette.android.SmsJson.threadDe(id) != null) t("SMS du téléphone")
+    else if (s == Service.CLAUDE) sourceIa(id)?.nom ?: t("IA") else Ouverts.nomFil(id, s.court)
 
 fun nomTuile(s: Service) = if (s == Service.CLAUDE) t("IA") else s.court
 fun nomCompte(s: Service) = if (s == Service.CLAUDE) t("IA") else s.titre
@@ -264,14 +276,20 @@ fun Avatar(
                         .border(2.dp, P.fond, formeLogo(b)),
                 )
             }
-            val marque = iconeConv(conv.id, conv.service)
-            val cadre = Modifier.align(Alignment.BottomEnd).size(b)
-            Image(painterResource(marque), null,
-                if (marque == R.drawable.service_grok) cadre.clip(formeLogo(b)).background(Color.Black)
-                else cadre.border(2.dp, P.fond, formeLogo(b)).padding(1.dp).clip(formeLogo(b)),
-            )
+            BadgeAvatar(iconeConv(conv.id, conv.service), b, Modifier.align(Alignment.BottomEnd))
         }
     }
+}
+
+/** Only overlays on an avatar get the service rim. Crop the artwork inside it. */
+@Composable
+internal fun BadgeAvatar(marque: Int, taille: Dp, modifier: Modifier) {
+    val cadre = modifier.size(taille)
+    val forme = formeLogo(taille)
+    Image(painterResource(marque), null,
+        if (marque == R.drawable.service_grok) cadre.clip(forme).background(Color.Black)
+        else cadre.border(2.dp, P.fond, forme).padding(1.dp).clip(forme).remplirLogo(marque),
+    )
 }
 
 /** The "story" ring's shape: that of the theme's avatar frame (round, EGA square, Live, Sirène). */

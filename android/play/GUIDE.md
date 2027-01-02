@@ -11,8 +11,9 @@ For Jonathan. Everything to copy-paste is ready in this folder:
 
 The AAB: `.cache/paquets/jasette-<version>.aab` (outside git), built with
 `android/compiler.sh --aab`. It is the **`play` variant** (Gradle flavor
-`play`, task `bundlePlayRelease`): client mode only, no embedded bridge, no SMS
-permission, no self-update (about 11.5 MB). It needs the upload key,
+`play`, task `bundlePlayRelease`): optional default SMS app, server-based
+chat bridges and Play-managed updates. Complete the [SMS declaration](SMS.md)
+before submission. It needs the upload key,
 `signing/jasette-release.properties`. To try that variant as an APK:
 `android/compiler.sh --play` (debug) or `--play --release`, output in `.cache/`;
 `--installer` with `--play` refuses a real phone (same `ca.jasette`: it would

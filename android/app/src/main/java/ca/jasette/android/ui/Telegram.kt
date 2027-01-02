@@ -60,7 +60,7 @@ import ca.jasette.android.t
 @Composable
 fun AssociationTelegram(fini: () -> Unit) {
     var parQr by rememberSaveable { mutableStateOf(false) }
-    val etat = Depot.etat(Service.TELEGRAM)
+    val etat = Depot.etatConnexion(Service.TELEGRAM)
     LaunchedEffect(etat) { if (etat.associe) fini() }
 
     Scaffold(

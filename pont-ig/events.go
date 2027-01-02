@@ -640,7 +640,7 @@ func (p *Pont) noteLastIfLatest(conv string, r *msgRow) {
 func (p *Pont) emitMsg(r *msgRow, nouveau bool) {
 	p.mu.Lock()
 	oldest, ok := p.loaded[r.Conv]
-	if !nouveau && (!ok || r.Time < oldest) {
+	if !nouveau && r.System != "deleted" && (!ok || r.Time < oldest) {
 		p.mu.Unlock()
 		return
 	}

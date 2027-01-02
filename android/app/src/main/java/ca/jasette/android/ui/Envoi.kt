@@ -120,7 +120,8 @@ object Envoi {
     ) {
         val appli = ctx.applicationContext
         val service = Service.de(conv)
-        val limite = if (Depot.serveur != null) minOf(service.limiteEnvoi, LIMITE_SERVEUR) else service.limiteEnvoi
+        val mms = Depot.estSms(conv)
+        val limite = if (mms) ca.jasette.android.EnvoiMms.MAX else if (Depot.serveur != null) minOf(service.limiteEnvoi, LIMITE_SERVEUR) else service.limiteEnvoi
         Thread({
             menage(appli)
             val dossier = File(appli.cacheDir, "envoi").apply { mkdirs() }
@@ -194,12 +195,12 @@ object Envoi {
                 Log.i(JOURNAL, "envoi de ${pretes.size} pièce(s) dans $conv (${service.court})")
                 val tmps = ArrayList<String>()
                 pretes.forEachIndexed { i, p ->
-                    val avec = if (i == 0 && service.texteAvecFichier) texte else ""
+                    val avec = if (i == 0 && (mms || service.texteAvecFichier)) texte else ""
                     // The reply (`reply_to`) rides on the first attachment.
                     tmps.add(Depot.envoyerFichier(conv, p.fichier, p.mime, p.nom, avec, p.vignette, if (i == 0) reponseA else null))
                 }
                 // Google (or no attachment left): the text goes as a separate message.
-                if (!service.texteAvecFichier || pretes.isEmpty()) {
+                if (!mms && (!service.texteAvecFichier || pretes.isEmpty())) {
                     Depot.envoyer(conv, texte, reponseA = if (pretes.isEmpty()) reponseA else null)?.let { tmps.add(it) }
                 }
                 envoyes(tmps)

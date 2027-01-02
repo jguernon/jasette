@@ -118,7 +118,7 @@ object Stories {
     fun pour(conv: Conv, propre: Boolean = false): Story? {
         if (conv.group || conv.large || !Marques.stories || parConv.isEmpty()) return null
         if (propre) return active(conv.id)
-        val ids = Marques.personnes.firstOrNull { conv.id in it.convs }?.convs ?: listOf(conv.id)
+        val ids = Marques.personnesAffichees.firstOrNull { conv.id in it.convs }?.convs ?: listOf(conv.id)
         return premiere(ids)
     }
 

@@ -588,9 +588,17 @@ object Marques {
             ?.commit()
     }
 
-    fun estFavori(id: String) = id in favoris
+    val personnesAffichees by androidx.compose.runtime.derivedStateOf { Depot.liensSms.personnes(personnes) }
+    val refusAffiches by androidx.compose.runtime.derivedStateOf {
+        personnesRefus.map { (a, b) -> Personnes.ranger(Depot.filLocal(a), Depot.filLocal(b)) }
+    }
+    val contactsAffiches by androidx.compose.runtime.derivedStateOf { Depot.liensSms.contacts(contactsPerso) }
+    val favorisAffiches by androidx.compose.runtime.derivedStateOf { favoris.map(Depot::filLocal).distinct() }
+    val headAffiche by androidx.compose.runtime.derivedStateOf { head.map(Depot::filLocal).distinct() }
+
+    fun estFavori(id: String) = id in favorisAffiches
     fun estEpinglee(id: String) = id in epingles
-    fun estDansHead(id: String) = id in head
+    fun estDansHead(id: String) = id in headAffiche
     fun estArchivee(id: String) = id in archives
     fun estPrivee(id: String) = id in privees
 
@@ -610,6 +618,25 @@ object Marques {
 
     /** The quick emoji of [id], or null: none (default). */
     fun emojiRapide(id: String): String? = emojis[id]?.takeIf { it.isNotEmpty() }
+
+    // Reserved key in the existing synced emoji map. Older clients carry it
+    // through without changing the composer's quick emoji.
+    private fun cleReaction(id: String) = "@double:$id"
+
+    fun reactionPossible(id: String) = Service.de(id).reactions
+
+    fun reactionParDefaut(id: String): String? {
+        if (!reactionPossible(id)) return null
+        val choix = Service.de(id).emojisReaction
+        return emojis[cleReaction(id)]?.takeIf { choix == null || it in choix }
+    }
+
+    fun choisirReaction(id: String, emoji: String?) {
+        if (!reactionPossible(id)) return
+        val choix = Service.de(id).emojisReaction
+        if (emoji != null && choix != null && emoji !in choix) return
+        choisirEmojiRapide(cleReaction(id), emoji)
+    }
 
     /** Chooses the quick emoji of [id]; null or empty removes it (« Aucun »). */
     fun choisirEmojiRapide(id: String, emoji: String?) {
@@ -762,13 +789,13 @@ object Marques {
 
     /** Adds to the Head (at the end) or removes from it. */
     fun basculerHead(id: String) {
-        if (!head.remove(id)) head.add(id)
+        if (!head.removeAll { Depot.filLocal(it) == id }) head.add(Depot.identite(id))
         changement()
     }
 
     /** Adds to favorites (at the end) or removes from them. */
     fun basculerFavori(id: String) {
-        if (!favoris.remove(id)) favoris.add(id)
+        if (!favoris.removeAll { Depot.filLocal(it) == id }) favoris.add(Depot.identite(id))
         changement()
     }
 
@@ -780,11 +807,15 @@ object Marques {
 
     /** Moves a favorite up (-1) or down (+1) one step (like `deplacer_favori`). */
     fun deplacerFavori(id: String, sens: Int) {
-        val i = favoris.indexOf(id)
-        val j = i + sens
-        if (i < 0 || j < 0 || j >= favoris.size) return
+        val visibles = favorisAffiches
+        val rang = visibles.indexOf(id)
+        if (rang < 0) return
+        val voisin = visibles.getOrNull(rang + sens) ?: return
+        val i = favoris.indexOfFirst { Depot.filLocal(it) == id }
+        val j = favoris.indexOfFirst { Depot.filLocal(it) == voisin }
+        val source = favoris[i]
         favoris[i] = favoris[j]
-        favoris[j] = id
+        favoris[j] = source
         changement()
     }
 
@@ -796,11 +827,12 @@ object Marques {
         val d = archives.remove(id)
         val e = privees.remove(id)
         val f = moods.remove(id) != null
+        val reaction = emojis.remove(cleReaction(id)) != null
         val g = emojis.remove(id) != null
         val h = groupesAuto.remove(id) != null
         val i = sourdine.remove(id) != null
         if (d) majDepuis()
-        if (a || b || c || d || e || f || g || h || i) changement()
+        if (a || b || c || d || e || f || g || h || i || reaction) changement()
     }
 
     // ---- Syncing with the Jasette server (§5.5) ----
@@ -833,6 +865,27 @@ object Marques {
         val spam: Map<String, Long> = emptyMap(),
         val poubelle: Map<String, Long> = emptyMap(),
     ) {
+        // Android thread ids are local to one phone. Do not send those marks
+        // to the server or apply another phone's marks to an unrelated thread.
+        fun avecSmsDe(local: Listes? = null): Listes {
+            fun sms(id: String) = SmsJson.threadDe(id.removePrefix("@double:")) != null
+            fun garder(l: List<String>, ici: List<String>?) = l.filterNot(::sms) + ici.orEmpty().filter(::sms)
+            fun <T> garder(m: Map<String, T>, ici: Map<String, T>?) =
+                m.filterKeys { !sms(it) } + ici.orEmpty().filterKeys(::sms)
+            fun concerneSms(r: Refus) = sms(r.first) || sms(r.second)
+            val liees = local?.personnes.orEmpty().filter { it.convs.any(::sms) }
+            return copy(
+                head = garder(head, local?.head), favoris = garder(favoris, local?.favoris),
+                epingles = garder(epingles, local?.epingles), archives = garder(archives, local?.archives),
+                privees = garder(privees, local?.privees), moods = garder(moods, local?.moods),
+                emojis = garder(emojis, local?.emojis), contactsPerso = garder(contactsPerso, local?.contactsPerso),
+                sourdine = garder(sourdine, local?.sourdine), spam = garder(spam, local?.spam),
+                poubelle = garder(poubelle, local?.poubelle),
+                personnes = Personnes.nettoyer(liees + personnes.map { it.copy(convs = it.convs.filterNot(::sms)) }),
+                personnesRefus = personnesRefus.filterNot(::concerneSms) + local?.personnesRefus.orEmpty().filter(::concerneSms),
+            )
+        }
+
         fun vide() = head.isEmpty() && favoris.isEmpty() && epingles.isEmpty() && archives.isEmpty() && privees.isEmpty() &&
             moods.isEmpty() && emojis.isEmpty() && !garderArchives && cacherApresJours == 0 && presenceEnLigne &&
             sons == "bulle" && notesContacts && notesMusique.isEmpty() && notesMusiqueFormat == "artiste" && notesServices == listOf("tout") &&
@@ -986,7 +1039,7 @@ object Marques {
     private fun pousser() {
         val envoi = envoyeur ?: return
         if (!synchro || enVol != null || !aEnvoyer) return
-        val l = listes()
+        val l = listes().avecSmsDe()
         prochain++
         enVol = prochain to l
         val corps = JSONObject().put("head", JSONArray(l.head)).put("favoris", JSONArray(l.favoris))
@@ -1075,7 +1128,7 @@ object Marques {
             m.optJSONObject("spam")?.let { lireSpam(it) } ?: spam.toMap(),
             // And for the trash (server older than it): ours stays.
             m.optJSONObject("poubelle")?.let { lirePoubelle(it) } ?: poubelle.toMap(),
-        )
+        ).avecSmsDe(listes())
         val v = m.optLong("version", -1)
         if (v < 0) return
         val id = if (m.has("id")) m.optLong("id", -1) else -1

@@ -1,5 +1,7 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.Ouverts
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,9 +110,9 @@ fun EcranNouveauGroupe(
                 navigationIcon = { IconButton(onClick = { retour(nom) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour")) } },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("Nouveau groupe"), fontWeight = FontWeight.Bold)
+                        Text(t("Nouveau groupe") + (Ouverts.rang(s, choix.compte)?.let { " · ${s.court} ($it)" } ?: ""), fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(10.dp))
-                        Image(painterResource(iconeService(s)), null, Modifier.size(22.dp).clip(formeLogo(22.dp)))
+                        LogoService(s, 22.dp)
                     }
                 },
                 colors = barreCouleurs(),

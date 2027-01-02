@@ -40,6 +40,17 @@ struct Racine: View {
                 ListeView()
             }
         }
+        .alert(t("Supprimer la conversation ?"), isPresented: Binding(
+            get: { depot.suppressionService != nil },
+            set: { if !$0 { depot.suppressionService = nil } }
+        ), presenting: depot.suppressionService) { c in
+            Button(t("Supprimer"), role: .destructive) { depot.supprimerSurService(c) }
+            Button(t("Annuler"), role: .cancel) {}
+        } message: { c in
+            Text(Langue.partagee.anglais
+                ? "Delete “\(depot.nomAffiche(c))” from your \(c.service.titre) account? This also affects linked devices."
+                : "Supprimer « \(depot.nomAffiche(c)) » de ton compte \(c.service.titre) ? Cette action touche aussi tes appareils liés.")
+        }
         .background(FondTheme().ignoresSafeArea())
         // Réglages > Apparence (Apparence.swift): light or dark controls, the accent, and EGA's IBM font.
         .preferredColorScheme(Theme.schema)

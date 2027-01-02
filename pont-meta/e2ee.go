@@ -825,40 +825,58 @@ func trimPNGTrailer(data []byte) []byte {
 }
 
 // Marks received encrypted messages as read (receipts sent to the senders).
-func (p *Pont) markReadE2EE(conv string, c *convState, ts int64) {
-	wa := p.waClient()
-	if wa == nil || !p.e2eeReady.IsSet() {
-		return
-	}
+func (p *Pont) markReadE2EE(conv string, c *convState, ts int64) bool {
 	rows := p.unreadIncoming(conv, ts)
 	if len(rows) == 0 {
-		return
+		return false
 	}
+	if p.waitE2EE(p.ctx, 10*time.Second) != nil {
+		return false
+	}
+	wa := p.waClient()
+	if wa == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
 	chat := p.chatJID(c)
+	return p.lireParAuteur(rows, chat.Server == waTypes.GroupServer, func(sender string, ids []string) error {
+		var sj waTypes.JID
+		if sender != "" {
+			var err error
+			if sj, err = waTypes.ParseJID(sender); err != nil {
+				return err
+			}
+		}
+		return wa.MarkRead(ctx, ids, time.Now(), chat, sj)
+	})
+}
+
+// Keep failed batches eligible for the next read. Only update the read
+// flag, so a concurrent edit, deletion or reaction is never overwritten.
+func (p *Pont) lireParAuteur(rows []*msgRow, groupe bool, envoyer func(string, []string) error) bool {
 	bySender := map[string][]string{}
 	for _, r := range rows {
 		k := ""
-		if chat.Server == waTypes.GroupServer {
+		if groupe {
 			k = r.WASender
 		}
 		bySender[k] = append(bySender[k], r.ID)
 	}
-	ctx, annule := context.WithTimeout(p.ctx, 20*time.Second)
-	defer annule()
+	ok := len(bySender) != 0
 	for sender, ids := range bySender {
-		var sj waTypes.JID
-		if sender != "" {
-			sj, _ = waTypes.ParseJID(sender)
-		}
-		if err := wa.MarkRead(ctx, ids, time.Now(), chat, sj); err != nil {
+		if err := envoyer(sender, ids); err != nil {
 			log.Warn().Err(err).Msg("lu (chiffré)")
+			ok = false
 			continue
 		}
+		for _, id := range ids {
+			if _, err := p.db.ExecContext(p.ctx, "UPDATE jasette_msg SET data=CAST(json_set(CAST(data AS TEXT), '$.read', json('true')) AS BLOB) WHERE id=$1", id); err != nil {
+				log.Warn().Err(err).Msg("cache : lecture")
+			}
+		}
 	}
-	for _, r := range rows {
-		r.Read = true
-		p.putMsg(r)
-	}
+	return ok
 }
 
 var _ armadillo.RealMessageApplicationSub = (*waConsumerApplication.ConsumerApplication)(nil)

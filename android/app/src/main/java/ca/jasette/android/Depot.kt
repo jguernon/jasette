@@ -129,6 +129,7 @@ object Depot {
      * space (`avatars[prefix + parent]`, §5.13); null: the initials.
      */
     fun avatarDe(c: Conv): String? = avatars[c.id]
+        ?: (if (estSms(c.id)) liensSms.googleDe(c.id)?.let { avatars[it] ?: CacheMarques.avatar(it) } else null)
         ?: c.parent.takeIf { it.isNotEmpty() }?.let { avatars[c.service.prefixe + it] }
 
     /** The photo of [m]'s author (group or space), or null. */
@@ -168,7 +169,7 @@ object Depot {
      */
     var services: List<Service>
         get() = Service.ordonnes(ca.jasette.android.ui.ServicesCaches.ordre, servicesBruts)
-        private set(v) { servicesBruts = v }
+        private set(v) { servicesBruts = if (smsActif && Service.GOOGLE !in v) listOf(Service.GOOGLE) + v else v }
     private var servicesBruts by mutableStateOf(Service.LOCAUX)
 
     /**
@@ -179,11 +180,71 @@ object Depot {
     var modeSms by mutableStateOf(false)
         private set
 
-    /** Is the phone's SMS in use (standalone mode, Google not served by another server)? */
-    val smsActif: Boolean get() = modeSms && serveur == null && Routage.serveurDe(Service.GOOGLE, autres) == null
+    /** Android owns this choice. It overrides only the Google Messages route. */
+    var roleSms by mutableStateOf(false)
+        private set
+    val smsActif: Boolean get() = roleSms || (modeSms && serveur == null && Routage.serveurDe(Service.GOOGLE, autres) == null)
 
     /** A phone SMS conversation? (no photo sending, no reactions) */
     fun estSms(id: String) = smsActif && SmsJson.threadDe(id) != null
+
+    // The directory is kept separate from the inbox and has no message data.
+    internal val fichesGoogle = mutableStateMapOf<String, Conv>()
+
+    private fun noterGoogle(c: Conv) {
+        if (c.id.toLongOrNull() == null) return
+        fichesGoogle[c.id] = c.copy(preview = "", unread = false, time = 0, fromMe = false)
+    }
+
+    private fun contactGoogle(v: JSONObject) {
+        when (v.chaine("ev")) {
+            "avatar" -> {
+                val id = v.chaine("conv")
+                val path = v.chaine("path")
+                if (id.toLongOrNull() == null || path.isEmpty()) return
+                avatars[id] = path
+                CacheMarques.noterAvatar(id)
+            }
+            "conversations" -> {
+                val items = v.optJSONArray("items") ?: return
+                val archive = v.chaine("folder") == "archive" || v.optBoolean("archive")
+                for (i in 0 until items.length()) {
+                    val c = Conv.de(items.getJSONObject(i))
+                    noterGoogle(if (archive) c.copy(archived = true) else c)
+                }
+                CacheMarques.noter(fichesGoogle.values)
+            }
+            "conversation" -> {
+                val c = Conv.de(v.optJSONObject("item") ?: return)
+                noterGoogle(c)
+                fichesGoogle[c.id]?.let { CacheMarques.noter(listOf(it)) }
+            }
+        }
+        WidgetHead.noter()
+        Raccourcis.noter()
+    }
+
+    internal val liensSms by androidx.compose.runtime.derivedStateOf {
+        val fiches = if (smsActif) CacheMarques.fiches.values
+            .filter { it.id.toLongOrNull() != null && it.id !in fichesGoogle }.map { it.conv() } + fichesGoogle.values
+            else emptyList()
+        LiensSms.calculer(
+            smsActif, convs, fiches, if (smsActif && relaisChoisi) RelaisSms.cle(appli) else null,
+            CacheMarques.retours, Marques.personnes, Marques.personnesRefus, Marques.contactsPerso.keys,
+        ) { Marques.estPrivee(it) || Marques.estEcartee(it) || Marques.estArchivee(it) }
+    }
+
+    fun filLocal(id: String) = liensSms.fil(id)
+    fun identite(id: String) = liensSms.identite(id)
+
+    fun nomService(c: Conv): String {
+        val id = if (estSms(c.id)) liensSms.googleDe(c.id) else null
+        val nom = id?.let { fichesGoogle[it]?.name ?: CacheMarques.fiches[it]?.nom }
+        return nom?.trim()?.takeIf { it.isNotEmpty() && !estNumero(it) } ?: c.name
+    }
+
+    fun filIncompatible(id: String) = Service.de(id) == Service.GOOGLE &&
+        (id.startsWith("sms:") || smsActif != (SmsJson.threadDe(id) != null))
 
     /** The account name: Google email, Messenger or Instagram name. */
     val noms = mutableStateMapOf<Service, String>()
@@ -222,6 +283,7 @@ object Depot {
     /** The emoji to tap on the phone during Google pairing. */
     var emoji by mutableStateOf<String?>(null)
     /** Messenger has an encrypted history to restore with the PIN. */
+    val compteNip get() = Ouverts.comptes[Service.MESSENGER]?.firstOrNull { it.besoinCle }
     var besoinNip by mutableStateOf(false)
     var erreurNip by mutableStateOf<String?>(null)
     var erreur by mutableStateOf<String?>(null)
@@ -230,6 +292,15 @@ object Depot {
 
     /** Is the UI on screen, and which conversation is open? (notifications) */
     var visible = false
+        set(value) {
+            val reprise = value && !field
+            field = value
+            // SMS may have been removed in the default app while we were away.
+            if (reprise && smsActif && pret(Service.GOOGLE)) {
+                commande(Service.GOOGLE, JSONObject().put("cmd", "conversations").put("count", 50))
+                ouverte?.takeIf { estSms(it) }?.let { rechargerFil(it) }
+            }
+        }
     var ouverte: String? = null
     /** A conversation to open (notification tapped). */
     var aOuvrir by mutableStateOf<String?>(null)
@@ -264,14 +335,29 @@ object Depot {
         generation++
         val cfg = ConfigServeur.lire(appli)
         serveur = cfg
-        // The « play » variant has no phone SMS (no permission: play/SMS.md).
+        roleSms = RoleSms.actif(appli)
+        if (!roleSms && RelaisSms.cle(appli) != null) RelaisSms.activer(appli, false)
+        relaisChoisi = roleSms && cfg != null && RelaisSms.cle(appli) != null
+        etatRelais = ""
         modeSms = BuildConfig.PONTS && appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).getBoolean(CLE_SMS, false)
+        if (roleSms && modeSms) {
+            // Losing the role must not silently restore a previous read-only session.
+            modeSms = false
+            appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).edit().remove(CLE_SMS).apply()
+        }
         if (cfg != null) {
             // The marks: the server is the source (Marques.recu, on the main thread).
             val g = generation
             val cx = ConnexionServeur(
                 cfg, ConnexionServeur.dossierCache(appli, cfg.adresse),
                 surServices = { cles -> principal.post { if (g == generation) servicesOfferts(cles) } },
+                surTelephone = { v -> principal.post { if (g == generation) receptionRelais(v) } },
+                surLien = { ok, _ -> if (!ok) principal.post {
+                    if (g == generation) {
+                        (ponts[Service.GOOGLE] as? PontSms)?.couperRelais()
+                        etatRelais = ""
+                    }
+                } },
                 surMarques = { m -> principal.post { if (g == generation) Marques.recu(m) } },
                 surEcheances = { v -> principal.post { if (g == generation) ca.jasette.android.ui.Continuite.echeancesRecues(v) } },
             )
@@ -284,7 +370,13 @@ object Depot {
             ContactsPerso.resoudre = null
             ca.jasette.android.ui.Continuite.echeancesRecues(null)
         }
+        CacheMarques.chargerRetours(appli)
         CacheConvs.initialiser(appli)
+        // The provider is authoritative. Never reload a former SMS inbox after a
+        // role change, even when Android killed the process on revocation.
+        if (CacheConvs.lireListes(Service.GOOGLE)?.let { l ->
+                (l.convs + l.archives).any { SmsJson.threadDe(it.id) != null }
+            } == true) CacheConvs.effacer(Service.GOOGLE)
         CacheConvs.servicesGardes().forEach { connus[it] = true }
         // The other servers connect each on their own (marks: never theirs).
         offertsPrincipal = null
@@ -335,8 +427,10 @@ object Depot {
         val principaux = servicesPrincipaux()
         val avant = if (principaux == null) servicesAvantReponse() else emptyList()
         for (s in Service.entries) {
-            val autre = Routage.serveurDe(s, autres)?.id
+            val telephone = s == Service.GOOGLE && smsActif
+            val autre = if (telephone) null else Routage.serveurDe(s, autres)?.id
             val voulu = when {
+                telephone -> true
                 autre != null -> true
                 // The main server hasn't answered: those it offered last time, and those already started on it.
                 principaux == null -> s in avant || (ponts.containsKey(s) && sources[s] == null)
@@ -400,8 +494,16 @@ object Depot {
      */
     private fun chargerCache() {
         for (s in services) {
+            if (smsActif && s == Service.GOOGLE) {
+                CacheConvs.lireListes(s)?.let { l ->
+                    l.convs.forEach(::noterGoogle)
+                    for ((k, v) in l.avatars) if (k.toLongOrNull() != null) avatars[k] = v
+                }
+                continue
+            }
             if (convs.any { it.service == s } || archives.any { it.service == s }) continue
             val l = CacheConvs.lireListes(s) ?: continue
+            if (s == Service.GOOGLE && (l.convs + l.archives).any { SmsJson.threadDe(it.id) != null }) continue
             for ((k, v) in l.avatars) if (!avatars.containsKey(k)) avatars[k] = v
             for ((k, v) in l.mosaiques) if (!mosaiques.containsKey(k)) mosaiques[k] = v
             if (l.convs.isNotEmpty()) remplacerConvs(convs + l.convs.filter { c -> archives.none { it.id == c.id } })
@@ -411,6 +513,7 @@ object Depot {
         CacheConvs.lireFils(services) { fils ->
             if (g != generation) return@lireFils
             for (f in fils) {
+                if (SmsJson.threadDe(f.conv) != null || (smsActif && Service.de(f.conv) == Service.GOOGLE)) continue
                 for ((k, v) in f.medias) if (!medias.containsKey(k)) medias[k] = v
                 val deja = messages[f.conv]
                 val policy = AutoClean.states[f.conv]
@@ -438,6 +541,7 @@ object Depot {
     private fun servicesOfferts(cles: List<String>) {
         if (!enMarche || connexion == null) return
         offertsPrincipal = cles
+        offrirRelais()
         // A service routed to another server stays there (appliquerRoutes).
         appliquerRoutes()
     }
@@ -510,6 +614,7 @@ object Depot {
 
     /** Forgets everything that came from earlier bridges. */
     private fun vider() {
+        fichesGoogle.clear()
         convs.clear()
         archives.clear()
         archivesDemandees.clear()
@@ -543,6 +648,8 @@ object Depot {
         presences.clear()
         ecrits.clear()
         attention.clear()
+        ajoutCompte = null
+        Ouverts.comptes.clear()
         Notes.vider()
         Stories.vider()
         emoji = null
@@ -665,12 +772,10 @@ object Depot {
      */
     private fun lancer(service: Service) {
         // Another server serves it (ServeursAutres.kt), otherwise the main server, otherwise this device.
-        val autre = Routage.serveurDe(service, autres)?.let { a -> connexionsAutres[a.id]?.let { a.id to it } }
-        val cx = autre?.second ?: connexion
-        // Locally, only an embedded bridge (or the phone's SMS for Google) starts:
-        // in the « play » variant, nothing ever starts here without a server.
-        if (cx == null && !autonomePossible) return
-        if (cx == null && !(service == Service.GOOGLE && modeSms) && !embarque(service)) return
+        val telephone = service == Service.GOOGLE && smsActif
+        val autre = if (telephone) null else Routage.serveurDe(service, autres)?.let { a -> connexionsAutres[a.id]?.let { a.id to it } }
+        val cx = if (telephone) null else autre?.second ?: connexion
+        if (!telephone && cx == null && (!autonomePossible || !embarque(service))) return
         val g = generation
         // The bridge started here: news from a replaced bridge (Google ↔ SMS) is ignored.
         var lui: Pont? = null
@@ -690,7 +795,7 @@ object Depot {
             val p = when {
                 cx != null -> PontDistant(service.cle, cx, recu)
                 // The phone's SMS instead of Google Messages (PontSms).
-                service == Service.GOOGLE && modeSms -> PontSms(appli, recu)
+                telephone -> PontSms(appli, recu, roleSms)
                 service == Service.GOOGLE || service.serveurSeulement -> PontLocal(service.cle, executableDe(service)!!, environnement(), recu)
                 else -> {
                     val env = environnement() + ("JASETTE_META_SERVICE" to service.cle)
@@ -703,6 +808,11 @@ object Depot {
             }
             lui = p
             ponts[service] = p
+            if (telephone && Routage.serveurDe(service, autres) == null) {
+                connexion?.suivreContactsGoogle { ev ->
+                    principal.post { if (g == generation && ponts[service] === p && smsActif) contactGoogle(ev) }
+                }
+            }
             if (autre != null) sources[service] = autre.first else sources.remove(service)
         } catch (e: Exception) {
             Log.e("jasette", "pont ${service.court}", e)
@@ -713,15 +823,32 @@ object Depot {
 
     /** A command, sent to the right bridge according to its ids' prefix. */
     fun commande(v: JSONObject) {
-        val service = deprefixerMeta(v) ?: Service.GOOGLE
-        // A command the service doesn't take (iMessage: Service.accepte) is not sent.
-        if (!service.accepte(v.optString("cmd"))) return
-        ponts[service]?.envoyer(v)
+        commande(deprefixerMeta(v) ?: Service.GOOGLE, v)
+    }
+
+    private var ajoutCompte by mutableStateOf<Pair<Service, String>?>(null)
+    fun cibleCompte(s: Service) = ajoutCompte?.takeIf { it.first == s }?.second
+    fun etatConnexion(s: Service) = if (cibleCompte(s) != null) Etat.NON_ASSOCIE else etat(s)
+    fun ciblerConnexion(s: Service, mode: String) {
+        ajoutCompte = if (mode.startsWith("compte:")) s to mode.substringAfter(':') else null
+        if (ajoutCompte != null) {
+            erreur = null
+            qr.remove(s)
+            codeAssociation.remove(s)
+            if (s == Service.TELEGRAM) etapeTelegram = null
+        }
     }
 
     fun commande(service: Service, v: JSONObject) {
+        when (v.optString("cmd")) {
+            "login", "pair", "pair_phone", "login_code", "login_password" ->
+                cibleCompte(service)?.let { v.put("compte", it) }
+        }
         if (!service.accepte(v.optString("cmd"))) return
-        ponts[service]?.envoyer(v)
+        val pont = ponts[service] ?: return
+        if (service == Service.GOOGLE && v.optString("conv").isNotBlank() &&
+            (SmsJson.threadDe(v.optString("conv")) != null) != (pont is PontSms)) return
+        pont.envoyer(v)
     }
 
     // Always use the server currently serving this account. Like marks, never replay a
@@ -931,7 +1058,7 @@ object Depot {
     }
 
     /** The cookies of messenger.com, facebook.com or instagram.com. */
-    fun connecterMeta(service: Service, cookies: Map<String, String>, plateforme: String) {
+    fun connecterMeta(service: Service, cookies: Map<String, String>, plateforme: String, compte: String? = null) {
         erreur = null
         // No bridge to take the cookies (stopped, or killed by Android): said at once,
         // instead of a login window that closes on nothing.
@@ -942,10 +1069,10 @@ object Depot {
             return
         }
         // As on desktop: « Association » right away, the bridge's own state follows.
-        poserEtat(service, Etat.ASSOCIATION)
+        if (compte == null && cibleCompte(service) == null) poserEtat(service, Etat.ASSOCIATION)
         commande(
             service,
-            JSONObject().put("cmd", "login").put("cookies", JSONObject(cookies)).put("platform", plateforme),
+            JSONObject().put("cmd", "login").put("cookies", JSONObject(cookies)).put("platform", plateforme).put("compte", compte),
         )
     }
 
@@ -982,11 +1109,79 @@ object Depot {
      * kept; the conversations and cache of the other source are forgotten.
      */
     fun utiliserSms(ctx: Context, oui: Boolean) {
-        if (oui && !BuildConfig.PONTS) return
+        if (roleSms || (oui && !BuildConfig.PONTS)) return
         ctx.applicationContext.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).edit().putBoolean(CLE_SMS, oui).apply()
         // Same choice as before: the bridge restarts anyway (e.g. SMS access granted again).
         modeSms = oui
-        if (!enMarche || serveur != null) return
+        changerSourceSms()
+    }
+
+    fun actualiserRoleSms() {
+        if (!enMarche) return
+        val actif = RoleSms.actif(appli)
+        if (actif == roleSms) return
+        if (!actif) reglerRelais(false)
+        roleSms = actif
+        modeSms = false
+        appli.getSharedPreferences(PREFS_REGLAGES, Context.MODE_PRIVATE).edit().remove(CLE_SMS).apply()
+        changerSourceSms()
+    }
+
+    var relaisChoisi by mutableStateOf(false)
+        private set
+    var etatRelais by mutableStateOf("")
+        private set
+
+    fun reglerRelais(oui: Boolean) {
+        if (oui && (serveur == null || !roleSms || !RoleSms.actif(appli))) return
+        RelaisSms.activer(appli, oui)
+        relaisChoisi = oui
+        if (oui) offrirRelais() else {
+            (ponts[Service.GOOGLE] as? PontSms)?.couperRelais()
+            connexion?.envoyerMarques(JSONObject().put("sms_phone", JSONObject().put("ev", "stop")))
+            etatRelais = ""
+        }
+    }
+
+    private fun offrirRelais() {
+        if (!relaisChoisi || !roleSms || !pret(Service.GOOGLE) || ponts[Service.GOOGLE] !is PontSms) return
+        val cx = connexion ?: return
+        etatRelais = when {
+            "sms" !in cx.services -> "indisponible"
+            cx.envoyerMarques(JSONObject().put("sms_phone", JSONObject().put("ev", "start").put("mms", true))) -> "connexion"
+            else -> ""
+        }
+    }
+
+    private fun receptionRelais(cmd: JSONObject) {
+        val pont = ponts[Service.GOOGLE] as? PontSms ?: return
+        val cx = connexion ?: return
+        if (!relaisChoisi || !roleSms || "sms" !in cx.services || !RoleSms.actif(appli)) return
+        when (cmd.chaine("cmd")) {
+            "busy" -> {
+                pont.couperRelais()
+                etatRelais = "occupe"
+            }
+            "active" -> {
+                val cle = RelaisSms.cle(appli) ?: return
+                pont.ouvrirRelais(cle, cx) { ev -> cx.envoyerMarques(JSONObject().put("sms_phone", ev)) }
+                etatRelais = "actif"
+            }
+            else -> if (etatRelais == "actif") pont.commandeRelais(cmd)
+        }
+    }
+
+    fun relancerSms() {
+        if (roleSms && RoleSms.actif(appli)) changerSourceSms()
+    }
+
+    private fun changerSourceSms() {
+        if (!enMarche) return
+        connexion?.suivreContactsGoogle(null)
+        if (smsActif) convs.filter { it.service == Service.GOOGLE }.forEach(::noterGoogle)
+        else fichesGoogle.clear()
+        sources.remove(Service.GOOGLE)
+        RechercheMessages.effacer()
         ponts.remove(Service.GOOGLE)?.arreter()
         emoji = null
         erreur = null
@@ -1001,7 +1196,7 @@ object Depot {
         demandesFil.removeAll { Service.de(it) == Service.GOOGLE }
         CacheConvs.effacer(Service.GOOGLE)
         poserEtat(Service.GOOGLE, Etat.DEMARRAGE)
-        lancer(Service.GOOGLE)
+        appliquerRoutes()
     }
 
     /** WhatsApp or Signal: pairing by QR code (`pair`, then `ev qr` events). */
@@ -1053,7 +1248,7 @@ object Depot {
      */
     fun blueskyConnexion(identifiant: String, motDePasse: String) {
         erreur = null
-        poserEtat(Service.BLUESKY, Etat.ASSOCIATION)
+        if (cibleCompte(Service.BLUESKY) == null) poserEtat(Service.BLUESKY, Etat.ASSOCIATION)
         commande(Service.BLUESKY, JSONObject().put("cmd", "login").put("number", identifiant).put("password", motDePasse))
     }
 
@@ -1070,7 +1265,7 @@ object Depot {
         erreur = null
         qrLuDiscord = null
         qr.remove(Service.DISCORD)
-        etats[Service.DISCORD] = Etat.ASSOCIATION
+        if (cibleCompte(Service.DISCORD) == null) etats[Service.DISCORD] = Etat.ASSOCIATION
         commande(Service.DISCORD, JSONObject().put("cmd", "login").put("token", jeton))
     }
 
@@ -1083,7 +1278,7 @@ object Depot {
     /** The Messenger PIN (6 digits); an empty string declines the restore. */
     fun envoyerNip(nip: String) {
         erreurNip = null
-        commande(Service.MESSENGER, JSONObject().put("cmd", "history_pin").put("pin", nip))
+        commande(Service.MESSENGER, JSONObject().put("cmd", "history_pin").put("pin", nip).put("compte", compteNip?.id))
     }
 
     // ---- The news ----
@@ -1097,6 +1292,16 @@ object Depot {
                 presences.keys.filter { Service.de(it) == service }.forEach { presences.remove(it) }
                 return
             }
+        } else if (v.chaine("ev") == "compte_connecte") {
+            if (cibleCompte(service) != null) ajoutCompte = null
+            qr.remove(service)
+            codeAssociation.remove(service)
+            commande(service, JSONObject().put("cmd", "conversations"))
+            return
+        } else if (v.chaine("ev") == "comptes") {
+            Ouverts.recevoir(v, service)
+            if (service == Service.MESSENGER) besoinNip = compteNip != null
+            return
         } else if (service >= Service.SLACK && Ouverts.recevoir(v, service)) return
         // Telegram, WhatsApp: only their directory's answers (Annuaire.kt).
         else if (service < Service.SLACK && service.annuaire && Annuaire.recevoir(v, service)) return
@@ -1228,6 +1433,7 @@ object Depot {
                         oublier(Service.GOOGLE)
                     }
                     Etat.PRET -> {
+                        if (roleSms) offrirRelais()
                         emoji = null
                         // Ready: we ask for the list. The bridge sends it on its own at
                         // startup, but a client of a Jasette server connected
@@ -1285,7 +1491,7 @@ object Depot {
                 if (v.optBoolean("open") && !Marques.estPrivee(c.id)) aOuvrir = c.id
                 // The group just created here: its mood and quick emoji.
                 groupeAttendu?.let { g ->
-                    if (v.optBoolean("open") && c.group && g.service == service && System.currentTimeMillis() - g.depuis < 120_000) {
+                    if (v.optBoolean("open") && c.group && g.service == service && (g.compte == null || numeroCompte(c.id) == g.compte) && System.currentTimeMillis() - g.depuis < 120_000) {
                         if (g.mood != null) Marques.choisirMood(c.id, g.mood)
                         if (g.emoji != null) Marques.choisirEmojiRapide(c.id, g.emoji)
                         g.photoLocale?.let { p -> Thread({ poserPhotoLocaleGroupe(c.id, p) }, "photo-groupe").start() }
@@ -1345,9 +1551,15 @@ object Depot {
                 val conv = v.chaine("conv")
                 val arr = v.optJSONArray("items")
                 val policy = AutoClean.states[conv]
+                val removed = mutableSetOf<String>()
                 val items = (0 until (arr?.length() ?: 0)).mapNotNull { index ->
-                    Msg.de(arr!!.getJSONObject(index)).takeIf { policy?.keep(it) != false }
-                }
+                    val raw = arr!!.getJSONObject(index)
+                    if (raw.chaine("system") == "deleted") {
+                        if (raw.chaine("conv") == conv && raw.chaine("id").isNotEmpty()) removed.add(raw.chaine("id"))
+                        null
+                    } else Msg.de(raw).takeIf { policy?.keep(it) != false }
+                }.filterNot { it.id in removed }
+                retirerCopies(conv, removed)
                 val older = v.optBoolean("older")
                 // The Jasette server first answers from its own cache (`cache:true`),
                 // then the service answers for real: both are merged the same way.
@@ -1357,7 +1569,9 @@ object Depot {
                     messages[conv] = items.filter { m -> liste.none { it.id == m.id } } + liste
                     plusAnciens[conv] = v.optBoolean("more")
                 } else {
-                    val fusion = fusionner(liste, items, autorite = !duCache, reporterPieces = ::reporterPieces)
+                    val fusion = if (estSms(conv) && !duCache) {
+                        SmsJson.fusionnerPage(liste, items, v.optBoolean("sms_snapshot"), v.optBoolean("more"))
+                    } else fusionner(liste, items, autorite = !duCache, reporterPieces = ::reporterPieces)
                     messages[conv] = fusion
                     // Kept messages older than the reply: more can be requested.
                     val plusVieux = items.minOfOrNull { it.time }?.let { d -> fusion.any { !it.local && it.time < d } } ?: false
@@ -1372,8 +1586,11 @@ object Depot {
                 CacheConvs.noterFil(conv)
             }
             "message" -> {
-                val m = Msg.de(v.optJSONObject("item") ?: return)
-                recevoirMessage(m)
+                val raw = v.optJSONObject("item") ?: return
+                val m = Msg.de(raw)
+                if (raw.chaine("system") == "deleted") {
+                    if (m.id.isNotEmpty() && Service.de(m.conv) == service) retirerCopies(m.conv, setOf(m.id))
+                } else recevoirMessage(m)
             }
             "typing" -> recevoirEcrit(v)
             // Meta bridges: a conversation deleted (here, on another device or in the app).
@@ -1382,10 +1599,11 @@ object Depot {
                 if (id.isEmpty()) return
                 if (convs.any { it.id == id }) remplacerConvs(convs.filter { it.id != id })
                 if (archives.any { it.id == id }) remplacerArchives(archives.filter { it.id != id })
+                RechercheMessages.oublierFil(id)
                 messages.remove(id)
                 CacheConvs.noterFil(id)
                 // An explicit deletion (here or elsewhere): its marks go too.
-                // Together with Depot.supprimer, this is the only automatic removal of marks:
+                // This is the only automatic removal of marks:
                 // a conversation merely absent (service off, list reloaded) keeps them.
                 Marques.oublier(id)
             }
@@ -1636,7 +1854,7 @@ object Depot {
      */
     fun ouvrir(id: String) {
         ouverte = id
-        AutoClean.request(id)
+        if (estSms(id)) fraiches.remove(id) else AutoClean.request(id)
         val vide = messages[id].isNullOrEmpty()
         if (id !in fraiches) {
             if (vide) chargement = id
@@ -1695,6 +1913,10 @@ object Depot {
     }
 
     private fun demanderFil(id: String) {
+        if (filIncompatible(id)) {
+            if (chargement == id) chargement = null
+            return
+        }
         if (!demandesFil.add(id)) return
         commande(JSONObject().put("cmd", "messages").put("conv", id).put("count", 60))
     }
@@ -1801,23 +2023,27 @@ object Depot {
      * contacts, Google among the phone's contacts (also by number),
      * WhatsApp and Signal among their contacts and groups (also by number).
      */
-    fun chercherContacts(texte: String, montre: Set<Service>? = null) {
+    fun chercherContacts(texte: String, montre: Set<Service>? = null, compteFiltre: String? = null) {
         val q = texte.trim()
         val numero = estNumero(q)
         val cibles = if (q.length < 2) emptySet() else services.filterTo(mutableSetOf()) { s ->
             pret(s) && (s.cherchePersonnes || s == Service.GOOGLE) &&
                 (montre == null || s in montre) && (!numero || s.chercheNumeros)
         }
-        if (q == rechercheContacts.texte && cibles == rechercheContacts.services) return
+        if (q == rechercheContacts.texte && cibles == rechercheContacts.services && compteFiltre == rechercheContacts.compteFiltre) return
         val serie = ++serieContacts
-        rechercheContacts = RechercheContacts(q, cibles)
+        rechercheContacts = RechercheContacts(q, cibles, compteFiltre = compteFiltre)
         resultatsMeta.clear()
         numerosContacts.clear()
         if (cibles.isEmpty()) return
         principal.postDelayed({
             if (serie == serieContacts) rechercheContacts = rechercheContacts.copy(attente = emptySet())
         }, 8000)
-        for (s in cibles) commande(s, JSONObject().put("cmd", "search").put("text", q))
+        for (s in cibles) {
+            val cmd = JSONObject().put("cmd", "search").put("text", q)
+            if (compteFiltre != null && Ouverts.profils(s).isNotEmpty()) cmd.put("compte", compteFiltre)
+            commande(s, cmd)
+        }
     }
 
     /**
@@ -1947,12 +2173,12 @@ object Depot {
         val reelle = service in ChoixNouveau.PHOTO_GROUPE
         if (photo != null && reelle) cmd.put("photo", photo)
         val locale = photo.takeIf { !reelle }
-        groupeAttendu = if (mood != null || emoji != null || locale != null) GroupeAttendu(service, mood, emoji, locale, System.currentTimeMillis()) else null
+        groupeAttendu = if (mood != null || emoji != null || locale != null) GroupeAttendu(service, mood, emoji, locale, System.currentTimeMillis(), membres.firstOrNull()?.let(::numeroCompte)) else null
         commande(service, cmd)
     }
 
     /** The mood, quick emoji and local photo chosen for a group being created (applied when it opens, within 2 minutes). */
-    data class GroupeAttendu(val service: Service, val mood: String?, val emoji: String?, val photoLocale: String?, val depuis: Long)
+    data class GroupeAttendu(val service: Service, val mood: String?, val emoji: String?, val photoLocale: String?, val depuis: Long, val compte: String?)
 
     /**
      * The group card's « Changer la photo »: the service's own (`set_group_photo`,
@@ -1982,25 +2208,51 @@ object Depot {
     }
     private var groupeAttendu: GroupeAttendu? = null
 
-    /**
-     * Deletes a conversation (Google, Messenger and Instagram: `delete`
-     * command). Removed right away; the bridge confirms with the `deleted`
-     * event (Meta) or, if it fails, puts it back through its list and an error.
-     */
+    // Keep the conversation until the bridge confirms deletion with "deleted".
     fun supprimer(id: String) {
+        if (conv(id)?.peutSupprimer != true) return
         commande(JSONObject().put("cmd", "delete").put("conv", id))
-        remplacerConvs(convs.filter { it.id != id })
-        remplacerArchives(archives.filter { it.id != id })
-        messages.remove(id)
-        CacheConvs.noterFil(id)
-        Marques.oublier(id)
+    }
+
+    internal fun apresEffacementSms(conv: String, ids: Set<String>, vide: Boolean) {
+        if (!estSms(conv) || ponts[Service.GOOGLE] !is PontSms) return
+        retirerCopies(conv, ids)
+        if (vide) {
+            nouvelle(JSONObject().put("ev", "deleted").put("conv", conv), Service.GOOGLE)
+            appli.getSystemService(android.app.NotificationManager::class.java).cancel(PontService.idNotification(conv))
+        } else rechargerFil(conv)
+        commande(Service.GOOGLE, JSONObject().put("cmd", "conversations").put("count", 50))
+    }
+
+    internal fun retirerCopies(conv: String, ids: Set<String>) {
+        if (ids.isEmpty() || conv.isEmpty()) return
+        messages[conv]?.let { before ->
+            val after = before.filter { it.local || it.id !in ids }
+            if (before.size != after.size) {
+                messages[conv] = after
+                val dates = before.filter { !it.local && it.id in ids }.mapTo(HashSet()) { it.time }
+                for (list in listOf(convs, archives)) {
+                    val i = list.indexOfFirst { it.id == conv && it.time in dates }
+                    if (i >= 0) {
+                        list[i] = list[i].copy(preview = "")
+                        CacheConvs.noterListes()
+                    }
+                }
+                CacheConvs.noterFil(conv)
+            }
+        }
+        RechercheMessages.forgetRemoved(conv, ids)
     }
 
     /**
      * Sends a text; returns the tmp_id of the local bubble (to track the send), or null if there is nothing to send.
      * [reponseA]: the id of the message replied to (`reply_to`, only where [Service.repondable]).
      */
-    fun envoyer(conv: String, texte: String, emojiRapide: Boolean = false, reponseA: String? = null): String? {
+    fun envoyer(
+        conv: String, texte: String, emojiRapide: Boolean = false, reponseA: String? = null,
+        destinataireReactionSms: String? = null,
+    ): String? {
+        if (destinataireReactionSms != null && !estSms(conv)) return null
         val t = texte.trim()
         if (t.isEmpty()) return null
         envoiSeq++
@@ -2013,6 +2265,7 @@ object Depot {
         messages[conv] = messages[conv].orEmpty() + local
         Sons.envoi(conv, emojiRapide)
         val cmd = JSONObject().put("cmd", "send").put("conv", conv).put("text", t).put("tmp_id", tmp)
+        if (destinataireReactionSms != null) cmd.put("reaction_to", destinataireReactionSms)
         if (reponseA != null && Service.de(conv).repondable) cmd.put("reply_to", reponseA)
         envois[tmp] = cmd.toString()
         commande(cmd)
@@ -2078,6 +2331,7 @@ object Depot {
      * reaction again removes it (empty emoji). A `react` error rolls back.
      */
     fun reagir(conv: String, msg: String, emoji: String) {
+        if (SmsJson.threadDe(conv) != null) return // Local reactions are quoted SMS, never native reactions.
         val liste = messages[conv] ?: return
         val m = liste.firstOrNull { it.id == msg } ?: return
         if (m.local) return

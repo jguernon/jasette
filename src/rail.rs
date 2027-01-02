@@ -2,10 +2,18 @@
 
 use super::*;
 
+impl Reglages {
+    /// Filter before measuring overflow so hidden accounts take no slot
+    /// and contribute no unread count to the “•••” button.
+    fn services_visibles_rail(&self, connu: impl Fn(Service) -> bool) -> Vec<Service> {
+        self.services_ordonnes().into_iter().filter(|&s| !self.service_cache(s) && connu(s)).collect()
+    }
+}
+
 impl Jasette {
     // ---- Drawing: the rail ----
 
-    fn bouton_rail(id: &'static str, actif: bool) -> gpui::Stateful<Div> {
+    fn bouton_rail(id: impl Into<gpui::ElementId>, actif: bool) -> gpui::Stateful<Div> {
         div()
             .id(id)
             .relative()
@@ -155,13 +163,13 @@ impl Jasette {
                     .child(icone("images", 22., ton(th().texte_fort, th().icone))),
             )
             .child(div().w(px(32.)).h(px(1.)).my(px(4.)).bg(ton(blanc(0.8), c(0x38383a))))
-            .children(montres.iter().map(|svc| self.tuile_rail(*svc, en_reglages, cx)))
+            .children(montres.iter().map(|&(s, n)| self.tuile_rail(s, n, en_reglages, cx)))
             // Overflow: services that don't fit move into a
             // modal; "•••" takes the last spot (never otherwise).
             .when(plus, |d| {
                 let caches = &services[montres.len()..];
-                let actif = !en_reglages && caches.iter().any(|s| self.vue == Vue::Service(*s));
-                let n: usize = caches.iter().map(|s| self.non_lus_service(*s)).sum();
+                let actif = !en_reglages && caches.iter().any(|&(s, n)| self.vue == Vue::Service(s, n));
+                let n: usize = caches.iter().map(|&(s, n)| self.non_lus_service(s, n)).sum();
                 d.child(
                     Self::bouton_rail("r-plus-services", actif || self.modale_services)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -220,52 +228,50 @@ impl Jasette {
             )
     }
 
-    /// The left column's services, in its order: Google, then
-    /// the other known accounts.
-    fn services_rail(&self) -> Vec<Service> {
-        let google = self.etat != Etat::NonAssocie && !self.google_absent;
-        self.reglages
-            .services_ordonnes()
-            .into_iter()
-            .filter(|s| if *s == Service::GoogleMessages { google } else { self.meta(*s).deja_connu(*s) })
-            .collect()
+    /// The rail and its overflow menu share the same visible services.
+    fn services_rail(&self) -> Vec<(Service, Option<u32>)> {
+        self.par_compte(self.reglages.services_visibles_rail(|s| match s {
+            Service::GoogleMessages => self.etat != Etat::NonAssocie && !self.google_absent,
+            _ => self.meta(s).deja_connu(s),
+        }))
     }
 
     /// A service's tile in the left column.
-    fn tuile_rail(&self, svc: Service, en_reglages: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let etat = self.etat_de(svc);
-        let cache = self.reglages.service_cache(svc);
+    fn tuile_rail(&self, svc: Service, numero: Option<u32>, en_reglages: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let etat = self.compte_numero(svc, numero).map_or_else(|| self.etat_de(svc), |c| c.etat);
         let charge = matches!(etat, Etat::Association | Etat::Connexion | Etat::Reconnexion);
-        // Google: always its unread (its tile only counts its own), an
-        // alert for any trouble. The others: their unread only if they
-        // are hidden from the inbox, an alert if the phone is offline.
+        // Google shows its own unread count. Other services signal an offline phone.
         let (alerte, non_lus) = if svc == Service::GoogleMessages {
             let probleme = !matches!(etat, Etat::Pret | Etat::Demarrage);
-            (probleme && !charge, if probleme { 0 } else { self.non_lus_service(svc) })
+            (probleme && !charge, if probleme { 0 } else { self.non_lus_service(svc, numero) })
         } else {
-            let hors = matches!(etat, Etat::TelephoneHorsLigne);
-            (hors, if cache && !hors { self.non_lus_service(svc) } else { 0 })
+            (etat == Etat::TelephoneHorsLigne, 0)
         };
-        Self::bouton_rail(svc.id_rail(), !en_reglages && self.vue == Vue::Service(svc))
+        Self::bouton_rail(SharedString::from(format!("{}-{}", svc.id_rail(), numero.unwrap_or(0))), !en_reglages && self.vue == Vue::Service(svc, numero))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.section = None;
                 this.galerie = None;
-                this.vue = Vue::Service(svc);
+                this.vue = Vue::Service(svc, numero);
                 cx.notify();
             }))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, _, _, cx| {
-                this.menu_rail = Some(svc);
+                this.menu_rail = Some((svc, numero));
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .child(logo_tuile(svc, 32., cache))
+            .child(logo_tuile(svc, 32., false))
+            .children(self.rang_compte(svc, numero).map(|n| pastille_en_ligne(n as usize, th().accent).absolute().top(px(-2.)).left(px(-2.))))
+            .when_some(self.compte_numero(svc, numero), |d, compte| {
+                let etiquette = compte.libelle();
+                d.tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(etiquette.clone()).build(w, cx))
+            })
             .when(charge, |d| d.child(pastille_chargement(svc.id_chargement())))
             .when(alerte, |d| d.child(pastille_alerte()))
             .when(non_lus > 0, |d| d.child(pastille_nombre(non_lus, ton(c(DANGER), th().accent))))
-            .children(self.menu_rail_vue(svc, cx))
+            .children(self.menu_rail_vue(svc, numero, cx))
     }
 
-    /// The rail's "•••" modal: all connected services, like
+    /// The rail's "•••" modal: visible connected services, like
     /// Settings > Accounts (logo, name, account, state, unread). A click opens the
     /// service's view, like its tile.
     pub(super) fn modale_services(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -276,14 +282,20 @@ impl Jasette {
         let haut = self.haut_rail.get();
         let haut_liste = if haut > 0. { (haut - 90.).clamp(120., 420.) } else { 420. };
         let mut liste = div().id("modale-services-liste").flex().flex_col().gap(px(2.)).max_h(px(haut_liste)).overflow_y_scroll();
-        for svc in self.services_rail() {
-            let etat = self.etat_de(svc);
-            let n = self.non_lus_service(svc);
-            let actif = self.section.is_none() && self.vue == Vue::Service(svc);
-            let compte = if matches!(svc, Service::GoogleMessages | Service::Claude) { None } else { self.meta(svc).nom.clone() };
+        for (svc, numero) in self.services_rail() {
+            let etat = self.compte_numero(svc, numero).map_or_else(|| self.etat_de(svc), |c| c.etat);
+            let n = self.non_lus_service(svc, numero);
+            let actif = self.section.is_none() && self.vue == Vue::Service(svc, numero);
+            let compte = if let Some(c) = self.compte_numero(svc, numero) {
+                Some(c.libelle())
+            } else if matches!(svc, Service::GoogleMessages | Service::Claude) {
+                None
+            } else {
+                self.meta(svc).nom.clone()
+            };
             liste = liste.child(
                 div()
-                    .id(SharedString::from(format!("modale-service-{}", svc.id_rail())))
+                    .id(SharedString::from(format!("modale-service-{}-{}", svc.id_rail(), numero.unwrap_or(0))))
                     .flex()
                     .flex_row()
                     .items_center()
@@ -298,17 +310,17 @@ impl Jasette {
                         this.modale_services = false;
                         this.section = None;
                         this.galerie = None;
-                        this.vue = Vue::Service(svc);
+                        this.vue = Vue::Service(svc, numero);
                         cx.notify();
                     }))
-                    .child(logo_tuile(svc, 36., self.reglages.service_cache(svc)))
+                    .child(logo_tuile(svc, 36., false))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.))
-                            .child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(nom_tuile(svc)))
+                            .child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(th().texte_fort).child(comptes::nom_numero(nom_tuile(svc), self.rang_compte(svc, numero))))
                             .children(compte.map(|c| div().truncate().text_size(px(12.5)).text_color(th().texte).child(c)))
                             .child(
                                 div()
@@ -372,14 +384,11 @@ impl Jasette {
         )
     }
 
-    /// The right-click menu on a service icon: show it in or hide it from
-    /// the inbox. Painted over the list, to the right of the icon.
-    fn menu_rail_vue(&self, svc: Service, cx: &mut Context<Self>) -> Option<gpui::Deferred> {
-        if self.menu_rail != Some(svc) {
+    /// Right-click to hide a service. Settings > Accounts can restore it.
+    fn menu_rail_vue(&self, svc: Service, numero: Option<u32>, cx: &mut Context<Self>) -> Option<gpui::Deferred> {
+        if self.menu_rail != Some((svc, numero)) {
             return None;
         }
-        let cache = self.reglages.service_cache(svc);
-        let texte = if cache { t("Montrer dans la boîte de réception") } else { t("Cacher de la boîte de réception") };
         let menu = verre(0.96, 14.)
             .id("menu-rail")
             .absolute()
@@ -410,14 +419,38 @@ impl Jasette {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.reglages.montrer_service(svc, cache);
-                        this.reglages.garder();
+                        this.montrer_service(svc, false);
                         this.menu_rail = None;
                         cx.notify();
                     }))
-                    .child(icone(if cache { "eye" } else { "eye-off" }, 16., th().texte_fort))
-                    .child(texte),
+                    .child(icone("eye-off", 16., th().texte_fort))
+                    .child(t("Masquer ce service")),
             );
         Some(gpui::deferred(menu).with_priority(1))
+    }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    #[test]
+    fn masquer_libere_la_place_et_conserve_l_ordre_des_comptes() {
+        let mut r = Reglages::default();
+        r.ordre_services = ["sms", "google", "messenger", "instagram"].map(String::from).to_vec();
+        let connus = |s| matches!(s, Service::GoogleMessages | Service::Sms | Service::Messenger | Service::Instagram);
+        let cles = |r: &Reglages| r.services_visibles_rail(connus).into_iter().map(|s| s.cle()).collect::<Vec<_>>();
+        let avant = cles(&r);
+        assert_eq!(tuiles_rail(avant.len(), 168., 52., 12.), (2, true));
+        r.montrer_service(Service::GoogleMessages, false);
+        assert_eq!(cles(&r), ["sms", "messenger", "instagram"]);
+        assert_eq!(tuiles_rail(cles(&r).len(), 168., 52., 12.), (3, false));
+        assert!(r.services_ordonnes()[1] == Service::GoogleMessages);
+        r.montrer_service(Service::GoogleMessages, true);
+        assert_eq!(cles(&r), avant);
+        for s in r.services_visibles_rail(connus) {
+            r.montrer_service(s, false);
+        }
+        assert!(cles(&r).is_empty());
     }
 }

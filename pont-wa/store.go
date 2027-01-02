@@ -58,18 +58,19 @@ func (p *Pont) openStore() error {
 // ---- The in-memory thread cache, also written to the database ----
 
 type convState struct {
-	JID          string   `json:"jid"` // the identifier given to the interface
-	Group        bool     `json:"group,omitempty"`
-	Name         string   `json:"name,omitempty"` // group name (or given by history)
-	Archived     bool     `json:"archived,omitempty"`
-	Unread       int      `json:"unread,omitempty"`
-	MarkedUnread bool     `json:"marked_unread,omitempty"`
-	ReadWM       int64    `json:"read_wm,omitempty"` // how far I've read (ms)
-	ReadOnly     bool     `json:"read_only,omitempty"`
-	Hidden       bool     `json:"hidden,omitempty"`
-	Members      []string `json:"members,omitempty"` // members' JIDs (groups)
-	LastActivity int64    `json:"last_activity,omitempty"`
-	NoMore       bool     `json:"no_more,omitempty"` // the start of the thread has been reached
+	RemovedThrough int64    `json:"removed_through,omitempty"`
+	JID            string   `json:"jid"` // the identifier given to the interface
+	Group          bool     `json:"group,omitempty"`
+	Name           string   `json:"name,omitempty"` // group name (or given by history)
+	Archived       bool     `json:"archived,omitempty"`
+	Unread         int      `json:"unread,omitempty"`
+	MarkedUnread   bool     `json:"marked_unread,omitempty"`
+	ReadWM         int64    `json:"read_wm,omitempty"` // how far I've read (ms)
+	ReadOnly       bool     `json:"read_only,omitempty"`
+	Hidden         bool     `json:"hidden,omitempty"`
+	Members        []string `json:"members,omitempty"` // members' JIDs (groups)
+	LastActivity   int64    `json:"last_activity,omitempty"`
+	NoMore         bool     `json:"no_more,omitempty"` // the start of the thread has been reached
 	// The last known message (for the preview).
 	LastText   string `json:"last_text,omitempty"`
 	LastFromMe bool   `json:"last_from_me,omitempty"`

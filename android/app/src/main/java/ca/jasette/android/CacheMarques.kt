@@ -91,13 +91,54 @@ object CacheMarques {
         prefs?.edit()?.putString(CLE, o.toString())?.commit()
     }
 
-    private fun marque(id: String) = id in Marques.head || id in Marques.favoris || id in Marques.epingles
+    // A manually linked or edited phone contact also needs its Google number
+    // when the local SMS provider takes over. Never cache a local SMS preview.
+    private fun marque(id: String) = id in Marques.head || id in Marques.favoris || id in Marques.epingles ||
+        (id.toLongOrNull() != null && (id in Marques.contactsPerso || Marques.personnes.any { id in it.convs }))
+
+    internal val retours = mutableStateMapOf<String, String>()
+    private var serveur: SharedPreferences? = null
+
+    internal fun chargerRetours(ctx: Context) {
+        val p = RelaisSms.prefs(ctx)
+        serveur = p
+        retours.clear()
+        val o = runCatching { JSONObject(p.getString("retours_sms", "{}") ?: "{}") }.getOrNull() ?: return
+        for (id in o.keys()) retours[id] = o.chaine(id)
+    }
+
+    internal fun empreinteNumero(n: String) = empreinte("tel:$n")
+
+    /** Only device-local references for actual marks, discarded with the pairing.
+     * They can restore a Google card, never authorize a relay or open an SMS. */
+    private fun retenirRetours() {
+        val p = serveur ?: return
+        val ids = idsContacts().filter { it.startsWith("sms:") || SmsJson.threadDe(it) != null }
+        if (ids.isEmpty() && retours.isEmpty()) return
+        val resultat = retours.filterKeys { it in ids }.toMutableMap()
+        if (Depot.smsActif) {
+            for (id in ids) {
+                val cible = Depot.filLocal(id)
+                if (!Depot.estSms(cible)) continue
+                val c = Depot.conv(cible) ?: continue
+                val n = LiensSms.numero(c) ?: continue
+                if (!Marques.estPrivee(cible) && !Marques.estEcartee(cible)) resultat[id] = empreinteNumero(n)
+            }
+        }
+        if (resultat == retours.toMap()) return
+        retours.clear()
+        retours.putAll(resultat)
+        p.edit().putString("retours_sms", JSONObject(resultat as Map<*, *>).toString()).apply()
+    }
+
+    private fun idsContacts() = marques() + Marques.personnes.flatMap { it.convs } + Marques.contactsPerso.keys +
+        Marques.personnesRefus.flatMap { listOf(it.first, it.second) }
 
     /** All marked ids, without duplicates. */
     fun marques(): List<String> = (Marques.head + Marques.favoris + Marques.epingles).distinct()
 
     /** The stand-in conversation for a marked id, or null if it was never seen. */
-    fun conv(id: String): Conv? = fiches[id]?.conv()
+    fun conv(id: String): Conv? = if (SmsJson.threadDe(id) != null) null else fiches[id]?.conv()
 
     /** An id's kept photo, if its copy still exists. */
     fun avatar(id: String): String? = fiches[id]?.avatar?.takeIf { it.isNotEmpty() && File(it).isFile }
@@ -115,11 +156,13 @@ object CacheMarques {
                 change = true
             }
         }
-        for (id in marques()) {
-            val c = Depot.conv(id) ?: continue
+        for (id in idsContacts().distinct()) {
+            if (!marque(id)) continue
+            val c = Depot.conv(id) ?: Depot.fichesGoogle[id] ?: continue
             if (maj(c)) change = true
         }
         if (change) garder()
+        retenirRetours()
     }
 
     /** Conversations just arrived (or changed): the marked ones are recorded. */
@@ -127,17 +170,19 @@ object CacheMarques {
         var change = false
         for (c in convs) if (marque(c.id) && maj(c)) change = true
         if (change) garder()
+        retenirRetours()
     }
 
     /** A conversation's photo just arrived. */
     fun noterAvatar(id: String) {
         if (!marque(id)) return
-        val c = Depot.conv(id) ?: return
+        val c = Depot.conv(id) ?: Depot.fichesGoogle[id] ?: return
         if (maj(c)) garder()
     }
 
     /** Updates [c]'s card; true if it changed. */
     private fun maj(c: Conv): Boolean {
+        if (SmsJson.threadDe(c.id) != null) return false
         val avant = fiches[c.id]
         var avatar = avant?.avatar.orEmpty()
         var source = avant?.avatarSource.orEmpty()
@@ -152,9 +197,9 @@ object CacheMarques {
             id = c.id,
             // An empty name (conversation not named yet) doesn't replace a known name.
             nom = c.name.ifEmpty { c.members.joinToString(", ") }.ifEmpty { avant?.nom.orEmpty() },
-            apercu = c.preview, deMoi = c.fromMe,
+            apercu = if (c.id in Marques.head || c.id in Marques.favoris || c.id in Marques.epingles) c.preview else "", deMoi = c.fromMe,
             temps = if (c.time > 0) c.time else avant?.temps ?: 0L,
-            groupe = c.group, couleur = c.color, numero = c.number.ifEmpty { avant?.numero.orEmpty() },
+            groupe = c.group, couleur = c.color, numero = c.number.ifEmpty { LiensSms.numero(c) ?: avant?.numero.orEmpty() },
             avatar = avatar, avatarSource = source,
         )
         if (f == avant) return false

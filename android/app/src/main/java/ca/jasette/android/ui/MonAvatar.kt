@@ -52,8 +52,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import ca.jasette.android.premierEmoji
 import kotlinx.coroutines.delay
 
@@ -121,35 +119,18 @@ fun AvatarMoiAvecNote(taille: Dp) {
             val forme = if (P.carre || P.retro) RectangleShape else CircleShape
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).size(20.dp)
-                    // The border in the background color; in EGA, a solid light gray line.
-                    .background(if (P.ega) P.textePale else P.fond, forme)
-                    .padding(1.5.dp)
-                    // A flat background in the accent color: pale emojis as well as
-                    // dark ones stay readable there. Black accent → dark gray, white →
-                    // pale gray; in EGA, the palette's dark gray.
-                    .background(fondPastilleNote(), forme),
+                    .background(Color(0xFFB9BBC2), forme)
+                    .padding(1.dp)
+                    .background(Color.White, forme),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     premierEmoji(note.text) ?: "!",
                     fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, fontWeight = FontWeight.Bold,
-                    color = if (P.ega) P.accent else if (fondPastilleNote().luminance() > 0.5f) Color(0xFF1C1C1E) else Color.White,
+                    color = Color(0xFF1C1C1E),
                 )
             }
         }
-    }
-}
-
-/** The background of my note's emoji badge: the theme's accent, except an accent
- *  nearly black (dark gray) or nearly white (pale gray). */
-private fun fondPastilleNote(): Color {
-    if (P.ega) return Color(0xFF555555)
-    val hsl = FloatArray(3)
-    androidx.core.graphics.ColorUtils.colorToHSL(P.accent.toArgb(), hsl)
-    return when {
-        hsl[2] < 0.18f -> Color(0xFF48484A)
-        hsl[2] > 0.88f -> Color(0xFFC7C7CC)
-        else -> P.accent.copy(alpha = 1f)
     }
 }
 
@@ -254,6 +235,7 @@ fun MenuAvatar(fermer: () -> Unit) {
 private fun AvatarAvecLogo(source: String, s: Service) {
     Box(Modifier.size(40.dp)) {
         AvatarMoi(36.dp, source)
-        LogoService(s, 16.dp, Modifier.align(Alignment.BottomEnd))
+        if (s.smsLocal) BadgeAvatar(iconeService(s), 16.dp, Modifier.align(Alignment.BottomEnd))
+        else LogoService(s, 16.dp, Modifier.align(Alignment.BottomEnd))
     }
 }

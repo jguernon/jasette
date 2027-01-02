@@ -1,10 +1,8 @@
 # Rejection risks on Google Play, and recommendation
 
-> **Update, December 3, 2026: option B is implemented.** The `play` Gradle
-> flavor exists (see « The `play` variant » below): no embedded bridge, no SMS
-> permission, no `REQUEST_INSTALL_PACKAGES`, client mode only. `compiler.sh
-> --aab` builds it (about 11.5 MB instead of 57 MB). Still to do: the demo mode
-> (point 4).
+> The current Play variant includes the optional Android default SMS role.
+> The older assessment below predates this change. Follow [SMS.md](SMS.md)
+> for the sensitive permissions declaration.
 
 Status as of November 25, 2026. I am not a lawyer. What follows reads
 Google Play's public policies and the services' terms. Nobody
@@ -174,15 +172,8 @@ developed, automatically):
   (true / false). The Go bridges (`../.cache/android-jni`) are a `complet`
   jniLibs folder, and the `ponts` task only hangs on the `preComplet*Build`
   tasks: building `play` never compiles Go.
-- `app/src/play/AndroidManifest.xml` removes (`tools:node="remove"`)
-  `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`,
-  `REQUEST_INSTALL_PACKAGES` and the `MiseAJourRecepteur` receiver. The merged
-  manifests differ by exactly these six entries.
-- `Depot.kt`: every local bridge, Google and Meta included, goes through
-  `embarque()`; with `PONTS` false (`Depot.autonomePossible`), nothing starts
-  without a server, `modeSms` stays false, and the welcome screen stays until
-  a server is paired (a Play user somehow in standalone mode lands back on the
-  choice).
+- The Play manifest excludes the APK installer and its receiver.
+- Local SMS requires the Android default SMS role. Other services use a server.
 - Interface: « Autonome » (welcome) and « Sur cet appareil » (Settings ›
   Serveur Jasette) stay visible, but only show « Pour utiliser le mode
   autonome, sans serveur, vous devez télécharger la version disponible sur

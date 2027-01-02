@@ -413,7 +413,17 @@ class ConnexionServeur(
      * sent after each connection (PROTOCOLE.md §10 bis). Null: never asked.
      */
     private val surEcheances: ((JSONObject) -> Unit)? = null,
+    private val surTelephone: ((JSONObject) -> Unit)? = null,
 ) {
+    @Volatile private var contactsGoogle: ((JSONObject) -> Unit)? = null
+
+    // During local SMS mode no Google bridge is subscribed. Accept only its
+    // directory events, before any message attachments are downloaded.
+    fun suivreContactsGoogle(recu: ((JSONObject) -> Unit)?) {
+        contactsGoogle = recu
+        if (recu != null && lienCourant() != null) envoyerLigne(JSONObject().put("rejouer", "google").toString())
+    }
+
     private val abonnes = ConcurrentHashMap<String, (JSONObject) -> Unit>()
     private val verrou = Any()
     /** The current connection (null during an outage) and the commands kept meanwhile. */
@@ -705,9 +715,22 @@ class ConnexionServeur(
             return
         }
         when {
+            v.has("sms_phone") -> v.optJSONObject("sms_phone")?.let { surTelephone?.invoke(it) }
             v.has("svc") -> {
                 val svc = v.chaine("svc")
                 val ev = v.optJSONObject("ev") ?: return
+                val contacts = contactsGoogle
+                if (svc == "google" && contacts != null) {
+                    when (ev.chaine("ev")) {
+                        "conversations", "conversation", "avatar" -> executer(traitement) {
+                            if (contactsGoogle === contacts) {
+                                if (ev.chaine("ev") == "avatar") reecrire(ev)
+                                contacts(ev)
+                            }
+                        }
+                    }
+                    return
+                }
                 if (estMedia(ev)) {
                     executer(traitementMedias) {
                         if (!abonnes.containsKey(svc)) return@executer
@@ -909,6 +932,13 @@ class ConnexionServeur(
     }
 
     /** Local copy of a server file (nothing is resent if it hasn't changed). */
+    internal fun recevoirMms(distant: String): File {
+        require(distant.startsWith("/"))
+        return checkNotNull(telecharger(distant))
+    }
+
+    internal fun deposerMms(local: File) = televerser(local)
+
     private fun telecharger(distant: String): File? {
         vus[distant]?.let { (f, quand) ->
             if (System.currentTimeMillis() - quand < FRAICHEUR_MS && f.isFile) return f

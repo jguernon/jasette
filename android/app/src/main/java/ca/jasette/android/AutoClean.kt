@@ -119,15 +119,6 @@ object AutoClean {
         states[conv] = state
         pending.remove(conv)
         errors.remove(conv)
-        if (state.removed.isNotEmpty()) {
-            Depot.messages[conv]?.let { before ->
-                val after = before.filter(state::keep)
-                if (before.size != after.size) {
-                    Depot.messages[conv] = after
-                    CacheConvs.noterFil(conv)
-                }
-            }
-            RechercheMessages.forgetRemoved(conv, state.removed)
-        }
+        Depot.retirerCopies(conv, state.removed)
     }
 }

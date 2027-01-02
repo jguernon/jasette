@@ -68,7 +68,8 @@ func (p *Pont) openStore() error {
 // ---- The in-memory cache (threads and contacts), also written to the database ----
 
 type convState struct {
-	Group bool `json:"group,omitempty"`
+	RemovedThrough int64 `json:"removed_through,omitempty"`
+	Group          bool  `json:"group,omitempty"`
 	// Groups: the name, the image (encrypted path on Signal's CDN), the
 	// known revision, the members (ACI).
 	Name     string   `json:"name,omitempty"`

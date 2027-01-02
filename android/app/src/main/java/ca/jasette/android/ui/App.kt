@@ -1,5 +1,7 @@
 package ca.jasette.android.ui
 
+import ca.jasette.android.Ouverts
+
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -91,7 +93,10 @@ sealed interface Vue {
     data object Archives : Vue
     /** The Groups tab: servers, channels and communities (PROTOCOLE.md §5.13; Groupes.kt). */
     data object Groupes : Vue
-    data class DuService(val service: Service) : Vue
+    data class DuService(val service: Service, val compte: String? = null) : Vue {
+        fun contient(id: String) = Service.de(id) == service && (compte == null || compte == ca.jasette.android.numeroCompte(id))
+        val libelle get() = nomTuile(service) + (Ouverts.rang(service, compte)?.let { " ($it)" } ?: "")
+    }
     /** The Private list: only in [ca.jasette.android.PriveActivity], unlocked. */
     data object Privees : Vue
 }
@@ -106,6 +111,13 @@ fun App(activite: Activity, prive: Boolean = false) {
     ServicesCaches.charger(activite)
     var pile by remember { mutableStateOf(listOf<Ecran>(Ecran.Liste)) }
     var vue by remember { mutableStateOf<Vue>(if (prive) Vue.Privees else Vue.Tout) }
+    val active = vue as? Vue.DuService
+    val profils = active?.let { Ouverts.profils(it.service) }.orEmpty()
+    LaunchedEffect(profils, active) {
+        if (active != null && profils.none { it.id == active.compte }) {
+            vue = Vue.DuService(active.service, profils.firstOrNull()?.id)
+        }
+    }
     // The open conversation: on the right with two panes, otherwise full screen.
     // It survives folding or unfolding (the activity is not recreated).
     var ouverte by remember { mutableStateOf<String?>(null) }
@@ -118,6 +130,7 @@ fun App(activite: Activity, prive: Boolean = false) {
     val large = largeur >= LARGEUR_RAIL
     val volets = large && Marques.deuxVolets
     fun aller(e: Ecran) {
+        if (e is Ecran.Connexion) Depot.ciblerConnexion(e.service, e.plateforme)
         pile = pile + e
     }
     // The Settings section to open directly (null: the section list).
@@ -127,6 +140,7 @@ fun App(activite: Activity, prive: Boolean = false) {
         aller(Ecran.Reglages)
     }
     fun retour() {
+        if (ecran is Ecran.Connexion) Depot.ciblerConnexion(ecran.service, "")
         if (pile.size > 1) pile = pile.dropLast(1) else if (ouverte != null && !volets) ouverte = null
     }
     BackHandler(enabled = pile.size > 1 || (ouverte != null && !volets)) { retour() }
@@ -225,7 +239,7 @@ fun App(activite: Activity, prive: Boolean = false) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when (ecran) {
                 Ecran.Liste -> {
-                    val id = ouverte
+                    val id = ouverte?.let(Depot::filLocal)
                     when {
                         volets -> Box(Modifier.fillMaxSize()) {
                           // The list in the middle (320 to 380 dp), the thread takes the rest.
@@ -405,7 +419,7 @@ private fun Liste(
         Vue.Favoris -> t("Favoris")
         Vue.Archives -> t("Archives")
         Vue.Groupes -> t("Canaux")
-        is Vue.DuService -> ca.jasette.android.ui.nomTuile(vue.service)
+        is Vue.DuService -> vue.libelle
         Vue.Privees -> t("Privées")
     }
     Scaffold(
@@ -448,7 +462,7 @@ private fun Liste(
                     }) {
                         Icon(Icons.Filled.Search, t("Rechercher"), tint = if (rechercheOuverte) P.accentBarre else P.iconeBarre)
                     }
-                    if (vue == Vue.Favoris && Marques.favoris.size > 1) {
+                    if (vue == Vue.Favoris && Marques.favorisAffiches.size > 1) {
                         IconButton(onClick = { reorganiser = !reorganiser }) {
                             if (reorganiser) {
                                 Icon(Icons.Filled.Check, t("Terminé"), tint = P.accentBarre)
@@ -491,7 +505,7 @@ private fun Liste(
         val source = when (vue) {
             Vue.Archives -> Depot.toutesArchives
             Vue.Privees -> Depot.privees
-            Vue.Favoris -> Marques.favoris.map { convMarquee(it) }
+            Vue.Favoris -> Marques.favorisAffiches.map { convMarquee(it) }
             // The inbox: without the large spaces kept in Groups (§5.13);
             // search, however, finds them too.
             else -> (if (f.isEmpty()) Depot.inbox else Depot.boite) + epinglesAbsentes()
@@ -500,7 +514,7 @@ private fun Liste(
         val filtrees = source.filter { c ->
             val dansVue = when (vue) {
                 Vue.Favoris -> Marques.estFavori(c.id)
-                is Vue.DuService -> c.service == vue.service
+                is Vue.DuService -> vue.contient(c.id)
                 else -> true
             }
             // A hidden service (Settings > Accounts): absent from the inbox, favorites and
@@ -531,7 +545,7 @@ private fun Liste(
         }
         // Pinned first, in pinning order; favorites in their order.
         val visibles = if (vue == Vue.Favoris) {
-            filtrees.sortedBy { Marques.favoris.indexOf(it.id) }
+            filtrees.sortedBy { Marques.favorisAffiches.indexOf(it.id) }
         } else {
             empilees.sortedBy(rang)
         }
@@ -552,7 +566,7 @@ private fun Liste(
         val nbTete = if (ouvert != null) 0 else nbEpingles
         // The Head: the grid at the top of the inbox, all its ids (loaded or from the cache).
         val head = if (vue == Vue.Tout && f.isEmpty() && ouvert == null) {
-            Marques.head.filter { !Marques.estPrivee(it) && !Marques.estEcartee(it) && !ServicesCaches.cache(Service.de(it)) }.map { convMarquee(it) }
+            Marques.headAffiche.filter { !Marques.estPrivee(it) && !Marques.estEcartee(it) && !ServicesCaches.cache(Service.de(it)) }.map { convMarquee(it) }
         } else {
             emptyList()
         }
@@ -562,8 +576,11 @@ private fun Liste(
         androidx.compose.runtime.DisposableEffect(Unit) {
             onDispose { RechercheMessages.effacer() }
         }
-        val messagesTrouves = RechercheMessages.visibles(mot, (vue as? Vue.DuService)?.service)
-        LaunchedEffect(f) { Depot.chercherContacts(if (f.length >= 2) filtre.trim() else "") }
+        val cible = vue as? Vue.DuService
+        val messagesTrouves = RechercheMessages.visibles(mot, cible?.service, cible?.compte)
+        LaunchedEffect(f, cible) {
+            Depot.chercherContacts(if (f.length >= 2) filtre.trim() else "", cible?.let { setOf(it.service) }, cible?.compte)
+        }
         // The list scrolls under the (blurred) bottom bar: the bottom margin becomes a
         // contentPadding, the last item stays reachable. Margins are read at measure time.
         val margesHaut = remember(marges) { MargesPartielles(marges, haut = true, bas = false) }
@@ -600,6 +617,16 @@ private fun Liste(
             state = etatListe,
             contentPadding = margesBas,
         ) {
+            // The service chips (All, then each one): the per-service view on a narrow screen
+            // (on a large screen, the rail has a tile per service). Hidden at rest: they
+            // appear with search (pull the list down, or the magnifier), and
+            // stay while a service is chosen, to be able to return to « Tout ».
+            if ((rechercheOuverte || (!large && vue is Vue.DuService)) &&
+                (vue == Vue.Tout || vue is Vue.DuService) &&
+                (vuesServices().size > 1 || (Depot.smsActif && Depot.etat(Service.GOOGLE).associe))
+            ) {
+                item(key = "puces") { PucesInbox(vue, choisirVue) }
+            }
             // Banners (Messenger PIN, no service on the server) lead to Accounts.
             // Only if there are any: a 0 px first item is skipped by the
             // LazyColumn (firstVisibleItemIndex = 1 at the very top), and the top shadow
@@ -607,15 +634,6 @@ private fun Liste(
             // is snapped back to item 0.
             if (bannieresVisibles()) item(key = "bannieres") { Bannieres { reglages(SectionReglages.COMPTES) } }
             if (vue == Vue.Tout && ouvert == null && accueilVisible()) item { Accueil(serveur, connecter) }
-            // The service chips (All, then each one): the per-service view on a narrow screen
-            // (on a large screen, the rail has a tile per service). Hidden at rest: they
-            // appear with search (pull the list down, or the magnifier), and
-            // stay while a service is chosen, to be able to return to « Tout ».
-            if ((rechercheOuverte || (!large && vue is Vue.DuService)) &&
-                (vue == Vue.Tout || vue is Vue.DuService) && servicesConnectes().size > 1
-            ) {
-                item(key = "puces") { PucesInbox(vue, choisirVue) }
-            }
             if (ouvert != null) {
                 item(key = "entete-groupe") {
                     EnteteGroupe(ouvert, lignes.mapNotNull { (it as? ca.jasette.android.LigneBoite.Conversation)?.conv }) {
@@ -694,7 +712,7 @@ private fun Liste(
                     val c = Depot.conv(r.conv)
                     val service = Service.de(r.conv)
                     val nom = c?.let { ca.jasette.android.nomAffiche(it) } ?: t("Sans nom")
-                    Suggestion("${nomTuile(service)} · $nom", r.extrait(mot), service, c) {
+                    Suggestion("${Ouverts.nomFil(r.conv, nomTuile(service))} · $nom", r.extrait(mot), service, c) {
                         RechercheMessages.cible = r to mot
                         ouvrir(r.conv)
                     }
@@ -704,8 +722,8 @@ private fun Liste(
             // (the list only contains recent conversations).
             if (f.length >= 2 && vue != Vue.Privees) {
                 // The phone's contacts first (with their photo), then the bridges' ones with no duplicate number.
-                val tel = contactsTelephone(filtre)
-                val trouvees = personnesPonts(tel)
+                val tel = if (cible == null || cible.service == Service.GOOGLE) contactsTelephone(filtre) else emptyList()
+                val trouvees = personnesPonts(tel, cible = cible)
                 if (trouvees.isNotEmpty() || tel.isNotEmpty()) {
                     item(key = "personnes") {
                         Text(
@@ -737,7 +755,7 @@ private fun Liste(
         }
     }
     if (photos) Photos { photos = false }
-    if (nouveau) NouveauMessage(fermer = { nouveau = false }, ouvrir = ouvrir)
+    if (nouveau) NouveauMessage(vue as? Vue.DuService, fermer = { nouveau = false }, ouvrir = ouvrir)
 }
 
 /**
@@ -746,7 +764,7 @@ private fun Liste(
  */
 private fun detailPersonne(s: Service, id: String): String =
     // Several accounts: the one that would write.
-    Depot.comptesTrouves[id]?.let { "${s.court} · $it" } ?: detailNouvelle(s, id)
+    if (Ouverts.profils(s).isNotEmpty()) Ouverts.nomFil(id, s.court) else Depot.comptesTrouves[id]?.let { "${s.court} · $it" } ?: detailNouvelle(s, id)
 
 private fun detailNouvelle(s: Service, id: String): String = when (s) {
     Service.GOOGLE -> "${t("Contact")} · ${Depot.numerosContacts[id] ?: id}"
@@ -788,10 +806,10 @@ private fun contactsTelephone(texte: String): List<ContactTrouve> {
 }
 
 /** People found by the bridges, with no conversation here nor duplicate (by number) of a phone contact. */
-private fun personnesPonts(tel: List<ContactTrouve>, avecConvs: Boolean = false): List<Pair<String, String>> {
+private fun personnesPonts(tel: List<ContactTrouve>, avecConvs: Boolean = false, cible: Vue.DuService? = null): List<Pair<String, String>> {
     val cles = tel.map { it.cle }.toSet()
     return Depot.resultatsMeta.filter { (id, _) ->
-        (avecConvs || Depot.conv(id) == null) &&
+        (cible == null || cible.contient(id)) && (avecConvs || Depot.conv(id) == null) &&
             !(Service.de(id) == Service.GOOGLE && Contacts.cleDe(Depot.numerosContacts[id] ?: id) in cles)
     }.let { if (avecConvs) it else ca.jasette.android.partEgale(it, 8) }
 }
@@ -921,11 +939,15 @@ internal fun ChampFiltre(texte: String, focaliser: Boolean, surSurface: Boolean 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
+private fun NouveauMessage(cible: Vue.DuService?, fermer: () -> Unit, ouvrir: (String) -> Unit) {
     var texte by remember { mutableStateOf("") }
     // The service chip, group mode and the chosen people (NouveauGroupe.kt):
     // kept only while the screen is open (always « Tout » on opening).
-    var choix by remember { mutableStateOf(ca.jasette.android.ChoixNouveau(sms = Depot.smsActif)) }
+    val numeros = cible?.let { Ouverts.numeros(it.service) }.orEmpty()
+    var choix by remember(numeros) {
+        val initial = ca.jasette.android.ChoixNouveau(sms = Depot.smsActif)
+        mutableStateOf(if (cible?.compte != null && cible.compte in numeros) initial.avecFiltre(cible.service, cible.compte) else initial)
+    }
     var nomGroupe by remember { mutableStateOf("") }
     // Second step: the group's photo, name, mood and emoji (GroupeNeuf.kt).
     var detailsGroupe by remember { mutableStateOf(false) }
@@ -941,8 +963,8 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
     }
     // Searching in the bridges: only those of the chosen chip.
     val interroges = Depot.services.filter { choix.montre(it) && Depot.pret(it) }.toSet()
-    LaunchedEffect(texte, interroges) {
-        Depot.chercherContacts(texte, interroges.takeIf { it.size < Depot.services.size })
+    LaunchedEffect(texte, interroges, choix.compte) {
+        Depot.chercherContacts(texte, interroges.takeIf { it.size < Depot.services.size }, choix.compte)
     }
     fun finir() {
         Depot.chercherContacts("")
@@ -1024,7 +1046,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // the chosen people and « Créer » (Nouveau.kt).
                 item(key = "puces") {
                     // iMessage: no new conversation from here (Service.nouvelles).
-                    PucesServices(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles }) { choix = choix.avecFiltre(it) }
+                    PucesServices(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles }) { s, n -> choix = choix.avecFiltre(s, n) }
                 }
                 if (choix.groupeOffert || choix.groupe) item(key = "groupe") {
                     LigneCreerGroupe(choix, Depot.services.filter { Depot.etat(it).associe && it.nouvelles && it.accepte("create_group") }) {
@@ -1046,7 +1068,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // those whose id gives the person (ChoixNouveau.membreDeConv), checkable.
                 val existantes = (Depot.convs + Depot.archives).filter { c ->
                     // Not Claude: never someone to write to (serveur/claude.go).
-                    !c.group && !c.large && c.service != Service.CLAUDE && choix.montre(c.service) && !Marques.estPrivee(c.id) && !Marques.estEcartee(c.id) &&
+                    !c.group && !c.large && c.service != Service.CLAUDE && choix.montreId(c.id) && !Marques.estPrivee(c.id) && !Marques.estEcartee(c.id) &&
                         (!groupe || ca.jasette.android.ChoixNouveau.membreDeConv(c) != null) &&
                         (ca.jasette.android.plier(c.name).contains(q) || ca.jasette.android.plier(ca.jasette.android.nomAffiche(c)).contains(q) || c.members.any { ca.jasette.android.plier(it).contains(q) })
                 }.distinctBy { it.id }.take(if (groupe) 12 else 6)
@@ -1055,7 +1077,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                     val membre = ca.jasette.android.ChoixNouveau.membreDeConv(c)
                     val nomC = ca.jasette.android.nomAffiche(c).ifEmpty { t("Sans nom") }
                     Suggestion(
-                        nomC, c.service.titre, c.service, c,
+                        nomC, Ouverts.nomFil(c.id, c.service.titre), c.service, c,
                         coche = if (cochable(membre)) choix.estChoisi(membre!!) else null,
                         appuiLong = { commencer(membre, nomC) },
                     ) {
@@ -1071,17 +1093,18 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // peers. Offer a direct address even when the search returned nothing.
                 val wa = !groupe && choix.montre(Service.WHATSAPP) && Depot.pret(Service.WHATSAPP)
                 val direct = if (wa && numero) ca.jasette.android.numeroWhatsApp(texte, pays) else null
-                if (direct != null) item(key = "nouveau-wa") {
-                    Suggestion(direct, t("Nouveau message par WhatsApp"), Service.WHATSAPP, null) {
-                        Depot.nouvelleConversation(Service.WHATSAPP, direct)
+                if (direct != null) for (profil in Ouverts.numeros(Service.WHATSAPP).filter { choix.compte == null || choix.compte == it }) item(key = "nouveau-wa-$profil") {
+                    val suffixe = Ouverts.rang(Service.WHATSAPP, profil)?.let { " ($it)" }.orEmpty()
+                    Suggestion(direct, t("Nouveau message par WhatsApp") + suffixe, Service.WHATSAPP, null) {
+                        Depot.nouvelleConversation(Service.WHATSAPP, Ouverts.adresseDuService(Service.WHATSAPP, profil, direct))
                         finir()
                     }
                 }
                 val waTel = if (wa && choix.filtre == Service.WHATSAPP && direct == null) {
                     val connus = (Depot.convs + Depot.archives).asSequence().map { it.id } +
                         Depot.resultatsMeta.asSequence().map { it.first }
-                    val numeros = connus.filter { it.startsWith(Service.WHATSAPP.prefixe) && it.endsWith("@s.whatsapp.net") }
-                        .map { Contacts.cleDe(it.substringBefore("@")) }.toSet()
+                    val numeros = connus.filter { choix.montreId(it) && it.startsWith(Service.WHATSAPP.prefixe) && it.endsWith("@s.whatsapp.net") }
+                        .map { Contacts.cleDe(it.substringAfter("~").substringBefore("@")) }.toSet()
                     Contacts.chercher(texte).mapNotNull { c ->
                         val n = ca.jasette.android.numeroWhatsApp(c.envoi, pays)
                         if (n == null || c.cle in numeros) null else c to n
@@ -1089,7 +1112,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 } else emptyList()
                 items(waTel, key = { "wa-t-" + it.first.cle }) { (c, n) ->
                     Suggestion(c.nom, "WhatsApp · $n", Service.WHATSAPP, null, image = { PhotoContact(c.photo, 42.dp) }) {
-                        Depot.nouvelleConversation(Service.WHATSAPP, n)
+                        Depot.nouvelleConversation(Service.WHATSAPP, Ouverts.adresseDuService(Service.WHATSAPP, choix.compte, n))
                         finir()
                     }
                 }
@@ -1109,12 +1132,12 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 // People found by the bridges, with no duplicate of a phone contact;
                 // with no conversation here, except in group mode (never a group, then).
                 val trouvees = personnesPonts(tel, avecConvs = groupe).filter { (id, _) ->
-                    Service.de(id) != Service.CLAUDE && choix.montre(Service.de(id)) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id)) &&
+                    Service.de(id) != Service.CLAUDE && choix.montreId(id) && !(groupe && ca.jasette.android.ChoixNouveau.idGroupe(id)) &&
                         !(groupe && id in membresExistants)
                 }.let { ca.jasette.android.partEgale(it, if (groupe) 12 else 8) }
                 items(trouvees, key = { "m-" + it.first }) { (id, nom) ->
                     val s = Service.de(id)
-                    val detail = if (groupe) s.court else detailPersonne(s, id)
+                    val detail = if (groupe) Ouverts.nomFil(id, s.court) else detailPersonne(s, id)
                     Suggestion(nom, detail, s, null, coche = if (cochable(id)) choix.estChoisi(id) else null, appuiLong = { commencer(id, nom) }) {
                         if (groupe) {
                             basculer(id, nom)
@@ -1132,7 +1155,7 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                     item(key = "sms") {
                         val n = texte.trim()
                         Suggestion(
-                            n, if (groupe) Service.GOOGLE.court else t("Nouveau message par Google Messages"), Service.GOOGLE, null,
+                            n, if (Depot.smsActif) t("SMS du téléphone") else if (groupe) Service.GOOGLE.court else t("Nouveau message par Google Messages"), Service.GOOGLE, null,
                             coche = if (cochable(n)) choix.estChoisi(n) else null,
                             appuiLong = { commencer(n, n) },
                         ) {
@@ -1149,11 +1172,11 @@ private fun NouveauMessage(fermer: () -> Unit, ouvrir: (String) -> Unit) {
                 val adresses = if (groupe) emptyList() else ca.jasette.android.Ouverts.adressesDirectes(texte)
                     .filter { Depot.etat(it).associe && it.nouvelles && choix.montre(it) }
                     // Several accounts: one row each, to choose which one writes.
-                    .flatMap { s -> ca.jasette.android.Ouverts.comptesPour(s).map { s to it } }
+                    .flatMap { s -> Ouverts.comptesPour(s).filter { choix.compte == null || it?.id == choix.compte }.map { s to it } }
                 items(adresses, key = { "adr-" + it.first.cle + (it.second?.id ?: "") }) { (s, c) ->
                     val n = texte.trim()
                     Suggestion(n, if (c == null) detailNouvelle(s, n) else "${s.court} · ${c.adresse.ifEmpty { c.nom }}", s, null) {
-                        Depot.nouvelleConversation(s, ca.jasette.android.Ouverts.adressePour(c, n))
+                        Depot.nouvelleConversation(s, Ouverts.adresseDuService(s, c?.id, n))
                         finir()
                     }
                 }
@@ -1196,10 +1219,7 @@ private fun Suggestion(
             // A story's ring (§5.15): tapping opens it, except in group mode (we check).
             Avatar(conv, 42.dp, groupeAuto = ca.jasette.android.RegroupementAuto.groupe(conv), story = true, ouvrirStory = coche != true)
         } else {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(iconeService(s)), null,
-                Modifier.size(42.dp).clip(formeLogo(42.dp)),
-            )
+            LogoService(s, 42.dp)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -1319,6 +1339,7 @@ private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
             )
         }
         SelecteurLangue()
+        ChoixAppliSms()
         if (!Depot.accueilAutonome) {
             Text(t("Comment utiliser Jasette ici ?"), color = P.texte, fontSize = 14.sp)
             Groupe {
@@ -1360,10 +1381,7 @@ private fun Accueil(serveur: () -> Unit, connecter: (Service, String) -> Unit) {
                         Modifier.fillMaxWidth().clickable { connecter(s, s.cle) }.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.foundation.Image(
-                            androidx.compose.ui.res.painterResource(iconeService(s)), null,
-                            Modifier.size(34.dp).clip(formeLogo(34.dp)),
-                        )
+                        LogoService(s, 34.dp)
                         Spacer(Modifier.width(14.dp))
                         Text(s.titre, color = P.texteFort, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.textePale)

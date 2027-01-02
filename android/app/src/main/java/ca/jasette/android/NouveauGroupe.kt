@@ -1,5 +1,9 @@
 package ca.jasette.android
 
+/** Each service's original account has no prefix. The bridge keeps all other numbers stable. */
+internal fun numeroCompte(id: String): String =
+    id.removePrefix(Service.de(id).prefixe).substringBefore('~', "").takeIf { (it.toIntOrNull() ?: 0) > 1 } ?: "1"
+
 /**
  * « Nouveau message »: the chosen service chip, group mode and the
  * chosen people (prefixed id, name). Like the desktop's `ChoixNouveau`
@@ -14,6 +18,7 @@ data class ChoixNouveau(
     val groupe: Boolean = false,
     val choisis: List<Pair<String, String>> = emptyList(),
     val sms: Boolean = false,
+    val compte: String? = null,
 ) {
     /** Can the service create a group here? X and Bluesky, no. */
     fun creeGroupes(s: Service) = creeGroupes(s, sms)
@@ -25,15 +30,15 @@ data class ChoixNouveau(
      * Can a chip (null: « Tout ») be tapped? Once a person is
      * chosen, only that of their service.
      */
-    fun pucePermise(s: Service?): Boolean {
+    fun pucePermise(s: Service?, numero: String? = null): Boolean {
         val v = verrou
-        return v == null || s == v
+        return v == null || (s == v && (numero == null || numero == numeroCompte(choisis.first().first)))
     }
 
     /** Chooses a chip; « Tout » or a service without groups exits group mode. */
-    fun avecFiltre(s: Service?): ChoixNouveau {
-        if (!pucePermise(s)) return this
-        val c = copy(filtre = s)
+    fun avecFiltre(s: Service?, numero: String? = null): ChoixNouveau {
+        if (!pucePermise(s, numero)) return this
+        val c = copy(filtre = s, compte = numero)
         return if (c.groupe && !c.groupeOffert) c.copy(groupe = false, choisis = emptyList()) else c
     }
 
@@ -57,6 +62,7 @@ data class ChoixNouveau(
     fun basculer(id: String, nom: String): ChoixNouveau {
         if (estChoisi(id)) return copy(choisis = choisis.filter { it.first != id })
         val s = Service.de(id)
+        if (filtre == s && !montreId(id)) return this
         if (idGroupe(id) || !creeGroupes(s) || (verrou != null && verrou != s) || choisis.size >= 50) return this
         return copy(choisis = choisis + (id to nom), filtre = s)
     }
@@ -70,11 +76,18 @@ data class ChoixNouveau(
         val s = Service.de(id)
         if (idGroupe(id) || !creeGroupes(s)) return null
         if (groupe && verrou == s) return basculer(id, nom)
-        return copy(groupe = true, filtre = s, choisis = listOf(id to nom))
+        return copy(groupe = true, filtre = s, compte = numeroCompte(id), choisis = listOf(id to nom))
     }
 
     /** Are this service's results (and the search in the bridges) shown? */
     fun montre(s: Service) = (filtre == null || filtre == s) && (!groupe || creeGroupes(s))
+
+    fun montreId(id: String): Boolean {
+        val s = Service.de(id)
+        if (!montre(s)) return false
+        val n = numeroCompte(id)
+        return (compte == null || compte == n) && pucePermise(s, n)
+    }
 
     /** The members for `create_group`: ids without the service prefix. */
     val membres: List<String> get() = choisis.map { (id, _) -> id.removePrefix(Service.de(id).prefixe) }
@@ -95,7 +108,7 @@ data class ChoixNouveau(
         fun membreDeConv(c: Conv): String? {
             if (c.group || c.large) return null
             val s = c.service
-            val brut = c.id.removePrefix(s.prefixe)
+            val brut = c.id.removePrefix(s.prefixe).removePrefix(numeroCompte(c.id) + "~")
             return when (s) {
                 Service.GOOGLE -> c.number.trim().takeIf { it.isNotEmpty() }
                 Service.MESSENGER -> brut.takeIf { b -> b.isNotEmpty() && b.all { it.isDigit() } }?.let { c.id }
@@ -118,7 +131,7 @@ data class ChoixNouveau(
          */
         fun idGroupe(id: String): Boolean {
             val s = Service.de(id)
-            val brut = id.removePrefix(s.prefixe)
+            val brut = id.removePrefix(s.prefixe).removePrefix(numeroCompte(id) + "~")
             return when (s) {
                 Service.WHATSAPP -> brut.endsWith("@g.us") || brut.endsWith("@newsletter") || brut.endsWith("@broadcast")
                 // A Signal group: its base64 identifier (44 characters), never a UUID.

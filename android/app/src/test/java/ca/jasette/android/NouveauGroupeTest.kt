@@ -8,6 +8,60 @@ import org.junit.Test
 
 class NouveauGroupeTest {
     @Test
+    fun messengerProfilsSepares() {
+        val s = Service.MESSENGER
+        val deux = ChoixNouveau().avecFiltre(s, "2").basculerGroupe()
+        assertTrue(deux.montreId("m:2~40"))
+        assertFalse(deux.montreId("m:40"))
+        assertFalse(deux.montreId("i:2~40"))
+        assertEquals("m:2~40", ChoixNouveau.membreDeConv(conv("m:2~40")))
+        val unMembre = deux.basculer("m:2~40", "Alex")
+        assertSame(unMembre, unMembre.avecFiltre(s, "1"))
+        assertSame(unMembre, unMembre.basculer("m:41", "Sam"))
+        assertEquals(listOf("2~40", "2~41"), unMembre.basculer("m:2~41", "Sam").membres)
+        val premier = ChoixNouveau().commencer("m:40", "Alex")!!
+        assertFalse(premier.montreId("m:2~40"))
+        assertSame(premier, premier.basculer("m:2~41", "Sam"))
+    }
+
+    @Test
+    fun comptesGroupesEtNumeros() {
+        for ((s, a, b) in listOf(
+            Triple(Service.WHATSAPP, "17@s.whatsapp.net", "18@s.whatsapp.net"),
+            Triple(Service.SIGNAL, "+15550101", "+15550102"),
+            Triple(Service.TELEGRAM, "u17", "u18"),
+        )) {
+            val p = s.prefixe
+            val choix = ChoixNouveau().avecFiltre(s, "3").basculerGroupe()
+            assertFalse(choix.montreId("$p$a"))
+            assertTrue(choix.montreId("${p}3~$a"))
+            assertEquals("${p}3~$a", ChoixNouveau.membreDeConv(conv("${p}3~$a")))
+            val un = choix.basculer("${p}3~$a", "A")
+            assertSame(un, un.basculer("$p$b", "B"))
+            assertEquals(listOf("3~$a", "3~$b"), un.basculer("${p}3~$b", "B").membres)
+        }
+        assertTrue(ChoixNouveau.idGroupe("t:3~g17"))
+    }
+
+    @Test
+    fun numeroEtNomDeCompte() {
+        val v = org.json.JSONObject("""{"ev":"comptes","items":[
+            {"id":"1","name":"Sam","address":"s@example.test"},
+            {"id":"3","name":"Alex","address":" "},
+            {"id":"3"},{"id":"0"},{"id":"x"}
+        ]}""")
+        prefixerMeta(v, Service.MESSENGER)
+        val l = CompteServ.lire(v, Service.MESSENGER.prefixe)
+        assertEquals(listOf("1 - s@example.test", "2 - Alex"), l.map { it.libelle })
+        assertEquals("3", l[1].id)
+        assertEquals("2", l[1].rang)
+        assertEquals("3", numeroCompte("m:3~40"))
+        val choix = ChoixNouveau().avecFiltre(Service.MESSENGER, l[1].id)
+        assertTrue(choix.montreId("m:3~40"))
+        assertFalse(choix.montreId("m:2~40"))
+    }
+
+    @Test
     fun pucesEtGroupe() {
         var c = ChoixNouveau()
         assertTrue("pas de groupe sur « Tout »", c.filtre == null && !c.groupeOffert)

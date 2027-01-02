@@ -18,10 +18,10 @@ struct AvatarMoiAvecNote: View {
                 if let note = depot.noteActuelle {
                     Text(premierEmoji(note.text) ?? "!")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.black)
                         .frame(width: 18, height: 18)
-                        .background(Circle().fill(Theme.accent))
-                        .overlay(Circle().stroke(Theme.fond, lineWidth: 1.5))
+                        .background(Circle().fill(.white))
+                        .overlay(Circle().stroke(Color.black.opacity(0.28), lineWidth: 1))
                         .offset(x: 7, y: -7)
                 }
             }
