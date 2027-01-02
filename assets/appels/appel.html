@@ -8,6 +8,17 @@
 *{box-sizing:border-box}
 html,body{height:100%;background-color:#0b0e15}
 body{margin:0;background:radial-gradient(ellipse at top,#293554,#0b0e15 72%);color:white;font:16px system-ui,sans-serif;overflow:hidden;text-align:center}
+/* On tall screens keep the 560 × 660 desktop proportions, halfway
+   between fitting the width and covering the entire height. */
+@media (max-aspect-ratio: 560/660){
+  body{
+    --glow-height:calc(50vh + 50vw * 660 / 560);
+    background-color:#0b0e15;
+    background-position:center top;
+    background-repeat:no-repeat;
+    background-size:calc(var(--glow-height) * 560 / 660) var(--glow-height);
+  }
+}
 main{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px 20px 90px}
 #badge{background:#306bff;border-radius:50%;display:grid;place-items:center;width:110px;height:110px;font-size:46px}
 #name{font-weight:650;font-size:24px;max-width:100%;overflow-wrap:anywhere;max-height:3em;overflow:hidden}
