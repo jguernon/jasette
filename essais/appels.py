@@ -38,6 +38,11 @@ const statsTimer=setInterval(async()=>{
         if(r.type==="inbound-rtp" && r.packetsReceived>0 && (r.kind!=="video" || r.framesDecoded>0))inbound.add(r.kind);
     });
     if(inbound.has("audio") && (!video || inbound.has("video"))){
+        const showing=player=>!player.hidden && getComputedStyle(player).opacity==="1";
+        if(video){
+            if(!showing(el("remote")) || !showing(el("local")) || !document.body.classList.contains("playing"))return;
+        }else if(!el("remote").hidden || !el("local").hidden || el("remote").srcObject ||
+                 !el("voice").srcObject || el("voice").paused || document.body.classList.contains("playing"))return;
         checked=true;
         clearInterval(statsTimer);
         post("media");

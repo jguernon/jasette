@@ -3,6 +3,7 @@ package ca.jasette.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.webkit.*
@@ -103,6 +104,7 @@ object AppelIntegre {
             Dialog(onDismissRequest = { s.fermer() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
                 AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                     WebView(ctx).apply {
+                        setBackgroundColor(0xFF0B0E15.toInt())
                         settings.javaScriptEnabled = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
@@ -117,6 +119,10 @@ object AppelIntegre {
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
+                            // Android otherwise supplies a grey poster with a play icon.
+                            override fun getDefaultVideoPoster(): Bitmap =
+                                Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
                             override fun onPermissionRequest(r: PermissionRequest) {
                                 if (courant !== s || s.fini || !s.autorise || demande != null || r.origin.toString().trimEnd('/') != ORIGINE.trimEnd('/')) {
                                     r.deny(); return

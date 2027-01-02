@@ -88,6 +88,9 @@ struct FenetreAppel: UIViewRepresentable {
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(appel, name: "jasette")
         let view = WKWebView(frame: .zero, configuration: config)
+        view.isOpaque = false
+        view.backgroundColor = UIColor(red: 11/255, green: 14/255, blue: 21/255, alpha: 1)
+        view.scrollView.backgroundColor = .clear
         view.navigationDelegate = appel
         view.uiDelegate = appel
         if let url = Bundle.main.url(forResource: "appel", withExtension: "html"),
