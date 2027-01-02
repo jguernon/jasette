@@ -24,15 +24,16 @@
 <body>
 <main>
   <h1>Privacy Policy for Jasette – Unified Messenger</h1>
-  <p class="date"><b>Jasette – Unified Messenger</b> (package <code>ca.jasette</code> on Google Play, <code>ca.jasette.ios</code> on the App Store, and the desktop apps) · Developer: Jonathan Guernon · Effective December 3, 2026</p>
+  <p class="date"><b>Jasette – Unified Messenger</b> (package <code>ca.jasette</code> on Google Play, <code>ca.jasette.ios</code> on the App Store, and the desktop apps) · Developer: Jonathan Guernon · Effective January 2, 2027</p>
 
-  <div class="box"><p><b>Summary.</b> Jasette is a messaging client. It shows, in one app, the conversations of messaging services you choose to use. Your messages, media and account identifiers are sent, encrypted in transit, only to your own Jasette server and to the services you connect to it, so that messaging works. The developer does not receive, store, sell or share your data, runs no analytics, and shows no ads. Your phone's contacts never leave your device.</p></div>
+  <div class="box"><p><b>Summary.</b> Jasette brings together the messaging accounts you choose. For connected services, messages, media and account identifiers pass through the Jasette server you select. On Android, you can also use the phone’s SMS service locally and choose whether to relay messages to paired devices.</p></div>
 
   <h2>1. Who is responsible</h2>
   <p>This app is developed by Jonathan Guernon, an individual developer. Contact: <a href="mailto:guernon@gmail.com">guernon@gmail.com</a>.</p>
 
   <h2>2. How Jasette works</h2>
-  <p>The Google Play and App Store versions of Jasette are clients of a <b>Jasette server</b> that you install and control yourself (for example on your own computer). You pair the app with your server using a one-time code. The server connects to the messaging services you choose and relays your conversations to the app. The developer does not operate your server and has no access to it.</p>
+  <p>For connected services, you pair the app with a Jasette server. You can run your own server or use a hosted server. On a self-hosted server, you control the machine that processes and stores the data. When you use Jasette hosting, your server runs on infrastructure managed by Jasette at DigitalOcean. The server connects to the services you select and relays conversations to your paired devices.</p>
+  <p>On Android, selecting Jasette as the default SMS app enables access to the phone’s SMS and MMS store. Your phone sends messages through your carrier. If you enable the SMS relay, the phone also shares message content, conversation names, numbers, timestamps, delivery status and requested attachments with your paired devices through your Jasette server. Disable the relay in Accounts to stop forwarding, or change the default SMS app in Android settings to revoke the role. Disabling forwarding does not erase copies already delivered.</p>
 
   <h2>3. Data the app accesses and why</h2>
   <table>
@@ -42,13 +43,14 @@
     <tr><td>Account identifiers for the services you connect (user names, IDs)</td><td>To show who wrote what and to sign in to those services</td><td>Your Jasette server and the service concerned</td></tr>
     <tr><td>Microphone (only while you record a voice message)</td><td>To record voice messages</td><td>The recording is sent as a message, like any attachment</td></tr>
     <tr><td>Camera and photo library (only when you choose to attach a photo or video)</td><td>To attach media</td><td>Sent only if you send it</td></tr>
-    <tr><td>Phone contacts (optional, only if you allow it)</td><td>To show contact names and photos and to start a new message</td><td><b>Never leaves your device</b></td></tr>
+    <tr><td>Android SMS and MMS, if enabled</td><td>To display, receive, send and manage phone messages and attachments</td><td>Android message storage and your mobile carrier. With the optional relay, also your Jasette server and paired devices.</td></tr>
+    <tr><td>Phone contacts (optional, only if you allow it)</td><td>To show contact names and photos and to start a new message</td><td>The address book stays on your device. Individual names and numbers can accompany conversations when SMS relay is enabled.</td></tr>
     <tr><td>Notifications permission</td><td>To notify you of new messages</td><td>On your device. On iOS, a push token is sent to your Jasette server so it can notify you through Apple's push service; the notification content comes from your server.</td></tr>
   </table>
   <p>Jasette uses no advertising, no analytics, no tracking and no third-party SDK that collects data. It does not use an advertising ID.</p>
 
   <h2>4. Sharing</h2>
-  <p>Data is never sold, rented, or shared with anyone for advertising or any other purpose. It is only transmitted, at your request, to your own Jasette server and to the messaging services you connect. Each of those services handles your data under its own privacy policy.</p>
+  <p>Data is never sold, rented, or shared with anyone for advertising. Depending on the services you enable, data is transmitted to the Jasette server you select, your paired devices, your carrier and the messaging services you connect. Each of those services handles your data under its own privacy policy.</p>
 
   <h2>5. Security</h2>
   <p>The connection between the app and your Jasette server is encrypted with TLS, and the server's identity is verified at pairing (certificate fingerprint). Data stored by the app on your device stays in the app's private storage.</p>
@@ -57,9 +59,9 @@
   <p><a href="delete-data.html">Delete your Jasette data or request deletion</a></p>
   <ul>
     <li>The app keeps a local cache of your conversations on your device. It is deleted when you clear the app's data or uninstall the app.</li>
-    <li>Your Jasette server keeps what it needs to relay your messages, on your own hardware: you control and can delete it at any time by deleting the relevant server data.</li>
+    <li>Your Jasette server stores session information and conversation data to sync your devices. Disconnect accounts to end their sessions. On a self-hosted server, you can delete the relevant data on your machine. For help deleting hosted data, use the contact below.</li>
     <li>Disconnecting a paired device does not delete the server’s copy. Disconnect individual services on your server to end their sessions.</li>
-    <li>The developer holds no data about you, so there is nothing to delete on the developer's side. You can still write to <a href="mailto:guernon@gmail.com">guernon@gmail.com</a> with any request.</li>
+    <li>For questions about your data or to request deletion of hosted data, contact <a href="mailto:guernon@gmail.com">guernon@gmail.com</a> with any request.</li>
   </ul>
 
   <h2>7. Optional AI features</h2>
