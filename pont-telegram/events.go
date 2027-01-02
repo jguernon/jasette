@@ -14,6 +14,15 @@ import (
 )
 
 func (p *Pont) handlers(d tg.UpdateDispatcher) {
+	d.OnPhoneCallSignalingData(func(_ context.Context, _ tg.Entities, u *tg.UpdatePhoneCallSignalingData) error {
+		p.nativeUpdate(u)
+		return nil
+	})
+	d.OnPhoneCall(func(_ context.Context, e tg.Entities, u *tg.UpdatePhoneCall) error {
+		p.noteEnt(e)
+		p.phoneUpdate(u.PhoneCall, time.Now())
+		return nil
+	})
 	d.OnNewMessage(func(ctx context.Context, e tg.Entities, u *tg.UpdateNewMessage) error {
 		p.noteEnt(e)
 		p.incoming(u.Message, true)

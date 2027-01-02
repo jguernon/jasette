@@ -134,6 +134,10 @@
   </requires>
 
   <releases>
+    <release version="1.0.23" date="2027-01-02"><description>
+      <p>One-to-one audio and video calls for Matrix and XMPP, clearer Discord sign-in, and better display of Messenger story replies.</p>
+      <p xml:lang="fr">Appels audio et vidéo individuels sur Matrix et XMPP, aide à la connexion Discord et meilleur affichage des réponses aux stories Messenger.</p>
+    </description></release>
     <release version="1.0.22" date="2027-01-02"><description>
       <p>Connect multiple accounts through your Jasette server. Choose the sending account when searching or starting a group, double-click to react and relay SMS through a paired Android phone.</p>
       <p xml:lang="fr">Connectez plusieurs comptes sur votre serveur Jasette. Choisissez le compte dans la recherche et la création de groupes, réagissez par double-clic et échangez des SMS via un téléphone Android jumelé.</p>

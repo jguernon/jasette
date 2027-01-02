@@ -150,27 +150,32 @@ type Reaction struct {
 }
 
 type Cmd struct {
-	Run       int64    `json:"run"`
-	Until     int64    `json:"until"`
-	Protected []string `json:"protected"`
-	Cmd       string   `json:"cmd"`
-	Conv      string   `json:"conv"`
-	Text      string   `json:"text"`
-	Count     int64    `json:"count"`
-	Limit     int64    `json:"limit"` // search_messages: maximum number of results
-	Before    string   `json:"before"`
-	BeforeT   int64    `json:"before_time"`
-	Msg       string   `json:"msg"`
-	TmpID     string   `json:"tmp_id"`
-	MediaID   string   `json:"media_id"`
-	Path      string   `json:"path"`
-	Number    string   `json:"number"`
-	Folder    string   `json:"folder"`
-	Key       []byte   `json:"key"`
-	Mime      string   `json:"mime"`
-	Archived  bool     `json:"archived"`
-	On        bool     `json:"on"`
-	ReplyTo   string   `json:"reply_to"`
+	CallID    string          `json:"call_id"`
+	Action    string          `json:"action"`
+	Endpoint  string          `json:"endpoint"`
+	Video     bool            `json:"video"`
+	Native    json.RawMessage `json:"native_data"`
+	Run       int64           `json:"run"`
+	Until     int64           `json:"until"`
+	Protected []string        `json:"protected"`
+	Cmd       string          `json:"cmd"`
+	Conv      string          `json:"conv"`
+	Text      string          `json:"text"`
+	Count     int64           `json:"count"`
+	Limit     int64           `json:"limit"` // search_messages: maximum number of results
+	Before    string          `json:"before"`
+	BeforeT   int64           `json:"before_time"`
+	Msg       string          `json:"msg"`
+	TmpID     string          `json:"tmp_id"`
+	MediaID   string          `json:"media_id"`
+	Path      string          `json:"path"`
+	Number    string          `json:"number"`
+	Folder    string          `json:"folder"`
+	Key       []byte          `json:"key"`
+	Mime      string          `json:"mime"`
+	Archived  bool            `json:"archived"`
+	On        bool            `json:"on"`
+	ReplyTo   string          `json:"reply_to"`
 	// note_set: the source ("main" or "musique") and the request id
 	// (notes.go). The audience is only used by Instagram.
 	Audience int    `json:"audience"`
@@ -373,6 +378,8 @@ func main() {
 			go p.autoClean(cmd)
 		case "messages":
 			go p.messages(cmd)
+		case "call":
+			p.callCommand(cmd)
 		case "send":
 			go p.send(cmd)
 		case "send_media":

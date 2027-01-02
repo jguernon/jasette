@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"go.mau.fi/mautrix-meta/pkg/messagix/table"
+)
 
 func TestReplyTarget(t *testing.T) {
 	fb := &msgRow{Message: Message{ID: "mid.$a", Conv: "1", Kind: "messenger"}}
@@ -31,5 +35,25 @@ func TestQuotedFor(t *testing.T) {
 	theirs.WASender = "7.0:3@msgr"
 	if q := quotedFor(theirs, 42); q.GetParticipant() != "7.0:3@msgr" {
 		t.Fatalf("WASender: %v", q)
+	}
+}
+
+func TestStoryReplyNonEncrypted(t *testing.T) {
+	p := pontDeTest(t)
+	for _, sender := range []int64{1, 2} {
+		wm := &table.WrappedMessage{
+			LSInsertMessage: &table.LSInsertMessage{
+				ThreadKey: 2, SenderId: sender, MessageId: "m", Text: storyComment, ReplySourceTypeV2: table.ReplySourceTypeStory,
+			},
+			XMAAttachments: []*table.WrappedXMA{{LSInsertXmaAttachment: &table.LSInsertXmaAttachment{ActionUrl: storyURL, TitleText: "Story"}}},
+		}
+		r := p.fbRow(wm)
+		if r.Text != "↪ « Story Facebook »\n"+storyComment || r.LinkPreview != nil || r.FromMe != (sender == 1) {
+			t.Fatalf("%+v", r)
+		}
+		wm.ReplySourceTypeV2 = table.ReplySourceTypeFBStoryShare
+		if r = p.fbRow(wm); r.Text != storyComment+"\n\n"+storyURL || r.LinkPreview == nil {
+			t.Fatalf("share: %+v", r)
+		}
 	}
 }

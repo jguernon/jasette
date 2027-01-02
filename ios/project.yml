@@ -17,6 +17,8 @@ targets:
     type: application
     platform: iOS
     sources:
+      - path: ../assets/appels/appel.html
+        buildPhase: resources
       - path: Jasette
         excludes:
           - Info.plist

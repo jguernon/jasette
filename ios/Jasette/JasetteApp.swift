@@ -18,6 +18,9 @@ struct JasetteApp: App {
         WindowGroup {
             Racine()
                 .environment(depot)
+                .fullScreenCover(item: $depot.appel) { appel in
+                    FenetreAppel(appel: appel).interactiveDismissDisabled()
+                }
         }
         .onChange(of: phase, initial: true) { _, p in
             depot.passerPremierPlan(p == .active)

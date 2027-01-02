@@ -30,15 +30,17 @@ import (
 )
 
 type Pont struct {
-	ctx context.Context
-	db  *sql.DB
+	native *nativeSession
+	ctx    context.Context
+	db     *sql.DB
 
-	mu     sync.Mutex
-	convs  map[string]*convState
-	peers  map[string]*peer
-	loaded map[string]int64 // thread -> oldest message shown to the UI
-	me     int64
-	myName string
+	mu         sync.Mutex
+	convs      map[string]*convState
+	peers      map[string]*peer
+	loaded     map[string]int64 // thread -> oldest message shown to the UI
+	me         int64
+	callInvite telegramInvite
+	myName     string
 
 	// The running client (nil in between).
 	client    *telegram.Client
@@ -305,6 +307,9 @@ func (p *Pont) runClient(a apiConf) {
 		}
 		p.mu.Lock()
 		if p.runGen == gen {
+			if p.native != nil {
+				p.native.cancel()
+			}
 			p.client, p.api, p.gaps = nil, nil, nil
 			p.ready = false
 		}
@@ -319,6 +324,9 @@ func (p *Pont) stopClient() {
 		p.runCancel = nil
 	}
 	p.runGen++
+	if p.native != nil {
+		p.native.cancel()
+	}
 	p.client, p.api, p.gaps = nil, nil, nil
 	p.authed, p.ready = false, false
 	p.mu.Unlock()

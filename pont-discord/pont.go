@@ -156,7 +156,11 @@ func (p *Pont) start() {
 	emitState("connecting")
 	if err := p.connect(sf.Token, false); err != nil {
 		log.Warn().Err(err).Msg("connexion")
-		emitErr("connect", fmt.Errorf("Discord : %s", errorText(err)))
+		emitErr("connect", erreurConnexionDiscord(err, false))
+		if refusDiscord(err) {
+			emitState("unpaired")
+			return
+		}
 		emitState("reconnecting")
 		go p.retryLater()
 	}
@@ -180,6 +184,10 @@ func (p *Pont) retryLater() {
 		}
 		if err := p.connect(sf.Token, false); err == nil {
 			return
+		} else if refusDiscord(err) {
+			emitErr("connect", erreurConnexionDiscord(err, false))
+			emitState("unpaired")
+			return
 		}
 		delay = min(delay*2, 10*time.Minute)
 	}
@@ -188,7 +196,7 @@ func (p *Pont) retryLater() {
 // connect opens the gateway with this token, like the web client: the main
 // page first (client version number), then IDENTIFY.
 func (p *Pont) connect(token string, fromLogin bool) error {
-	sess, err := discordgo.New(token)
+	sess, err := sessionDiscord(token)
 	if err != nil {
 		return err
 	}
@@ -221,8 +229,6 @@ func (p *Pont) connect(token string, fromLogin bool) error {
 	p.mu.Unlock()
 
 	sess.HeartbeatSession = *sf.Heartbeat
-	sess.Client.Transport = compileTransport(false)
-	sess.GatewayHTTPClient.Transport = compileTransport(true)
 	sess.StateEnabled = false
 	sess.LogLevel = discordgo.LogWarning
 	if os.Getenv("JASETTE_DEBUG") != "" {
@@ -563,7 +569,7 @@ func (p *Pont) onReady(r *discordgo.Ready, sf *sessionFile) {
 	}
 	p.emitAccount()
 	emitState("ready")
-	go p.notes.annoncer()
+	p.notes.annoncer()
 	go p.myAvatar()
 }
 

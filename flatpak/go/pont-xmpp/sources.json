@@ -5,6 +5,13 @@
         "type": "file"
     },
     {
+        "dest": "pont-xmpp/vendor/github.com/pion/sdp/v3",
+        "sha256": "7441a81b54b3c02e2882711c01b7cf8a14d692bcba551b40ab9200c685f6364f",
+        "strip-components": 4,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/pion/sdp/v3/@v/v3.0.20.zip"
+    },
+    {
         "dest": "pont-xmpp/vendor/github.com/rs/zerolog",
         "sha256": "91ae94de887e861afc3c9aff30a0ec3b7563c1d330fe2f619dd16b1b51684d2f",
         "strip-components": 3,
@@ -45,6 +52,13 @@
         "strip-components": 3,
         "type": "archive",
         "url": "https://proxy.golang.org/github.com/mattn/go-isatty/@v/v0.0.20.zip"
+    },
+    {
+        "dest": "pont-xmpp/vendor/github.com/pion/randutil",
+        "sha256": "35161b7c4ff98bb09fd8055537f9b2499116c19a89b9700b9b1986b7147b6805",
+        "strip-components": 3,
+        "type": "archive",
+        "url": "https://proxy.golang.org/github.com/pion/randutil/@v/v0.1.0.zip"
     },
     {
         "dest": "pont-xmpp/vendor/golang.org/x/crypto",

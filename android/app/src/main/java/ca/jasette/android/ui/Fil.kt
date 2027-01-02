@@ -782,6 +782,10 @@ private fun PhotoPleinEcran(chemin: String, fermer: () -> Unit) {
 @Composable
 private fun BoutonsAppel(activite: Activity, conv: ca.jasette.android.Conv) {
     when (conv.service) {
+        Service.MATRIX, Service.XMPP -> if (!conv.group && !conv.large) {
+            IconButton(onClick = { ca.jasette.android.AppelIntegre.lancer(conv, true) }) { Icon(Icones.camera, t("Appel vidéo")) }
+            IconButton(onClick = { ca.jasette.android.AppelIntegre.lancer(conv, false) }) { Icon(Icons.Filled.Phone, t("Appeler")) }
+        }
         Service.GOOGLE -> if (!conv.group && conv.number.isNotEmpty()) {
             IconButton(onClick = { Appels.video(activite, conv.number) }) { Icon(Icones.camera, t("Appel vidéo")) }
             IconButton(onClick = { Appels.telephone(activite, conv.number) }) { Icon(Icons.Filled.Phone, t("Appeler")) }

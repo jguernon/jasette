@@ -744,11 +744,11 @@ private val ANGLAIS: Map<String, String> = mapOf(
     "Connecter Discord" to "Connect Discord",
     "Scanne-le avec un autre appareil qui a Discord : Paramètres → Scanner le code QR." to
         "Scan it with another device that has Discord: Settings → Scan QR Code.",
-    "Jasette lit et envoie tes messages privés Discord (pas les salons des serveurs). Le plus simple : un code QR à scanner avec l'app Discord d'un autre appareil." to
-        "Jasette reads and sends your Discord direct messages (not server channels). The easiest way: a QR code to scan with the Discord app on another device.",
+    "Scanne le code QR avec Discord sur un autre appareil, puis confirme. Aucune adresse de serveur à saisir. Retrouve tes messages privés dans Conversations et les salons accessibles dans Groupes." to
+        "Scan the QR code with Discord on another device, then confirm. No server address is needed. Find direct messages in Chats and available channels in Groups.",
     "Se connecter avec un code QR" to "Log in with a QR code",
-    "Ou colle le jeton de ton compte (Discord dans un navigateur d'ordinateur → outils de développement → Réseau → en-tête « Authorization »). Ne le donne à personne : il ouvre ton compte." to
-        "Or paste your account token (Discord in a desktop browser → developer tools → Network → “Authorization” header). Never share it: it opens your account.",
+    "Option avancée pour un jeton de session déjà disponible. Discord ne fournit pas de jeton personnel dans ses réglages. Ce secret donne accès au compte. Ne le partagez jamais. Les jetons de bot ne sont pas compatibles." to
+        "Advanced option for an existing session token. Discord does not provide a personal token in Settings. This secret gives access to the account. Never share it. Bot tokens are not supported.",
     "Jeton Discord" to "Discord token",
     "Code lu. Confirme la connexion sur l'autre appareil, dans Discord." to "Code scanned. Confirm the login on the other device, in Discord.",
     "Discord n'autorise pas officiellement les clients tiers : utilise Jasette à tes risques. Jasette n'agit que sur tes actions." to

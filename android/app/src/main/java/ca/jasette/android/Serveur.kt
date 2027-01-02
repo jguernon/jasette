@@ -555,6 +555,13 @@ class ConnexionServeur(
     /** A command for the server's [svc] bridge. */
     fun envoyer(svc: String, commande: JSONObject) {
         when (commande.chaine("cmd")) {
+            // Signalling belongs to the current connection only.
+            "call" -> if (!envoyerMarques(JSONObject().put("svc", svc).put("cmd", commande))) {
+                executer(traitement) {
+                    vers(svc, JSONObject().put("ev", "call").put("action", "failed").put("reason", "network")
+                        .put("call_id", commande.chaine("call_id")).put("conv", commande.chaine("conv")))
+                }
+            }
             // The bridge belongs to the server.
             "quit" -> {}
             "send_media" -> {

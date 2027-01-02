@@ -267,13 +267,13 @@ impl Jasette {
                     carte = carte.child(attente("Un instant…"));
                 } else {
                     carte = carte
-                        .child(texte(t("Jasette lit et envoie vos messages privés Discord (pas les salons des serveurs). Le plus simple : un code QR à scanner avec l'app Discord du téléphone.").into()))
+                        .child(texte(t("Scannez le code QR avec Discord sur votre téléphone, puis confirmez. Aucune adresse de serveur à saisir. Retrouvez vos messages privés dans Conversations et les salons accessibles dans Groupes.").into()))
                         .child(Self::bouton_principal("dc-qr", t("Se connecter avec un code QR")).on_click(cx.listener(|this, _, _, cx| {
                             this.dc_qr();
                             cx.notify();
                         })))
                         .child(div().mt(px(8.)).w_full().h(px(1.)).bg(th().survol))
-                        .child(texte(t("Ou collez le jeton de votre compte (Discord dans un navigateur → outils de développement → Réseau → en-tête « Authorization » d'une requête). Ne le donnez à personne : il ouvre votre compte.").into()))
+                        .child(texte(t("Option avancée pour un jeton de session déjà disponible. Discord ne fournit pas de jeton personnel dans ses réglages. Ce secret donne accès au compte. Ne le partagez jamais. Les jetons de bot ne sont pas compatibles.").into()))
                         .child(
                             div().w_full().flex().flex_row().items_center().gap(px(8.)).child(champ(&self.jeton_dc)).child(
                                 bouton_texte("dc-jeton", t("Se connecter"), ACCENT).on_click(cx.listener(|this, _, window, cx| {

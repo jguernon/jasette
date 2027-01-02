@@ -62,7 +62,7 @@ func remoteAuth(ctx context.Context, onQR func(string), onScanned func(qrUser)) 
 	}
 	ctx, annule := context.WithCancel(ctx)
 	defer annule()
-	conn, _, err := websocket.Dial(ctx, remoteAuthURL, &websocket.DialOptions{HTTPHeader: h})
+	conn, _, err := websocket.Dial(ctx, remoteAuthURL, &websocket.DialOptions{HTTPHeader: h, HTTPClient: &http.Client{Transport: jasetteTransport{http.DefaultTransport}}})
 	if err != nil {
 		return user, err
 	}
@@ -161,13 +161,13 @@ func remoteAuth(ctx context.Context, onQR func(string), onScanned func(qrUser)) 
 				onScanned(user)
 			}
 		case "pending_login":
-			sess, err := discordgo.New("")
+			sess, err := sessionDiscord("")
 			if err != nil {
 				return user, err
 			}
 			enc, err := sess.RemoteAuthLogin(pk.Ticket)
 			if err != nil {
-				return user, fmt.Errorf("Discord demande peut-être une vérification (captcha) : essayez le jeton (%s)", errorText(err))
+				return user, erreurEchangeQR(err)
 			}
 			plain, err := decrypt(enc)
 			if err != nil {
@@ -206,4 +206,12 @@ func heartbeat(ctx context.Context, annule context.CancelFunc, send func(any) er
 			}
 		}
 	}
+}
+
+func erreurEchangeQR(err error) error {
+	var re *discordgo.RESTError
+	if errors.As(err, &re) && re.Message != nil && re.Message.Code == 40333 {
+		return errors.New("Code QR scanné. Cloudflare a bloqué la récupération de la session Discord (40333). Réessayez plus tard.")
+	}
+	return fmt.Errorf("Discord n’a pas finalisé l’autorisation par code QR (%s)", errorText(err))
 }

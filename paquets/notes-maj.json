@@ -1,4 +1,4 @@
 {
-  "fr": "Ajoutez plusieurs comptes d’un même service dans Réglages → Comptes sur un serveur Jasette à jour. Les numéros indiquent le compte utilisé dans les conversations, la recherche et les groupes. Choisissez votre réaction par défaut dans Ambiance et touchez ou cliquez deux fois sur un message. Sur Android, Jasette peut relayer les SMS aux appareils jumelés. Le mode SMS par défaut ne prend pas en charge le RCS.",
-  "en": "Add multiple accounts for the same service in Settings → Accounts with an updated Jasette server. Account numbers identify the profile used in chats, search and groups. Choose your default reaction in Mood, then double-tap or double-click a message. On Android, Jasette can relay SMS to paired devices. Default SMS mode does not support RCS."
+  "fr": "Passez des appels audio et vidéo individuels sur Matrix et XMPP avec un serveur Jasette à jour. Les réponses aux stories Messenger affichent le commentaire lorsque Facebook le fournit. L’aide à la connexion Discord est plus claire.",
+  "en": "Make one-to-one audio and video calls on Matrix and XMPP with an updated Jasette server. Messenger story replies now show the comment when Facebook provides it. Discord sign-in instructions are clearer."
 }

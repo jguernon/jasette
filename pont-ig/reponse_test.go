@@ -70,3 +70,33 @@ func TestIGRowReply(t *testing.T) {
 		t.Errorf("reply from the copy: %q", r.Text)
 	}
 }
+
+func TestStoryReplyTextBeforeLink(t *testing.T) {
+	p := &Pont{me: 1}
+	const url = "https://www.instagram.com/stories/ana/123/"
+	for _, sender := range []int64{1, 2} {
+		for _, body := range []string{"", url, "Wow 🥳"} {
+			x := &slidetypes.MessageContentXMA{
+				XMA:         &slidetypes.XMAContent{TargetURL: url, TitleText: "Story"},
+				XMATextBody: body,
+			}
+			msg := &slidetypes.Message{ID: "m", SenderFBID: sender, TextBody: "Wow 🥳", RepliedToMessageID: "s", Content: slidetypes.MessageContentWrapper{Content: x}}
+			r := p.igRow("c", msg)
+			if r.Text != "↪ « Story Instagram »\nWow 🥳" || r.LinkPreview != nil || r.FromMe != (sender == 1) {
+				t.Fatalf("%+v", r)
+			}
+		}
+	}
+	x := &slidetypes.MessageContentXMA{XMA: &slidetypes.XMAContent{TargetURL: url, TitleText: "Story"}}
+	msg := &slidetypes.Message{ID: "m", SenderFBID: 2, Content: slidetypes.MessageContentWrapper{Content: x}}
+	if r := p.igRow("c", msg); r.Text != url || r.LinkPreview == nil || r.LinkPreview.URL != url {
+		t.Fatalf("lost ordinary share: %+v", r)
+	}
+	msg.TextBody = "Un partage"
+	if r := p.igRow("c", msg); r.Text != "Un partage\n\n"+url {
+		t.Fatalf("lost parent text: %q", r.Text)
+	}
+	if storyInstagram("https://instagram.com.example.org/stories/123") || storyInstagram("https://instagram.com/reel/123") {
+		t.Fatal("not a Story")
+	}
+}

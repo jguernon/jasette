@@ -30,9 +30,9 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Jasette utilise l'appareil photo pour prendre une photo ou une vidéo à envoyer.</string>
+	<string>Jasette utilise l'appareil photo pour prendre une photo, filmer ou participer à un appel vidéo.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Jasette utilise le micro pour enregistrer les messages vocaux et le son des vidéos que tu envoies.</string>
+	<string>Jasette utilise le micro pour enregistrer les messages vocaux, les vidéos et transmettre ta voix pendant les appels.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Jasette propose tes contacts dans « Nouveau message » et montre leurs photos. Tes contacts restent sur cet appareil : ils ne sont jamais envoyés au serveur ni aux services.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

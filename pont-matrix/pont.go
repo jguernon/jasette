@@ -52,7 +52,8 @@ func (l *lotSync) ajouter(m Message) {
 }
 
 type Pont struct {
-	ctx context.Context
+	call *matrixCall // protected by mu
+	ctx  context.Context
 
 	mu      sync.Mutex
 	sf      *sessionFile
@@ -99,6 +100,9 @@ func newPont(ctx context.Context) *Pont {
 
 // vider: no account in memory.
 func (p *Pont) vider() {
+	if p.call != nil {
+		p.finishCall("offline")
+	}
 	p.salons = map[string]*salon{}
 	p.direct = map[string][]string{}
 	p.msgs = map[string][]Message{}
@@ -383,6 +387,9 @@ func (p *Pont) enregistrer(syncer *mautrix.DefaultSyncer) {
 // arreter: the current /sync loop stops.
 func (p *Pont) arreter() {
 	p.mu.Lock()
+	if p.call != nil {
+		p.finishCall("offline")
+	}
 	if p.stop != nil {
 		p.stop()
 		p.stop = nil
@@ -716,6 +723,20 @@ func (p *Pont) surEvenement(ctx context.Context, ev *event.Event) {
 		p.mu.Unlock()
 		return
 	}
+	// The decryption handler delivers the plaintext or reports a missing key.
+	// Publishing a placeholder here would leave a fake message per call signal.
+	if ev.Type.Type == "m.room.encrypted" && p.crypto != nil && !redige(ev) {
+		p.mu.Unlock()
+		return
+	}
+	if ev.Type.IsCall() {
+		delete(p.chiffres, string(ev.ID))
+		if !s.Encrypted || src&event.SourceDecrypted != 0 {
+			p.callEvent(s, ev)
+		}
+		p.mu.Unlock()
+		return
+	}
 	out := p.traiterEvenement(s, ev, true)
 	var apres []func()
 	for _, m := range out {
@@ -737,7 +758,10 @@ func (p *Pont) traiterEvenement(s *salon, ev *event.Event, live bool) []Message 
 		if ev.Mautrix.EventSource&event.SourceDecrypted != 0 {
 			return nil
 		}
-		if old := p.recalled(conv, string(ev.ID)); old != nil && !old.enAttente && old.System != "undecryptable" {
+		if old := p.recalled(conv, string(ev.ID)); !redige(ev) && old != nil && !old.enAttente && old.System != "undecryptable" {
+			if ev.Mautrix.EventSource&event.SourceTimeline == 0 {
+				return []Message{*old}
+			}
 			return nil // already decrypted
 		}
 		p.garderChiffre(ev)
@@ -985,14 +1009,17 @@ func (p *Pont) emitAccount() {
 func (p *Pont) emitChiffrement() {
 	p.mu.Lock()
 	sf, c, ssss := p.sf, p.crypto, p.ssss
-	p.mu.Unlock()
 	if sf == nil {
+		p.mu.Unlock()
 		return
 	}
+	verified, restored := sf.Verified, sf.KeyRestored
+	p.mu.Unlock()
 	emit("chiffrement", map[string]any{
-		"available": c != nil,
-		"needs_key": c != nil && ssss && !sf.KeyRestored,
-		"verified":  sf.Verified,
+		"available":        c != nil,
+		"needs_key":        c != nil && ssss && !restored,
+		"verified":         verified,
+		"history_restored": restored,
 	})
 }
 

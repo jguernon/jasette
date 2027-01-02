@@ -785,7 +785,9 @@ object Depot {
             principal.post {
                 // A service the server no longer offers: its last news is ignored.
                 if (g == generation && ponts[service] === lui && (!service.serveurSeulement || service in services)) {
-                    if (v.chaine("ev") == "auto_clean") {
+                    if (v.chaine("ev") == "call" && service in AppelIntegre.services && Service.de(v.chaine("conv")) == service) {
+                        AppelIntegre.evenement(v)
+                    } else if (v.chaine("ev") == "auto_clean") {
                         if (cx != null) AutoClean.receive(v, service)
                     } else if (service.meta) nouvelleMeta(v, service) else nouvelle(v, Service.GOOGLE)
                 }

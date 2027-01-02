@@ -46,6 +46,7 @@ mod cache;
 mod pont;
 mod prive;
 mod auto_clean;
+mod appels;
 mod mood;
 mod comptes;
 mod nouveau;
@@ -3197,9 +3198,10 @@ struct Jasette {
     menu_avatar: bool,
     /// The « … » menu of the open conversation, and the delete confirmation.
     menu_conv: bool,
+    appel: Option<appels::Appel>,
+    auto_clean: auto_clean::AutoClean,
     /// The « Mood » sheet open: the conversation and the mood being tried (None: default).
     /// (And the quick emoji being tried; in EGA, the sheet has only that.)
-    auto_clean: auto_clean::AutoClean,
     mood_feuille: Option<mood::FeuilleMood>,
     wallpapers: [std::cell::RefCell<mood::WallpaperCache>; 2],
     /// The right-click menu on a service icon, in the rail.
@@ -4445,6 +4447,7 @@ impl Jasette {
                             activer |= this.geste_notif(g);
                             change = true;
                         }
+                        if this.appels_tick() { change = true; }
                         if this.auto_clean.tick(this.choisie.as_deref()) { cx.notify(); }
                         if change {
                             this.demander_apercus();
@@ -4554,6 +4557,7 @@ impl Jasette {
             emojis_ouverts: false,
             menu_avatar: false,
             menu_conv: false,
+            appel: None,
             auto_clean: Default::default(),
             mood_feuille: None,
             wallpapers: Default::default(),
@@ -6311,11 +6315,11 @@ fn t(fr: &'static str) -> &'static str {
         "Sur votre téléphone : Discord → Paramètres → Scanner le code QR, puis scannez ce code." => {
             "On your phone: Discord → Settings → Scan QR Code, then scan this code."
         }
-        "Jasette lit et envoie vos messages privés Discord (pas les salons des serveurs). Le plus simple : un code QR à scanner avec l'app Discord du téléphone." => {
-            "Jasette reads and sends your Discord direct messages (not server channels). The easiest way: a QR code to scan with the Discord app on your phone."
+        "Scannez le code QR avec Discord sur votre téléphone, puis confirmez. Aucune adresse de serveur à saisir. Retrouvez vos messages privés dans Conversations et les salons accessibles dans Groupes." => {
+            "Scan the QR code with Discord on your phone, then confirm. No server address is needed. Find direct messages in Chats and available channels in Groups."
         }
-        "Ou collez le jeton de votre compte (Discord dans un navigateur → outils de développement → Réseau → en-tête « Authorization » d'une requête). Ne le donnez à personne : il ouvre votre compte." => {
-            "Or paste your account token (Discord in a browser → developer tools → Network → “Authorization” header of a request). Never share it: it opens your account."
+        "Option avancée pour un jeton de session déjà disponible. Discord ne fournit pas de jeton personnel dans ses réglages. Ce secret donne accès au compte. Ne le partagez jamais. Les jetons de bot ne sont pas compatibles." => {
+            "Advanced option for an existing session token. Discord does not provide a personal token in Settings. This secret gives access to the account. Never share it. Bot tokens are not supported."
         }
         "Collez le jeton de votre compte Discord (une longue suite de lettres et de chiffres, avec deux points)." => {
             "Paste your Discord account token (a long string of letters and digits, with two dots)."

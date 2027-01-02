@@ -281,7 +281,7 @@ func (p *Pont) dechiffrerHistorique(ctx context.Context, c *chiffreur, ev *event
 	if c == nil || ev.Type.Type != "m.room.encrypted" || redige(ev) {
 		return ev
 	}
-	if err := ev.Content.ParseRaw(ev.Type); err != nil {
+	if ev.Content.Parsed == nil && ev.Content.ParseRaw(ev.Type) != nil {
 		return ev
 	}
 	dec, err := c.mach.DecryptMegolmEvent(ctx, ev)
@@ -361,29 +361,55 @@ func (p *Pont) cleRecuperation(cle string) {
 		errSauvegarde = fmt.Errorf("restauration de la sauvegarde : %s", erreurCourte(err))
 	} else {
 		restaure = version != ""
-		log.Info().Str("version", string(version)).Msg("sauvegarde des clés restaurée")
-	}
-	if !verifie && !restaure {
-		if errSauvegarde == nil {
-			errSauvegarde = errors.New("la clé est juste, mais ni la signature ni la sauvegarde n'ont pu être utilisées")
+		if restaure {
+			log.Info().Str("version", string(version)).Msg("sauvegarde des clés restaurée")
 		}
-		repondre(errSauvegarde)
+	}
+	if err := p.resultatRecuperation(c, sf, verifie, restaure, errSauvegarde); err != nil {
+		repondre(err)
+		p.emitChiffrement()
 		return
 	}
-	p.mu.Lock()
-	if p.sf != nil {
-		p.sf.Verified = p.sf.Verified || verifie
-		p.sf.KeyRestored = true
-		_ = saveSession(p.sf)
-	}
-	p.mu.Unlock()
 	repondre(nil)
 	p.reessayer(ctx, c)
+}
+
+// Device verification and access to past messages are independent. Signing
+// a device alone must not dismiss the recovery field for missing history.
+func (p *Pont) resultatRecuperation(c *chiffreur, sf *sessionFile, verified, restored bool, backupErr error) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.sf != sf || p.crypto != c {
+		return errors.New("compte Matrix déconnecté pendant la restauration")
+	}
+	if verified || restored {
+		next := *sf
+		next.Verified = sf.Verified || verified
+		next.KeyRestored = sf.KeyRestored || restored
+		if err := saveSession(&next); err != nil {
+			return errors.New("échec de l’enregistrement de la session Matrix")
+		}
+		*sf = next
+	}
+	if restored {
+		return nil
+	}
+	if backupErr == nil {
+		backupErr = errors.New("aucune sauvegarde de clés utilisable sur le serveur Matrix")
+	}
+	if verified {
+		return fmt.Errorf("appareil vérifié, historique non restauré : %w", backupErr)
+	}
+	return backupErr
 }
 
 // reessayer: the encrypted events kept unreadable are decrypted again.
 func (p *Pont) reessayer(ctx context.Context, c *chiffreur) {
 	p.mu.Lock()
+	if p.crypto != c {
+		p.mu.Unlock()
+		return
+	}
 	evs := make([]*event.Event, 0, len(p.chiffres))
 	for _, ev := range p.chiffres {
 		evs = append(evs, ev)

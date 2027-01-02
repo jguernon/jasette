@@ -364,7 +364,7 @@ struct ConnexionService: View {
 
     @ViewBuilder private var discord: some View {
         Section {
-            Text(t("Jasette lit et envoie tes messages privés Discord (pas les salons des serveurs). Le plus simple : un code QR à scanner avec l'app Discord d'un autre appareil."))
+            Text(t("Scanne le code QR avec Discord sur un autre appareil, puis confirme. Aucune adresse de serveur à saisir. Retrouve tes messages privés dans Conversations et les salons accessibles dans Groupes."))
                 .font(Theme.police(14)).foregroundStyle(Theme.texte)
             Text(t("Discord n'autorise pas officiellement les clients tiers : utilise Jasette à tes risques. Jasette n'agit que sur tes actions."))
                 .font(Theme.police(13)).foregroundStyle(Theme.averti)
@@ -386,7 +386,7 @@ struct ConnexionService: View {
                 code = ""
             }
         } footer: {
-            Text(t("Ou colle le jeton de ton compte (Discord dans un navigateur d'ordinateur → outils de développement → Réseau → en-tête « Authorization »). Ne le donne à personne : il ouvre ton compte."))
+            Text(t("Option avancée pour un jeton de session déjà disponible. Discord ne fournit pas de jeton personnel dans ses réglages. Ce secret donne accès au compte. Ne le partagez jamais. Les jetons de bot ne sont pas compatibles."))
         }
     }
 

@@ -113,22 +113,27 @@ type Reaction struct {
 }
 
 type Cmd struct {
-	Cmd     string `json:"cmd"`
-	Conv    string `json:"conv"`
-	Text    string `json:"text"`
-	Count   int64  `json:"count"`
-	Limit   int64  `json:"limit"` // search_messages: maximum number of results
-	Before  string `json:"before"`
-	BeforeT int64  `json:"before_time"`
-	Msg     string `json:"msg"`
-	TmpID   string `json:"tmp_id"`
-	MediaID string `json:"media_id"`
-	Path    string `json:"path"`
-	Number  string `json:"number"`
-	Folder  string `json:"folder"`
-	Key     []byte `json:"key"`
-	Mime    string `json:"mime"`
-	On      bool   `json:"on"`
+	CallID   string          `json:"call_id"`
+	Action   string          `json:"action"`
+	Endpoint string          `json:"endpoint"`
+	Video    bool            `json:"video"`
+	Native   json.RawMessage `json:"native_data"`
+	Cmd      string          `json:"cmd"`
+	Conv     string          `json:"conv"`
+	Text     string          `json:"text"`
+	Count    int64           `json:"count"`
+	Limit    int64           `json:"limit"` // search_messages: maximum number of results
+	Before   string          `json:"before"`
+	BeforeT  int64           `json:"before_time"`
+	Msg      string          `json:"msg"`
+	TmpID    string          `json:"tmp_id"`
+	MediaID  string          `json:"media_id"`
+	Path     string          `json:"path"`
+	Number   string          `json:"number"`
+	Folder   string          `json:"folder"`
+	Key      []byte          `json:"key"`
+	Mime     string          `json:"mime"`
+	On       bool            `json:"on"`
 	// create_group: the members' identifiers (ACI, PNI:… or numbers), the name
 	// (optional) and the photo (optional: an upload's path, groupe_photo.go). The
 	// photo is also set_group_photo's (with Conv, the group).
@@ -313,6 +318,8 @@ func main() {
 			go p.messages(cmd)
 		case "react":
 			go p.sendReaction(cmd)
+		case "call":
+			p.callCommand(cmd)
 		case "send":
 			go p.send(cmd)
 		case "send_media":

@@ -7,6 +7,7 @@ impl Jasette {
     pub(super) fn nouvelle(&mut self, v: Value) {
         let ev = v.get("ev").and_then(Value::as_str).unwrap_or_default();
         match ev {
+            "call" => self.evenement_appel(v),
             "auto_clean" => self.clean_receive(v),
             "state" => {
                 let avant = self.etat;

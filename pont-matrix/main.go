@@ -171,6 +171,7 @@ type Reaction struct {
 }
 
 type Cmd struct {
+	CallCommand
 	Cmd     string `json:"cmd"`
 	Conv    string `json:"conv"`
 	Text    string `json:"text"`
@@ -361,6 +362,8 @@ func main() {
 // trivial ones).
 func (p *Pont) commande(cmd Cmd) {
 	switch cmd.Cmd {
+	case "call":
+		p.callCommand(cmd)
 	case "login":
 		go p.login(cmd)
 	case "pair", "pair_phone", "google", "login_code", "login_password", "api":

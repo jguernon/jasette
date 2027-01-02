@@ -40,7 +40,8 @@ IPA="jasette-$VERSION-ios.ipa"
 echo "== Jasette iOS $VERSION ($BUILD), sur $MAC"
 
 echo "== rsync → $MAC:~/$DISTANT/src"
-ssh "$MAC" "mkdir -p ~/$DISTANT/src"
+ssh "$MAC" "mkdir -p ~/$DISTANT/src ~/$DISTANT/assets/appels"
+rsync -a assets/appels/appel.html "$MAC:$DISTANT/assets/appels/"
 rsync -a --delete --exclude Jasette.xcodeproj --exclude .DS_Store ios/ "$MAC:$DISTANT/src/"
 
 echo "== attente d'une autre compilation sur le Mac, s'il y en a une"

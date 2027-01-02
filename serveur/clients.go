@@ -59,14 +59,15 @@ type Serveur struct {
 }
 
 type Client struct {
-	smsAbonne   bool                  // under srv.mu
-	deposesMMS  map[string]fichierMMS // reader only
-	lecturesMMS map[string]fichierMMS // under srv.mu
-	srv         *Serveur
-	conn        net.Conn // *tls.Conn; another connection in tests
-	nom         string
-	hachage     string
-	adresse     string
+	callEndpoint string                // server-assigned per TLS connection, under srv.mu
+	smsAbonne    bool                  // under srv.mu
+	deposesMMS   map[string]fichierMMS // reader only
+	lecturesMMS  map[string]fichierMMS // under srv.mu
+	srv          *Serveur
+	conn         net.Conn // *tls.Conn; another connection in tests
+	nom          string
+	hachage      string
+	adresse      string
 
 	// The send queues (envoi.go): evs and reponses go before fichiers.
 	evs      chan []byte // broadcast events: never blocking
@@ -454,6 +455,23 @@ func (c *Client) commande(svc string, brute json.RawMessage) {
 		return
 	}
 	switch tete.Cmd {
+	case "call":
+		// Never trust a caller-supplied device ID. It would allow one paired
+		// device to take over the media session of another.
+		if (svc != "matrix" && svc != "xmpp" && svc != "telegram" && svc != "signal") || len(brute) > 96<<10 {
+			return
+		}
+		var call map[string]any
+		if json.Unmarshal(brute, &call) != nil {
+			return
+		}
+		c.srv.mu.Lock()
+		if c.callEndpoint == "" {
+			c.callEndpoint = rand.Text()
+		}
+		call["endpoint"] = c.callEndpoint
+		c.srv.mu.Unlock()
+		brute, _ = json.Marshal(call)
 	case "auto_clean":
 		p.configureClean(c, brute, time.Now().UnixMilli())
 		return

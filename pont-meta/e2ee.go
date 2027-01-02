@@ -19,6 +19,7 @@ import (
 	"go.mau.fi/util/ffmpeg"
 	"go.mau.fi/whatsmeow"
 	armadillo "go.mau.fi/whatsmeow/proto"
+	"go.mau.fi/whatsmeow/proto/armadilloutil"
 	"go.mau.fi/whatsmeow/proto/waArmadilloApplication"
 	"go.mau.fi/whatsmeow/proto/waArmadilloXMA"
 	"go.mau.fi/whatsmeow/proto/waCommon"
@@ -312,7 +313,11 @@ func (p *Pont) handleWAMessage(evt *events.FBMessage, fromHistory bool) *msgRow 
 		}
 		if edit := content.GetEditMessage(); edit != nil {
 			if r := p.getMsg(edit.GetKey().GetID()); r != nil {
-				r.Text = p.waText(edit.GetMessage())
+				text := p.waText(edit.GetMessage())
+				if citation := ligneCitation("Story Facebook"); strings.HasPrefix(r.Text, citation) {
+					text = citation + text
+				}
+				r.Text = text
 				p.putMsg(r)
 				p.emitMsg(r, false)
 			}
@@ -390,6 +395,9 @@ func (p *Pont) waContent(r *msgRow, evt *events.FBMessage) {
 		p.waConsumer(r, msg.GetPayload().GetContent())
 	case *waArmadilloApplication.Armadillo:
 		p.waArmadillo(r, msg.GetPayload().GetContent())
+		if reponseStory(msg.GetPayload().GetContent().GetExtendedContentMessage()) {
+			return // the Story is already the citation
+		}
 	default:
 		r.Text = "(message chiffré non pris en charge : ouvre Messenger)"
 	}
@@ -510,10 +518,73 @@ func (p *Pont) waConsumer(r *msgRow, c *waConsumerApplication.ConsumerApplicatio
 	}
 }
 
+func reponseStory(x *waArmadilloXMA.ExtendedContentMessage) bool {
+	switch x.GetTargetType() {
+	case waArmadilloXMA.ExtendedContentMessage_FB_STORY_REPLY, waArmadilloXMA.ExtendedContentMessage_FB_PRODUCER_STORY_REPLY:
+		return true
+	}
+	return false
+}
+
+// The URL and preview belong to the Story. The reply itself is a nested
+// Messenger message, both on the sender's other devices and on receipt.
+func messageReponseStory(x *waArmadilloXMA.ExtendedContentMessage) *waConsumerApplication.ConsumerApplication {
+	app, err := armadilloutil.Unmarshal(&waMsgApplication.MessageApplication{}, x.GetAssociatedMessage(), whatsmeow.FBMessageApplicationVersion)
+	if err != nil {
+		return nil
+	}
+	sub, ok := app.GetPayload().GetSubProtocol().GetSubProtocol().(*waMsgApplication.MessageApplication_SubProtocolPayload_ConsumerMessage)
+	if !ok {
+		return nil
+	}
+	msg, err := sub.Decode()
+	if err != nil {
+		return nil
+	}
+	return msg
+}
+
+func (p *Pont) commentaireStory(r *msgRow, x *waArmadilloXMA.ExtendedContentMessage) bool {
+	c := messageReponseStory(x).GetPayload().GetContent()
+	if reaction := c.GetReactionMessage(); reaction != nil {
+		r.Text = reaction.GetText()
+	} else if c.GetContent() != nil {
+		p.waConsumer(r, c)
+	}
+	if r.Text == "" && len(r.Attachments) == 0 {
+		r.Text = x.GetMessageText()
+		if r.Text == "" || lienDeStory(x, r.Text) {
+			r.Text = "(réponse à une Story indisponible : ouvre Messenger)"
+			return false
+		}
+	}
+	r.Text = ligneCitation("Story Facebook") + r.Text
+	return true
+}
+
+// Recognize only the Story button from this envelope, never an arbitrary
+// link sent as the reply.
+func lienDeStory(x *waArmadilloXMA.ExtendedContentMessage, texte string) bool {
+	texte = strings.TrimSpace(texte)
+	if !strings.HasPrefix(texte, "https://") && !strings.HasPrefix(texte, "http://") {
+		return false
+	}
+	for _, cta := range x.GetCtas() {
+		if texte == cta.GetNativeURL() || texte == cta.GetActionURL() {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Pont) waArmadillo(r *msgRow, c *waArmadilloApplication.Armadillo_Content) {
 	switch content := c.GetContent().(type) {
 	case *waArmadilloApplication.Armadillo_Content_ExtendedContentMessage:
 		x := content.ExtendedContentMessage
+		if reponseStory(x) {
+			p.commentaireStory(r, x)
+			return
+		}
 		// A call (ended, missed, ongoing): Messenger shows « The audio call ended. ».
 		if a := appelXMA(x.GetTargetType()); a != "" {
 			r.Text = a

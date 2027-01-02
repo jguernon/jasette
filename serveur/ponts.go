@@ -432,6 +432,29 @@ func (p *Pont) recu(ligne []byte) {
 	srv := p.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
+	if tete.Ev == "call" {
+		// Never cache, replay or log signalling. Only a ring/end event
+		// may reach every device. SDP, ICE and TURN are private to one.
+		var call struct{ Action, Target, Except string }
+		if json.Unmarshal(ligne, &call) != nil {
+			return
+		}
+		if call.Target == "" && call.Action != "ring" && call.Action != "end" && call.Action != "taken" {
+			return
+		}
+		frame := emballer(p.svc, ligne)
+		for c := range srv.clients {
+			if (call.Target != "" && c.callEndpoint != call.Target) || (call.Except != "" && c.callEndpoint == call.Except) {
+				continue
+			}
+			select {
+			case c.evs <- frame:
+			default:
+				c.fermer()
+			}
+		}
+		return
+	}
 	if tete.Ev == "message" || tete.Ev == "messages" {
 		ligne = p.cache.reconcileRemovals(ligne, tete.Ev, tete.Conv)
 	}

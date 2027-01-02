@@ -273,3 +273,21 @@ func TestUriPhoto(t *testing.T) {
 		t.Fatalf("uri : %q", u)
 	}
 }
+
+func TestRefusApresConfirmationQR(t *testing.T) {
+	e := &discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: 40333, Message: "internal network error"}}
+	for _, qr := range []bool{true, false} {
+		s := erreurConnexionDiscord(e, qr).Error()
+		if strings.Contains(s, "QR confirmé") != qr || !strings.Contains(s, "40333") || strings.Contains(s, "internal network") {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestRefusEchangeQR(t *testing.T) {
+	err := &discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: 40333, Message: "internal network error"}}
+	s := erreurEchangeQR(err).Error()
+	if !strings.Contains(s, "Cloudflare") || !strings.Contains(s, "40333") || strings.Contains(s, "confirmé") {
+		t.Fatal(s)
+	}
+}

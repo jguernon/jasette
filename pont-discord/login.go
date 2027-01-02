@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/bwmarrin/discordgo"
 )
 
 // At most this many QR codes in a row (each lives about two minutes).
@@ -109,6 +111,19 @@ func (p *Pont) loginToken(raw string) {
 
 // finishLogin opens the session with the new token; READY will report paired,
 // account and ready (onReady). No READY after one minute: failure.
+// This refusal happens during session opening, after remote authentication.
+func erreurConnexionDiscord(err error, qr bool) error {
+	var re *discordgo.RESTError
+	if errors.As(err, &re) && re.Message != nil && re.Message.Code == 40333 {
+		detail := "Cloudflare bloque la connexion du pont à Discord (40333). Réessayez plus tard."
+		if qr {
+			detail = "Code QR confirmé. " + detail + " La session n’a pas été enregistrée."
+		}
+		return errors.New(detail)
+	}
+	return fmt.Errorf("Connexion refusée : %s", errorText(err))
+}
+
 func (p *Pont) finishLogin(ctx context.Context, token, where string) {
 	emitState("connecting")
 	if err := p.connect(token, true); err != nil {
@@ -116,7 +131,7 @@ func (p *Pont) finishLogin(ctx context.Context, token, where string) {
 		p.mu.Lock()
 		p.login = false
 		p.mu.Unlock()
-		emitErr(where, fmt.Errorf("Discord a refusé la connexion : %s", errorText(err)))
+		emitErr(where, erreurConnexionDiscord(err, where == "pair"))
 		emitState("unpaired")
 		return
 	}

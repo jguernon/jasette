@@ -3039,6 +3039,64 @@ The feature starts disabled. Query the conversation when opening it.
   progress after a failure. Errors are `unsupported`, `invalid`, `busy`,
   `failure` or the empty string. Never assume success when a client times out.
 
+### 5.17 Foreground voice and video calls
+
+The common in-app WebRTC controller lives in `assets/appels/appel.html`.
+Each native host loads only that bundled document, binds it to one conversation
+and call ID, and passes JSON through a private channel. The bridge implements
+the remote service's signalling. The first adapter is Matrix VoIP v1
+(`m.call.*`), for direct rooms with two joined participants. This adapter
+does not handle MatrixRTC group calls, renegotiation or push wake-up.
+
+XMPP supports direct audio and video sessions for known contacts using Jingle
+Message Initiation (XEP-0353), Jingle (XEP-0166), ICE-UDP, DTLS and RTP with
+RTCP multiplexing. When the recipient has available resources, the bridge
+checks disco#info. If a device advertises Jingle without XEP-0353 and none
+advertises XEP-0353, the call is sent to that full JID. Otherwise it waits
+for a resource to reply with `proceed` before sending an offer. Incoming calls also support a direct
+`session-initiate`. Delayed proposals and calls from rooms are ignored.
+STUN and TURN discovery uses XEP-0215 on the account's own server. Without
+a relay some network combinations cannot establish media.
+
+* A `call` command or event carries `conv`, `call_id` and `action`. Use normal
+  account prefixes. Never cache or replay these frames across a disconnection.
+* The client chooses a fresh random ID for `start`, with a `video` boolean.
+  An incoming `ring` event carries the remote ID, display `name`, `video` and
+  `remaining` time in milliseconds. No capture starts on receipt of a ring.
+* The server replaces the command's `endpoint` with a random per-connection
+  ID. The bridge accepts the first `accept` or `reject`. On acceptance it
+  sends `taken` to the other devices using `except`. Only the owner can
+  subsequently send session commands. A standalone bridge has one endpoint.
+* The owner receives `prepare` with ICE servers (`ice`), media mode and an
+  optional incoming SDP `offer`. It requests media access and replies with
+  `sdp` after gathering candidates. The caller receives `answer` with `sdp`.
+  Additional remote candidates arrive as `candidates`. The server forwards
+  these events only to the connection named in `target`. Never log SDP,
+  candidates or temporary TURN credentials. Media flows between the clients
+  directly or via a TURN relay supplied by the account’s Matrix or XMPP server.
+* The connected client sends `alive` every 15 seconds. The bridge expires
+  abandoned sessions after 60 seconds. `hangup`, a remote end or timeout
+  produces `end`. The controller stops all local tracks on termination.
+
+Telegram and Signal also report short-lived incoming notifications with
+`notice: true` on `ring` and `end`. Hosts derive the service name from the
+conversation prefix. These are read-only alerts with a local dismiss button.
+They never request capture, send call commands or acknowledge an invitation.
+The media session still requires the service's calling engine.
+
+Run `go -C pont-matrix test -tags goolm ./...` with `GOEXPERIMENT=jsonv2`
+for the fake homeserver tests. On Linux with PyQt6 WebEngine, run
+`python3 essais/appels.py` from the repository root to check audio packets
+and decoded video frames between two offscreen windows using synthetic devices.
+For the Jingle media round trip build the adapter with
+`go -C pont-xmpp test -c -o "$PWD/.cache/testxmpp"` and run
+`python3 essais/appels.py --jingle`. This simulates both devices locally.
+To exercise an independent Jingle implementation in both directions, install
+the test dependency with `npm install --prefix .cache/jingle-ref --ignore-scripts --no-save stanza@12.22.1`
+and run `python3 essais/appels.py --stanza` and
+`python3 essais/appels.py --stanza --reverse`. These tests exchange Jingle XML
+locally. A live call across XMPP servers and networks needs separate testing.
+
 ## 6. Files
 
 Events contain **server** file paths:

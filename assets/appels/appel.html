@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>Jasette</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;background-color:#0b0e15}
+body{margin:0;background:radial-gradient(ellipse at top,#293554,#0b0e15 72%);color:white;font:16px system-ui,sans-serif;overflow:hidden;text-align:center}
+main{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px 20px 90px}
+#badge{background:#306bff;border-radius:50%;display:grid;place-items:center;width:110px;height:110px;font-size:46px}
+#name{font-weight:650;font-size:24px;max-width:100%;overflow-wrap:anywhere;max-height:3em;overflow:hidden}
+#status{color:#d8e0f6}
+video{position:fixed;object-fit:contain;pointer-events:none}
+#remote,#nativeView{object-fit:contain;inset:0;width:100%;height:100%}
+#local{right:16px;top:max(18px,env(safe-area-inset-top));width:min(28vw,150px);height:26vh;border-radius:18px;object-fit:cover;transform:scaleX(-1)}
+footer{position:fixed;bottom:max(22px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%;padding:0 10px}
+button{background:#333949;border:none;border-radius:30px;color:white;font:600 15px system-ui;padding:14px 18px;cursor:pointer}
+button[aria-pressed=true]{background:white;color:#151822}
+#end{background:#c83145}#accept{background:#177e55}
+button:focus-visible{outline:3px solid white}
+body.playing main{justify-content:flex-start;background:linear-gradient(#000a,transparent 30%);align-items:flex-start;padding-right:34vw;gap:4px}
+body.playing #badge{display:none}
+body.playing #name{font-size:16px}
+</style>
+<canvas id="nativeView" style="position:fixed" hidden></canvas>
+<video id="remote" autoplay playsinline></video>
+<main><div id="badge"></div><div id="name"></div><div id="status" role="status"></div></main>
+<video id="local" muted autoplay playsinline hidden></video>
+<footer>
+<button id="accept" hidden></button><button id="mic" hidden></button><button id="cam" hidden></button><button id="end" hidden></button>
+</footer>
+<script>
+"use strict";
+// Common call controller. The native host binds the room and call ID, never
+// obtained from media or remote SDP. It forwards events only for this call.
+const el=id=>document.getElementById(id), queue=[];
+let nativeService="",frameTimer, nativeMuted=false,pc, media, english=false, incoming, video, timer, heartbeat, ringing, tone, startTime;
+let noticeService="", phase="idle", pending=[], chain=Promise.resolve();
+const tr=(fr,en)=>english?en:fr;
+function post(action, extra={}) {
+  const data=JSON.stringify({action,...extra});
+  if(window.Jasette) window.Jasette.postMessage(data);
+  else if(window.webkit?.messageHandlers?.jasette) window.webkit.messageHandlers.jasette.postMessage(data);
+  else queue.push(data);
+}
+function state(s) { el("status").textContent=s; }
+function timeout(ms) {
+  clearTimeout(timer);
+  timer=setTimeout(()=>finish(tr("Aucune réponse","No answer"),true),ms);
+}
+function silence() {
+  clearInterval(ringing); if(tone) tone.close().catch(()=>{});tone=null;
+}
+function ring() {
+  try {
+    tone=new AudioContext();
+    const beep=()=>{const src=tone.createOscillator(),vol=tone.createGain();
+      src.frequency.value=480;vol.gain.value=0.045;
+      src.connect(vol).connect(tone.destination);src.start();src.stop(tone.currentTime+0.45)};
+    beep();ringing=setInterval(beep,2800);
+  } catch {}
+}
+function finish(reason, notify=false) {
+  if(phase==="closed")return;
+  const unanswered=phase==="ring";
+  phase="closed"; clearTimeout(timer);clearInterval(heartbeat);silence();
+  clearInterval(frameTimer);
+  el("nativeView").hidden=true;
+  if(pc)pc.close();
+  media?.getTracks().forEach(t=>t.stop());
+  for(const k of ["remote","local"])el(k).srcObject=null;
+  document.body.classList.remove("playing");
+  if(notify && !["Signal","Telegram"].includes(noticeService))post(unanswered?"reject":"hangup");
+  state(reason);
+  for(const b of document.querySelectorAll("button"))b.hidden=true;
+  setTimeout(()=>post("close"),1300);
+}
+function accept() {
+  if(phase!=="ring")return;
+  silence();phase="waiting";el("accept").hidden=true;
+  el("end").textContent=tr("Raccrocher","Hang up");state(tr("Connexion…","Connecting…"));
+  post("accept");
+}
+el("accept").onclick=accept;
+el("end").onclick=()=>finish(tr("Appel terminé","Call ended"),true);
+function toggle(id,tracks) {
+  const enabled=!tracks[0].enabled;
+  for(const track of tracks)track.enabled=enabled;
+  el(id).setAttribute("aria-pressed",String(!enabled));
+  el(id).textContent=id==="mic"?(enabled?tr("Couper le micro","Mute"):tr("Activer le micro","Unmute")):
+    (enabled?tr("Couper la caméra","Camera off"):tr("Activer la caméra","Camera on"));
+}
+el("mic").onclick=()=>{
+  if(!nativeService)return toggle("mic",media.getAudioTracks());
+  nativeMuted=!nativeMuted;
+  post("local",{op:"mute",body:nativeMuted});
+  el("mic").setAttribute("aria-pressed",String(nativeMuted));
+  el("mic").textContent=nativeMuted?tr("Activer le micro","Unmute"):tr("Couper le micro","Mute");
+};
+el("cam").onclick=()=>{
+  toggle("cam",media.getVideoTracks());
+  if(nativeService)post("local",{op:"camera",body:media.getVideoTracks()[0].enabled});
+};
+async function nativeConnected(){
+  if(phase!=="waiting"||!nativeService)return;
+  connected();
+  el("mic").hidden=false;
+  if(!video)return;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:"user",width:640,height:480}});
+  if(phase==="closed"){stream.getTracks().forEach(t=>t.stop());return}
+  media=stream;
+  const local=el("local");
+  local.srcObject=media;local.hidden=el("cam").hidden=false;
+  const capture=document.createElement("canvas");
+  capture.width=320;capture.height=240;
+  const ctx=capture.getContext("2d",{willReadFrequently:true});
+  frameTimer=setInterval(()=>{
+    if(local.readyState<2||!media.getVideoTracks()[0].enabled||queue.length>2)return;
+    const w=local.videoWidth,h=local.videoHeight,scale=Math.max(320/w,240/h);
+    ctx.drawImage(local,(320-w*scale)/2,(240-h*scale)/2,w*scale,h*scale);
+    const rgba=ctx.getImageData(0,0,320,240).data;
+    let text="";
+    for(let i=0;i<rgba.length;i+=8192)text+=String.fromCharCode(...rgba.subarray(i,i+8192));
+    post("local",{op:"pixels",body:btoa(text)});
+  },80);
+}
+function nativePixels(m){
+  if(!nativeService||!video||phase!=="active"||m.w*m.h>1280*720)return;
+  const screen=el("nativeView");
+  if(screen.width!==m.w||screen.height!==m.h){screen.width=m.w;screen.height=m.h}
+  const text=atob(m.pixels);
+  if(text.length!==m.w*m.h*4)return;
+  const rgba=new Uint8ClampedArray(text.length);
+  for(let i=0;i<text.length;i++)rgba[i]=text.charCodeAt(i);
+  screen.getContext("2d",{alpha:false}).putImageData(new ImageData(rgba,m.w,m.h),0,0);
+  screen.hidden=false;
+  document.body.classList.add("playing");
+}
+function connected(){
+  if(phase==="closed"||phase==="active")return;
+  phase="active";clearTimeout(timer);
+  startTime=Date.now();let last=0;
+  const tick=()=>{
+    const s=Math.floor((Date.now()-startTime)/1000);
+    state(Math.floor(s/60)+":"+String(s%60).padStart(2,"0"));
+    if(Date.now()-last>=15000){post("alive");last=Date.now()}
+  };
+  tick();heartbeat=setInterval(tick,1000);
+}
+async function flush() {
+  if(!pc?.remoteDescription)return;
+  for(const c of pending.splice(0)){
+    if(!c || typeof c.candidate!=="string" || c.candidate.length>4000)continue;
+    try{await pc.addIceCandidate(c)}catch{}
+  }
+}
+async function prepare(m) {
+  if(phase!=="waiting" || !!m.offer!==incoming || !!m.video!==video)return;
+  phase="preparing";
+  state(tr("Accès au micro…","Accessing microphone…"));
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode:"user"}:false});
+  if(phase==="closed"){stream.getTracks().forEach(t=>t.stop());return}
+  media=stream;
+  el("mic").hidden=false;
+  if(video){el("local").srcObject=media;el("local").hidden=el("cam").hidden=false}
+  pc=new RTCPeerConnection({iceServers:m.ice||[]});
+  const remote=new MediaStream();
+  el("remote").srcObject=remote;
+  pc.ontrack=event=>{
+    remote.addTrack(event.track);
+    if(event.track.kind==="video")event.track.onunmute=()=>document.body.classList.add("playing");
+    el("remote").play().catch(()=>{});
+  };
+  pc.onconnectionstatechange=()=>{
+    if(pc.connectionState==="connected")connected();
+    if(pc.connectionState==="failed")finish(tr("Connexion impossible","Connection failed"),true);
+  };
+  for(const track of stream.getTracks())pc.addTrack(track,stream);
+  if(incoming){
+    await pc.setRemoteDescription({type:"offer",sdp:m.offer});
+    await flush();
+  }
+  state(tr("Connexion…","Connecting…"));
+  await pc.setLocalDescription(incoming?await pc.createAnswer():await pc.createOffer());
+  // Send one complete SDP so a late invite cannot overtake its candidates.
+  await new Promise(resolve=>{
+    const done=()=>{clearTimeout(limit);pc.onicegatheringstatechange=null;resolve()};
+    const limit=setTimeout(done,7000);
+    pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==="complete")done()};
+    pc.onicegatheringstatechange();
+  });
+  if(phase==="closed")return;
+  if(!pc.localDescription.sdp.includes("a=candidate:"))throw Error("ICE");
+  post("sdp",{sdp:pc.localDescription.sdp});
+  if(!incoming)state(tr("Appel en cours…","Calling…"));
+}
+function receive(m){
+  if(phase==="closed")return;
+  if(m.action==="init" && phase==="idle"){
+    english=!!m.english;document.documentElement.lang=english?"en":"fr";
+    incoming=!!m.incoming;video=!!m.video;nativeService=m.nativeService||"";
+    el("name").textContent=m.name||"Jasette";
+    el("badge").textContent=Array.from(el("name").textContent)[0].toUpperCase();
+    if(["Signal","Telegram"].includes(m.noticeService)){
+      phase="notice";noticeService=m.noticeService;
+      const service=m.noticeService;
+      state(tr("Appel entrant. Réponds dans "+service+".","Incoming call. Answer in "+service+"."));
+      el("end").hidden=false;
+      el("end").textContent=tr("Masquer","Dismiss");
+      const dismiss=()=>{clearTimeout(timer);phase="closed";post("close")};
+      el("end").onclick=dismiss;
+      timer=setTimeout(dismiss,Math.min(30000,Math.max(1,m.remaining||1)));
+      return;
+    }
+    el("mic").textContent=tr("Couper le micro","Mute");
+    el("cam").textContent=tr("Couper la caméra","Camera off");
+    el("accept").textContent=tr("Décrocher","Answer");
+    el("end").textContent=incoming?tr("Refuser","Decline"):tr("Raccrocher","Hang up");
+    el("end").hidden=false;el("accept").hidden=!incoming;
+    phase=incoming?"ring":"waiting";
+    timeout(Math.min(65000,m.remaining||65000));
+    if(incoming){
+      state(video?tr("Appel vidéo entrant","Incoming video call"):tr("Appel vocal entrant","Incoming voice call"));
+      ring();
+    }else {state(tr("Préparation…","Preparing…"));post("start",{video})}
+    return;
+  }
+  if(m.action==="pixels"){nativePixels(m);return}
+  if(m.action==="connected"){nativeConnected().catch(()=>finish(tr("Vérifie la caméra","Check camera"),true));return}
+  if(["failed","end","taken"].includes(m.action)){
+    const messages={network:tr("Erreur réseau","Network error"),rejected:tr("Appel refusé","Call declined"),
+      timeout:tr("Aucune réponse","No answer"),elsewhere:tr("Décroché ailleurs","Answered elsewhere")};
+    finish(m.action==="taken"?messages.elsewhere:messages[m.reason]||
+      (m.action==="failed"?tr("Appel indisponible","Call unavailable"):tr("Appel terminé","Call ended")));return;
+  }
+  chain=chain.then(async()=>{
+    if(phase==="closed")return;
+    if(!nativeService&&m.action==="prepare")await prepare(m);
+    if(m.action==="answer" && pc && !incoming){await pc.setRemoteDescription({type:"answer",sdp:m.sdp});await flush()}
+    if(m.action==="candidates" && Array.isArray(m.candidates)){pending.push(...m.candidates.slice(0,128));pending=pending.slice(-256);await flush()}
+  }).catch(err=>finish(["NotAllowedError","NotFoundError","NotReadableError"].includes(err.name)?
+    tr("Vérifie le micro et la caméra","Check microphone and camera"):tr("Échec de la connexion","Connection failed"),true));
+}
+window.addEventListener("pagehide",()=>finish("",true));
+</script>
+</html>

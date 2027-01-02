@@ -14,6 +14,7 @@ enum EtatLien: Equatable {
 @MainActor
 @Observable
 final class Depot {
+    var appel: AppelIntegre?
     // MARK: The server
 
     private(set) var config: ConfigServeur?
@@ -876,6 +877,15 @@ final class Depot {
                 medias[id] = Routage.etiqueter(path, src)
                 echecsMedias.remove(id)
             }
+        case "call" where [.matrix, .xmpp, .signal, .telegram].contains(service):
+            if service == .signal || service == .telegram {
+                guard v.booleen("notice"), ["ring", "end"].contains(v.chaine("action")) else { return }
+            }
+            let conv = v.chaine("conv"), id = v.chaine("call_id")
+            guard !id.isEmpty, Service.de(conv) == service else { return }
+            if v.chaine("action") == "ring", appel == nil, premierPlan {
+                appel = AppelIntegre(self, conv: conv, nom: v.chaine("name"), video: v.booleen("video"), invitation: v)
+            } else if appel?.conv == conv && appel?.id == id { appel?.recevoir(v) }
         case "auto_clean":
             let id = v.chaine("conv")
             guard !id.isEmpty, Service.de(id) == service else { return }

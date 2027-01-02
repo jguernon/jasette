@@ -69,7 +69,7 @@ func (p *Pont) httpClient() *http.Client {
 	if p.sess != nil {
 		return &http.Client{Transport: p.sess.Client.Transport, Timeout: 10 * time.Minute}
 	}
-	return &http.Client{Timeout: 10 * time.Minute}
+	return &http.Client{Transport: jasetteTransport{http.DefaultTransport}, Timeout: 10 * time.Minute}
 }
 
 // Maximum number of simultaneous attachment downloads.

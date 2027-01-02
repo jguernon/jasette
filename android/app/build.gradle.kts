@@ -118,6 +118,7 @@ android {
         }
     }
 
+    sourceSets["main"].assets.srcDir(rootProject.file("../assets/appels"))
     sourceSets["main"].res.srcDir(rootProject.file("../assets/assistants"))
     sourceSets["test"].resources.srcDir(rootProject.file("../essais"))
 

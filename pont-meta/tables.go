@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -490,7 +491,27 @@ func (p *Pont) fbRow(wm *table.WrappedMessage) *msgRow {
 		mime := firstOf(s.PlayableUrlMimeType, s.PreviewUrlMimeType, s.ImageUrlMimeType, "image/png")
 		add(s.AttachmentFbid, url, mime, "autocollant", 0, s.PreviewWidth, s.PreviewHeight, table.AttachmentTypeSticker)
 	}
+	// Unencrypted Facebook replies carry the comment in Text, and the
+	// Story in a separate card. Explicit shares keep their normal preview.
+	story := (wm.ReplySourceTypeV2 == table.ReplySourceTypeStory ||
+		wm.ReplySourceTypeV2 == table.ReplySourceTypeStoryBase64Encoded) &&
+		wm.Text != "" && !wm.IsUnsent
+	if story {
+		r.Text = ligneCitation("Story Facebook") + r.Text
+	}
 	for _, x := range wm.XMAAttachments {
+		if story {
+			link := x.ActionUrl
+			if x.CTA != nil {
+				link = firstOf(link, x.CTA.ActionUrl, x.CTA.NativeUrl)
+			}
+			if u, err := url.Parse(deballerLien(link)); err == nil && strings.HasPrefix(u.Path, "/stories/") {
+				host := strings.ToLower(u.Hostname())
+				if host == "facebook.com" || strings.HasSuffix(host, ".facebook.com") {
+					continue
+				}
+			}
+		}
 		// A shared link: its preview (title, description, thumbnail) goes into
 		// link_preview, and the text keeps only the address (apercu.go).
 		if lp := apercuXMA(x.TitleText, x.SubtitleText, x.ActionUrl, x.CTA); lp != nil && r.LinkPreview == nil {

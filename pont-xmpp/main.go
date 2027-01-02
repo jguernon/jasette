@@ -162,6 +162,7 @@ type Reaction struct {
 }
 
 type Cmd struct {
+	CallCommand
 	Cmd      string   `json:"cmd"`
 	Conv     string   `json:"conv"`
 	Text     string   `json:"text"`
@@ -349,6 +350,8 @@ func (p *Pont) commande(cmd Cmd) {
 		go p.listConversations(cmd.Folder == "archive")
 	case "messages":
 		go p.messages(cmd)
+	case "call":
+		p.callCommand(cmd)
 	case "send":
 		go p.send(cmd)
 	case "send_media":

@@ -701,6 +701,14 @@ impl Connexion {
     }
 
     fn envoyer(self: &Arc<Self>, svc: &str, commande: &Value) {
+        // A queued invite could start a call minutes after the user hung up.
+        if commande["cmd"] == "call" {
+            if !self.envoyer_direct(&json!({"svc":svc,"cmd":commande}).to_string()) {
+                self.vers(svc, json!({"ev":"call","action":"failed","reason":"network",
+                    "conv":commande["conv"],"call_id":commande["call_id"]}));
+            }
+            return;
+        }
         // Never replay a billable SMS after a network failure.
         if svc == "sms" && commande["cmd"] == "send" {
             if !self.envoyer_direct(&json!({"svc": svc, "cmd": commande}).to_string()) {

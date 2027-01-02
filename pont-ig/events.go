@@ -389,7 +389,24 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 		r.Text = "🎵 " + strings.TrimSpace(content.AudioTrack.Title+" — "+content.AudioTrack.DisplayArtist)
 		add(content.MediaContentFBID, content.AudioTrack.Web30SPreviewDownloadURL, "audio/mpeg", content.AudioTrack.Title, 0, 0)
 	case *slidetypes.MessageContentXMA:
-		r.Text = content.XMATextBody
+		// On some Story replies the text is on the message itself. Read it
+		// before adding the share, otherwise its URL masks the fallback below.
+		r.Text = cmp.Or(content.XMATextBody, m.TextBody)
+		if x := content.XMA; x != nil && !m.IGDIsForwarded {
+			link := xmaLink(x)
+			if storyInstagram(link) {
+				if strings.TrimSpace(r.Text) == link && strings.TrimSpace(m.TextBody) != "" {
+					r.Text = m.TextBody
+				}
+				kind := strings.ToUpper(m.ContentType + " " + x.Typename)
+				reply := m.RepliedToMessageID != "" || m.RepliedToMessage != nil ||
+					strings.Contains(kind, "REPLY") || strings.Contains(kind, "REACTION")
+				if reply && strings.TrimSpace(r.Text) != "" && strings.TrimSpace(r.Text) != link {
+					r.Text = quoteLine("", "Story Instagram") + r.Text
+					break
+				}
+			}
+		}
 		// A share with a link (post, reel, external link): its
 		// preview goes into link_preview, the text keeps only the address (apercu.go).
 		if lp := apercuIG(content.XMA); lp != nil {
@@ -476,6 +493,16 @@ func (p *Pont) igRow(conv string, m *slidetypes.Message) *msgRow {
 		r.Text = p.quoteOf(conv, m) + r.Text
 	}
 	return r
+}
+
+func storyInstagram(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return (host == "instagram.com" || strings.HasSuffix(host, ".instagram.com")) &&
+		strings.HasPrefix(u.Path, "/stories/")
 }
 
 // The link of a share (post, reel, external link).

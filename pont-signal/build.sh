@@ -63,9 +63,10 @@ fi
 ln -sf "$(g++ -print-file-name=libstdc++.a)" "$C/staticlibs/libstdc++.a"
 
 cd "$ICI"
+python3 appels_overlay.py "$SIGNAL_MOD" "$C/signal-rtc"
 CGO_ENABLED=1 \
 LIBRARY_PATH="$C/libsignal-target/release" \
 CGO_LDFLAGS="'-L$C/staticlibs'" \
-go build -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$C/bin/jasette-signal" .
+go build -modfile="$C/signal-rtc/calls.mod" -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$C/bin/jasette-signal" .
 
 ls -la "$C/bin/jasette-signal"

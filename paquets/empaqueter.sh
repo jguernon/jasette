@@ -76,10 +76,12 @@ if [[ ! -f "$C/libsignal-target/release/libsignal_ffi.a" ]]; then
 fi
 mkdir -p "$C/staticlibs"
 ln -sf "$(g++ -print-file-name=libstdc++.a)" "$C/staticlibs/libstdc++.a"
+SIGNAL_MOD=$(cd pont-signal && go list -m -f '{{.Dir}}' go.mau.fi/mautrix-signal)
+python3 pont-signal/appels_overlay.py "$SIGNAL_MOD" "$C/signal-rtc"
 # The single quotes in CGO_LDFLAGS: the project path contains spaces.
 (cd pont-signal && CGO_ENABLED=1 LIBRARY_PATH="$C/libsignal-target/release" \
 	CGO_LDFLAGS="'-L$C/staticlibs'" \
-	go build -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$BIN/jasette-signal" .)
+	go build -modfile="$C/signal-rtc/calls.mod" -trimpath -ldflags '-s -w -extldflags=-static-libgcc' -o "$BIN/jasette-signal" .)
 
 # Snapchat (experimental): its Node helper, from pont-snapchat/helper/preparer.sh
 # (npm ci from the lock file + snapcap-native built at the pinned commit; never

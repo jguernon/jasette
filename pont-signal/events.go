@@ -52,8 +52,12 @@ func (p *Pont) onEvent(raw eventAny) bool {
 	case *events.ReadSelf:
 		p.handleReadSelf(evt)
 	case *events.Call:
-		if evt.IsRinging {
-			p.adminMessage(evt.Info.ChatID, evt.Info.Sender, evt.Timestamp, "📞 Appel Signal : réponds sur le téléphone")
+		if p.nativeIncoming(evt, time.Now()) {
+			return true
+		}
+		p.phoneUpdate(evt, time.Now())
+		if evt.IsRinging && !evt.Outgoing {
+			p.adminMessage(evt.Info.ChatID, evt.Info.Sender, evt.Timestamp, "📞 Appel Signal")
 		}
 	case *events.ContactList:
 		p.handleContactList(evt)

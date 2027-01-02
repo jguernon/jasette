@@ -46,10 +46,20 @@ impl Jasette {
         // (camera button there). Google Messages only does video on the
         // phone: no camera for it.
         let video = if service == Service::GoogleMessages { None } else { appel.clone() };
+        let appel_integre = appels::supported(service) && self.appel.is_none() && choisie.as_ref().is_some_and(|c| !c.group && !c.large);
         let boutons_appel = div()
             .flex()
             .flex_row()
             .gap(px(2.))
+            .when(appel_integre, |mut d| {
+                for (icon, video) in [("video", true), ("phone", false)] {
+                    d = d.child(div().id(icon).size(px(28.)).rounded(rayon(999.)).flex().items_center().justify_center()
+                        .cursor_pointer().hover(|s| s.bg(th().survol))
+                        .on_click(cx.listener(move |this, _, _, cx| { this.appeler(video); cx.notify(); }))
+                        .child(icone(icon, 17., th().texte_pale)));
+                }
+                d
+            })
             .when_some(video, |d, adresse| d.child(bouton_appel("video", "video", adresse)))
             .when_some(appel, |d, adresse| d.child(bouton_appel("appel", "phone", adresse)));
         let menu_ouvert = self.menu_conv;

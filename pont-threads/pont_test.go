@@ -768,3 +768,16 @@ func TestZJournalMuet(t *testing.T) {
 		t.Errorf("adresse dans l'erreur : %q", got)
 	}
 }
+
+func TestReplyToStoryCardKeepsText(t *testing.T) {
+	for _, sender := range []ident{moiT, bob} {
+		n := &thNoeudMsg{Micg: &thMessage{
+			ID: "m", De: sender, Contenu: &thContenu{Corps: "Wow 🍁"},
+			Repond: &thMessage{ID: "s", De: bob, Contenu: &thContenu{Carte: &thCarte{Cible: "https://www.instagram.com/stories/ana/123/"}}},
+		}}
+		got := convertir(n, filBob, moiSet{moiT: true}, func(string) string { return "Ana" })
+		if got.corps != "Wow 🍁" || !strings.HasSuffix(got.Text, "\nWow 🍁") || got.FromMe != (sender == moiT) {
+			t.Fatal(got.Text)
+		}
+	}
+}

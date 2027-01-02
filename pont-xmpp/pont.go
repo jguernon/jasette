@@ -54,8 +54,10 @@ type envoiEnCours struct {
 }
 
 type Pont struct {
-	ctx context.Context
-	mu  sync.Mutex
+	resources map[string][]string
+	call      *xmppCall
+	ctx       context.Context
+	mu        sync.Mutex
 
 	sf      *sessionFile
 	li      liaison
@@ -190,6 +192,8 @@ func (p *Pont) login(j, password, server string) {
 	p.mu.Lock()
 	if p.li != nil {
 		p.li.fermer()
+		p.resources = nil
+		p.finishCall("offline")
 		p.li = nil
 	}
 	p.gen++
@@ -287,6 +291,8 @@ func (p *Pont) boucle(depuisLogin bool) {
 		p.mu.Lock()
 		courant := p.gen == gen
 		if courant {
+			p.resources = nil
+			p.finishCall("offline")
 			p.li = nil
 			p.pret = false
 			for _, c := range p.convs {
@@ -403,6 +409,8 @@ func (p *Pont) forget() {
 func (p *Pont) unpair() {
 	p.mu.Lock()
 	li := p.li
+	p.resources = nil
+	p.finishCall("offline")
 	p.li = nil
 	p.gen++
 	p.mu.Unlock()
@@ -419,6 +427,8 @@ func (p *Pont) unpair() {
 func (p *Pont) shutdown() {
 	p.mu.Lock()
 	li := p.li
+	p.resources = nil
+	p.finishCall("offline")
 	p.li = nil
 	p.gen++
 	p.mu.Unlock()

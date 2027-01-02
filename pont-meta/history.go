@@ -283,12 +283,17 @@ func (p *Pont) archiveMessage(chat waTypes.JID, dm *securehistory.DecryptedMessa
 			}
 		}
 	}
+	story := parent.GetArmadillo().GetPayload().GetContent().GetExtendedContentMessage()
 	if lastEdit != nil {
+		texte := lastEdit.GetMessage()
+		if reponseStory(story) {
+			texte = &waCommon.MessageText{Text: proto.String(ligneCitation("Story Facebook") + p.waText(texte))}
+		}
 		parent.Message = &waConsumerApplication.ConsumerApplication{
 			Payload: &waConsumerApplication.ConsumerApplication_Payload{
 				Payload: &waConsumerApplication.ConsumerApplication_Payload_Content{
 					Content: &waConsumerApplication.ConsumerApplication_Content{
-						Content: &waConsumerApplication.ConsumerApplication_Content_MessageText{MessageText: lastEdit.GetMessage()},
+						Content: &waConsumerApplication.ConsumerApplication_Content_MessageText{MessageText: texte},
 					},
 				},
 			},
@@ -301,8 +306,29 @@ func (p *Pont) archiveMessage(chat waTypes.JID, dm *securehistory.DecryptedMessa
 			paths[a.ObjectID] = a.URL
 		}
 	}
-	if p.getMsg(parent.Info.ID) != nil {
-		return false
+	if old := p.getMsg(parent.Info.ID); old != nil {
+		// Older versions stored only the Story button. Repair that exact case
+		// when secure history is replayed, keeping receipts, reactions and edits.
+		if !reponseStory(story) || old.Kind != "e2ee" || old.System != "" || old.Conv != chat.User ||
+			old.SenderID != int64(parent.Info.Sender.UserInt()) || len(old.Attachments) > 0 || !lienDeStory(story, old.Text) {
+			return false
+		}
+		old.LinkPreview = nil
+		if lastEdit != nil {
+			p.waContent(old, parent)
+		} else {
+			old.Text = ""
+			if !p.commentaireStory(old, story) {
+				return false
+			}
+		}
+		old.Media = mediaSummary(old.Attachments)
+		if len(paths) > 0 {
+			p.fixArchivePaths(old, parent, paths)
+		}
+		p.putMsg(old)
+		p.noteLast(old.Conv, old)
+		return true
 	}
 	r := p.handleWAMessage(parent, true)
 	if r == nil {
@@ -361,6 +387,12 @@ func (p *Pont) fixArchivePaths(r *msgRow, evt *events.FBMessage, paths map[strin
 		}
 		objectIDs = append(objectIDs, oid)
 	case *waArmadilloApplication.Armadillo:
+		if x := msg.GetPayload().GetContent().GetExtendedContentMessage(); reponseStory(x) {
+			if m := messageReponseStory(x); m != nil {
+				p.fixArchivePaths(r, &events.FBMessage{Message: m}, paths)
+			}
+			return
+		}
 		if g := msg.GetPayload().GetContent().GetImageGalleryMessage(); g != nil {
 			if imgs, err := g.Decode(); err == nil {
 				for _, t := range imgs {

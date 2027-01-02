@@ -384,6 +384,18 @@ struct FilView: View {
                 .buttonStyle(.plain)
                 .disabled(conv == nil || conv?.large == true)
             }
+            if let c = entete, c.service == .matrix || c.service == .xmpp, !c.large, !c.group, depot.appel == nil {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    ForEach([true, false], id: \.self) { video in
+                        Button {
+                            depot.appel = AppelIntegre(depot, conv: c.id, nom: depot.nomAffiche(c), video: video)
+                        } label: {
+                            Image(systemName: video ? "video" : "phone")
+                        }.accessibilityLabel(video ? (Langue.partagee.anglais ? "Video call" : "Appel vidéo") :
+                                                     (Langue.partagee.anglais ? "Voice call" : "Appel vocal"))
+                    }
+                }
+            }
             // The conversation's menu, the same as a long press in the list (Android's ⋮).
             ToolbarItem(placement: .topBarTrailing) {
                 if let c = entete {

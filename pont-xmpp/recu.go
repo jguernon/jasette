@@ -51,6 +51,9 @@ func (p *Pont) recu(raw []byte) string {
 			return p.repondreIQ(raw)
 		}
 	case "message":
+		if p.jmiMessage(raw) {
+			return ""
+		}
 		m, err := decodeMessage(raw)
 		if err != nil {
 			log.Debug().Err(err).Msg("message illisible")
@@ -76,6 +79,7 @@ func (p *Pont) recu(raw []byte) string {
 var mesFonctions = []string{
 	nsDiscoInfo, nsPing, nsCarbons, nsChatStates, nsMarkers, nsReceipts,
 	nsCorrect, nsRetract, nsReactions, nsReply, nsOOB, nsMUC,
+	nsJingle, nsJMI, nsRTP, nsICE, nsDTLS, "urn:xmpp:jingle:apps:rtp:audio", "urn:xmpp:jingle:apps:rtp:video", "urn:xmpp:jingle:apps:grouping:0",
 }
 
 func (p *Pont) repondreIQ(raw []byte) string {
@@ -91,6 +95,11 @@ func (p *Pont) repondreIQ(raw []byte) string {
 		return `<iq type="result" id="` + esc(iq.ID) + `"` + attrTo(iq.From) + `>` + payload + `</iq>`
 	}
 	switch q.XMLName.Space + " " + q.XMLName.Local {
+	case nsJingle + " jingle":
+		if iq.Type == "set" && p.jingleIQ(iq) {
+			return resultat("")
+		}
+		return `<iq type="error" id="` + esc(iq.ID) + `"` + attrTo(iq.From) + `><error type="cancel"><service-unavailable xmlns="` + nsStanzas + `"/></error></iq>`
 	case nsPing + " ping":
 		return resultat("")
 	case nsDiscoInfo + " query":
@@ -625,6 +634,9 @@ func (p *Pont) traiterPresence(pr *stPresence) {
 	room := bareJID(pr.From)
 	pseudo := resourcePart(pr.From)
 	p.mu.Lock()
+	if pseudo != "" && pr.MUCUser == nil && room != p.moi {
+		p.callPresence(pr)
+	}
 	ch := p.attentes[room]
 	essai := p.pseudosEssayes[room]
 	c := p.convs[room]

@@ -38,14 +38,16 @@ const (
 )
 
 type Pont struct {
-	ctx context.Context
-	db  *sql.DB
-	sm  *store.Container
+	native *nativeSession
+	ctx    context.Context
+	db     *sql.DB
+	sm     *store.Container
 
-	mu     sync.Mutex
-	cli    *signalmeow.Client
-	me     uuid.UUID // my ACI
-	myName string
+	mu         sync.Mutex
+	callInvite signalInvite
+	cli        *signalmeow.Client
+	me         uuid.UUID // my ACI
+	myName     string
 
 	convs    map[string]*convState
 	contacts map[string]*contact
@@ -379,6 +381,9 @@ func (p *Pont) statusLoop(ctx context.Context, cli *signalmeow.Client, ch chan s
 func (p *Pont) loggedOut() {
 	p.mu.Lock()
 	cli := p.cli
+	if p.native != nil {
+		p.native.cancel()
+	}
 	p.cli = nil
 	p.ready = false
 	if p.connCancel != nil {
@@ -613,6 +618,9 @@ func (p *Pont) fetchUnknownNames(acis []string) {
 func (p *Pont) disconnect() {
 	p.mu.Lock()
 	cli := p.cli
+	if p.native != nil {
+		p.native.cancel()
+	}
 	p.cli = nil
 	p.ready = false
 	if p.connCancel != nil {

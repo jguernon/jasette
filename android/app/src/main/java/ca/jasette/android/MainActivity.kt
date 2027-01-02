@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         lireIntent(intent)
         // The site's version.json, at most every 6 hours (never in debug).
         MiseAJour.auDemarrage(this)
-        setContent { JasetteTheme { App(this) } }
+        setContent { JasetteTheme { App(this); AppelIntegre.Fenetre() } }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -92,6 +92,13 @@ final class ConnexionServeur: @unchecked Sendable {
 
     /// A command for the server's [svc] bridge (kept during a disconnection).
     func envoyer(svc: String, cmd: [String: Any]) {
+        if cmd.chaine("cmd") == "call" {
+            if !envoyerDirect(["svc": svc, "cmd": cmd]) {
+                remettre(.evenement(svc: svc, ev: ["ev": "call", "action": "failed", "reason": "network",
+                                                   "conv": cmd.chaine("conv"), "call_id": cmd.chaine("call_id")]))
+            }
+            return
+        }
         if (cmd["cmd"] as? String) == "quit" { return }
         envoyerLigne(ecrireJSON(["svc": svc, "cmd": cmd]))
     }

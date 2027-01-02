@@ -101,7 +101,7 @@ fun AssociationDiscord(fini: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            t("Jasette lit et envoie tes messages privés Discord (pas les salons des serveurs). Le plus simple : un code QR à scanner avec l'app Discord d'un autre appareil."),
+                            t("Scanne le code QR avec Discord sur un autre appareil, puis confirme. Aucune adresse de serveur à saisir. Retrouve tes messages privés dans Conversations et les salons accessibles dans Groupes."),
                             color = P.texte, fontSize = 14.sp,
                         )
                         Button(
@@ -110,7 +110,7 @@ fun AssociationDiscord(fini: () -> Unit) {
                             colors = ButtonDefaults.buttonColors(containerColor = P.accentPlein, contentColor = P.surAccent),
                         ) { Text(t("Se connecter avec un code QR")) }
                         Text(
-                            t("Ou colle le jeton de ton compte (Discord dans un navigateur d'ordinateur → outils de développement → Réseau → en-tête « Authorization »). Ne le donne à personne : il ouvre ton compte."),
+                            t("Option avancée pour un jeton de session déjà disponible. Discord ne fournit pas de jeton personnel dans ses réglages. Ce secret donne accès au compte. Ne le partagez jamais. Les jetons de bot ne sont pas compatibles."),
                             color = P.texte, fontSize = 14.sp,
                         )
                         OutlinedTextField(
